@@ -1,0 +1,308 @@
+# The corpus of release names (see ../parser_test.go).
+#
+# A record is a release name on one line, then, indented, what the parser
+# must read in it. Fields left out are empty. A bug in the parser starts
+# with a record added here; none leaves without a reason in the commit.
+#
+# title="…" year= seasons= episodes= source= remux res= video= audio=
+# channels= atmos hdr= lang= edition="…" proper repack revision= group=
+
+# --- Films ---------------------------------------------------------------
+
+The.Matrix.1999.1080p.BluRay.x264-GROUP
+    title="The Matrix" year=1999 source=bluray res=1080 video=h264 group=GROUP
+
+The.Matrix.1999.1080p.BluRay.x264-GROUP.mkv
+    title="The Matrix" year=1999 source=bluray res=1080 video=h264 group=GROUP
+
+The_Matrix_1999_720p_BluRay_x264-GROUP
+    title="The Matrix" year=1999 source=bluray res=720 video=h264 group=GROUP
+
+The.Matrix.1999.REMASTERED.2160p.UHD.BluRay.REMUX.HDR.HEVC.TrueHD.7.1.Atmos-FraMeSToR
+    title="The Matrix" year=1999 source=bluray remux res=2160 video=h265 audio=truehd channels=7.1 atmos hdr=hdr10 edition="remastered" group=FraMeSToR
+
+Interstellar.2014.UHD.BluRay.2160p.DTS-HD.MA.5.1.HEVC.REMUX-FraMeSToR
+    title="Interstellar" year=2014 source=bluray remux res=2160 video=h265 audio=dts-hd channels=5.1 group=FraMeSToR
+
+The Matrix (1999) [1080p] [BluRay] [5.1] [YTS.MX]
+    title="The Matrix" year=1999 source=bluray res=1080 channels=5.1 group=YTS.MX
+
+Parasite (2019) 1080p BluRay x264 AAC-GRP
+    title="Parasite" year=2019 source=bluray res=1080 video=h264 audio=aac group=GRP
+
+Oppenheimer.2023.IMAX.2160p.BluRay.x265.10bit.DTS-HD.MA.5.1-SWTYBLZ
+    title="Oppenheimer" year=2023 source=bluray res=2160 video=h265 audio=dts-hd channels=5.1 edition="imax" group=SWTYBLZ
+
+The.Lord.of.the.Rings.The.Fellowship.of.the.Ring.2001.EXTENDED.1080p.BluRay.x265-RARBG
+    title="The Lord of the Rings The Fellowship of the Ring" year=2001 source=bluray res=1080 video=h265 edition="extended" group=RARBG
+
+Kingdom.of.Heaven.2005.Directors.Cut.1080p.BluRay.x264-GRP
+    title="Kingdom of Heaven" year=2005 source=bluray res=1080 video=h264 edition="director's cut" group=GRP
+
+Spider-Man.No.Way.Home.2021.1080p.WEBRip.x264-RARBG
+    title="Spider-Man No Way Home" year=2021 source=webrip res=1080 video=h264 group=RARBG
+
+Avatar.The.Way.of.Water.2022.2160p.MA.WEB-DL.DDP5.1.Atmos.DV.HDR10.H.265-CMRG
+    title="Avatar The Way of Water" year=2022 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 atmos hdr=dv,hdr10 group=CMRG
+
+Movie.Title.2022.2160p.WEB-DL.DDP5.1.Atmos.HDR10Plus.HEVC-GRP
+    title="Movie Title" year=2022 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 atmos hdr=hdr10plus group=GRP
+
+Movie.Title.2022.2160p.WEB-DL.DDP5.1.HDR10+.HEVC-GRP
+    title="Movie Title" year=2022 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 hdr=hdr10plus group=GRP
+
+Movie.Title.2023.1080p.WEB-DL.AV1.Opus.5.1-GRP
+    title="Movie Title" year=2023 source=webdl res=1080 video=av1 audio=opus channels=5.1 group=GRP
+
+Movie.Title.2018.2160p.UHD.BluRay.x265.DTS-X.7.1-GRP
+    title="Movie Title" year=2018 source=bluray res=2160 video=h265 audio=dts-x channels=7.1 group=GRP
+
+Movie.Title.2010.1080p.BluRay.AC3.x264-GRP
+    title="Movie Title" year=2010 source=bluray res=1080 video=h264 audio=ac3 group=GRP
+
+Movie.Title.2021.720p.BRRip.x264.AAC-GRP
+    title="Movie Title" year=2021 source=bluray res=720 video=h264 audio=aac group=GRP
+
+Movie.Title.2021.BDRip.x264-GRP
+    title="Movie Title" year=2021 source=bluray video=h264 group=GRP
+
+Old.Movie.1954.DVDRip.x264-GRP
+    title="Old Movie" year=1954 source=dvd video=h264 group=GRP
+
+Movie.Title.2020.1080p.BluRay.x264.PROPER-GRP
+    title="Movie Title" year=2020 source=bluray res=1080 video=h264 proper revision=2 group=GRP
+
+Movie.Title.2020.1080p.WEB-DL
+    title="Movie Title" year=2020 source=webdl res=1080
+
+Movie.Title.2020.1080p.WEB-DL.x264-GRP[rartv]
+    title="Movie Title" year=2020 source=webdl res=1080 video=h264 group=GRP
+
+Movie.Title.2020.1920x1080.BluRay.FLAC.2.0.x264-GRP
+    title="Movie Title" year=2020 source=bluray res=1080 video=h264 audio=flac channels=2.0 group=GRP
+
+Movie.Title.2019.4K.WEB-DL.HEVC-GRP
+    title="Movie Title" year=2019 source=webdl res=2160 video=h265 group=GRP
+
+# Pre-release sources.
+
+Top.Gun.Maverick.2022.HDCAM.x264-GRP
+    title="Top Gun Maverick" year=2022 source=cam video=h264 group=GRP
+
+Movie.Title.2023.1080p.TELESYNC.x264-GRP
+    title="Movie Title" year=2023 source=telesync res=1080 video=h264 group=GRP
+
+Movie.Title.2023.HDTS.x264-GRP
+    title="Movie Title" year=2023 source=telesync video=h264 group=GRP
+
+Movie.Title.2023.DVDSCR.XviD-GRP
+    title="Movie Title" year=2023 source=screener video=xvid group=GRP
+
+# Titles that look like something else.
+
+2012.2009.1080p.BluRay.x264-GRP
+    title="2012" year=2009 source=bluray res=1080 video=h264 group=GRP
+
+2012.1080p.BluRay.x264-GRP
+    title="2012" source=bluray res=1080 video=h264 group=GRP
+
+1917.2019.2160p.WEB-DL.DDP5.1.HDR.HEVC-GRP
+    title="1917" year=2019 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 hdr=hdr10 group=GRP
+
+300.2006.1080p.BluRay.x264-GRP
+    title="300" year=2006 source=bluray res=1080 video=h264 group=GRP
+
+Blade.Runner.2049.2017.1080p.BluRay.x264-SPARKS
+    title="Blade Runner 2049" year=2017 source=bluray res=1080 video=h264 group=SPARKS
+
+Wonder.Woman.1984.2020.1080p.WEB-DL.DDP5.1.Atmos.H.264-GRP
+    title="Wonder Woman 1984" year=2020 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 atmos group=GRP
+
+2001.A.Space.Odyssey.1968.2160p.UHD.BluRay.x265-GRP
+    title="2001 A Space Odyssey" year=1968 source=bluray res=2160 video=h265 group=GRP
+
+A.I.Artificial.Intelligence.2001.1080p.BluRay.x264-GRP
+    title="A.I. Artificial Intelligence" year=2001 source=bluray res=1080 video=h264 group=GRP
+
+The.French.Dispatch.2021.1080p.BluRay.x264-GRP
+    title="The French Dispatch" year=2021 source=bluray res=1080 video=h264 group=GRP
+
+Some.Random.File
+    title="Some Random File"
+
+# Languages.
+
+Dune.Part.Two.2024.MULTi.VFF.1080p.WEB.H264-FW
+    title="Dune Part Two" year=2024 source=webdl res=1080 video=h264 lang=fr,multi group=FW
+
+Le.Comte.de.Monte-Cristo.2024.FRENCH.1080p.BluRay.x264-Ulysse
+    title="Le Comte de Monte-Cristo" year=2024 source=bluray res=1080 video=h264 lang=fr group=Ulysse
+
+Les.Bronzes.1978.TRUEFRENCH.DVDRip.XviD-GRP
+    title="Les Bronzes" year=1978 source=dvd video=xvid lang=fr group=GRP
+
+Der.Schuh.des.Manitu.2001.German.DL.1080p.BluRay.x264-GRP
+    title="Der Schuh des Manitu" year=2001 source=bluray res=1080 video=h264 lang=de,multi group=GRP
+
+Movie.Title.2020.ITALIAN.1080p.BluRay.x264-GRP
+    title="Movie Title" year=2020 source=bluray res=1080 video=h264 lang=it group=GRP
+
+Movie.Title.2020.SPANISH.1080p.WEB-DL.x264-GRP
+    title="Movie Title" year=2020 source=webdl res=1080 video=h264 lang=es group=GRP
+
+# --- Series --------------------------------------------------------------
+
+Breaking.Bad.S01E01.720p.HDTV.x264-CTU
+    title="Breaking Bad" seasons=1 episodes=1 source=tv res=720 video=h264 group=CTU
+
+Breaking.Bad.S05E15E16.1080p.WEB-DL.DD5.1.H.264-GRP
+    title="Breaking Bad" seasons=5 episodes=15,16 source=webdl res=1080 video=h264 audio=ac3 channels=5.1 group=GRP
+
+The.Office.US.S03E01-E02.DVDRip.XviD-TOPAZ
+    title="The Office US" seasons=3 episodes=1,2 source=dvd video=xvid group=TOPAZ
+
+Show.Title.S01E01-E03.720p.HDTV.x264-GRP
+    title="Show Title" seasons=1 episodes=1,2,3 source=tv res=720 video=h264 group=GRP
+
+Show.Title.S01E100.720p.HDTV.x264-GRP
+    title="Show Title" seasons=1 episodes=100 source=tv res=720 video=h264 group=GRP
+
+the.simpsons.s35e01.1080p.web.h264-successfulcrab
+    title="the simpsons" seasons=35 episodes=1 source=webdl res=1080 video=h264 group=successfulcrab
+
+The.Wire.1x02.The.Detail.DVDRip.XviD-GRP
+    title="The Wire" seasons=1 episodes=2 source=dvd video=xvid group=GRP
+
+The Wire - S01E02 - The Detail
+    title="The Wire" seasons=1 episodes=2
+
+Doctor.Who.2005.S13E01.1080p.HDTV.H264-ORGANiC
+    title="Doctor Who" year=2005 seasons=13 episodes=1 source=tv res=1080 video=h264 group=ORGANiC
+
+Shogun.2024.S01E10.A.Dream.of.a.Dream.REPACK.1080p.DSNP.WEB-DL.DDP5.1.H.264-NTb
+    title="Shogun" year=2024 seasons=1 episodes=10 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 repack revision=2 group=NTb
+
+House.of.the.Dragon.S02E01.PROPER.720p.WEB.H264-GRP
+    title="House of the Dragon" seasons=2 episodes=1 source=webdl res=720 video=h264 proper revision=2 group=GRP
+
+The.Mandalorian.S02E08.Chapter.16.The.Rescue.2160p.DSNP.WEB-DL.DDP5.1.Atmos.DV.HEVC-GRP
+    title="The Mandalorian" seasons=2 episodes=8 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 atmos hdr=dv group=GRP
+
+Game.of.Thrones.S08E03.The.Long.Night.1080p.AMZN.WEB-DL.DDP5.1.H.264-GoT
+    title="Game of Thrones" seasons=8 episodes=3 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 group=GoT
+
+The.Last.of.Us.S01E03.Long.Long.Time.2160p.HMAX.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-MZABI
+    title="The Last of Us" seasons=1 episodes=3 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 atmos hdr=dv,hdr10 group=MZABI
+
+The.Bear.S03E01.1080p.WEBRip.x265-KONTRAST
+    title="The Bear" seasons=3 episodes=1 source=webrip res=1080 video=h265 group=KONTRAST
+
+Show.Title.S02E05.720p.AMZN.WEB-DL.AAC2.0.H.264-GRP
+    title="Show Title" seasons=2 episodes=5 source=webdl res=720 video=h264 audio=aac channels=2.0 group=GRP
+
+Show.Title.S01E01.1080p.NF.WEB-DL.DD+5.1.H.264-GRP
+    title="Show Title" seasons=1 episodes=1 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 group=GRP
+
+Show.Title.S01E01.1080i.HDTV.MPEG2.DD5.1-GRP
+    title="Show Title" seasons=1 episodes=1 source=tv res=1080 video=mpeg2 audio=ac3 channels=5.1 group=GRP
+
+Show.Title.S01E01.720p.HDTV.x264-GRP[eztv.re].mkv
+    title="Show Title" seasons=1 episodes=1 source=tv res=720 video=h264 group=GRP
+
+Doctor.Who.S00E01.The.Christmas.Invasion.720p.BluRay.x264-GRP
+    title="Doctor Who" seasons=0 episodes=1 source=bluray res=720 video=h264 group=GRP
+
+# Titles that look like something else.
+
+Marvels.Agents.of.S.H.I.E.L.D.S07E13.1080p.AMZN.WEB-DL.DDP5.1.H.264-T6D
+    title="Marvels Agents of S.H.I.E.L.D." seasons=7 episodes=13 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 group=T6D
+
+9-1-1.S07E01.1080p.WEB.h264-ETHEL
+    title="9-1-1" seasons=7 episodes=1 source=webdl res=1080 video=h264 group=ETHEL
+
+24.S01E01.DVDRip.XviD-GRP
+    title="24" seasons=1 episodes=1 source=dvd video=xvid group=GRP
+
+The.100.S01E01.720p.HDTV.x264-GRP
+    title="The 100" seasons=1 episodes=1 source=tv res=720 video=h264 group=GRP
+
+1923.S01E01.1080p.WEB.H264-GLHF
+    title="1923" seasons=1 episodes=1 source=webdl res=1080 video=h264 group=GLHF
+
+# Whole seasons.
+
+Friends.S01.1080p.BluRay.x264-TENEIGHTY
+    title="Friends" seasons=1 source=bluray res=1080 video=h264 group=TENEIGHTY
+
+Severance.S02.2160p.ATVP.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-FLUX
+    title="Severance" seasons=2 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 atmos hdr=dv,hdr10 group=FLUX
+
+Stranger.Things.S04.COMPLETE.2160p.NF.WEB-DL.DDP5.1.Atmos.HDR.HEVC-GRP
+    title="Stranger Things" seasons=4 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 atmos hdr=hdr10 group=GRP
+
+Fargo Season 1 Complete 720p BluRay x264-GRP
+    title="Fargo" seasons=1 source=bluray res=720 video=h264 group=GRP
+
+Breaking.Bad.S01-S05.1080p.BluRay.x264-GRP
+    title="Breaking Bad" seasons=1,2,3,4,5 source=bluray res=1080 video=h264 group=GRP
+
+# Languages.
+
+Lupin.S01E01.FRENCH.1080p.NF.WEB-DL.DDP5.1.x264-GRP
+    title="Lupin" seasons=1 episodes=1 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 lang=fr group=GRP
+
+Arcane.S02E01.MULTi.1080p.NF.WEB-DL.DDP5.1.Atmos.H.264-GRP
+    title="Arcane" seasons=2 episodes=1 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 atmos lang=multi group=GRP
+
+One.Piece.S01E01.VOSTFR.1080p.WEB.x264-GRP
+    title="One Piece" seasons=1 episodes=1 source=webdl res=1080 video=h264 group=GRP
+
+Dark.S01E01.GERMAN.1080p.WEB.x264-GRP
+    title="Dark" seasons=1 episodes=1 source=webdl res=1080 video=h264 lang=de group=GRP
+
+# --- More shapes ---------------------------------------------------------
+
+Mr. Robot S01E01 1080p BluRay x264-GRP
+    title="Mr. Robot" seasons=1 episodes=1 source=bluray res=1080 video=h264 group=GRP
+
+Movie Title (2020) 1080p Blu-ray AVC DTS-HD MA 5.1-GRP
+    title="Movie Title" year=2020 source=bluray res=1080 video=h264 audio=dts-hd channels=5.1 group=GRP
+
+Movie.Title.2020.1080p.BluRay.DTS-HD
+    title="Movie Title" year=2020 source=bluray res=1080 audio=dts-hd
+
+Movie.Title.2020.1080p.BluRay.x264.DTS-GRP
+    title="Movie Title" year=2020 source=bluray res=1080 video=h264 audio=dts group=GRP
+
+Movie.Title.2020.Hybrid.2160p.UHD.BluRay.REMUX.DV.HDR10Plus.HEVC.TrueHD.7.1.Atmos-GRP
+    title="Movie Title" year=2020 source=bluray remux res=2160 video=h265 audio=truehd channels=7.1 atmos hdr=dv,hdr10plus group=GRP
+
+Movie.Title.2020.BluRay.1080p.TrueHD.Atmos.7.1.AVC.REMUX-FraMeSToR
+    title="Movie Title" year=2020 source=bluray remux res=1080 video=h264 audio=truehd channels=7.1 atmos group=FraMeSToR
+
+Movie.Title.2020.UHD.BluRay.x265-GRP
+    title="Movie Title" year=2020 source=bluray res=2160 video=h265 group=GRP
+
+Movie.Title.2020.REPACK2.1080p.WEB.H264-GRP
+    title="Movie Title" year=2020 source=webdl res=1080 video=h264 repack revision=3 group=GRP
+
+Movie.Title.2020.MULTi.TRUEFRENCH.1080p.BluRay.x264.AC3-GRP
+    title="Movie Title" year=2020 source=bluray res=1080 video=h264 audio=ac3 lang=fr,multi group=GRP
+
+Movie.Title.Part.2.2020.720p.HDTV.x264-GRP
+    title="Movie Title Part 2" year=2020 source=tv res=720 video=h264 group=GRP
+
+Show.Title.S01E01E02E03.720p.HDTV.x264-GRP
+    title="Show Title" seasons=1 episodes=1,2,3 source=tv res=720 video=h264 group=GRP
+
+The.Office.S01E01.Pilot.FRENCH.DVDRip.XviD-GRP
+    title="The Office" seasons=1 episodes=1 source=dvd video=xvid lang=fr group=GRP
+
+The.Boys.S04E08.Season.Four.Finale.2160p.AMZN.WEB-DL.DDP5.1.HDR.H.265-GRP
+    title="The Boys" seasons=4 episodes=8 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 hdr=hdr10 group=GRP
+
+Web.of.Lies.2019.1080p.WEB-DL.x264-GRP
+    title="Web of Lies" year=2019 source=webdl res=1080 video=h264 group=GRP
+
+abc123def456
+    title="abc123def456"

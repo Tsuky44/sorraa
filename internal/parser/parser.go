@@ -1,0 +1,487 @@
+package parser
+
+import (
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// How a name is read:
+//
+//  1. An episode marker (S01E02, 1x02, S01, Season 1) or, without one, the
+//     year or the first technical word ends the title.
+//  2. Technical words (source, resolution, codecs, languages…) are looked
+//     for after that point only: a title may contain any of them.
+//  3. The group is what follows the last hyphen, when that hyphen is not
+//     part of a technical word.
+
+var (
+	extension = regexp.MustCompile(`(?i)\.(?:mkv|mp4|m4v|avi|wmv|mov|ts|m2ts|nzb|torrent)$`)
+	// trailingTag is a bracketed tag at the very end of a name.
+	trailingTag = regexp.MustCompile(`\s*\[([^\[\]]*)\]$`)
+	hyphenGroup = regexp.MustCompile(`-([A-Za-z0-9]+)$`)
+
+	// Episode markers, the most specific first.
+	episodesMarker = regexp.MustCompile(`(?i)\bS(\d{1,4})[. ]?(E\d{1,4}(?:[-. ]?E\d{1,4})*)\b`)
+	seasonsMarker  = regexp.MustCompile(`(?i)\bS(\d{1,2})-S(\d{1,2})\b`)
+	seasonMarker   = regexp.MustCompile(`(?i)\bS(\d{1,2})\b`)
+	crossMarker    = regexp.MustCompile(`(?i)\b(\d{1,2})x(\d{2,3})\b`)
+	wordMarker     = regexp.MustCompile(`(?i)\b(?:season|saison|staffel|temporada)[. ]?(\d{1,2})\b`)
+	episodeNumber  = regexp.MustCompile(`(?i)E(\d{1,4})`)
+
+	year = regexp.MustCompile(`\b(?:19|20)\d{2}\b`)
+	// yearEndingTitle is a year closing the title of a series.
+	yearEndingTitle = regexp.MustCompile(`[. (]((?:19|20)\d{2})\)?[. -]*$`)
+
+	resolutionLines = regexp.MustCompile(`(?i)\b(480|540|576|720|1080|2160|4320)[pi]\b`)
+	resolutionSize  = regexp.MustCompile(`(?i)\b\d{3,4}x(480|540|576|720|1080|2160|4320)\b`)
+	resolution4K    = regexp.MustCompile(`(?i)\b(?:4k|uhd)\b`)
+
+	remux    = regexp.MustCompile(`(?i)\b(?:bd|uhd)?[. -]?remux\b`)
+	channels = regexp.MustCompile(`(?:^|[^0-9])(1\.0|2\.0|2\.1|5\.1|6\.1|7\.1)(?:$|[^0-9])`)
+	atmos    = regexp.MustCompile(`(?i)\batmos\b`)
+	proper   = regexp.MustCompile(`(?i)\bproper\b`)
+	repack   = regexp.MustCompile(`(?i)\b(?:repack|rerip)(\d)?\b`)
+
+	hdr10Plus = regexp.MustCompile(`(?i)\bhdr10(?:\+|plus\b)`)
+	hdr10     = regexp.MustCompile(`(?i)\bhdr(?:10)?\b`)
+	dolby     = regexp.MustCompile(`(?i)\b(?:dv|dovi|dolby[. ]?vision)\b`)
+	hlg       = regexp.MustCompile(`(?i)\bhlg\b`)
+
+	// germanDual is the German way to say "German and the original".
+	germanDual = regexp.MustCompile(`(?i)\b(?:german|ger)[. ]dl\b`)
+)
+
+// sources are tried in order: the first that matches is the source.
+var sources = []struct {
+	pattern *regexp.Regexp
+	source  Source
+	// strong tells a word that a title is unlikely to contain.
+	strong bool
+}{
+	{remux, SourceBluray, true},
+	{regexp.MustCompile(`(?i)\b(?:blu[. -]?ray|bd[. -]?rip|br[. -]?rip|bdmv|bd25|bd50|bd66|bd100)\b`), SourceBluray, true},
+	{regexp.MustCompile(`(?i)\bweb[. -]?dl\b`), SourceWebDL, true},
+	{regexp.MustCompile(`(?i)\bweb[. -]?rip\b`), SourceWebRip, true},
+	{regexp.MustCompile(`(?i)\b(?:dvdscr|bdscr|screener|scr)\b`), SourceScreener, false},
+	{regexp.MustCompile(`(?i)\b(?:telecine|hdtc|tc)\b`), SourceTelecine, false},
+	{regexp.MustCompile(`(?i)\b(?:telesync|hdts|ts|pdvd)\b`), SourceTelesync, false},
+	{regexp.MustCompile(`(?i)\b(?:hd)?cam(?:[. -]?rip)?\b`), SourceCam, false},
+	{regexp.MustCompile(`(?i)\b(?:hdtv|pdtv|sdtv|dsr|dsrip|tvrip|satrip)\b`), SourceTV, true},
+	{regexp.MustCompile(`(?i)\bdvd(?:[. -]?rip|r|5|9)?\b`), SourceDVD, true},
+	// A bare WEB is an untouched download in scene names.
+	{regexp.MustCompile(`(?i)\bweb\b`), SourceWebDL, false},
+}
+
+var videoCodecs = []struct {
+	pattern *regexp.Regexp
+	codec   VideoCodec
+}{
+	{regexp.MustCompile(`(?i)\b(?:[xh][. ]?265|hevc)\b`), VideoH265},
+	{regexp.MustCompile(`(?i)\b(?:[xh][. ]?264|avc)\b`), VideoH264},
+	{regexp.MustCompile(`(?i)\bav1\b`), VideoAV1},
+	{regexp.MustCompile(`(?i)\bvp9\b`), VideoVP9},
+	{regexp.MustCompile(`(?i)\b(?:xvid|divx)\b`), VideoXviD},
+	{regexp.MustCompile(`(?i)\bmpeg[-. ]?2\b`), VideoMPEG2},
+	{regexp.MustCompile(`(?i)\bvc[-. ]?1\b`), VideoVC1},
+}
+
+// audioCodecs are tried in order: DTS-HD before DTS, DDP before DD. A codec
+// may be glued to its channels (DDP5.1, AAC2.0).
+var audioCodecs = []struct {
+	pattern *regexp.Regexp
+	codec   AudioCodec
+}{
+	{regexp.MustCompile(`(?i)\btrue[-. ]?hd\b`), AudioTrueHD},
+	{regexp.MustCompile(`(?i)\bdts[-. :]?x\b`), AudioDTSX},
+	{regexp.MustCompile(`(?i)\bdts[-. ]?(?:hd|ma)\b`), AudioDTSHD},
+	{regexp.MustCompile(`(?i)\bdts\b`), AudioDTS},
+	{regexp.MustCompile(`(?i)\b(?:ddp|ddplus|e-?ac-?3)(?:\b|\d)|\bdd\+`), AudioEAC3},
+	{regexp.MustCompile(`(?i)\b(?:dd|ac-?3)(?:\b|\d)`), AudioAC3},
+	{regexp.MustCompile(`(?i)\baac(?:\b|\d)`), AudioAAC},
+	{regexp.MustCompile(`(?i)\bflac(?:\b|\d)`), AudioFLAC},
+	{regexp.MustCompile(`(?i)\bopus(?:\b|\d)`), AudioOpus},
+	{regexp.MustCompile(`(?i)\bmp3\b`), AudioMP3},
+	{regexp.MustCompile(`(?i)\bl?pcm\b`), AudioPCM},
+}
+
+var languages = []struct {
+	pattern *regexp.Regexp
+	code    string
+}{
+	{regexp.MustCompile(`(?i)\b(?:multi|dual[. -]?audio)\b`), LanguageMulti},
+	{germanDual, LanguageMulti},
+	{regexp.MustCompile(`(?i)\b(?:french|truefrench|vff|vfq|vfi|vf2|vf)\b`), "fr"},
+	{regexp.MustCompile(`(?i)\b(?:german|deutsch)\b`), "de"},
+	{regexp.MustCompile(`(?i)\b(?:english|eng)\b`), "en"},
+	{regexp.MustCompile(`(?i)\b(?:spanish|castellano|espanol|latino)\b`), "es"},
+	{regexp.MustCompile(`(?i)\b(?:italian|ita)\b`), "it"},
+	{regexp.MustCompile(`(?i)\b(?:dutch|flemish)\b`), "nl"},
+	{regexp.MustCompile(`(?i)\b(?:portuguese|dublado)\b`), "pt"},
+	{regexp.MustCompile(`(?i)\b(?:japanese|jpn)\b`), "ja"},
+	{regexp.MustCompile(`(?i)\b(?:korean|kor)\b`), "ko"},
+	{regexp.MustCompile(`(?i)\b(?:chinese|mandarin|cantonese)\b`), "zh"},
+	{regexp.MustCompile(`(?i)\b(?:russian|rus)\b`), "ru"},
+	{regexp.MustCompile(`(?i)\bpolish\b`), "pl"},
+	{regexp.MustCompile(`(?i)\bswedish\b`), "sv"},
+	{regexp.MustCompile(`(?i)\bdanish\b`), "da"},
+	{regexp.MustCompile(`(?i)\bnorwegian\b`), "no"},
+	{regexp.MustCompile(`(?i)\bfinnish\b`), "fi"},
+	{regexp.MustCompile(`(?i)\bhindi\b`), "hi"},
+	{regexp.MustCompile(`(?i)\bturkish\b`), "tr"},
+	{regexp.MustCompile(`(?i)\bczech\b`), "cs"},
+	{regexp.MustCompile(`(?i)\bhungarian\b`), "hu"},
+	{regexp.MustCompile(`(?i)\bgreek\b`), "el"},
+	{regexp.MustCompile(`(?i)\bukrainian\b`), "uk"},
+	{regexp.MustCompile(`(?i)\barabic\b`), "ar"},
+	{regexp.MustCompile(`(?i)\bhebrew\b`), "he"},
+}
+
+var editions = []struct {
+	pattern *regexp.Regexp
+	edition string
+}{
+	{regexp.MustCompile(`(?i)\bdirector'?s[. ]cut\b`), "director's cut"},
+	{regexp.MustCompile(`(?i)\bfinal[. ]cut\b`), "final cut"},
+	{regexp.MustCompile(`(?i)\bextended\b`), "extended"},
+	{regexp.MustCompile(`(?i)\bunrated\b`), "unrated"},
+	{regexp.MustCompile(`(?i)\buncut\b`), "uncut"},
+	{regexp.MustCompile(`(?i)\btheatrical\b`), "theatrical"},
+	{regexp.MustCompile(`(?i)\bimax\b`), "imax"},
+	{regexp.MustCompile(`(?i)\bremastered\b`), "remastered"},
+	{regexp.MustCompile(`(?i)\bcriterion\b`), "criterion"},
+	{regexp.MustCompile(`(?i)\bspecial[. ]edition\b`), "special edition"},
+	{regexp.MustCompile(`(?i)\bopen[. ]matte\b`), "open matte"},
+}
+
+// Parse reads what the name of a release says. It never fails: what it does
+// not recognise is left empty, and a name it does not understand at all
+// comes back as a title.
+func Parse(name string) Release {
+	name = strings.ToValidUTF8(strings.TrimSpace(name), "")
+	name = extension.ReplaceAllString(name, "")
+	name = strings.ReplaceAll(name, "_", " ")
+
+	release := Release{Revision: 1}
+
+	// details is where technical words are looked for: after the title.
+	var titleEnd, details int
+	if start, end, ok := readMarker(name, &release); ok {
+		titleEnd, details = start, end
+		if found := yearEndingTitle.FindStringSubmatchIndex(name[:start]); found != nil && found[0] > 0 {
+			release.Year, _ = strconv.Atoi(name[found[2]:found[3]])
+			titleEnd = found[0]
+		}
+	} else {
+		strong := firstStrongWord(name)
+		titleEnd, details = strong, strong
+		for _, found := range year.FindAllStringIndex(name, -1) {
+			// A year opening the name is the title itself (2012, 1917).
+			if found[0] > 0 && found[0] < strong {
+				release.Year, _ = strconv.Atoi(name[found[0]:found[1]])
+				titleEnd, details = found[0], found[1]
+			}
+		}
+	}
+	release.Title = cleanTitle(name[:titleEnd])
+
+	words := name[details:]
+	readVideo(words, &release)
+	readAudio(words, &release)
+	readLanguages(words, &release)
+	readVersion(words, &release)
+	release.Group = readGroup(name, details)
+
+	return release
+}
+
+// readMarker finds the first episode marker of name and records the seasons
+// and episodes it gives. It returns where the marker starts and ends.
+func readMarker(name string, release *Release) (start, end int, ok bool) {
+	start = len(name)
+	take := func(found []int, seasons, episodes []int) {
+		// The earliest marker wins; of two at the same place, the first tried.
+		if found != nil && found[0] < start {
+			start, end, ok = found[0], found[1], true
+			release.Seasons, release.Episodes = seasons, episodes
+		}
+	}
+
+	if found := episodesMarker.FindStringSubmatchIndex(name); found != nil {
+		take(found, []int{atoi(name[found[2]:found[3]])}, readEpisodes(name[found[4]:found[5]]))
+	}
+	if found := seasonsMarker.FindStringSubmatchIndex(name); found != nil {
+		if first, last := atoi(name[found[2]:found[3]]), atoi(name[found[4]:found[5]]); first < last {
+			take(found, span(first, last), nil)
+		}
+	}
+	if found := seasonMarker.FindStringSubmatchIndex(name); found != nil {
+		take(found, []int{atoi(name[found[2]:found[3]])}, nil)
+	}
+	if found := crossMarker.FindStringSubmatchIndex(name); found != nil {
+		take(found, []int{atoi(name[found[2]:found[3]])}, []int{atoi(name[found[4]:found[5]])})
+	}
+	if found := wordMarker.FindStringSubmatchIndex(name); found != nil {
+		take(found, []int{atoi(name[found[2]:found[3]])}, nil)
+	}
+
+	return start, end, ok
+}
+
+// readEpisodes reads E01, E01E02 or the range E01-E03.
+func readEpisodes(marker string) []int {
+	var episodes []int
+	for _, found := range episodeNumber.FindAllStringSubmatch(marker, -1) {
+		episodes = append(episodes, atoi(found[1]))
+	}
+	if len(episodes) == 2 && strings.Contains(marker, "-") && episodes[0] < episodes[1] {
+		return span(episodes[0], episodes[1])
+	}
+
+	return episodes
+}
+
+// firstStrongWord returns where the first technical word that a title is
+// unlikely to contain starts, or the length of name.
+func firstStrongWord(name string) int {
+	first := len(name)
+	try := func(pattern *regexp.Regexp) {
+		// A name that opens with such a word has it for a title.
+		for _, found := range pattern.FindAllStringIndex(name, 2) {
+			if found[0] > 0 && found[0] < first {
+				first = found[0]
+			}
+		}
+	}
+
+	try(resolutionLines)
+	try(resolutionSize)
+	for _, known := range sources {
+		if known.strong {
+			try(known.pattern)
+		}
+	}
+	for _, known := range videoCodecs {
+		try(known.pattern)
+	}
+
+	return first
+}
+
+func readVideo(words string, release *Release) {
+	for _, known := range sources {
+		if known.pattern.MatchString(words) {
+			release.Source = known.source
+
+			break
+		}
+	}
+	release.Remux = remux.MatchString(words)
+
+	switch {
+	case resolutionLines.MatchString(words):
+		release.Resolution = atoi(resolutionLines.FindStringSubmatch(words)[1])
+	case resolutionSize.MatchString(words):
+		release.Resolution = atoi(resolutionSize.FindStringSubmatch(words)[1])
+	case resolution4K.MatchString(words):
+		release.Resolution = 2160
+	}
+
+	for _, known := range videoCodecs {
+		if known.pattern.MatchString(words) {
+			release.VideoCodec = known.codec
+
+			break
+		}
+	}
+
+	if dolby.MatchString(words) {
+		release.HDR = append(release.HDR, HDRDolbyVision)
+	}
+	switch {
+	case hdr10Plus.MatchString(words):
+		release.HDR = append(release.HDR, HDR10Plus)
+	case hdr10.MatchString(words):
+		release.HDR = append(release.HDR, HDR10)
+	}
+	if hlg.MatchString(words) {
+		release.HDR = append(release.HDR, HDRHLG)
+	}
+}
+
+func readAudio(words string, release *Release) {
+	for _, known := range audioCodecs {
+		if known.pattern.MatchString(words) {
+			release.AudioCodec = known.codec
+
+			break
+		}
+	}
+	if found := channels.FindStringSubmatch(words); found != nil {
+		release.AudioChannels = found[1]
+	}
+	release.Atmos = atmos.MatchString(words)
+}
+
+func readLanguages(words string, release *Release) {
+	for _, known := range languages {
+		if known.pattern.MatchString(words) && !slices.Contains(release.Languages, known.code) {
+			release.Languages = append(release.Languages, known.code)
+		}
+	}
+	slices.Sort(release.Languages)
+}
+
+func readVersion(words string, release *Release) {
+	for _, known := range editions {
+		if known.pattern.MatchString(words) {
+			release.Edition = known.edition
+
+			break
+		}
+	}
+	if proper.MatchString(words) {
+		release.Proper = true
+		release.Revision++
+	}
+	if found := repack.FindStringSubmatch(words); found != nil {
+		release.Repack = true
+		release.Revision += max(1, atoi(found[1]))
+	}
+}
+
+// readGroup returns the group that signed name: what follows the last
+// hyphen of the technical words or, without one, the last bracketed tag.
+func readGroup(name string, details int) string {
+	if details >= len(name) {
+		return ""
+	}
+
+	signed, lastTag := name, ""
+	for {
+		found := trailingTag.FindStringSubmatchIndex(signed)
+		if found == nil || found[0] < details {
+			break
+		}
+		if lastTag == "" {
+			lastTag = signed[found[2]:found[3]]
+		}
+		signed = signed[:found[0]]
+	}
+
+	if found := hyphenGroup.FindStringSubmatchIndex(signed); found != nil && found[0] >= details {
+		if hyphen := found[0] - details; !insideWord(signed[details:], hyphen) {
+			return signed[found[2]:found[3]]
+		}
+
+		return ""
+	}
+	if lastTag != "" && !isTechnical(lastTag) {
+		return lastTag
+	}
+
+	return ""
+}
+
+// insideWord reports whether the character at index of words belongs to a
+// technical word, like the hyphen of WEB-DL or DTS-HD.
+func insideWord(words string, index int) bool {
+	inside := func(pattern *regexp.Regexp) bool {
+		for _, found := range pattern.FindAllStringIndex(words, -1) {
+			if found[0] <= index && index < found[1] {
+				return true
+			}
+		}
+
+		return false
+	}
+
+	for _, known := range sources {
+		if inside(known.pattern) {
+			return true
+		}
+	}
+	for _, known := range videoCodecs {
+		if inside(known.pattern) {
+			return true
+		}
+	}
+	for _, known := range audioCodecs {
+		if inside(known.pattern) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// isTechnical reports whether a bracketed tag states a technical fact
+// rather than a group.
+func isTechnical(tag string) bool {
+	var probe Release
+	readVideo(tag, &probe)
+	readAudio(tag, &probe)
+
+	return probe.Source != "" || probe.Resolution != 0 || probe.VideoCodec != "" || probe.AudioCodec != "" ||
+		probe.AudioChannels != "" || len(probe.HDR) > 0
+}
+
+// cleanTitle turns the part of a name that holds the title into the title:
+// separators become spaces, and what wrapped it is dropped.
+func cleanTitle(raw string) string {
+	const wrapping = " .-([{"
+
+	raw = strings.Trim(raw, wrapping)
+	if strings.Contains(raw, " ") {
+		// Written with spaces: dots belong to the title (Mr. Robot).
+		return strings.Join(strings.Fields(raw), " ")
+	}
+
+	parts := strings.FieldsFunc(raw, func(r rune) bool { return r == '.' })
+	var words []string
+	for i := 0; i < len(parts); i++ {
+		// Letters standing alone in a row are initials: S.H.I.E.L.D.
+		run := i
+		for run < len(parts) && isInitial(parts[run]) {
+			run++
+		}
+		if run-i >= 2 {
+			words = append(words, strings.Join(parts[i:run], ".")+".")
+			i = run - 1
+
+			continue
+		}
+		words = append(words, parts[i])
+	}
+
+	return strings.Join(words, " ")
+}
+
+func isInitial(word string) bool {
+	r, size := utf8.DecodeRuneInString(word)
+
+	return size == len(word) && unicode.IsLetter(r)
+}
+
+// span returns the integers from first to last, both included.
+func span(first, last int) []int {
+	values := make([]int, 0, last-first+1)
+	for value := first; value <= last; value++ {
+		values = append(values, value)
+	}
+
+	return values
+}
+
+// atoi reads digits a pattern already matched; anything else reads as 0.
+func atoi(digits string) int {
+	value, err := strconv.Atoi(digits)
+	if err != nil {
+		return 0
+	}
+
+	return value
+}
