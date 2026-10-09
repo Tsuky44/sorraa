@@ -9,6 +9,7 @@ export type CustomFormatDraft = components['schemas']['CustomFormatDraft']
 export type DownloadClient = components['schemas']['DownloadClient']
 export type DownloadClientDraft = components['schemas']['DownloadClientDraft']
 export type DownloadClientTest = components['schemas']['DownloadClientTest']
+export type Event = components['schemas']['Event']
 export type FoundRelease = components['schemas']['FoundRelease']
 export type Grab = components['schemas']['Grab']
 export type ImportResult = components['schemas']['ImportResult']
@@ -441,4 +442,12 @@ export async function removePathMapping(pathMappingId: number): Promise<void> {
 export async function searchMedia(mediaId: number): Promise<void> {
   const { error } = await api.POST('/media/{mediaId}/searches', { params: { path: { mediaId } } })
   if (error) throw new ApiError(error)
+}
+
+/** The latest events of the history: of one media, or of the whole library. */
+export async function listEvents(mediaId?: number): Promise<Event[]> {
+  const { data, error } = await api.GET('/events', { params: { query: { ...(mediaId === undefined ? {} : { mediaId }), limit: 100 } } })
+  if (error) throw new ApiError(error)
+
+  return data.items
 }

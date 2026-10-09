@@ -25,6 +25,7 @@ import { MonitorToggle } from '../layout/Monitored'
 import { Poster } from '../layout/Poster'
 import { type Season, countChanges, seasonsOf } from '../library'
 import { formatSize } from '../search'
+import { HistorySection } from './HistorySection'
 import { LIBRARY } from './LibraryPage'
 import { problemText } from './problem'
 import { QUALITY_PROFILES } from './QualityProfilesSection'
@@ -110,6 +111,7 @@ export function MediaPage() {
       />
       {media.data.kind === 'series' && <Seasons seasons={seasonsOf(media.data.units)} onMonitorUnit={onMonitorUnit} />}
       <ReleaseSearchPanel key={media.data.id} media={media.data} />
+      <HistorySection mediaId={media.data.id} />
     </Page>
   )
 }

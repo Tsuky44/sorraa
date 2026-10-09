@@ -66,6 +66,7 @@ type Services struct {
 	Blocklist       Blocklist
 	Importer        Importer
 	PathMappings    PathMappings
+	History         History
 }
 
 type server struct {

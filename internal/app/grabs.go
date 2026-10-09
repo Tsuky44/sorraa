@@ -59,6 +59,8 @@ type GrabStore interface {
 	Grab(ctx context.Context, id int64) (core.Grab, error)
 	// BlockRelease puts a release on the blocklist of its media, once.
 	BlockRelease(ctx context.Context, blocked core.BlockedRelease) error
+	// RecordEvent adds an event to the history of its media (EF-41).
+	RecordEvent(ctx context.Context, event core.Event) error
 }
 
 // JobRetryGrab looks for another release after the grab whose identifier
@@ -182,8 +184,19 @@ func (g *Grabs) take(ctx context.Context, found FoundRelease) (core.Grab, error)
 	if err != nil {
 		return core.Grab{}, fmt.Errorf("record the grab of %q: %w", release.Name, err)
 	}
+	event := grab.Event(core.EventGrabbed, "", grab.GrabbedAt)
+	event.Quality = found.Info.Quality()
+	g.record(ctx, event)
 
 	return grab, nil
+}
+
+// record adds an event to the history. The history is an account of what
+// happened: failing to write it never undoes what happened.
+func (g *Grabs) record(ctx context.Context, event core.Event) {
+	if err := g.store.RecordEvent(ctx, event); err != nil {
+		g.logger.WarnContext(ctx, "event not recorded", "media_id", event.MediaID, "kind", string(event.Kind), "error", err)
+	}
 }
 
 // List returns a page of grabs, the latest first.
@@ -328,6 +341,7 @@ func (g *Grabs) Fail(ctx context.Context, id int64) (core.Grab, error) {
 // (EF-23).
 func (g *Grabs) failed(ctx context.Context, grab core.Grab) error {
 	now := g.now()
+	g.record(ctx, grab.Event(core.EventDownloadFailed, grab.Message, now))
 	err := g.store.BlockRelease(ctx, grab.Blocked(now))
 	if errors.Is(err, core.ErrMediaNotFound) {
 		// The media left the library meanwhile: nothing to look for.
@@ -505,6 +519,10 @@ func (g *Grabs) SearchMedia(ctx context.Context, mediaID int64) ([]core.Grab, er
 		case grab != nil:
 			g.logger.InfoContext(ctx, "release taken", "media_id", mediaID, "unit_id", target.UnitID, "release", grab.ReleaseName)
 			taken = append(taken, *grab)
+		default:
+			g.record(ctx, core.Event{
+				MediaID: mediaID, UnitID: target.UnitID, Kind: core.EventSearched, Message: "no release the profile accepts was found", At: g.now(),
+			})
 		}
 	}
 

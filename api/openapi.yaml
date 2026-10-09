@@ -437,6 +437,44 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /events:
+    get:
+      operationId: listEvents
+      summary: List the history
+      description: |
+        What happened to the media of the library: what was searched,
+        grabbed, imported, upgraded, and what went wrong.
+      tags: [media]
+      parameters:
+        - name: mediaId
+          in: query
+          description: Only the history of this media.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: cursor
+          in: query
+          description: The `nextCursor` of the previous page.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: A page of the history, the latest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /grabs:
     get:
       operationId: listGrabs
@@ -1949,6 +1987,63 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SkippedFile"
+    EventKind:
+      type: string
+      description: |
+        `searched`: an automatic search found nothing to take. `grabbed`: a
+        release was handed to a download client. `imported`: a downloaded
+        file was brought into the library (`message` is where).
+        `upgraded`: it replaced the file the version held, which went to
+        the trash. `download_failed`: a download failed or was given up on
+        and its release is on the blocklist. `import_failed`: a completed
+        download could not be brought into the library. For the last two
+        `message` says why.
+      enum: [searched, grabbed, imported, upgraded, download_failed, import_failed]
+    Event:
+      type: object
+      required: [id, mediaId, mediaTitle, kind, at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        mediaId:
+          type: integer
+          format: int64
+        mediaTitle:
+          type: string
+        unitId:
+          type: integer
+          format: int64
+          description: The film, season or episode the event is about; absent for the whole media.
+        kind:
+          $ref: "#/components/schemas/EventKind"
+        releaseName:
+          type: string
+        quality:
+          type: string
+          description: The id of the quality of the release or of the file.
+        indexer:
+          type: string
+        downloadClient:
+          type: string
+        message:
+          type: string
+          description: "What happened: a path, a reason."
+        at:
+          type: string
+          format: date-time
+    EventPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/Event"
+        nextCursor:
+          type: string
+          description: Pass it as `cursor` to get the next page; absent on the last one.
     GrabRequest:
       type: object
       required: [releaseId]

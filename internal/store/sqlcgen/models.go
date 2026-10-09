@@ -44,6 +44,19 @@ type DownloadClient struct {
 	SeriesCategory string
 }
 
+type Event struct {
+	ID                 int64
+	MediaID            int64
+	UnitID             sql.NullInt64
+	Kind               string
+	ReleaseName        string
+	Quality            string
+	IndexerName        string
+	DownloadClientName string
+	Message            string
+	At                 int64
+}
+
 type FileOperation struct {
 	ID          int64
 	Kind        string

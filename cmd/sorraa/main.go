@@ -146,6 +146,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Blocklist:       app.NewBlocklist(db),
 		Importer:        importer,
 		PathMappings:    app.NewPathMappings(db),
+		History:         app.NewHistory(db),
 	}
 
 	mux := http.NewServeMux()

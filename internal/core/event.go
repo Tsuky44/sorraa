@@ -1,0 +1,64 @@
+package core
+
+import "time"
+
+// EventKind names what happened to a media.
+type EventKind string
+
+// The kinds of event of the history of a media (EF-41).
+const (
+	// EventSearched: an automatic search ran and found nothing to take;
+	// Message says what it was for.
+	EventSearched EventKind = "searched"
+	// EventGrabbed: a release was handed to a download client.
+	EventGrabbed EventKind = "grabbed"
+	// EventImported: a downloaded file was brought into the library;
+	// Message is where.
+	EventImported EventKind = "imported"
+	// EventUpgraded: a downloaded file replaced the one the version held,
+	// which went to the trash; Message is where the new one is.
+	EventUpgraded EventKind = "upgraded"
+	// EventDownloadFailed: a download failed or was given up on; its
+	// release is on the blocklist. Message says why.
+	EventDownloadFailed EventKind = "download_failed"
+	// EventImportFailed: a completed download could not be brought into
+	// the library. Message says why.
+	EventImportFailed EventKind = "import_failed"
+)
+
+// Event is one line of the history of a media: what was searched, grabbed,
+// imported, upgraded, and what went wrong.
+type Event struct {
+	ID      int64
+	MediaID int64
+	// MediaTitle is the title of the media, for whoever lists events.
+	MediaTitle string
+	// UnitID is the film, season or episode the event is about; 0 for
+	// the whole media.
+	UnitID int64
+	Kind   EventKind
+	// ReleaseName, Quality, Indexer and DownloadClient say what release
+	// the event is about, when it is about one.
+	ReleaseName    string
+	Quality        Quality
+	Indexer        string
+	DownloadClient string
+	// Message says what happened: a path, a reason.
+	Message string
+	At      time.Time
+}
+
+// Event returns the line of history a grab stands for, of the kind and
+// with the message given.
+func (g Grab) Event(kind EventKind, message string, at time.Time) Event {
+	return Event{
+		MediaID:        g.MediaID,
+		UnitID:         g.UnitID,
+		Kind:           kind,
+		ReleaseName:    g.ReleaseName,
+		Indexer:        g.Indexer,
+		DownloadClient: g.DownloadClient,
+		Message:        message,
+		At:             at,
+	}
+}

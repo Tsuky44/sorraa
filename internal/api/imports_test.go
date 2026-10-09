@@ -124,6 +124,36 @@ func TestACompletedDownloadIsImported(t *testing.T) {
 		t.Errorf("import again: status %d, body %v; want 409 grab_not_importable", resp.StatusCode, problem)
 	}
 
+	// The history of the film tells it all, the latest first.
+	_, history := call(t, srv, http.MethodGet, "/api/v1/events?mediaId=1", "")
+	events, _ := history["items"].([]any)
+	var kinds []string
+	for _, item := range events {
+		event, _ := item.(map[string]any)
+		kinds = append(kinds, event["kind"].(string))
+	}
+	if want := []string{"imported", "import_failed", "grabbed"}; !reflect.DeepEqual(kinds, want) {
+		t.Fatalf("history = %v, want %v", kinds, want)
+	}
+	wantImported := map[string]any{
+		"id": 3.0, "mediaId": 1.0, "mediaTitle": "The Matrix", "unitId": 1.0, "kind": "imported",
+		"releaseName": "The.Matrix.1999.1080p.BluRay.x264-FILE", "quality": "bluray-1080p", "indexer": "Tracker", "downloadClient": "qBit",
+		"message": name, "at": "2026-10-09T10:00:00Z",
+	}
+	if !reflect.DeepEqual(events[0], wantImported) {
+		t.Errorf("latest event = %v\nwant %v", events[0], wantImported)
+	}
+	if failed, _ := events[1].(map[string]any); !strings.Contains(failed["message"].(string), "path mapping") {
+		t.Errorf("the failed import says %v, want why", failed["message"])
+	}
+	_, page := call(t, srv, http.MethodGet, "/api/v1/events?limit=1", "")
+	if items, _ := page["items"].([]any); len(items) != 1 || page["nextCursor"] == nil {
+		t.Errorf("GET events, one at a time = %v; want one event and a cursor", page)
+	}
+	if resp, problem := call(t, srv, http.MethodGet, "/api/v1/events?limit=500", ""); resp.StatusCode != http.StatusBadRequest || problem["code"] != "invalid_request" {
+		t.Errorf("GET events, too many: status %d, body %v; want 400", resp.StatusCode, problem)
+	}
+
 	tests := []struct {
 		name       string
 		method     string

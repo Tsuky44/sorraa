@@ -16,6 +16,65 @@ type Importer interface {
 	SetSettings(ctx context.Context, settings app.ImportSettings) (app.ImportSettings, error)
 }
 
+// History is the port to the history use case.
+type History interface {
+	List(ctx context.Context, mediaID, beforeID int64, limit int) (app.EventPage, error)
+}
+
+func (s *server) ListEvents(ctx context.Context, request apigen.ListEventsRequestObject) (apigen.ListEventsResponseObject, error) {
+	beforeID, err := decodeCursor(request.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	var (
+		mediaID int64
+		limit   int
+	)
+	if request.Params.MediaId != nil {
+		mediaID = *request.Params.MediaId
+		if mediaID <= 0 {
+			return nil, fmt.Errorf("%w: mediaId must be at least 1", core.ErrInvalid)
+		}
+	}
+	if request.Params.Limit != nil {
+		limit = *request.Params.Limit
+		if limit == 0 {
+			return nil, fmt.Errorf("%w: limit must be at least 1", core.ErrInvalid)
+		}
+	}
+
+	page, err := s.History.List(ctx, mediaID, beforeID, limit)
+	if err != nil {
+		return nil, err
+	}
+
+	response := apigen.ListEvents200JSONResponse{Items: make([]apigen.Event, 0, len(page.Items))}
+	for _, event := range page.Items {
+		out := apigen.Event{
+			Id:             event.ID,
+			MediaId:        event.MediaID,
+			MediaTitle:     event.MediaTitle,
+			Kind:           apigen.EventKind(event.Kind),
+			ReleaseName:    optional(event.ReleaseName),
+			Quality:        optional(string(event.Quality)),
+			Indexer:        optional(event.Indexer),
+			DownloadClient: optional(event.DownloadClient),
+			Message:        optional(event.Message),
+			At:             event.At,
+		}
+		if event.UnitID != 0 {
+			out.UnitId = &event.UnitID
+		}
+		response.Items = append(response.Items, out)
+	}
+	if page.NextBeforeID != 0 {
+		cursor := encodeCursor(page.NextBeforeID)
+		response.NextCursor = &cursor
+	}
+
+	return response, nil
+}
+
 // PathMappings is the port to the path mapping use cases.
 type PathMappings interface {
 	List(ctx context.Context) ([]core.PathMapping, error)

@@ -48,6 +48,8 @@ type ImportStore interface {
 	// MediaFilesAt counts the units whose file is at a path of a root
 	// folder.
 	MediaFilesAt(ctx context.Context, rootFolderID int64, path string) (int, error)
+	// RecordEvent adds an event to the history of its media (EF-41).
+	RecordEvent(ctx context.Context, event core.Event) error
 }
 
 // SettingStore is the port to the settings there is one value of.
@@ -81,6 +83,8 @@ type ImportedFile struct {
 	// Replaced is where the file it replaced went, in the trash of the
 	// root folder; empty when it replaced nothing.
 	Replaced string
+	// Quality is the quality of the file.
+	Quality core.Quality
 }
 
 // ImportResult is the outcome of an import.
@@ -268,9 +272,22 @@ func (i *Importer) Import(ctx context.Context, grabID int64) (ImportResult, erro
 	if reason != "" {
 		grab.Status, grab.Message = core.GrabImportFailed, reason
 		i.logger.WarnContext(ctx, "import failed", "grab_id", grab.ID, "release", grab.ReleaseName, "reason", reason)
+		i.record(ctx, grab.Event(core.EventImportFailed, reason, grab.UpdatedAt))
 	} else {
 		grab.Status, grab.Message = core.GrabImported, ""
 		i.logger.InfoContext(ctx, "download imported", "grab_id", grab.ID, "release", grab.ReleaseName, "files", len(result.Imported))
+	}
+	for _, imported := range result.Imported {
+		kind := core.EventImported
+		if imported.Replaced != "" {
+			kind = core.EventUpgraded
+		}
+		event := grab.Event(kind, imported.Path, grab.UpdatedAt)
+		event.Quality = imported.Quality
+		if len(imported.Units) > 0 {
+			event.UnitID = imported.Units[0].ID
+		}
+		i.record(ctx, event)
 	}
 	if updateErr := i.store.UpdateGrabState(context.WithoutCancel(ctx), grab); updateErr != nil {
 		return ImportResult{}, errors.Join(err, fmt.Errorf("import grab %d: %w", grabID, updateErr))
@@ -281,6 +298,14 @@ func (i *Importer) Import(ctx context.Context, grabID int64) (ImportResult, erro
 	}
 
 	return result, nil
+}
+
+// record adds an event to the history; failing to write it never undoes
+// what happened.
+func (i *Importer) record(ctx context.Context, event core.Event) {
+	if err := i.store.RecordEvent(context.WithoutCancel(ctx), event); err != nil {
+		i.logger.WarnContext(ctx, "event not recorded", "media_id", event.MediaID, "kind", string(event.Kind), "error", err)
+	}
 }
 
 // run does the import. reason is why it could not be done, for what its
@@ -415,7 +440,7 @@ func (i *Importer) place(
 	if media.Kind == core.MediaKindSeries {
 		destination = settings.Naming.EpisodePath(media, match.Units, facts)
 	}
-	imported := ImportedFile{Path: destination, Units: match.Units}
+	imported := ImportedFile{Path: destination, Units: match.Units, Quality: info.Quality()}
 
 	// The files this one replaces, by where they are.
 	var replaced []string

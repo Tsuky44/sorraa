@@ -5,6 +5,7 @@ import { type Grab, failGrab, importGrab, listBlockedReleases, listGrabs, unbloc
 import { fill } from '../decision'
 import { formatDateTime, t } from '../i18n'
 import { Page } from '../layout/Layout'
+import { HistorySection } from './HistorySection'
 import { formatDuration, formatSize, percent } from '../search'
 import { problemText } from './problem'
 
@@ -199,6 +200,7 @@ export function ActivityPage() {
           </div>
         )}
       </section>
+      <HistorySection />
     </Page>
   )
 }

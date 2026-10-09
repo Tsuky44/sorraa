@@ -255,6 +255,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the history
+         * @description What happened to the media of the library: what was searched,
+         *     grabbed, imported, upgraded, and what went wrong.
+         */
+        get: operations["listEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/grabs": {
         parameters: {
             query?: never;
@@ -1168,6 +1189,45 @@ export interface components {
             grab: components["schemas"]["Grab"];
             imported: components["schemas"]["ImportedFile"][];
             skipped: components["schemas"]["SkippedFile"][];
+        };
+        /**
+         * @description `searched`: an automatic search found nothing to take. `grabbed`: a
+         *     release was handed to a download client. `imported`: a downloaded
+         *     file was brought into the library (`message` is where).
+         *     `upgraded`: it replaced the file the version held, which went to
+         *     the trash. `download_failed`: a download failed or was given up on
+         *     and its release is on the blocklist. `import_failed`: a completed
+         *     download could not be brought into the library. For the last two
+         *     `message` says why.
+         * @enum {string}
+         */
+        EventKind: "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed";
+        Event: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            mediaId: number;
+            mediaTitle: string;
+            /**
+             * Format: int64
+             * @description The film, season or episode the event is about; absent for the whole media.
+             */
+            unitId?: number;
+            kind: components["schemas"]["EventKind"];
+            releaseName?: string;
+            /** @description The id of the quality of the release or of the file. */
+            quality?: string;
+            indexer?: string;
+            downloadClient?: string;
+            /** @description What happened: a path, a reason. */
+            message?: string;
+            /** Format: date-time */
+            at: string;
+        };
+        EventPage: {
+            items: components["schemas"]["Event"][];
+            /** @description Pass it as `cursor` to get the next page; absent on the last one. */
+            nextCursor?: string;
         };
         GrabRequest: {
             /** @description The `id` of a release found by a search. */
@@ -2091,6 +2151,34 @@ export interface operations {
                 };
             };
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listEvents: {
+        parameters: {
+            query?: {
+                /** @description Only the history of this media. */
+                mediaId?: number;
+                /** @description The `nextCursor` of the previous page. */
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the history, the latest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPage"];
+                };
+            };
+            400: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
