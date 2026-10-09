@@ -67,10 +67,12 @@ func (m Media) Refresh(meta TitleMetadata) (Media, []Change, error) {
 
 	var changes []Change
 	if m.Title != fresh.Title || m.OriginalTitle != fresh.OriginalTitle || m.Year != fresh.Year ||
+		m.OriginalLanguage != fresh.OriginalLanguage ||
 		m.Overview != fresh.Overview || m.PosterPath != fresh.PosterPath {
 		changes = append(changes, Change{Kind: ChangeDetailsUpdated})
 	}
 	m.Title, m.OriginalTitle, m.Year = fresh.Title, fresh.OriginalTitle, fresh.Year
+	m.OriginalLanguage = fresh.OriginalLanguage
 	m.Overview, m.PosterPath = fresh.Overview, fresh.PosterPath
 
 	known := make(map[unitKey]Unit, len(m.Units))

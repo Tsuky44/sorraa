@@ -11,7 +11,7 @@ import (
 
 // Releases is the port to the release use cases.
 type Releases interface {
-	Evaluate(ctx context.Context, name string, profileID int64, held *core.HeldFile) (app.ReleaseEvaluation, error)
+	Evaluate(ctx context.Context, request app.EvaluationRequest) (app.ReleaseEvaluation, error)
 }
 
 func (s *server) EvaluateRelease(ctx context.Context, request apigen.EvaluateReleaseRequestObject) (apigen.EvaluateReleaseResponseObject, error) {
@@ -30,7 +30,12 @@ func (s *server) EvaluateRelease(ctx context.Context, request apigen.EvaluateRel
 		}
 	}
 
-	evaluation, err := s.Releases.Evaluate(ctx, request.Body.Name, request.Body.QualityProfileId, held)
+	evaluated := app.EvaluationRequest{Name: request.Body.Name, ProfileID: request.Body.QualityProfileId, Held: held}
+	if request.Body.OriginalLanguage != nil {
+		evaluated.OriginalLanguage = *request.Body.OriginalLanguage
+	}
+
+	evaluation, err := s.Releases.Evaluate(ctx, evaluated)
 	if err != nil {
 		return nil, err
 	}

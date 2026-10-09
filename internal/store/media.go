@@ -24,13 +24,15 @@ func (s *Store) CreateMedia(ctx context.Context, media core.Media) (core.Media, 
 			Kind:          string(media.Kind),
 			Title:         media.Title,
 			OriginalTitle: media.OriginalTitle,
-			Year:          int64(media.Year),
-			Overview:      media.Overview,
-			PosterPath:    media.PosterPath,
-			TmdbID:        media.TMDBID,
-			Monitored:     boolToInt(media.Monitored),
-			AddedAt:       media.AddedAt.Unix(),
-			RefreshedAt:   media.RefreshedAt.Unix(),
+
+			OriginalLanguage: media.OriginalLanguage,
+			Year:             int64(media.Year),
+			Overview:         media.Overview,
+			PosterPath:       media.PosterPath,
+			TmdbID:           media.TMDBID,
+			Monitored:        boolToInt(media.Monitored),
+			AddedAt:          media.AddedAt.Unix(),
+			RefreshedAt:      media.RefreshedAt.Unix(),
 		})
 		if isUniqueViolation(err) {
 			return core.ErrMediaExists
@@ -125,11 +127,13 @@ func (s *Store) UpdateMedia(ctx context.Context, media core.Media) (core.Media, 
 		changed, err := q.UpdateMediaDetails(ctx, sqlcgen.UpdateMediaDetailsParams{
 			Title:         media.Title,
 			OriginalTitle: media.OriginalTitle,
-			Year:          int64(media.Year),
-			Overview:      media.Overview,
-			PosterPath:    media.PosterPath,
-			RefreshedAt:   media.RefreshedAt.Unix(),
-			ID:            media.ID,
+
+			OriginalLanguage: media.OriginalLanguage,
+			Year:             int64(media.Year),
+			Overview:         media.Overview,
+			PosterPath:       media.PosterPath,
+			RefreshedAt:      media.RefreshedAt.Unix(),
+			ID:               media.ID,
 		})
 		if err != nil {
 			return fmt.Errorf("update media %d: %w", media.ID, err)
@@ -310,13 +314,15 @@ func withChildren(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Media) (c
 		Kind:          core.MediaKind(row.Kind),
 		Title:         row.Title,
 		OriginalTitle: row.OriginalTitle,
-		Year:          int(row.Year),
-		Overview:      row.Overview,
-		PosterPath:    row.PosterPath,
-		TMDBID:        row.TmdbID,
-		Monitored:     row.Monitored != 0,
-		AddedAt:       time.Unix(row.AddedAt, 0).UTC(),
-		RefreshedAt:   time.Unix(row.RefreshedAt, 0).UTC(),
+
+		OriginalLanguage: row.OriginalLanguage,
+		Year:             int(row.Year),
+		Overview:         row.Overview,
+		PosterPath:       row.PosterPath,
+		TMDBID:           row.TmdbID,
+		Monitored:        row.Monitored != 0,
+		AddedAt:          time.Unix(row.AddedAt, 0).UTC(),
+		RefreshedAt:      time.Unix(row.RefreshedAt, 0).UTC(),
 	}
 
 	units, err := q.ListUnitsByMedia(ctx, row.ID)

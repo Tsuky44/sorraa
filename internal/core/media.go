@@ -55,6 +55,9 @@ type Media struct {
 	Kind          MediaKind
 	Title         string
 	OriginalTitle string
+	// OriginalLanguage is the ISO 639-1 code of the language the title was
+	// made in, or empty when unknown.
+	OriginalLanguage string
 	// Year is the release year, or 0 when unknown.
 	Year       int
 	Overview   string
@@ -177,8 +180,10 @@ type TitleMetadata struct {
 	TMDBID        int64
 	Title         string
 	OriginalTitle string
-	Overview      string
-	PosterPath    string
+	// OriginalLanguage is an ISO 639-1 code, or empty when unknown.
+	OriginalLanguage string
+	Overview         string
+	PosterPath       string
 	// ReleaseDate is the release of a film or the first airing of a series;
 	// the zero time when the source has none.
 	ReleaseDate time.Time
@@ -239,15 +244,17 @@ func NewMedia(meta TitleMetadata, now time.Time) (Media, error) {
 		Kind:          meta.Kind,
 		Title:         title,
 		OriginalTitle: strings.TrimSpace(meta.OriginalTitle),
-		Year:          year,
-		Overview:      meta.Overview,
-		PosterPath:    meta.PosterPath,
-		TMDBID:        meta.TMDBID,
-		Monitored:     true,
-		AddedAt:       now.UTC(),
-		RefreshedAt:   now.UTC(),
-		Units:         units,
-		Versions:      []Version{{Name: DefaultVersionName}},
+
+		OriginalLanguage: strings.ToLower(strings.TrimSpace(meta.OriginalLanguage)),
+		Year:             year,
+		Overview:         meta.Overview,
+		PosterPath:       meta.PosterPath,
+		TMDBID:           meta.TMDBID,
+		Monitored:        true,
+		AddedAt:          now.UTC(),
+		RefreshedAt:      now.UTC(),
+		Units:            units,
+		Versions:         []Version{{Name: DefaultVersionName}},
 	}, nil
 }
 

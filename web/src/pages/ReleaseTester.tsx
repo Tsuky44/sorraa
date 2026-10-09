@@ -14,10 +14,12 @@ export function ReleaseTester() {
   const [profileId, setProfileId] = useState<number>()
   const [heldQuality, setHeldQuality] = useState('')
   const [heldLanguage, setHeldLanguage] = useState('')
+  const [originalLanguage, setOriginalLanguage] = useState('')
   const nameId = useId()
   const profileFieldId = useId()
   const heldId = useId()
   const heldLanguageId = useId()
+  const originalId = useId()
   const profiles = useQuery({ queryKey: QUALITY_PROFILES, queryFn: listQualityProfiles })
   const qualities = useQuery({ queryKey: ['qualities'], queryFn: listQualities, staleTime: Infinity })
   const evaluate = useMutation({ mutationFn: evaluateRelease })
@@ -32,6 +34,7 @@ export function ReleaseTester() {
     evaluate.mutate({
       name: name.trim(),
       qualityProfileId: chosen,
+      ...(originalLanguage === '' ? {} : { originalLanguage }),
       ...(heldQuality === '' ? {} : { heldQuality, heldLanguages: heldLanguage === '' ? [] : [heldLanguage] }),
     })
   }
@@ -67,6 +70,18 @@ export function ReleaseTester() {
               </option>
             ))}
           </select>
+        </div>
+        <div className="field">
+          <label htmlFor={originalId}>{t('tester.original')}</label>
+          <select id={originalId} value={originalLanguage} onChange={event => setOriginalLanguage(event.target.value)}>
+            <option value="">{t('tester.held.language.unknown')}</option>
+            {LANGUAGES.map(code => (
+              <option key={code} value={code}>
+                {languageName(code)}
+              </option>
+            ))}
+          </select>
+          <span className="meta">{t('tester.original.hint')}</span>
         </div>
         <div className="field">
           <label htmlFor={heldId}>{t('tester.held')}</label>

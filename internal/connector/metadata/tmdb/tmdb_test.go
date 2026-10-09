@@ -151,10 +151,10 @@ func TestTitle(t *testing.T) {
 				Kind:          core.MediaKindMovie,
 				TMDBID:        603,
 				Title:         "The Matrix",
-				OriginalTitle: "The Matrix",
-				Overview:      "A hacker learns that the world he lives in is a simulation and joins the people fighting it.",
-				PosterPath:    "/poster603.jpg",
-				ReleaseDate:   date(1999, 3, 31),
+				OriginalTitle: "The Matrix", OriginalLanguage: "en",
+				Overview:    "A hacker learns that the world he lives in is a simulation and joins the people fighting it.",
+				PosterPath:  "/poster603.jpg",
+				ReleaseDate: date(1999, 3, 31),
 			},
 		},
 		{
@@ -165,10 +165,10 @@ func TestTitle(t *testing.T) {
 				Kind:          core.MediaKindSeries,
 				TMDBID:        1396,
 				Title:         "Breaking Bad",
-				OriginalTitle: "Breaking Bad",
-				Overview:      "A chemistry teacher diagnosed with cancer starts making methamphetamine to provide for his family.",
-				PosterPath:    "/poster1396.jpg",
-				ReleaseDate:   date(2008, 1, 20),
+				OriginalTitle: "Breaking Bad", OriginalLanguage: "en",
+				Overview:    "A chemistry teacher diagnosed with cancer starts making methamphetamine to provide for his family.",
+				PosterPath:  "/poster1396.jpg",
+				ReleaseDate: date(2008, 1, 20),
 				Seasons: []core.SeasonMetadata{
 					{Number: 0, Title: "Specials", ReleaseDate: date(2009, 2, 17), Episodes: []core.EpisodeMetadata{
 						{Number: 1, Title: "Good Cop / Bad Cop", ReleaseDate: date(2009, 2, 17)},
@@ -252,12 +252,12 @@ func TestSearch(t *testing.T) {
 			query: "the matrix",
 			want: []core.TitleMetadata{
 				{
-					Kind: core.MediaKindMovie, TMDBID: 603, Title: "The Matrix", OriginalTitle: "The Matrix",
+					Kind: core.MediaKindMovie, TMDBID: 603, Title: "The Matrix", OriginalTitle: "The Matrix", OriginalLanguage: "en",
 					Overview:    "A hacker learns that the world he lives in is a simulation and joins the people fighting it.",
 					PosterPath:  "/poster603.jpg",
 					ReleaseDate: date(1999, 3, 31),
 				},
-				{Kind: core.MediaKindMovie, TMDBID: 624860, Title: "The Matrix Resurrections", OriginalTitle: "The Matrix Resurrections"},
+				{Kind: core.MediaKindMovie, TMDBID: 624860, Title: "The Matrix Resurrections", OriginalTitle: "The Matrix Resurrections", OriginalLanguage: "en"},
 			},
 		},
 		{
@@ -265,7 +265,7 @@ func TestSearch(t *testing.T) {
 			kind:  core.MediaKindSeries,
 			query: "breaking",
 			want: []core.TitleMetadata{{
-				Kind: core.MediaKindSeries, TMDBID: 1396, Title: "Breaking Bad", OriginalTitle: "Breaking Bad",
+				Kind: core.MediaKindSeries, TMDBID: 1396, Title: "Breaking Bad", OriginalTitle: "Breaking Bad", OriginalLanguage: "en",
 				Overview:    "A chemistry teacher diagnosed with cancer starts making methamphetamine to provide for his family.",
 				PosterPath:  "/poster1396.jpg",
 				ReleaseDate: date(2008, 1, 20),

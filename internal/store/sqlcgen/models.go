@@ -18,17 +18,18 @@ type Job struct {
 }
 
 type Media struct {
-	ID            int64
-	Kind          string
-	Title         string
-	OriginalTitle string
-	Year          int64
-	Overview      string
-	PosterPath    string
-	TmdbID        int64
-	Monitored     int64
-	AddedAt       int64
-	RefreshedAt   int64
+	ID               int64
+	Kind             string
+	Title            string
+	OriginalTitle    string
+	Year             int64
+	Overview         string
+	PosterPath       string
+	TmdbID           int64
+	Monitored        int64
+	AddedAt          int64
+	RefreshedAt      int64
+	OriginalLanguage string
 }
 
 type QualityProfile struct {

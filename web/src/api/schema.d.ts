@@ -367,6 +367,8 @@ export interface components {
             tmdbId: number;
             title: string;
             originalTitle: string;
+            /** @description The ISO 639-1 code of the language the title was made in; absent when unknown. */
+            originalLanguage?: string;
             /** @description The release year; absent when unknown. */
             year?: number;
             /**
@@ -387,6 +389,8 @@ export interface components {
             kind: components["schemas"]["MediaKind"];
             title: string;
             originalTitle: string;
+            /** @description The ISO 639-1 code of the language the title was made in; absent when unknown. */
+            originalLanguage?: string;
             /** @description The release year; absent when unknown. */
             year?: number;
             overview: string;
@@ -551,6 +555,12 @@ export interface components {
             heldQuality?: string;
             /** @description The revision of what is held, 1 when absent; more for a proper or a repack. */
             heldRevision?: number;
+            /**
+             * @description The ISO 639-1 code of the language the title was made in. A
+             *     release or a held file that states no language is taken to be in
+             *     it; without it, such a release counts as another language.
+             */
+            originalLanguage?: string;
             /** @description The audio languages of what is held, as ISO 639-1 codes, and `multi`. */
             heldLanguages?: string[];
         };

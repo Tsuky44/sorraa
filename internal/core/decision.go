@@ -128,7 +128,21 @@ type Decision struct {
 // language replaces a file that is not, whatever their qualities, and a file
 // in a wanted language is never replaced by a release that is not. Between
 // two that stand the same, the quality decides.
-func Decide(profile QualityProfile, release ReleaseInfo, held *HeldFile) Decision {
+//
+// originalLanguage is the ISO 639-1 code of the language the title was made
+// in, or empty when unknown: a release or a file that states no language is
+// taken to be in it.
+func Decide(profile QualityProfile, release ReleaseInfo, held *HeldFile, originalLanguage string) Decision {
+	// spoken returns the languages to go by: those stated or, when none
+	// is, the original one.
+	spoken := func(stated []string) []string {
+		if len(stated) == 0 && originalLanguage != "" {
+			return []string{originalLanguage}
+		}
+
+		return stated
+	}
+
 	quality := release.Quality()
 	decision := Decision{
 		Quality:      quality,
@@ -146,7 +160,7 @@ func Decide(profile QualityProfile, release ReleaseInfo, held *HeldFile) Decisio
 		reject(Rejection{Reason: RejectQualityNotAccepted, Quality: quality})
 	}
 
-	wanted := profile.wantsLanguages(release.Languages)
+	wanted := profile.wantsLanguages(spoken(release.Languages))
 	if len(profile.Languages) > 0 {
 		decision.Language = LanguageOther
 		if wanted {
@@ -165,7 +179,7 @@ func Decide(profile QualityProfile, release ReleaseInfo, held *HeldFile) Decisio
 	if held != nil {
 		// A proper or a repack of the quality held replaces it.
 		revised := quality == held.Quality && release.Revision > held.Revision
-		heldWanted := profile.wantsLanguages(held.Languages)
+		heldWanted := profile.wantsLanguages(spoken(held.Languages))
 		switch {
 		case !profile.UpgradesAllowed:
 			reject(Rejection{Reason: RejectUpgradesNotAllowed, Quality: held.Quality})

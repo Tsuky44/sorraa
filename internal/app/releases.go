@@ -38,11 +38,23 @@ func NewReleases(profiles ProfileReader) *Releases {
 	return &Releases{profiles: profiles}
 }
 
+// EvaluationRequest is a release name to weigh against a quality profile.
+type EvaluationRequest struct {
+	Name      string
+	ProfileID int64
+	// Held is what the version already holds, or nil.
+	Held *core.HeldFile
+	// OriginalLanguage is the ISO 639-1 code of the language the title was
+	// made in, or empty when unknown.
+	OriginalLanguage string
+}
+
 // Evaluate reads a release name and decides whether a version using the
-// given quality profile would take it, holding held or, with nil, nothing.
-// Nothing is searched, grabbed or stored: it shows how a choice is made.
-func (r *Releases) Evaluate(ctx context.Context, name string, profileID int64, held *core.HeldFile) (ReleaseEvaluation, error) {
-	name = strings.TrimSpace(name)
+// given quality profile would take it. Nothing is searched, grabbed or
+// stored: it shows how a choice is made.
+func (r *Releases) Evaluate(ctx context.Context, request EvaluationRequest) (ReleaseEvaluation, error) {
+	name, profileID, held := strings.TrimSpace(request.Name), request.ProfileID, request.Held
+	original := strings.ToLower(strings.TrimSpace(request.OriginalLanguage))
 	if length := utf8.RuneCountInString(name); length == 0 || length > MaxReleaseNameLength {
 		return ReleaseEvaluation{}, fmt.Errorf("%w: a release name is 1 to %d characters long", core.ErrInvalid, MaxReleaseNameLength)
 	}
@@ -59,7 +71,7 @@ func (r *Releases) Evaluate(ctx context.Context, name string, profileID int64, h
 
 	release := ReadReleaseName(name)
 
-	return ReleaseEvaluation{Release: release, Decision: core.Decide(profile, release, held)}, nil
+	return ReleaseEvaluation{Release: release, Decision: core.Decide(profile, release, held, original)}, nil
 }
 
 // ReadReleaseName reads what the name of a release says, in the terms of the

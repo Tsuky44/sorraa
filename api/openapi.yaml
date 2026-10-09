@@ -669,6 +669,9 @@ components:
           type: string
         originalTitle:
           type: string
+        originalLanguage:
+          type: string
+          description: The ISO 639-1 code of the language the title was made in; absent when unknown.
         year:
           type: integer
           description: The release year; absent when unknown.
@@ -704,6 +707,9 @@ components:
           type: string
         originalTitle:
           type: string
+        originalLanguage:
+          type: string
+          description: The ISO 639-1 code of the language the title was made in; absent when unknown.
         year:
           type: integer
           description: The release year; absent when unknown.
@@ -963,6 +969,12 @@ components:
           type: integer
           minimum: 1
           description: The revision of what is held, 1 when absent; more for a proper or a repack.
+        originalLanguage:
+          type: string
+          description: |
+            The ISO 639-1 code of the language the title was made in. A
+            release or a held file that states no language is taken to be in
+            it; without it, such a release counts as another language.
         heldLanguages:
           type: array
           description: The audio languages of what is held, as ISO 639-1 codes, and `multi`.

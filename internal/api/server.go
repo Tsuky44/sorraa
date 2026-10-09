@@ -286,8 +286,10 @@ func toTitle(title core.TitleMetadata) apigen.Title {
 		TmdbId:        title.TMDBID,
 		Title:         title.Title,
 		OriginalTitle: title.OriginalTitle,
-		Overview:      title.Overview,
-		PosterPath:    title.PosterPath,
+
+		OriginalLanguage: optional(title.OriginalLanguage),
+		Overview:         title.Overview,
+		PosterPath:       title.PosterPath,
 	}
 	if !title.ReleaseDate.IsZero() {
 		year := title.ReleaseDate.Year()
@@ -304,14 +306,16 @@ func toMedia(media core.Media) apigen.Media {
 		Kind:          apigen.MediaKind(media.Kind),
 		Title:         media.Title,
 		OriginalTitle: media.OriginalTitle,
-		Overview:      media.Overview,
-		PosterPath:    media.PosterPath,
-		TmdbId:        media.TMDBID,
-		Monitored:     media.Monitored,
-		AddedAt:       media.AddedAt,
-		RefreshedAt:   media.RefreshedAt,
-		Units:         make([]apigen.Unit, 0, len(media.Units)),
-		Versions:      make([]apigen.Version, 0, len(media.Versions)),
+
+		OriginalLanguage: optional(media.OriginalLanguage),
+		Overview:         media.Overview,
+		PosterPath:       media.PosterPath,
+		TmdbId:           media.TMDBID,
+		Monitored:        media.Monitored,
+		AddedAt:          media.AddedAt,
+		RefreshedAt:      media.RefreshedAt,
+		Units:            make([]apigen.Unit, 0, len(media.Units)),
+		Versions:         make([]apigen.Version, 0, len(media.Versions)),
 	}
 	if media.Year != 0 {
 		out.Year = &media.Year

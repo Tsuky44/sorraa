@@ -16,6 +16,7 @@ import {
   setVersionQualityProfile,
 } from '../api/client'
 import { formatDate, plural, t } from '../i18n'
+import { languageName } from '../languages'
 import { Icon } from '../layout/Icon'
 import { Page } from '../layout/Layout'
 import { MonitorToggle } from '../layout/Monitored'
@@ -151,6 +152,12 @@ function Summary({
               <VersionLine key={version.id} version={version} folder={folderOf(version.rootFolderId)} onProfile={onProfile} />
             ))}
           </dd>
+          {media.originalLanguage !== undefined && (
+            <>
+              <dt>{t('media.language')}</dt>
+              <dd>{languageName(media.originalLanguage)}</dd>
+            </>
+          )}
           <dt>{t('library.column.added')}</dt>
           <dd>{formatDate(media.addedAt)}</dd>
           <dt>{t('media.refreshed')}</dt>

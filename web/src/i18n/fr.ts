@@ -188,4 +188,8 @@ export const fr: Messages = {
   'settings.profiles.languages.required': 'Attendre la langue visée : ne rien prendre dans une autre langue',
   'settings.profiles.languages.required.short': 'attendue',
   'reject.language_required': 'Le profil attend la langue visée et cette release n’est pas dans cette langue.',
+  'media.language': 'Langue d’origine',
+  'tester.original': 'Langue d’origine du titre',
+  'tester.original.hint':
+    'Une release qui n’annonce aucune langue est supposée dans la langue d’origine du titre.',
 }

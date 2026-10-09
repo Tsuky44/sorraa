@@ -184,4 +184,8 @@ export const en = {
   'settings.profiles.languages.required': 'Wait for the wanted language: take nothing in another language',
   'settings.profiles.languages.required.short': 'required',
   'reject.language_required': 'The profile waits for the wanted language and this release is not in it.',
+  'media.language': 'Original language',
+  'tester.original': 'Original language of the title',
+  'tester.original.hint':
+    'A release that states no language is taken to be in the original language of the title.',
 } as const

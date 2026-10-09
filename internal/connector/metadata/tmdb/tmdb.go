@@ -128,9 +128,11 @@ func (c *Client) Search(ctx context.Context, kind core.MediaKind, query string) 
 			TMDBID:        result.ID,
 			Title:         cmp.Or(result.Title, result.Name),
 			OriginalTitle: cmp.Or(result.OriginalTitle, result.OriginalName),
-			Overview:      result.Overview,
-			PosterPath:    result.PosterPath,
-			ReleaseDate:   parseDate(cmp.Or(result.ReleaseDate, result.FirstAirDate)),
+
+			OriginalLanguage: result.Language,
+			Overview:         result.Overview,
+			PosterPath:       result.PosterPath,
+			ReleaseDate:      parseDate(cmp.Or(result.ReleaseDate, result.FirstAirDate)),
 		})
 	}
 
@@ -144,6 +146,7 @@ type searchResponse struct {
 		Name          string `json:"name"`
 		OriginalTitle string `json:"original_title"`
 		OriginalName  string `json:"original_name"`
+		Language      string `json:"original_language"`
 		Overview      string `json:"overview"`
 		PosterPath    string `json:"poster_path"`
 		ReleaseDate   string `json:"release_date"`
@@ -155,6 +158,7 @@ type movieResponse struct {
 	ID            int64  `json:"id"`
 	Title         string `json:"title"`
 	OriginalTitle string `json:"original_title"`
+	Language      string `json:"original_language"`
 	Overview      string `json:"overview"`
 	PosterPath    string `json:"poster_path"`
 	ReleaseDate   string `json:"release_date"`
@@ -171,9 +175,11 @@ func (c *Client) movie(ctx context.Context, tmdbID int64) (core.TitleMetadata, e
 		TMDBID:        body.ID,
 		Title:         body.Title,
 		OriginalTitle: body.OriginalTitle,
-		Overview:      body.Overview,
-		PosterPath:    body.PosterPath,
-		ReleaseDate:   parseDate(body.ReleaseDate),
+
+		OriginalLanguage: body.Language,
+		Overview:         body.Overview,
+		PosterPath:       body.PosterPath,
+		ReleaseDate:      parseDate(body.ReleaseDate),
 	}, nil
 }
 
@@ -181,6 +187,7 @@ type seriesResponse struct {
 	ID           int64  `json:"id"`
 	Name         string `json:"name"`
 	OriginalName string `json:"original_name"`
+	Language     string `json:"original_language"`
 	Overview     string `json:"overview"`
 	PosterPath   string `json:"poster_path"`
 	FirstAirDate string `json:"first_air_date"`
@@ -214,10 +221,12 @@ func (c *Client) series(ctx context.Context, tmdbID int64) (core.TitleMetadata, 
 		TMDBID:        body.ID,
 		Title:         body.Name,
 		OriginalTitle: body.OriginalName,
-		Overview:      body.Overview,
-		PosterPath:    body.PosterPath,
-		ReleaseDate:   parseDate(body.FirstAirDate),
-		Seasons:       make([]core.SeasonMetadata, 0, len(body.Seasons)),
+
+		OriginalLanguage: body.Language,
+		Overview:         body.Overview,
+		PosterPath:       body.PosterPath,
+		ReleaseDate:      parseDate(body.FirstAirDate),
+		Seasons:          make([]core.SeasonMetadata, 0, len(body.Seasons)),
 	}
 
 	for _, listed := range body.Seasons {

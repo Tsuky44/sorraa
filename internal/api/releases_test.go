@@ -125,3 +125,22 @@ func TestEvaluateAReleaseNameWhenTheLanguageIsRequired(t *testing.T) {
 		t.Errorf("a release with several audio tracks: %v, want it accepted", decision)
 	}
 }
+
+func TestEvaluateAReleaseNameOfATitleMadeInTheWantedLanguage(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	if resp, body := call(t, srv, http.MethodPut, "/api/v1/quality-profiles/1",
+		`{"name":"HD 1080p","qualities":["webdl-1080p"],"languages":["fr"],"languageRequired":true}`); resp.StatusCode != http.StatusOK {
+		t.Fatalf("PUT profile: status %d, body %v", resp.StatusCode, body)
+	}
+
+	// The name states no language: the original one of the title counts.
+	for original, want := range map[string]bool{"fr": true, "en": false} {
+		_, got := call(t, srv, http.MethodPost, "/api/v1/release-evaluations",
+			`{"name":"Lupin.S01E01.1080p.WEB-DL.H.264-GRP","qualityProfileId":1,"originalLanguage":"`+original+`"}`)
+		if decision, _ := got["decision"].(map[string]any); decision["accepted"] != want {
+			t.Errorf("a silent release of a title made in %q: %v, want accepted = %v", original, decision, want)
+		}
+	}
+}
