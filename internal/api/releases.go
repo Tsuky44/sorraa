@@ -57,6 +57,7 @@ func (s *server) SearchReleases(ctx context.Context, request apigen.SearchReleas
 func toFoundRelease(found app.FoundRelease) apigen.FoundRelease {
 	release := found.Release
 	out := apigen.FoundRelease{
+		Id:        found.ID,
 		IndexerId: release.IndexerID,
 		Indexer:   found.Indexer,
 		Protocol:  apigen.DownloadProtocol(release.Protocol),

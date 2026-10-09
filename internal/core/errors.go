@@ -44,6 +44,32 @@ var (
 	// ErrIndexerKeyUnreadable reports an API key that can no longer be
 	// opened: the secret key changed, and the API key has to be entered again.
 	ErrIndexerKeyUnreadable = errors.New("indexer API key cannot be read: enter it again")
+	// ErrDownloadClientNotFound reports a download client that is not
+	// declared.
+	ErrDownloadClientNotFound = errors.New("download client not found")
+	// ErrDownloadClientExists reports a name another download client has.
+	ErrDownloadClientExists = errors.New("download client name already used")
+	// ErrNoDownloadClient reports that no enabled download client speaks
+	// the protocol of a release.
+	ErrNoDownloadClient = errors.New("no download client for this protocol")
+	// ErrDownloadClientUnreachable reports a download client that did not
+	// answer.
+	ErrDownloadClientUnreachable = errors.New("download client unreachable")
+	// ErrDownloadClientUnauthorized reports a download client that refused
+	// the user name and the password.
+	ErrDownloadClientUnauthorized = errors.New("download client refused the credentials")
+	// ErrDownloadClientRejected reports a download client that refused
+	// what it was handed.
+	ErrDownloadClientRejected = errors.New("download client refused the release")
+	// ErrDownloadClientInvalidResponse reports an answer that is not what
+	// the download client is known to give.
+	ErrDownloadClientInvalidResponse = errors.New("download client answered something unexpected")
+	// ErrDownloadClientPasswordUnreadable reports a password that can no
+	// longer be opened: the secret key changed.
+	ErrDownloadClientPasswordUnreadable = errors.New("download client password cannot be read: enter it again")
+	// ErrReleaseExpired reports a found release that is no longer known:
+	// the search has to be made again.
+	ErrReleaseExpired = errors.New("release no longer known: search again")
 	// ErrVersionNotFound reports a version that its media does not have.
 	ErrVersionNotFound = errors.New("version not found")
 	// ErrQualityProfileExists reports a name another quality profile has.

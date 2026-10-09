@@ -308,6 +308,183 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /download-clients:
+    get:
+      operationId: listDownloadClients
+      summary: List the download clients
+      description: |
+        A download client is the program grabbed releases are handed to.
+        Clients are shared by every media. Their password is never returned:
+        `hasPassword` tells whether one is set.
+      tags: [settings]
+      responses:
+        "200":
+          description: The download clients, the one used first first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadClientList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: addDownloadClient
+      summary: Declare a download client
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DownloadClientDraft"
+      responses:
+        "201":
+          description: The download client was declared.
+          headers:
+            Location:
+              description: The URL of the new download client.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadClient"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /download-clients/{downloadClientId}:
+    parameters:
+      - $ref: "#/components/parameters/DownloadClientId"
+    put:
+      operationId: replaceDownloadClient
+      summary: Replace the settings of a download client
+      description: The password stays as it is when `password` is absent; an empty one removes it.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DownloadClientDraft"
+      responses:
+        "200":
+          description: The download client after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadClient"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: removeDownloadClient
+      summary: Forget a download client
+      description: The grabs it was handed keep its name.
+      tags: [settings]
+      responses:
+        "204":
+          description: The download client was forgotten.
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /download-clients/{downloadClientId}/test:
+    parameters:
+      - $ref: "#/components/parameters/DownloadClientId"
+    post:
+      operationId: testDownloadClient
+      summary: Log into a download client
+      description: |
+        Proves the address and the credentials of a download client. A
+        client that fails the test is an outcome, answered with 200:
+        `failure` names why.
+      tags: [settings]
+      responses:
+        "200":
+          description: The outcome of the test.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadClientTest"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /grabs:
+    get:
+      operationId: listGrabs
+      summary: List the releases that were grabbed
+      tags: [releases]
+      parameters:
+        - name: mediaId
+          in: query
+          description: Only the grabs of this media.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: cursor
+          in: query
+          description: The `nextCursor` of the previous page.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: A page of grabs, the latest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrabPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: grabRelease
+      summary: Take a release a search found
+      description: |
+        Hands a release to the enabled download client of its protocol that
+        is used first, filed under the category of the kind of media. The
+        release is named by the `id` a search gave it less than half an hour
+        ago. Whether the release was accepted is not looked at: taking one
+        by hand is the caller's decision.
+      tags: [releases]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrabRequest"
+      responses:
+        "201":
+          description: The release was handed to a download client.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Grab"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+        "502":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /indexers:
     get:
       operationId: listIndexers
@@ -827,6 +1004,14 @@ paths:
           $ref: "#/components/responses/Problem"
 components:
   parameters:
+    DownloadClientId:
+      name: downloadClientId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
     IndexerId:
       name: indexerId
       in: path
@@ -1120,6 +1305,194 @@ components:
         states. `name`: a regular expression matched against the name of the
         release, whatever the case.
       enum: [source, resolution, video_codec, audio_codec, hdr, language, group, edition, name]
+    DownloadClientKind:
+      type: string
+      enum: [qbittorrent]
+    DownloadClientFailure:
+      type: string
+      description: |
+        Why a download client could not be used: `unreachable` (no answer),
+        `unauthorized` (it refused the user name and the password),
+        `rejected` (it refused what it was handed), `invalid_response` (not
+        the program it is said to be), `password_unreadable` (the stored
+        password can no longer be opened and has to be entered again).
+      enum: [unreachable, unauthorized, rejected, invalid_response, password_unreadable]
+    DownloadClient:
+      type: object
+      required: [id, name, kind, protocol, url, username, hasPassword, enabled, priority, movieCategory, seriesCategory]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        kind:
+          $ref: "#/components/schemas/DownloadClientKind"
+        protocol:
+          $ref: "#/components/schemas/DownloadProtocol"
+        url:
+          type: string
+          description: The address of the web interface of the client.
+        username:
+          type: string
+        hasPassword:
+          type: boolean
+          description: Whether a password is set. The password itself is never returned.
+        enabled:
+          type: boolean
+        priority:
+          type: integer
+          description: Among the clients of one protocol, 1 is used first.
+        movieCategory:
+          type: string
+          description: What the client files films under.
+        seriesCategory:
+          type: string
+          description: What the client files series under.
+    DownloadClientDraft:
+      type: object
+      required: [name, kind, url]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        kind:
+          $ref: "#/components/schemas/DownloadClientKind"
+        url:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: The http or https address of the web interface, without credentials.
+        username:
+          type: string
+          maxLength: 200
+        password:
+          type: string
+          maxLength: 200
+          writeOnly: true
+          description: Stored encrypted. Absent keeps the password there is; empty removes it.
+        enabled:
+          type: boolean
+          description: True when absent.
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 50
+          description: 1 when absent.
+        movieCategory:
+          type: string
+          maxLength: 100
+          description: "`sorraa-movies` when absent or empty."
+        seriesCategory:
+          type: string
+          maxLength: 100
+          description: "`sorraa-series` when absent or empty."
+    DownloadClientList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/DownloadClient"
+    DownloadClientTest:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+        failure:
+          $ref: "#/components/schemas/DownloadClientFailure"
+        detail:
+          type: string
+          description: A human-readable explanation of the failure.
+        version:
+          type: string
+          description: The version the client says it is.
+    GrabRequest:
+      type: object
+      required: [releaseId]
+      properties:
+        releaseId:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The `id` of a release found by a search.
+    GrabStatus:
+      type: string
+      description: "`sent`: the release was handed to the download client."
+      enum: [sent]
+    Grab:
+      type: object
+      required:
+        - id
+        - mediaId
+        - versionId
+        - indexerId
+        - indexer
+        - downloadClientId
+        - downloadClient
+        - releaseName
+        - protocol
+        - size
+        - downloadId
+        - status
+        - grabbedAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        mediaId:
+          type: integer
+          format: int64
+        unitId:
+          type: integer
+          format: int64
+          description: The film, season or episode the release was searched for; absent for the whole media.
+        versionId:
+          type: integer
+          format: int64
+        indexerId:
+          type: integer
+          format: int64
+        indexer:
+          type: string
+          description: The name the indexer had.
+        downloadClientId:
+          type: integer
+          format: int64
+        downloadClient:
+          type: string
+          description: The name the download client had.
+        releaseName:
+          type: string
+        protocol:
+          $ref: "#/components/schemas/DownloadProtocol"
+        size:
+          type: integer
+          format: int64
+        downloadId:
+          type: string
+          description: What the download client knows the release by; the info hash of a torrent.
+        status:
+          $ref: "#/components/schemas/GrabStatus"
+        grabbedAt:
+          type: string
+          format: date-time
+    GrabPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/Grab"
+        nextCursor:
+          type: string
+          description: Pass it as `cursor` to get the next page; absent on the last one.
     IndexerProtocol:
       type: string
       enum: [newznab, torznab]
@@ -1489,11 +1862,14 @@ components:
       enum: [usenet, torrent]
     FoundRelease:
       type: object
-      required: [indexerId, indexer, protocol, name, size, release, decision]
+      required: [id, indexerId, indexer, protocol, name, size, release, decision]
       description: |
         A release an indexer offers. Where it is downloaded from is not
         returned: that address often holds the key of the indexer.
       properties:
+        id:
+          type: string
+          description: Names the release for half an hour, to grab it with.
         indexerId:
           type: integer
           format: int64
@@ -1802,6 +2178,12 @@ components:
             - custom_format_exists
             - indexer_not_found
             - indexer_exists
+            - indexer_unavailable
+            - download_client_not_found
+            - download_client_exists
+            - download_client_unavailable
+            - no_download_client
+            - release_expired
             - version_not_found
             - media_exists
             - title_not_found

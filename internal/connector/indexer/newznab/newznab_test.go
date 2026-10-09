@@ -265,3 +265,66 @@ func TestACancelledSearchReportsTheCancellation(t *testing.T) {
 		t.Errorf("Caps() error = %v, want %v", err, context.Canceled)
 	}
 }
+
+func TestFetchTorrent(t *testing.T) {
+	t.Parallel()
+
+	const (
+		torrent = "d8:announce22:http://tracker.example4:infod6:lengthi1e4:name1:aee"
+		magnet  = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=x"
+	)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/file", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(torrent)) })
+	mux.HandleFunc("/moved", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/file", http.StatusFound) })
+	mux.HandleFunc("/magnet", func(w http.ResponseWriter, _ *http.Request) {
+		// What Prowlarr answers for a release that only has a magnet link.
+		w.Header().Set("Location", magnet)
+		w.WriteHeader(http.StatusMovedPermanently)
+	})
+	mux.HandleFunc("/loop", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/loop", http.StatusFound) })
+	mux.HandleFunc("/elsewhere", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", "file:///etc/passwd")
+		w.WriteHeader(http.StatusFound)
+	})
+	mux.HandleFunc("/login", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<html>Please log in</html>")) })
+	mux.HandleFunc("/denied", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) })
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	client := newznab.New(nil)
+	ctx := context.Background()
+
+	for name, address := range map[string]string{"a torrent file": "/file", "a redirect to the file": "/moved"} {
+		got, err := client.FetchTorrent(ctx, srv.URL+address+"?passkey=secret-key")
+		if err != nil || string(got.Data) != torrent || got.Magnet != "" {
+			t.Errorf("FetchTorrent(%s) = %+v, %v; want the file", name, got, err)
+		}
+	}
+	for name, address := range map[string]string{"a magnet link": magnet, "a redirect to a magnet link": srv.URL + "/magnet"} {
+		got, err := client.FetchTorrent(ctx, address)
+		if err != nil || got.Magnet != magnet || got.Data != nil {
+			t.Errorf("FetchTorrent(%s) = %+v, %v; want the magnet link", name, got, err)
+		}
+	}
+
+	for name, tt := range map[string]struct {
+		address string
+		want    error
+	}{
+		"a page instead of a file":       {srv.URL + "/login", core.ErrIndexerInvalidResponse},
+		"a redirect without end":         {srv.URL + "/loop", core.ErrIndexerInvalidResponse},
+		"a redirect out of the web":      {srv.URL + "/elsewhere", core.ErrIndexerInvalidResponse},
+		"an address that is not the web": {"file:///etc/passwd", core.ErrIndexerInvalidResponse},
+		"a refusal":                      {srv.URL + "/denied", core.ErrIndexerUnauthorized},
+		"nothing listening":              {"http://127.0.0.1:1/file", core.ErrIndexerUnreachable},
+	} {
+		_, err := client.FetchTorrent(ctx, tt.address+"?passkey=secret-key")
+		if !errors.Is(err, tt.want) {
+			t.Errorf("FetchTorrent(%s) error = %v, want %v", name, err, tt.want)
+
+			continue
+		}
+		if strings.Contains(err.Error(), "secret-key") || strings.Contains(err.Error(), "://") {
+			t.Errorf("FetchTorrent(%s) error %q carries the address", name, err)
+		}
+	}
+}

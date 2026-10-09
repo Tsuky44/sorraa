@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -39,11 +41,16 @@ type Releases struct {
 	formats  FormatLister
 	media    MediaReader
 	indexers ReleaseSearcher
+	now      func() time.Time
+
+	// found remembers for a while what searches found (ADR 0015).
+	mu    sync.Mutex
+	found map[string]foundEntry
 }
 
 // NewReleases wires the release use cases to their ports.
-func NewReleases(profiles ProfileReader, formats FormatLister, media MediaReader, indexers ReleaseSearcher) *Releases {
-	return &Releases{profiles: profiles, formats: formats, media: media, indexers: indexers}
+func NewReleases(profiles ProfileReader, formats FormatLister, media MediaReader, indexers ReleaseSearcher, now func() time.Time) *Releases {
+	return &Releases{profiles: profiles, formats: formats, media: media, indexers: indexers, now: now, found: map[string]foundEntry{}}
 }
 
 // EvaluationRequest is a release name to weigh against a quality profile.

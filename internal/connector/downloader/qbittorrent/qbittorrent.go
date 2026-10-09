@@ -1,0 +1,219 @@
+// Package qbittorrent hands releases to qBittorrent through its Web API
+// (version 2).
+//
+// No error this package returns carries the password of the client.
+package qbittorrent
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/Tsuky44/sorraa/internal/core"
+)
+
+const (
+	requestTimeout = 30 * time.Second
+	maxBodyBytes   = 1 << 20
+	// sessionCookie is the cookie qBittorrent names a session by.
+	sessionCookie = "SID"
+)
+
+// Client speaks to qBittorrent instances. It keeps no session: each
+// operation logs in, so that a client restarted meanwhile is no concern.
+type Client struct {
+	http *http.Client
+}
+
+// New returns a client; httpClient may be nil.
+func New(httpClient *http.Client) *Client {
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: requestTimeout}
+	}
+
+	return &Client{http: httpClient}
+}
+
+// Test logs in and returns the version qBittorrent says it is.
+//
+// Like Add, it returns an error wrapping core.ErrDownloadClientUnreachable,
+// core.ErrDownloadClientUnauthorized or
+// core.ErrDownloadClientInvalidResponse.
+func (c *Client) Test(ctx context.Context, client core.DownloadClient) (string, error) {
+	session, err := c.login(ctx, client)
+	if err != nil {
+		return "", fmt.Errorf("test download client %q: %w", client.Name, err)
+	}
+	version, err := c.call(ctx, client, session, http.MethodGet, "app/version", "", nil)
+	if err != nil {
+		return "", fmt.Errorf("test download client %q: %w", client.Name, err)
+	}
+	// "v4.6.5", "v5.0.0": anything else is another program answering.
+	if !strings.HasPrefix(version, "v") || len(version) > 40 || strings.ContainsAny(version, "<> \n") {
+		return "", fmt.Errorf("test download client %q: %w: not the version of a qBittorrent", client.Name, core.ErrDownloadClientInvalidResponse)
+	}
+
+	return version, nil
+}
+
+// Add hands a release to qBittorrent, filed under the category of the
+// download. It also returns core.ErrDownloadClientRejected when
+// qBittorrent refuses the torrent.
+func (c *Client) Add(ctx context.Context, client core.DownloadClient, download core.Download) error {
+	session, err := c.login(ctx, client)
+	if err != nil {
+		return fmt.Errorf("add to download client %q: %w", client.Name, err)
+	}
+
+	var form bytes.Buffer
+	writer := multipart.NewWriter(&form)
+	fields := map[string]string{"category": download.Category}
+	if download.File.Magnet != "" {
+		fields["urls"] = download.File.Magnet
+	}
+	for name, value := range fields {
+		if err := writer.WriteField(name, value); err != nil {
+			return fmt.Errorf("add to download client %q: build request: %w", client.Name, err)
+		}
+	}
+	if download.File.Magnet == "" {
+		part, err := writer.CreateFormFile("torrents", "release.torrent")
+		if err == nil {
+			_, err = part.Write(download.File.Data)
+		}
+		if err != nil {
+			return fmt.Errorf("add to download client %q: build request: %w", client.Name, err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		return fmt.Errorf("add to download client %q: build request: %w", client.Name, err)
+	}
+
+	answer, err := c.call(ctx, client, session, http.MethodPost, "torrents/add", writer.FormDataContentType(), &form)
+	if err != nil {
+		return fmt.Errorf("add to download client %q: %w", client.Name, err)
+	}
+	if !strings.HasPrefix(answer, "Ok") {
+		return fmt.Errorf("add to download client %q: %w", client.Name, core.ErrDownloadClientRejected)
+	}
+
+	return nil
+}
+
+// login opens a session and returns its cookie, as the Cookie header to
+// send; empty for a client without user name and password, which lets its
+// callers in without a session.
+func (c *Client) login(ctx context.Context, client core.DownloadClient) (string, error) {
+	if client.Username == "" && client.Password == "" {
+		return "", nil
+	}
+
+	form := url.Values{"username": {client.Username}, "password": {client.Password}}
+	req, err := c.request(ctx, client, http.MethodPost, "auth/login", strings.NewReader(form.Encode()))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	resp, err := c.http.Do(req) //nolint:gosec // calling the address its administrator gave is the purpose
+	if err != nil {
+		return "", transportError(ctx)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+
+	switch {
+	case resp.StatusCode == http.StatusForbidden:
+		// What qBittorrent answers once too many logins failed.
+		return "", fmt.Errorf("%w: it bans this address after too many failed logins", core.ErrDownloadClientUnauthorized)
+	case resp.StatusCode != http.StatusOK:
+		return "", fmt.Errorf("%w: it answered HTTP %d to the login", core.ErrDownloadClientUnreachable, resp.StatusCode)
+	case strings.HasPrefix(string(body), "Fails"):
+		return "", core.ErrDownloadClientUnauthorized
+	}
+	for _, cookie := range resp.Cookies() {
+		if cookie.Name == sessionCookie {
+			return cookie.Name + "=" + cookie.Value, nil
+		}
+	}
+	// Newer versions name the cookie after the port; any cookie of a
+	// successful login is the session.
+	if cookies := resp.Cookies(); len(cookies) > 0 && strings.HasPrefix(string(body), "Ok") {
+		return cookies[0].Name + "=" + cookies[0].Value, nil
+	}
+
+	return "", fmt.Errorf("%w: a login without session", core.ErrDownloadClientInvalidResponse)
+}
+
+// call runs one operation of the API and returns its answer as text.
+func (c *Client) call(
+	ctx context.Context, client core.DownloadClient, session, method, operation, contentType string, body io.Reader,
+) (string, error) {
+	req, err := c.request(ctx, client, method, operation, body)
+	if err != nil {
+		return "", err
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	if session != "" {
+		req.Header.Set("Cookie", session)
+	}
+
+	resp, err := c.http.Do(req) //nolint:gosec // as in login
+	if err != nil {
+		return "", transportError(ctx)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return "", core.ErrDownloadClientUnauthorized
+	case http.StatusUnsupportedMediaType:
+		// What qBittorrent answers to a torrent file it cannot read.
+		return "", core.ErrDownloadClientRejected
+	case http.StatusNotFound:
+		return "", fmt.Errorf("%w: no qBittorrent Web API at this address", core.ErrDownloadClientInvalidResponse)
+	default:
+		return "", fmt.Errorf("%w: it answered HTTP %d", core.ErrDownloadClientUnreachable, resp.StatusCode)
+	}
+
+	answer, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+	if err != nil {
+		return "", fmt.Errorf("%w: its answer stopped midway", core.ErrDownloadClientUnreachable)
+	}
+
+	return strings.TrimSpace(string(answer)), nil
+}
+
+func (c *Client) request(ctx context.Context, client core.DownloadClient, method, operation string, body io.Reader) (*http.Request, error) {
+	endpoint := strings.TrimRight(client.URL, "/") + "/api/v2/" + operation
+	req, err := http.NewRequestWithContext(ctx, method, endpoint, body)
+	if err != nil {
+		return nil, fmt.Errorf("%w: its URL is not valid", core.ErrDownloadClientUnreachable)
+	}
+	// qBittorrent refuses, as a forged request, one that does not come
+	// from its own address.
+	req.Header.Set("Referer", client.URL)
+	req.Header.Set("Origin", client.URL)
+
+	return req, nil
+}
+
+// transportError reports a request that got no answer. The cause is
+// dropped on purpose: it says nothing an administrator could act on beyond
+// "unreachable".
+func transportError(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	return fmt.Errorf("%w: no answer from its address", core.ErrDownloadClientUnreachable)
+}

@@ -64,6 +64,48 @@ func (e ConditionKind) Valid() bool {
 	}
 }
 
+// Defines values for DownloadClientFailure.
+const (
+	DownloadClientFailureInvalidResponse    DownloadClientFailure = "invalid_response"
+	DownloadClientFailurePasswordUnreadable DownloadClientFailure = "password_unreadable"
+	DownloadClientFailureRejected           DownloadClientFailure = "rejected"
+	DownloadClientFailureUnauthorized       DownloadClientFailure = "unauthorized"
+	DownloadClientFailureUnreachable        DownloadClientFailure = "unreachable"
+)
+
+// Valid indicates whether the value is a known member of the DownloadClientFailure enum.
+func (e DownloadClientFailure) Valid() bool {
+	switch e {
+	case DownloadClientFailureInvalidResponse:
+		return true
+	case DownloadClientFailurePasswordUnreadable:
+		return true
+	case DownloadClientFailureRejected:
+		return true
+	case DownloadClientFailureUnauthorized:
+		return true
+	case DownloadClientFailureUnreachable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DownloadClientKind.
+const (
+	Qbittorrent DownloadClientKind = "qbittorrent"
+)
+
+// Valid indicates whether the value is a known member of the DownloadClientKind enum.
+func (e DownloadClientKind) Valid() bool {
+	switch e {
+	case Qbittorrent:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DownloadProtocol.
 const (
 	Torrent DownloadProtocol = "torrent"
@@ -76,6 +118,21 @@ func (e DownloadProtocol) Valid() bool {
 	case Torrent:
 		return true
 	case Usenet:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GrabStatus.
+const (
+	Sent GrabStatus = "sent"
+)
+
+// Valid indicates whether the value is a known member of the GrabStatus enum.
+func (e GrabStatus) Valid() bool {
+	switch e {
+	case Sent:
 		return true
 	default:
 		return false
@@ -99,25 +156,25 @@ func (e HealthStatus) Valid() bool {
 
 // Defines values for IndexerFailure.
 const (
-	InvalidResponse IndexerFailure = "invalid_response"
-	KeyUnreadable   IndexerFailure = "key_unreadable"
-	Limited         IndexerFailure = "limited"
-	Unauthorized    IndexerFailure = "unauthorized"
-	Unreachable     IndexerFailure = "unreachable"
+	IndexerFailureInvalidResponse IndexerFailure = "invalid_response"
+	IndexerFailureKeyUnreadable   IndexerFailure = "key_unreadable"
+	IndexerFailureLimited         IndexerFailure = "limited"
+	IndexerFailureUnauthorized    IndexerFailure = "unauthorized"
+	IndexerFailureUnreachable     IndexerFailure = "unreachable"
 )
 
 // Valid indicates whether the value is a known member of the IndexerFailure enum.
 func (e IndexerFailure) Valid() bool {
 	switch e {
-	case InvalidResponse:
+	case IndexerFailureInvalidResponse:
 		return true
-	case KeyUnreadable:
+	case IndexerFailureKeyUnreadable:
 		return true
-	case Limited:
+	case IndexerFailureLimited:
 		return true
-	case Unauthorized:
+	case IndexerFailureUnauthorized:
 		return true
-	case Unreachable:
+	case IndexerFailureUnreachable:
 		return true
 	default:
 		return false
@@ -204,26 +261,32 @@ func (e MetadataChangeKind) Valid() bool {
 
 // Defines values for ProblemCode.
 const (
-	CustomFormatExists     ProblemCode = "custom_format_exists"
-	CustomFormatNotFound   ProblemCode = "custom_format_not_found"
-	FolderNotFound         ProblemCode = "folder_not_found"
-	IndexerExists          ProblemCode = "indexer_exists"
-	IndexerNotFound        ProblemCode = "indexer_not_found"
-	InternalError          ProblemCode = "internal_error"
-	InvalidRequest         ProblemCode = "invalid_request"
-	MediaExists            ProblemCode = "media_exists"
-	MediaNotFound          ProblemCode = "media_not_found"
-	MetadataUnavailable    ProblemCode = "metadata_unavailable"
-	PosterNotFound         ProblemCode = "poster_not_found"
-	QualityProfileExists   ProblemCode = "quality_profile_exists"
-	QualityProfileInUse    ProblemCode = "quality_profile_in_use"
-	QualityProfileNotFound ProblemCode = "quality_profile_not_found"
-	RootFolderExists       ProblemCode = "root_folder_exists"
-	RootFolderInUse        ProblemCode = "root_folder_in_use"
-	RootFolderNotFound     ProblemCode = "root_folder_not_found"
-	TitleNotFound          ProblemCode = "title_not_found"
-	UnitNotFound           ProblemCode = "unit_not_found"
-	VersionNotFound        ProblemCode = "version_not_found"
+	CustomFormatExists        ProblemCode = "custom_format_exists"
+	CustomFormatNotFound      ProblemCode = "custom_format_not_found"
+	DownloadClientExists      ProblemCode = "download_client_exists"
+	DownloadClientNotFound    ProblemCode = "download_client_not_found"
+	DownloadClientUnavailable ProblemCode = "download_client_unavailable"
+	FolderNotFound            ProblemCode = "folder_not_found"
+	IndexerExists             ProblemCode = "indexer_exists"
+	IndexerNotFound           ProblemCode = "indexer_not_found"
+	IndexerUnavailable        ProblemCode = "indexer_unavailable"
+	InternalError             ProblemCode = "internal_error"
+	InvalidRequest            ProblemCode = "invalid_request"
+	MediaExists               ProblemCode = "media_exists"
+	MediaNotFound             ProblemCode = "media_not_found"
+	MetadataUnavailable       ProblemCode = "metadata_unavailable"
+	NoDownloadClient          ProblemCode = "no_download_client"
+	PosterNotFound            ProblemCode = "poster_not_found"
+	QualityProfileExists      ProblemCode = "quality_profile_exists"
+	QualityProfileInUse       ProblemCode = "quality_profile_in_use"
+	QualityProfileNotFound    ProblemCode = "quality_profile_not_found"
+	ReleaseExpired            ProblemCode = "release_expired"
+	RootFolderExists          ProblemCode = "root_folder_exists"
+	RootFolderInUse           ProblemCode = "root_folder_in_use"
+	RootFolderNotFound        ProblemCode = "root_folder_not_found"
+	TitleNotFound             ProblemCode = "title_not_found"
+	UnitNotFound              ProblemCode = "unit_not_found"
+	VersionNotFound           ProblemCode = "version_not_found"
 )
 
 // Valid indicates whether the value is a known member of the ProblemCode enum.
@@ -233,11 +296,19 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case CustomFormatNotFound:
 		return true
+	case DownloadClientExists:
+		return true
+	case DownloadClientNotFound:
+		return true
+	case DownloadClientUnavailable:
+		return true
 	case FolderNotFound:
 		return true
 	case IndexerExists:
 		return true
 	case IndexerNotFound:
+		return true
+	case IndexerUnavailable:
 		return true
 	case InternalError:
 		return true
@@ -249,6 +320,8 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case MetadataUnavailable:
 		return true
+	case NoDownloadClient:
+		return true
 	case PosterNotFound:
 		return true
 	case QualityProfileExists:
@@ -256,6 +329,8 @@ func (e ProblemCode) Valid() bool {
 	case QualityProfileInUse:
 		return true
 	case QualityProfileNotFound:
+		return true
+	case ReleaseExpired:
 		return true
 	case RootFolderExists:
 		return true
@@ -458,6 +533,87 @@ type Decision struct {
 	Upgrade bool `json:"upgrade"`
 }
 
+// DownloadClient defines model for DownloadClient.
+type DownloadClient struct {
+	Enabled bool `json:"enabled"`
+
+	// HasPassword Whether a password is set. The password itself is never returned.
+	HasPassword bool               `json:"hasPassword"`
+	Id          int64              `json:"id"`
+	Kind        DownloadClientKind `json:"kind"`
+
+	// MovieCategory What the client files films under.
+	MovieCategory string `json:"movieCategory"`
+	Name          string `json:"name"`
+
+	// Priority Among the clients of one protocol, 1 is used first.
+	Priority int              `json:"priority"`
+	Protocol DownloadProtocol `json:"protocol"`
+
+	// SeriesCategory What the client files series under.
+	SeriesCategory string `json:"seriesCategory"`
+
+	// Url The address of the web interface of the client.
+	Url      string `json:"url"`
+	Username string `json:"username"`
+}
+
+// DownloadClientDraft defines model for DownloadClientDraft.
+type DownloadClientDraft struct {
+	// Enabled True when absent.
+	Enabled *bool              `json:"enabled,omitempty"`
+	Kind    DownloadClientKind `json:"kind"`
+
+	// MovieCategory `sorraa-movies` when absent or empty.
+	MovieCategory *string `json:"movieCategory,omitempty"`
+	Name          string  `json:"name"`
+
+	// Password Stored encrypted. Absent keeps the password there is; empty removes it.
+	Password *string `json:"password,omitempty"`
+
+	// Priority 1 when absent.
+	Priority *int `json:"priority,omitempty"`
+
+	// SeriesCategory `sorraa-series` when absent or empty.
+	SeriesCategory *string `json:"seriesCategory,omitempty"`
+
+	// Url The http or https address of the web interface, without credentials.
+	Url      string  `json:"url"`
+	Username *string `json:"username,omitempty"`
+}
+
+// DownloadClientFailure Why a download client could not be used: `unreachable` (no answer),
+// `unauthorized` (it refused the user name and the password),
+// `rejected` (it refused what it was handed), `invalid_response` (not
+// the program it is said to be), `password_unreadable` (the stored
+// password can no longer be opened and has to be entered again).
+type DownloadClientFailure string
+
+// DownloadClientKind defines model for DownloadClientKind.
+type DownloadClientKind string
+
+// DownloadClientList defines model for DownloadClientList.
+type DownloadClientList struct {
+	Items []DownloadClient `json:"items"`
+}
+
+// DownloadClientTest defines model for DownloadClientTest.
+type DownloadClientTest struct {
+	// Detail A human-readable explanation of the failure.
+	Detail *string `json:"detail,omitempty"`
+
+	// Failure Why a download client could not be used: `unreachable` (no answer),
+	// `unauthorized` (it refused the user name and the password),
+	// `rejected` (it refused what it was handed), `invalid_response` (not
+	// the program it is said to be), `password_unreadable` (the stored
+	// password can no longer be opened and has to be entered again).
+	Failure *DownloadClientFailure `json:"failure,omitempty"`
+	Ok      bool                   `json:"ok"`
+
+	// Version The version the client says it is.
+	Version *string `json:"version,omitempty"`
+}
+
 // DownloadProtocol defines model for DownloadProtocol.
 type DownloadProtocol string
 
@@ -479,6 +635,9 @@ type FormatScore struct {
 type FoundRelease struct {
 	// Decision What the engine concludes about a release, with everything it weighed.
 	Decision Decision `json:"decision"`
+
+	// Id Names the release for half an hour, to grab it with.
+	Id string `json:"id"`
 
 	// Indexer The name of the indexer.
 	Indexer   string `json:"indexer"`
@@ -502,6 +661,50 @@ type FoundRelease struct {
 	// Size In bytes; 0 when the indexer does not say.
 	Size int64 `json:"size"`
 }
+
+// Grab defines model for Grab.
+type Grab struct {
+	// DownloadClient The name the download client had.
+	DownloadClient   string `json:"downloadClient"`
+	DownloadClientId int64  `json:"downloadClientId"`
+
+	// DownloadId What the download client knows the release by; the info hash of a torrent.
+	DownloadId string    `json:"downloadId"`
+	GrabbedAt  time.Time `json:"grabbedAt"`
+	Id         int64     `json:"id"`
+
+	// Indexer The name the indexer had.
+	Indexer     string           `json:"indexer"`
+	IndexerId   int64            `json:"indexerId"`
+	MediaId     int64            `json:"mediaId"`
+	Protocol    DownloadProtocol `json:"protocol"`
+	ReleaseName string           `json:"releaseName"`
+	Size        int64            `json:"size"`
+
+	// Status `sent`: the release was handed to the download client.
+	Status GrabStatus `json:"status"`
+
+	// UnitId The film, season or episode the release was searched for; absent for the whole media.
+	UnitId    *int64 `json:"unitId,omitempty"`
+	VersionId int64  `json:"versionId"`
+}
+
+// GrabPage defines model for GrabPage.
+type GrabPage struct {
+	Items []Grab `json:"items"`
+
+	// NextCursor Pass it as `cursor` to get the next page; absent on the last one.
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// GrabRequest defines model for GrabRequest.
+type GrabRequest struct {
+	// ReleaseId The `id` of a release found by a search.
+	ReleaseId string `json:"releaseId"`
+}
+
+// GrabStatus `sent`: the release was handed to the download client.
+type GrabStatus string
 
 // Health defines model for Health.
 type Health struct {
@@ -1052,11 +1255,24 @@ type VersionQualityProfile struct {
 	QualityProfileId int64 `json:"qualityProfileId"`
 }
 
+// DownloadClientId defines model for DownloadClientId.
+type DownloadClientId = int64
+
 // IndexerId defines model for IndexerId.
 type IndexerId = int64
 
 // MediaId defines model for MediaId.
 type MediaId = int64
+
+// ListGrabsParams defines parameters for ListGrabs.
+type ListGrabsParams struct {
+	// MediaId Only the grabs of this media.
+	MediaId *int64 `form:"mediaId,omitempty" json:"mediaId,omitempty"`
+
+	// Cursor The `nextCursor` of the previous page.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
 
 // ListMediaParams defines parameters for ListMedia.
 type ListMediaParams struct {
@@ -1083,6 +1299,15 @@ type AddCustomFormatJSONRequestBody = CustomFormatDraft
 
 // ReplaceCustomFormatJSONRequestBody defines body for ReplaceCustomFormat for application/json ContentType.
 type ReplaceCustomFormatJSONRequestBody = CustomFormatDraft
+
+// AddDownloadClientJSONRequestBody defines body for AddDownloadClient for application/json ContentType.
+type AddDownloadClientJSONRequestBody = DownloadClientDraft
+
+// ReplaceDownloadClientJSONRequestBody defines body for ReplaceDownloadClient for application/json ContentType.
+type ReplaceDownloadClientJSONRequestBody = DownloadClientDraft
+
+// GrabReleaseJSONRequestBody defines body for GrabRelease for application/json ContentType.
+type GrabReleaseJSONRequestBody = GrabRequest
 
 // AddIndexerJSONRequestBody defines body for AddIndexer for application/json ContentType.
 type AddIndexerJSONRequestBody = IndexerDraft
@@ -1134,6 +1359,27 @@ type ServerInterface interface {
 	// ReplaceCustomFormat Replace the name and the conditions of a custom format
 	// (PUT /custom-formats/{customFormatId})
 	ReplaceCustomFormat(w http.ResponseWriter, r *http.Request, customFormatId int64)
+	// ListDownloadClients List the download clients
+	// (GET /download-clients)
+	ListDownloadClients(w http.ResponseWriter, r *http.Request)
+	// AddDownloadClient Declare a download client
+	// (POST /download-clients)
+	AddDownloadClient(w http.ResponseWriter, r *http.Request)
+	// RemoveDownloadClient Forget a download client
+	// (DELETE /download-clients/{downloadClientId})
+	RemoveDownloadClient(w http.ResponseWriter, r *http.Request, downloadClientId DownloadClientId)
+	// ReplaceDownloadClient Replace the settings of a download client
+	// (PUT /download-clients/{downloadClientId})
+	ReplaceDownloadClient(w http.ResponseWriter, r *http.Request, downloadClientId DownloadClientId)
+	// TestDownloadClient Log into a download client
+	// (POST /download-clients/{downloadClientId}/test)
+	TestDownloadClient(w http.ResponseWriter, r *http.Request, downloadClientId DownloadClientId)
+	// ListGrabs List the releases that were grabbed
+	// (GET /grabs)
+	ListGrabs(w http.ResponseWriter, r *http.Request, params ListGrabsParams)
+	// GrabRelease Take a release a search found
+	// (POST /grabs)
+	GrabRelease(w http.ResponseWriter, r *http.Request)
 	// GetHealth Report whether the service is up
 	// (GET /health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
@@ -1300,6 +1546,185 @@ func (siw *ServerInterfaceWrapper) ReplaceCustomFormat(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReplaceCustomFormat(w, r, customFormatId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDownloadClients operation middleware
+func (siw *ServerInterfaceWrapper) ListDownloadClients(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDownloadClients(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddDownloadClient operation middleware
+func (siw *ServerInterfaceWrapper) AddDownloadClient(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddDownloadClient(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveDownloadClient operation middleware
+func (siw *ServerInterfaceWrapper) RemoveDownloadClient(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "downloadClientId" -------------
+	var downloadClientId DownloadClientId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "downloadClientId", r.PathValue("downloadClientId"), &downloadClientId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "downloadClientId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveDownloadClient(w, r, downloadClientId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReplaceDownloadClient operation middleware
+func (siw *ServerInterfaceWrapper) ReplaceDownloadClient(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "downloadClientId" -------------
+	var downloadClientId DownloadClientId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "downloadClientId", r.PathValue("downloadClientId"), &downloadClientId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "downloadClientId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReplaceDownloadClient(w, r, downloadClientId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestDownloadClient operation middleware
+func (siw *ServerInterfaceWrapper) TestDownloadClient(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "downloadClientId" -------------
+	var downloadClientId DownloadClientId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "downloadClientId", r.PathValue("downloadClientId"), &downloadClientId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "downloadClientId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestDownloadClient(w, r, downloadClientId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListGrabs operation middleware
+func (siw *ServerInterfaceWrapper) ListGrabs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListGrabsParams
+
+	// ------------- Optional query parameter "mediaId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "mediaId", r.URL.Query(), &params.MediaId, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mediaId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mediaId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListGrabs(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GrabRelease operation middleware
+func (siw *ServerInterfaceWrapper) GrabRelease(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GrabRelease(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2128,6 +2553,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/custom-formats", wrapper.AddCustomFormat)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/custom-formats/{customFormatId}", wrapper.RemoveCustomFormat)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/custom-formats/{customFormatId}", wrapper.ReplaceCustomFormat)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/download-clients", wrapper.ListDownloadClients)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/download-clients", wrapper.AddDownloadClient)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/download-clients/{downloadClientId}", wrapper.RemoveDownloadClient)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/download-clients/{downloadClientId}", wrapper.ReplaceDownloadClient)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/download-clients/{downloadClientId}/test", wrapper.TestDownloadClient)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/grabs", wrapper.ListGrabs)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/grabs", wrapper.GrabRelease)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/indexers", wrapper.ListIndexers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/indexers", wrapper.AddIndexer)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/indexers/{indexerId}", wrapper.RemoveIndexer)
@@ -2394,6 +2826,463 @@ type ReplaceCustomFormatdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ReplaceCustomFormatdefaultApplicationProblemPlusJSONResponse) VisitReplaceCustomFormatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDownloadClientsRequestObject struct {
+}
+
+type ListDownloadClientsResponseObject interface {
+	VisitListDownloadClientsResponse(w http.ResponseWriter) error
+}
+
+type ListDownloadClients200JSONResponse DownloadClientList
+
+func (response ListDownloadClients200JSONResponse) VisitListDownloadClientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDownloadClientsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListDownloadClientsdefaultApplicationProblemPlusJSONResponse) VisitListDownloadClientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddDownloadClientRequestObject struct {
+	Body *AddDownloadClientJSONRequestBody
+}
+
+type AddDownloadClientResponseObject interface {
+	VisitAddDownloadClientResponse(w http.ResponseWriter) error
+}
+
+type AddDownloadClient201ResponseHeaders struct {
+	Location *string
+}
+
+type AddDownloadClient201JSONResponse struct {
+	Body    DownloadClient
+	Headers AddDownloadClient201ResponseHeaders
+}
+
+func (response AddDownloadClient201JSONResponse) VisitAddDownloadClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.Location != nil {
+		w.Header().Set("Location", fmt.Sprint(*response.Headers.Location))
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddDownloadClient400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AddDownloadClient400ApplicationProblemPlusJSONResponse) VisitAddDownloadClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddDownloadClient409ApplicationProblemPlusJSONResponse Problem
+
+func (response AddDownloadClient409ApplicationProblemPlusJSONResponse) VisitAddDownloadClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddDownloadClientdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AddDownloadClientdefaultApplicationProblemPlusJSONResponse) VisitAddDownloadClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveDownloadClientRequestObject struct {
+	DownloadClientId DownloadClientId `json:"downloadClientId"`
+}
+
+type RemoveDownloadClientResponseObject interface {
+	VisitRemoveDownloadClientResponse(w http.ResponseWriter) error
+}
+
+type RemoveDownloadClient204Response struct {
+}
+
+func (response RemoveDownloadClient204Response) VisitRemoveDownloadClientResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveDownloadClient404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RemoveDownloadClient404ApplicationProblemPlusJSONResponse) VisitRemoveDownloadClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveDownloadClientdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RemoveDownloadClientdefaultApplicationProblemPlusJSONResponse) VisitRemoveDownloadClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceDownloadClientRequestObject struct {
+	DownloadClientId DownloadClientId `json:"downloadClientId"`
+	Body             *ReplaceDownloadClientJSONRequestBody
+}
+
+type ReplaceDownloadClientResponseObject interface {
+	VisitReplaceDownloadClientResponse(w http.ResponseWriter) error
+}
+
+type ReplaceDownloadClient200JSONResponse DownloadClient
+
+func (response ReplaceDownloadClient200JSONResponse) VisitReplaceDownloadClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceDownloadClient400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ReplaceDownloadClient400ApplicationProblemPlusJSONResponse) VisitReplaceDownloadClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceDownloadClient404ApplicationProblemPlusJSONResponse Problem
+
+func (response ReplaceDownloadClient404ApplicationProblemPlusJSONResponse) VisitReplaceDownloadClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceDownloadClient409ApplicationProblemPlusJSONResponse Problem
+
+func (response ReplaceDownloadClient409ApplicationProblemPlusJSONResponse) VisitReplaceDownloadClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceDownloadClientdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReplaceDownloadClientdefaultApplicationProblemPlusJSONResponse) VisitReplaceDownloadClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestDownloadClientRequestObject struct {
+	DownloadClientId DownloadClientId `json:"downloadClientId"`
+}
+
+type TestDownloadClientResponseObject interface {
+	VisitTestDownloadClientResponse(w http.ResponseWriter) error
+}
+
+type TestDownloadClient200JSONResponse DownloadClientTest
+
+func (response TestDownloadClient200JSONResponse) VisitTestDownloadClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestDownloadClient404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response TestDownloadClient404ApplicationProblemPlusJSONResponse) VisitTestDownloadClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestDownloadClientdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response TestDownloadClientdefaultApplicationProblemPlusJSONResponse) VisitTestDownloadClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGrabsRequestObject struct {
+	Params ListGrabsParams
+}
+
+type ListGrabsResponseObject interface {
+	VisitListGrabsResponse(w http.ResponseWriter) error
+}
+
+type ListGrabs200JSONResponse GrabPage
+
+func (response ListGrabs200JSONResponse) VisitListGrabsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGrabs400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListGrabs400ApplicationProblemPlusJSONResponse) VisitListGrabsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGrabsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListGrabsdefaultApplicationProblemPlusJSONResponse) VisitListGrabsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrabReleaseRequestObject struct {
+	Body *GrabReleaseJSONRequestBody
+}
+
+type GrabReleaseResponseObject interface {
+	VisitGrabReleaseResponse(w http.ResponseWriter) error
+}
+
+type GrabRelease201JSONResponse Grab
+
+func (response GrabRelease201JSONResponse) VisitGrabReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrabRelease400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GrabRelease400ApplicationProblemPlusJSONResponse) VisitGrabReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrabRelease409ApplicationProblemPlusJSONResponse Problem
+
+func (response GrabRelease409ApplicationProblemPlusJSONResponse) VisitGrabReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrabRelease410ApplicationProblemPlusJSONResponse Problem
+
+func (response GrabRelease410ApplicationProblemPlusJSONResponse) VisitGrabReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(410)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrabRelease502ApplicationProblemPlusJSONResponse Problem
+
+func (response GrabRelease502ApplicationProblemPlusJSONResponse) VisitGrabReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrabReleasedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GrabReleasedefaultApplicationProblemPlusJSONResponse) VisitGrabReleaseResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -4212,6 +5101,27 @@ type StrictServerInterface interface {
 	// ReplaceCustomFormat Replace the name and the conditions of a custom format
 	// (PUT /custom-formats/{customFormatId})
 	ReplaceCustomFormat(ctx context.Context, request ReplaceCustomFormatRequestObject) (ReplaceCustomFormatResponseObject, error)
+	// ListDownloadClients List the download clients
+	// (GET /download-clients)
+	ListDownloadClients(ctx context.Context, request ListDownloadClientsRequestObject) (ListDownloadClientsResponseObject, error)
+	// AddDownloadClient Declare a download client
+	// (POST /download-clients)
+	AddDownloadClient(ctx context.Context, request AddDownloadClientRequestObject) (AddDownloadClientResponseObject, error)
+	// RemoveDownloadClient Forget a download client
+	// (DELETE /download-clients/{downloadClientId})
+	RemoveDownloadClient(ctx context.Context, request RemoveDownloadClientRequestObject) (RemoveDownloadClientResponseObject, error)
+	// ReplaceDownloadClient Replace the settings of a download client
+	// (PUT /download-clients/{downloadClientId})
+	ReplaceDownloadClient(ctx context.Context, request ReplaceDownloadClientRequestObject) (ReplaceDownloadClientResponseObject, error)
+	// TestDownloadClient Log into a download client
+	// (POST /download-clients/{downloadClientId}/test)
+	TestDownloadClient(ctx context.Context, request TestDownloadClientRequestObject) (TestDownloadClientResponseObject, error)
+	// ListGrabs List the releases that were grabbed
+	// (GET /grabs)
+	ListGrabs(ctx context.Context, request ListGrabsRequestObject) (ListGrabsResponseObject, error)
+	// GrabRelease Take a release a search found
+	// (POST /grabs)
+	GrabRelease(ctx context.Context, request GrabReleaseRequestObject) (GrabReleaseResponseObject, error)
 	// GetHealth Report whether the service is up
 	// (GET /health)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
@@ -4444,6 +5354,203 @@ func (sh *strictHandler) ReplaceCustomFormat(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReplaceCustomFormatResponseObject); ok {
 		if err := validResponse.VisitReplaceCustomFormatResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDownloadClients operation middleware
+func (sh *strictHandler) ListDownloadClients(w http.ResponseWriter, r *http.Request) {
+	var request ListDownloadClientsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListDownloadClients(ctx, request.(ListDownloadClientsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDownloadClients")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDownloadClientsResponseObject); ok {
+		if err := validResponse.VisitListDownloadClientsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddDownloadClient operation middleware
+func (sh *strictHandler) AddDownloadClient(w http.ResponseWriter, r *http.Request) {
+	var request AddDownloadClientRequestObject
+
+	var body AddDownloadClientJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddDownloadClient(ctx, request.(AddDownloadClientRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddDownloadClient")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddDownloadClientResponseObject); ok {
+		if err := validResponse.VisitAddDownloadClientResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveDownloadClient operation middleware
+func (sh *strictHandler) RemoveDownloadClient(w http.ResponseWriter, r *http.Request, downloadClientId DownloadClientId) {
+	var request RemoveDownloadClientRequestObject
+
+	request.DownloadClientId = downloadClientId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveDownloadClient(ctx, request.(RemoveDownloadClientRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveDownloadClient")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveDownloadClientResponseObject); ok {
+		if err := validResponse.VisitRemoveDownloadClientResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReplaceDownloadClient operation middleware
+func (sh *strictHandler) ReplaceDownloadClient(w http.ResponseWriter, r *http.Request, downloadClientId DownloadClientId) {
+	var request ReplaceDownloadClientRequestObject
+
+	request.DownloadClientId = downloadClientId
+
+	var body ReplaceDownloadClientJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReplaceDownloadClient(ctx, request.(ReplaceDownloadClientRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReplaceDownloadClient")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReplaceDownloadClientResponseObject); ok {
+		if err := validResponse.VisitReplaceDownloadClientResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TestDownloadClient operation middleware
+func (sh *strictHandler) TestDownloadClient(w http.ResponseWriter, r *http.Request, downloadClientId DownloadClientId) {
+	var request TestDownloadClientRequestObject
+
+	request.DownloadClientId = downloadClientId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.TestDownloadClient(ctx, request.(TestDownloadClientRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TestDownloadClient")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TestDownloadClientResponseObject); ok {
+		if err := validResponse.VisitTestDownloadClientResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListGrabs operation middleware
+func (sh *strictHandler) ListGrabs(w http.ResponseWriter, r *http.Request, params ListGrabsParams) {
+	var request ListGrabsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListGrabs(ctx, request.(ListGrabsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListGrabs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListGrabsResponseObject); ok {
+		if err := validResponse.VisitListGrabsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GrabRelease operation middleware
+func (sh *strictHandler) GrabRelease(w http.ResponseWriter, r *http.Request) {
+	var request GrabReleaseRequestObject
+
+	var body GrabReleaseJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GrabRelease(ctx, request.(GrabReleaseRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GrabRelease")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GrabReleaseResponseObject); ok {
+		if err := validResponse.VisitGrabReleaseResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -5254,157 +6361,177 @@ func (sh *strictHandler) SearchTitles(w http.ResponseWriter, r *http.Request, pa
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"/wcA",
+	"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",
+	"j578EjE++S1qRHe/3v3PAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

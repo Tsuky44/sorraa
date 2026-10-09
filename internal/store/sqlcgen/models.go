@@ -21,6 +21,37 @@ type CustomFormatCondition struct {
 	Negate   int64
 }
 
+type DownloadClient struct {
+	ID             int64
+	Name           string
+	Kind           string
+	Url            string
+	Username       string
+	Password       string
+	Enabled        int64
+	Priority       int64
+	MovieCategory  string
+	SeriesCategory string
+}
+
+type Grab struct {
+	ID                 int64
+	MediaID            int64
+	UnitID             sql.NullInt64
+	VersionID          int64
+	IndexerID          int64
+	IndexerName        string
+	DownloadClientID   int64
+	DownloadClientName string
+	ReleaseName        string
+	Guid               string
+	Protocol           string
+	Size               int64
+	DownloadID         string
+	Status             string
+	GrabbedAt          int64
+}
+
 type Indexer struct {
 	ID                 int64
 	Name               string

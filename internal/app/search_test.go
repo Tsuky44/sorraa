@@ -41,6 +41,12 @@ func (f *fakeSearcher) Search(_ context.Context, query core.ReleaseQuery) ([]app
 func newSearch(t *testing.T, searcher *fakeSearcher) *app.Releases {
 	t.Helper()
 
+	return newSearchAt(t, searcher, func() time.Time { return time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC) })
+}
+
+func newSearchAt(t *testing.T, searcher *fakeSearcher, now func() time.Time) *app.Releases {
+	t.Helper()
+
 	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "sorraa.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +74,7 @@ func newSearch(t *testing.T, searcher *fakeSearcher) *app.Releases {
 		3: {ID: 3, Kind: core.MediaKindMovie, Title: "No Profile", Versions: []core.Version{{ID: 300, Name: "Standard"}}},
 	}
 
-	return app.NewReleases(db, db, library, searcher)
+	return app.NewReleases(db, db, library, searcher, now)
 }
 
 func TestSearchDecidesOnWhatIndexersOffer(t *testing.T) {
@@ -180,5 +186,44 @@ func TestSearchAsksForThePartOfASeries(t *testing.T) {
 		if _, err := releases.Search(ctx, tt.request); !errors.Is(err, tt.want) {
 			t.Errorf("Search(%s) error = %v, want %v", name, err, tt.want)
 		}
+	}
+}
+
+func TestAFoundReleaseIsKnownForHalfAnHour(t *testing.T) {
+	t.Parallel()
+	searcher := &fakeSearcher{results: []app.IndexerResult{{Indexer: core.Indexer{ID: 1, Name: "Tracker"}, Releases: []core.Release{
+		{IndexerID: 1, Name: "Breaking.Bad.S01E01.1080p.BluRay.x264-GRP", DownloadURL: "http://tracker.example/1.torrent?passkey=k"},
+		{IndexerID: 1, Name: "Breaking.Bad.S01E01.720p.BluRay.x264-GRP"},
+	}}}}
+	now := &clock{at: time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)}
+	releases := newSearchAt(t, searcher, now.now)
+
+	search, err := releases.Search(context.Background(), app.ReleaseSearchRequest{MediaID: 2, UnitID: 21})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second := search.Releases[0], search.Releases[1]
+	if first.ID == "" || first.ID == second.ID {
+		t.Fatalf("found releases have ids %q and %q, want two different ones", first.ID, second.ID)
+	}
+
+	// The release comes back whole: what it was searched for, and where
+	// it is downloaded from, which the API never shows.
+	found, err := releases.Found(first.ID)
+	if err != nil || found.MediaID != 2 || found.MediaKind != core.MediaKindSeries || found.UnitID != 21 || found.VersionID != 200 ||
+		found.Indexer != "Tracker" || found.Release.DownloadURL != "http://tracker.example/1.torrent?passkey=k" {
+		t.Errorf("Found() = %+v, %v; want the release with what it was searched for", found, err)
+	}
+
+	now.at = now.at.Add(29 * time.Minute)
+	if _, err := releases.Found(second.ID); err != nil {
+		t.Errorf("Found() after 29 minutes error = %v, want the release", err)
+	}
+	now.at = now.at.Add(time.Minute)
+	if _, err := releases.Found(first.ID); !errors.Is(err, core.ErrReleaseExpired) {
+		t.Errorf("Found() after 30 minutes error = %v, want %v", err, core.ErrReleaseExpired)
+	}
+	if _, err := releases.Found("never-given"); !errors.Is(err, core.ErrReleaseExpired) {
+		t.Errorf("Found(unknown) error = %v, want %v", err, core.ErrReleaseExpired)
 	}
 }

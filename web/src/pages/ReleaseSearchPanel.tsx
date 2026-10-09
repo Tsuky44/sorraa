@@ -1,7 +1,17 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 
-import { type FoundRelease, type IndexerAnswer, type Media, type Rejection, listQualities, searchReleases } from '../api/client'
+import {
+  type FoundRelease,
+  type Grab,
+  type IndexerAnswer,
+  type Media,
+  type Rejection,
+  grabRelease,
+  listMediaGrabs,
+  listQualities,
+  searchReleases,
+} from '../api/client'
 import { fill } from '../decision'
 import { formatDateTime, plural, t } from '../i18n'
 import { seasonsOf } from '../library'
@@ -21,7 +31,18 @@ export function ReleaseSearchPanel({ media }: { media: Media }) {
   const [unitId, setUnitId] = useState<number>()
   const choiceId = useId()
   const qualities = useQuery({ queryKey: ['qualities'], queryFn: listQualities, staleTime: Infinity })
-  const search = useMutation({ mutationFn: searchReleases })
+  const queryClient = useQueryClient()
+  // A new search forgets what was grabbed from the previous one.
+  const [grabbed, setGrabbed] = useState<Readonly<Record<string, Grab>>>({})
+  const search = useMutation({ mutationFn: searchReleases, onMutate: () => setGrabbed({}) })
+  const grab = useMutation({
+    mutationFn: grabRelease,
+    onSuccess: (made, releaseId) => {
+      setGrabbed(current => ({ ...current, [releaseId]: made }))
+
+      return queryClient.invalidateQueries({ queryKey: grabsKey(media.id) })
+    },
+  })
   const choices = media.kind === 'series' ? searchChoices(seasonsOf(media.units)) : []
 
   const nameOf = (id: string | undefined) => qualities.data?.find(quality => quality.id === id)?.name ?? id ?? ''
@@ -61,6 +82,7 @@ export function ReleaseSearchPanel({ media }: { media: Media }) {
       </div>
       <p role="alert" className="error">
         {search.isError ? problemText(search.error) : ''}
+        {grab.isError ? problemText(grab.error) : ''}
       </p>
       <div role="status">
         {search.isSuccess && (
@@ -89,18 +111,72 @@ export function ReleaseSearchPanel({ media }: { media: Media }) {
                 <th scope="col">{t('search.column.size')}</th>
                 <th scope="col">{t('search.column.peers')}</th>
                 <th scope="col">{t('search.column.indexer')}</th>
+                <th scope="col" className="narrow">
+                  {t('search.column.grab')}
+                </th>
               </tr>
             </thead>
             <tbody>
               {search.data.releases.map((found, index) => (
                 // An indexer may offer the same release twice: the place is the key.
-                <ReleaseRow key={index} found={found} quality={nameOf(found.decision.quality)} reasonText={reasonText} />
+                <ReleaseRow
+                  key={index}
+                  found={found}
+                  quality={nameOf(found.decision.quality)}
+                  reasonText={reasonText}
+                  grabbed={grabbed[found.id]}
+                  grabbing={grab.isPending && grab.variables === found.id}
+                  busy={grab.isPending}
+                  onGrab={() => grab.mutate(found.id)}
+                />
               ))}
             </tbody>
           </table>
         </div>
       )}
+      <MediaGrabs mediaId={media.id} />
     </section>
+  )
+}
+
+const grabsKey = (mediaId: number) => ['grabs', mediaId] as const
+
+/** The releases already grabbed for a media, the latest first. */
+function MediaGrabs({ mediaId }: { mediaId: number }) {
+  const grabs = useQuery({ queryKey: grabsKey(mediaId), queryFn: () => listMediaGrabs(mediaId) })
+
+  if (grabs.data === undefined || grabs.data.length === 0) return null
+
+  return (
+    <>
+      <h3>{t('grabs.title')}</h3>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{t('grabs.column.release')}</th>
+              <th scope="col">{t('grabs.column.indexer')}</th>
+              <th scope="col">{t('grabs.column.client')}</th>
+              <th scope="col">{t('grabs.column.date')}</th>
+              <th scope="col">{t('grabs.column.status')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {grabs.data.map(made => (
+              <tr key={made.id}>
+                <th scope="row" className="path">
+                  {made.releaseName}
+                </th>
+                <td>{made.indexer}</td>
+                <td>{made.downloadClient}</td>
+                <td>{formatDateTime(made.grabbedAt)}</td>
+                <td>{t(`grab.status.${made.status}`)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   )
 }
 
@@ -108,10 +184,19 @@ function ReleaseRow({
   found,
   quality,
   reasonText,
+  grabbed,
+  grabbing,
+  busy,
+  onGrab,
 }: {
   found: FoundRelease
   quality: string
   reasonText: (rejection: Rejection) => string
+  /** The grab made of this release since the search, if any. */
+  grabbed: Grab | undefined
+  grabbing: boolean
+  busy: boolean
+  onGrab: () => void
 }) {
   const { decision } = found
 
@@ -162,6 +247,21 @@ function ReleaseRow({
             <br />
             <span className="meta">{formatDateTime(found.publishedAt)}</span>
           </>
+        )}
+      </td>
+      <td className="narrow">
+        {grabbed === undefined ? (
+          <button
+            type="button"
+            className="quiet"
+            disabled={busy}
+            aria-label={`${t(decision.accepted ? 'search.grab' : 'search.grab.anyway')} : ${found.name}`}
+            onClick={onGrab}
+          >
+            {grabbing ? t('search.grab.pending') : t(decision.accepted ? 'search.grab' : 'search.grab.anyway')}
+          </button>
+        ) : (
+          <span className="meta">{fill(t('search.grab.sent'), { client: grabbed.downloadClient })}</span>
         )}
       </td>
     </tr>

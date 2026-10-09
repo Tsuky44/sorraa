@@ -60,6 +60,8 @@ type Services struct {
 	Releases        Releases
 	CustomFormats   CustomFormats
 	Indexers        Indexers
+	DownloadClients DownloadClients
+	Grabs           Grabs
 }
 
 type server struct {

@@ -12,6 +12,7 @@ import {
 import { t } from '../i18n'
 import { Page } from '../layout/Layout'
 import { CustomFormatsSection } from './CustomFormatsSection'
+import { DownloadClientsSection } from './DownloadClientsSection'
 import { IndexersSection } from './IndexersSection'
 import { problemText } from './problem'
 import { QualityProfilesSection } from './QualityProfilesSection'
@@ -29,6 +30,7 @@ export function SettingsPage() {
       <QualityProfilesSection />
       <CustomFormatsSection />
       <IndexersSection />
+      <DownloadClientsSection />
       <ReleaseTester />
     </Page>
   )

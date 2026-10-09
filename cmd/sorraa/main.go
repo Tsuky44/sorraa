@@ -17,6 +17,7 @@ import (
 
 	"github.com/Tsuky44/sorraa/internal/api"
 	"github.com/Tsuky44/sorraa/internal/app"
+	"github.com/Tsuky44/sorraa/internal/connector/downloader/qbittorrent"
 	"github.com/Tsuky44/sorraa/internal/connector/indexer/newznab"
 	"github.com/Tsuky44/sorraa/internal/connector/metadata/tmdb"
 	"github.com/Tsuky44/sorraa/internal/fileops"
@@ -112,7 +113,10 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		runner.Every(app.JobPlanRefreshes, app.RefreshPlanInterval, refresher.PlanJob)
 	}
 
-	indexers := app.NewIndexers(db, newznab.New(nil), secrets, time.Now, logger)
+	indexerClient := newznab.New(nil)
+	indexers := app.NewIndexers(db, indexerClient, secrets, time.Now, logger)
+	releases := app.NewReleases(db, db, library, indexers, time.Now)
+	downloadClients := app.NewDownloadClients(db, qbittorrent.New(nil), secrets)
 	services := api.Services{
 		Library:     library,
 		Refresher:   refresher,
@@ -120,9 +124,11 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Posters:     app.NewPosters(metadata, posterCache, logger),
 
 		QualityProfiles: app.NewQualityProfiles(db),
-		Releases:        app.NewReleases(db, db, library, indexers),
+		Releases:        releases,
 		CustomFormats:   app.NewCustomFormats(db),
 		Indexers:        indexers,
+		DownloadClients: downloadClients,
+		Grabs:           app.NewGrabs(releases, indexerClient, downloadClients, db, time.Now),
 	}
 
 	mux := http.NewServeMux()

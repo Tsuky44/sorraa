@@ -38,7 +38,7 @@ const (
 	MaxIndexerInterval = time.Hour
 
 	maxIndexerNameLength = 100
-	maxIndexerURLLength  = 500
+	maxServiceURLLength  = 500
 	// indexerWindow is the period the daily limit counts calls over.
 	indexerWindow = 24 * time.Hour
 )
@@ -98,7 +98,7 @@ func NewIndexer(draft IndexerDraft) (Indexer, error) {
 	if draft.Protocol != IndexerNewznab && draft.Protocol != IndexerTorznab {
 		return Indexer{}, fmt.Errorf("%w: unknown indexer protocol %q", ErrInvalid, draft.Protocol)
 	}
-	address, err := indexerURL(draft.URL)
+	address, err := serviceURL("an indexer", draft.URL)
 	if err != nil {
 		return Indexer{}, err
 	}
@@ -129,20 +129,20 @@ func NewIndexer(draft IndexerDraft) (Indexer, error) {
 	}, nil
 }
 
-// indexerURL checks the address of an indexer and returns it without the
-// trailing slash. The address is never quoted in an error: administrators
-// paste URLs that hold their key.
-func indexerURL(raw string) (string, error) {
+// serviceURL checks the address of a service sorraa calls (what names it:
+// "an indexer") and returns it without the trailing slash. The address is
+// never quoted in an error: administrators paste URLs that hold their key.
+func serviceURL(what, raw string) (string, error) {
 	raw = strings.TrimRight(strings.TrimSpace(raw), "/")
-	if raw == "" || len(raw) > maxIndexerURLLength {
-		return "", fmt.Errorf("%w: an indexer needs a URL of at most %d characters", ErrInvalid, maxIndexerURLLength)
+	if raw == "" || len(raw) > maxServiceURLLength {
+		return "", fmt.Errorf("%w: %s needs a URL of at most %d characters", ErrInvalid, what, maxServiceURLLength)
 	}
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		return "", fmt.Errorf("%w: the URL of an indexer starts with http:// or https:// and names a host", ErrInvalid)
+		return "", fmt.Errorf("%w: the URL of %s starts with http:// or https:// and names a host", ErrInvalid, what)
 	}
 	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
-		return "", fmt.Errorf("%w: the URL of an indexer carries no credentials, query or fragment: the key has its own field", ErrInvalid)
+		return "", fmt.Errorf("%w: the URL of %s carries no credentials, query or fragment: they have their own fields", ErrInvalid, what)
 	}
 
 	return raw, nil

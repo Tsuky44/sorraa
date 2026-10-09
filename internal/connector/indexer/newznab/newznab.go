@@ -28,7 +28,11 @@ const (
 	pageSize = 100
 	// maxDescription bounds what is quoted of an indexer's own message.
 	maxDescription = 200
-	userAgent      = "sorraa"
+	// maxTorrentBytes bounds a torrent file; maxRedirects how far a
+	// download address is followed.
+	maxTorrentBytes = 16 << 20
+	maxRedirects    = 5
+	userAgent       = "sorraa"
 
 	// The standard categories.
 	categoryMovies = "2000"
@@ -38,6 +42,9 @@ const (
 // Client asks Newznab and Torznab indexers.
 type Client struct {
 	http *http.Client
+	// direct is the same client, but one that follows no redirect: where
+	// a download address leads is looked at step by step.
+	direct *http.Client
 }
 
 // New returns a client; httpClient may be nil.
@@ -45,8 +52,94 @@ func New(httpClient *http.Client) *Client {
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: requestTimeout}
 	}
+	direct := *httpClient
+	direct.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
-	return &Client{http: httpClient}
+	return &Client{http: httpClient, direct: &direct}
+}
+
+// FetchTorrent downloads what the download address of a torrent release
+// leads to: a torrent file, or the magnet link the address is or redirects
+// to. The address usually holds a key: it appears in no error.
+//
+// It returns an error wrapping core.ErrIndexerUnreachable,
+// core.ErrIndexerUnauthorized or core.ErrIndexerInvalidResponse.
+func (c *Client) FetchTorrent(ctx context.Context, address string) (core.ReleaseFile, error) {
+	for range maxRedirects + 1 {
+		if core.IsMagnet(address) {
+			return core.ReleaseFile{Magnet: address}, nil
+		}
+		if !strings.HasPrefix(address, "http://") && !strings.HasPrefix(address, "https://") {
+			return core.ReleaseFile{}, fmt.Errorf("fetch release: %w: an address that is neither on the web nor a magnet link", core.ErrIndexerInvalidResponse)
+		}
+
+		data, next, err := c.fetchStep(ctx, address)
+		if err != nil {
+			return core.ReleaseFile{}, fmt.Errorf("fetch release: %w", err)
+		}
+		if next == "" {
+			if _, err := core.TorrentInfoHash(data); err != nil {
+				// A login page, an error page: anything but the file.
+				return core.ReleaseFile{}, fmt.Errorf("fetch release: %w: what was downloaded is not a torrent file", core.ErrIndexerInvalidResponse)
+			}
+
+			return core.ReleaseFile{Data: data}, nil
+		}
+		address = next
+	}
+
+	return core.ReleaseFile{}, fmt.Errorf("fetch release: %w: more than %d redirects", core.ErrIndexerInvalidResponse, maxRedirects)
+}
+
+// fetchStep asks one address and returns either its content or where it
+// redirects to.
+func (c *Client) fetchStep(ctx context.Context, address string) (data []byte, next string, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return nil, "", fmt.Errorf("%w: an address that is not valid", core.ErrIndexerInvalidResponse)
+	}
+	req.Header.Set("User-Agent", userAgent)
+
+	resp, err := c.direct.Do(req) //nolint:gosec // following the address an indexer gave is the purpose (ADR 0015)
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, "", ctxErr
+		}
+
+		return nil, "", fmt.Errorf("%w: no answer from the address of the release", core.ErrIndexerUnreachable)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	switch {
+	case resp.StatusCode >= 300 && resp.StatusCode < 400:
+		location := resp.Header.Get("Location")
+		if location == "" {
+			return nil, "", fmt.Errorf("%w: a redirect to nowhere", core.ErrIndexerInvalidResponse)
+		}
+		if core.IsMagnet(location) {
+			return nil, location, nil
+		}
+		target, err := req.URL.Parse(location)
+		if err != nil {
+			return nil, "", fmt.Errorf("%w: a redirect that cannot be read", core.ErrIndexerInvalidResponse)
+		}
+
+		return nil, target.String(), nil
+	case resp.StatusCode == http.StatusUnauthorized, resp.StatusCode == http.StatusForbidden:
+		return nil, "", fmt.Errorf("%w (HTTP %d)", core.ErrIndexerUnauthorized, resp.StatusCode)
+	case resp.StatusCode != http.StatusOK:
+		return nil, "", fmt.Errorf("%w: HTTP %d for the release", core.ErrIndexerUnreachable, resp.StatusCode)
+	}
+
+	data, err = io.ReadAll(io.LimitReader(resp.Body, maxTorrentBytes+1))
+	if err != nil {
+		return nil, "", fmt.Errorf("%w: the download stopped midway", core.ErrIndexerUnreachable)
+	}
+	if len(data) > maxTorrentBytes {
+		return nil, "", fmt.Errorf("%w: a file larger than %d bytes", core.ErrIndexerInvalidResponse, maxTorrentBytes)
+	}
+
+	return data, "", nil
 }
 
 // Caps asks an indexer what it is: the cheapest call that proves the

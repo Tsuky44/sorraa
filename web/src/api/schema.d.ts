@@ -158,6 +158,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/download-clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the download clients
+         * @description A download client is the program grabbed releases are handed to.
+         *     Clients are shared by every media. Their password is never returned:
+         *     `hasPassword` tells whether one is set.
+         */
+        get: operations["listDownloadClients"];
+        put?: never;
+        /** Declare a download client */
+        post: operations["addDownloadClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/download-clients/{downloadClientId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                downloadClientId: components["parameters"]["DownloadClientId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the settings of a download client
+         * @description The password stays as it is when `password` is absent; an empty one removes it.
+         */
+        put: operations["replaceDownloadClient"];
+        post?: never;
+        /**
+         * Forget a download client
+         * @description The grabs it was handed keep its name.
+         */
+        delete: operations["removeDownloadClient"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/download-clients/{downloadClientId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                downloadClientId: components["parameters"]["DownloadClientId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Log into a download client
+         * @description Proves the address and the credentials of a download client. A
+         *     client that fails the test is an outcome, answered with 200:
+         *     `failure` names why.
+         */
+        post: operations["testDownloadClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/grabs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the releases that were grabbed */
+        get: operations["listGrabs"];
+        put?: never;
+        /**
+         * Take a release a search found
+         * @description Hands a release to the enabled download client of its protocol that
+         *     is used first, filed under the category of the kind of media. The
+         *     release is named by the `id` a search gave it less than half an hour
+         *     ago. Whether the release was accepted is not looked at: taking one
+         *     by hand is the caller's decision.
+         */
+        post: operations["grabRelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/indexers": {
         parameters: {
             query?: never;
@@ -657,6 +755,108 @@ export interface components {
          */
         ConditionKind: "source" | "resolution" | "video_codec" | "audio_codec" | "hdr" | "language" | "group" | "edition" | "name";
         /** @enum {string} */
+        DownloadClientKind: "qbittorrent";
+        /**
+         * @description Why a download client could not be used: `unreachable` (no answer),
+         *     `unauthorized` (it refused the user name and the password),
+         *     `rejected` (it refused what it was handed), `invalid_response` (not
+         *     the program it is said to be), `password_unreadable` (the stored
+         *     password can no longer be opened and has to be entered again).
+         * @enum {string}
+         */
+        DownloadClientFailure: "unreachable" | "unauthorized" | "rejected" | "invalid_response" | "password_unreadable";
+        DownloadClient: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            kind: components["schemas"]["DownloadClientKind"];
+            protocol: components["schemas"]["DownloadProtocol"];
+            /** @description The address of the web interface of the client. */
+            url: string;
+            username: string;
+            /** @description Whether a password is set. The password itself is never returned. */
+            hasPassword: boolean;
+            enabled: boolean;
+            /** @description Among the clients of one protocol, 1 is used first. */
+            priority: number;
+            /** @description What the client files films under. */
+            movieCategory: string;
+            /** @description What the client files series under. */
+            seriesCategory: string;
+        };
+        DownloadClientDraft: {
+            name: string;
+            kind: components["schemas"]["DownloadClientKind"];
+            /** @description The http or https address of the web interface, without credentials. */
+            url: string;
+            username?: string;
+            /** @description Stored encrypted. Absent keeps the password there is; empty removes it. */
+            password?: string;
+            /** @description True when absent. */
+            enabled?: boolean;
+            /** @description 1 when absent. */
+            priority?: number;
+            /** @description `sorraa-movies` when absent or empty. */
+            movieCategory?: string;
+            /** @description `sorraa-series` when absent or empty. */
+            seriesCategory?: string;
+        };
+        DownloadClientList: {
+            items: components["schemas"]["DownloadClient"][];
+        };
+        DownloadClientTest: {
+            ok: boolean;
+            failure?: components["schemas"]["DownloadClientFailure"];
+            /** @description A human-readable explanation of the failure. */
+            detail?: string;
+            /** @description The version the client says it is. */
+            version?: string;
+        };
+        GrabRequest: {
+            /** @description The `id` of a release found by a search. */
+            releaseId: string;
+        };
+        /**
+         * @description `sent`: the release was handed to the download client.
+         * @enum {string}
+         */
+        GrabStatus: "sent";
+        Grab: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            mediaId: number;
+            /**
+             * Format: int64
+             * @description The film, season or episode the release was searched for; absent for the whole media.
+             */
+            unitId?: number;
+            /** Format: int64 */
+            versionId: number;
+            /** Format: int64 */
+            indexerId: number;
+            /** @description The name the indexer had. */
+            indexer: string;
+            /** Format: int64 */
+            downloadClientId: number;
+            /** @description The name the download client had. */
+            downloadClient: string;
+            releaseName: string;
+            protocol: components["schemas"]["DownloadProtocol"];
+            /** Format: int64 */
+            size: number;
+            /** @description What the download client knows the release by; the info hash of a torrent. */
+            downloadId: string;
+            status: components["schemas"]["GrabStatus"];
+            /** Format: date-time */
+            grabbedAt: string;
+        };
+        GrabPage: {
+            items: components["schemas"]["Grab"][];
+            /** @description Pass it as `cursor` to get the next page; absent on the last one. */
+            nextCursor?: string;
+        };
+        /** @enum {string} */
         IndexerProtocol: "newznab" | "torznab";
         /**
          * @description Why an indexer could not be asked or did not answer: `unreachable`
@@ -870,6 +1070,8 @@ export interface components {
          *     returned: that address often holds the key of the indexer.
          */
         FoundRelease: {
+            /** @description Names the release for half an hour, to grab it with. */
+            id: string;
             /** Format: int64 */
             indexerId: number;
             /** @description The name of the indexer. */
@@ -1039,7 +1241,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "version_not_found" | "media_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "version_not_found" | "media_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
         };
     };
     responses: {
@@ -1054,6 +1256,7 @@ export interface components {
         };
     };
     parameters: {
+        DownloadClientId: number;
         IndexerId: number;
         MediaId: number;
     };
@@ -1350,6 +1553,189 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listDownloadClients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The download clients, the one used first first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadClientList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    addDownloadClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DownloadClientDraft"];
+            };
+        };
+        responses: {
+            /** @description The download client was declared. */
+            201: {
+                headers: {
+                    /** @description The URL of the new download client. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadClient"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    replaceDownloadClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                downloadClientId: components["parameters"]["DownloadClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DownloadClientDraft"];
+            };
+        };
+        responses: {
+            /** @description The download client after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadClient"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeDownloadClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                downloadClientId: components["parameters"]["DownloadClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The download client was forgotten. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    testDownloadClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                downloadClientId: components["parameters"]["DownloadClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The outcome of the test. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadClientTest"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listGrabs: {
+        parameters: {
+            query?: {
+                /** @description Only the grabs of this media. */
+                mediaId?: number;
+                /** @description The `nextCursor` of the previous page. */
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of grabs, the latest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrabPage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    grabRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrabRequest"];
+            };
+        };
+        responses: {
+            /** @description The release was handed to a download client. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Grab"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            410: components["responses"]["Problem"];
+            502: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

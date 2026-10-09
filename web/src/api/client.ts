@@ -5,7 +5,11 @@ import type { components, paths } from './schema'
 export type Condition = components['schemas']['Condition']
 export type CustomFormat = components['schemas']['CustomFormat']
 export type CustomFormatDraft = components['schemas']['CustomFormatDraft']
+export type DownloadClient = components['schemas']['DownloadClient']
+export type DownloadClientDraft = components['schemas']['DownloadClientDraft']
+export type DownloadClientTest = components['schemas']['DownloadClientTest']
 export type FoundRelease = components['schemas']['FoundRelease']
+export type Grab = components['schemas']['Grab']
 export type Health = components['schemas']['Health']
 export type Indexer = components['schemas']['Indexer']
 export type IndexerAnswer = components['schemas']['IndexerAnswer']
@@ -288,4 +292,60 @@ export async function searchReleases(request: { mediaId: number; unitId?: number
   if (error) throw new ApiError(error)
 
   return data
+}
+
+export async function listDownloadClients(): Promise<DownloadClient[]> {
+  const { data, error } = await api.GET('/download-clients')
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+export async function addDownloadClient(draft: DownloadClientDraft): Promise<DownloadClient> {
+  const { data, error } = await api.POST('/download-clients', { body: draft })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Changes the settings of a download client; it keeps its password unless the draft states one. */
+export async function replaceDownloadClient(change: { downloadClientId: number; draft: DownloadClientDraft }): Promise<DownloadClient> {
+  const { data, error } = await api.PUT('/download-clients/{downloadClientId}', {
+    params: { path: { downloadClientId: change.downloadClientId } },
+    body: change.draft,
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function removeDownloadClient(downloadClientId: number): Promise<void> {
+  const { error } = await api.DELETE('/download-clients/{downloadClientId}', { params: { path: { downloadClientId } } })
+  if (error) throw new ApiError(error)
+}
+
+/** Logs into a download client; one that fails the test is an outcome, not an error. */
+export async function testDownloadClient(downloadClientId: number): Promise<DownloadClientTest> {
+  const { data, error } = await api.POST('/download-clients/{downloadClientId}/test', {
+    params: { path: { downloadClientId } },
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Hands a release a search found to a download client. */
+export async function grabRelease(releaseId: string): Promise<Grab> {
+  const { data, error } = await api.POST('/grabs', { body: { releaseId } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** The latest releases grabbed for a media. */
+export async function listMediaGrabs(mediaId: number): Promise<Grab[]> {
+  const { data, error } = await api.GET('/grabs', { params: { query: { mediaId, limit: 50 } } })
+  if (error) throw new ApiError(error)
+
+  return data.items
 }

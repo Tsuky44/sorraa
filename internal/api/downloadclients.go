@@ -1,0 +1,217 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+
+	"github.com/Tsuky44/sorraa/internal/api/apigen"
+	"github.com/Tsuky44/sorraa/internal/app"
+	"github.com/Tsuky44/sorraa/internal/core"
+)
+
+// DownloadClients is the port to the download client use cases.
+type DownloadClients interface {
+	List(ctx context.Context) ([]core.DownloadClient, error)
+	Add(ctx context.Context, settings app.DownloadClientSettings) (core.DownloadClient, error)
+	Replace(ctx context.Context, id int64, settings app.DownloadClientSettings) (core.DownloadClient, error)
+	Remove(ctx context.Context, id int64) error
+	Test(ctx context.Context, id int64) (app.DownloadClientTest, error)
+}
+
+// Grabs is the port to the grab use cases.
+type Grabs interface {
+	Grab(ctx context.Context, releaseID string) (core.Grab, error)
+	List(ctx context.Context, mediaID, beforeID int64, limit int) (app.GrabPage, error)
+}
+
+func (s *server) ListDownloadClients(ctx context.Context, _ apigen.ListDownloadClientsRequestObject) (apigen.ListDownloadClientsResponseObject, error) {
+	clients, err := s.DownloadClients.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	response := apigen.ListDownloadClients200JSONResponse{Items: make([]apigen.DownloadClient, 0, len(clients))}
+	for _, client := range clients {
+		response.Items = append(response.Items, toDownloadClient(client))
+	}
+
+	return response, nil
+}
+
+func (s *server) AddDownloadClient(ctx context.Context, request apigen.AddDownloadClientRequestObject) (apigen.AddDownloadClientResponseObject, error) {
+	if request.Body == nil {
+		return nil, fmt.Errorf("%w: no body", core.ErrInvalid)
+	}
+
+	client, err := s.DownloadClients.Add(ctx, toDownloadClientSettings(*request.Body))
+	if err != nil {
+		return nil, err
+	}
+	location := BasePath + "/download-clients/" + strconv.FormatInt(client.ID, 10)
+
+	return apigen.AddDownloadClient201JSONResponse{
+		Body:    toDownloadClient(client),
+		Headers: apigen.AddDownloadClient201ResponseHeaders{Location: &location},
+	}, nil
+}
+
+func (s *server) ReplaceDownloadClient(
+	ctx context.Context, request apigen.ReplaceDownloadClientRequestObject,
+) (apigen.ReplaceDownloadClientResponseObject, error) {
+	if request.Body == nil {
+		return nil, fmt.Errorf("%w: no body", core.ErrInvalid)
+	}
+
+	client, err := s.DownloadClients.Replace(ctx, request.DownloadClientId, toDownloadClientSettings(*request.Body))
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.ReplaceDownloadClient200JSONResponse(toDownloadClient(client)), nil
+}
+
+func (s *server) RemoveDownloadClient(
+	ctx context.Context, request apigen.RemoveDownloadClientRequestObject,
+) (apigen.RemoveDownloadClientResponseObject, error) {
+	if err := s.DownloadClients.Remove(ctx, request.DownloadClientId); err != nil {
+		return nil, err
+	}
+
+	return apigen.RemoveDownloadClient204Response{}, nil
+}
+
+func (s *server) TestDownloadClient(ctx context.Context, request apigen.TestDownloadClientRequestObject) (apigen.TestDownloadClientResponseObject, error) {
+	test, err := s.DownloadClients.Test(ctx, request.DownloadClientId)
+	if err != nil {
+		return nil, err
+	}
+	if test.Failure != "" {
+		failure := apigen.DownloadClientFailure(test.Failure)
+
+		return apigen.TestDownloadClient200JSONResponse{Ok: false, Failure: &failure, Detail: &test.Detail}, nil
+	}
+
+	return apigen.TestDownloadClient200JSONResponse{Ok: true, Version: optional(test.Version)}, nil
+}
+
+func (s *server) GrabRelease(ctx context.Context, request apigen.GrabReleaseRequestObject) (apigen.GrabReleaseResponseObject, error) {
+	if request.Body == nil || request.Body.ReleaseId == "" {
+		return nil, fmt.Errorf("%w: no release", core.ErrInvalid)
+	}
+
+	grab, err := s.Grabs.Grab(ctx, request.Body.ReleaseId)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.GrabRelease201JSONResponse(toGrab(grab)), nil
+}
+
+func (s *server) ListGrabs(ctx context.Context, request apigen.ListGrabsRequestObject) (apigen.ListGrabsResponseObject, error) {
+	beforeID, err := decodeCursor(request.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	var (
+		mediaID int64
+		limit   int
+	)
+	if request.Params.MediaId != nil {
+		mediaID = *request.Params.MediaId
+		if mediaID <= 0 {
+			return nil, fmt.Errorf("%w: mediaId must be at least 1", core.ErrInvalid)
+		}
+	}
+	if request.Params.Limit != nil {
+		limit = *request.Params.Limit
+		if limit == 0 {
+			return nil, fmt.Errorf("%w: limit must be at least 1", core.ErrInvalid)
+		}
+	}
+
+	page, err := s.Grabs.List(ctx, mediaID, beforeID, limit)
+	if err != nil {
+		return nil, err
+	}
+
+	response := apigen.ListGrabs200JSONResponse{Items: make([]apigen.Grab, 0, len(page.Items))}
+	for _, grab := range page.Items {
+		response.Items = append(response.Items, toGrab(grab))
+	}
+	if page.NextBeforeID != 0 {
+		cursor := encodeCursor(page.NextBeforeID)
+		response.NextCursor = &cursor
+	}
+
+	return response, nil
+}
+
+func toDownloadClientSettings(draft apigen.DownloadClientDraft) app.DownloadClientSettings {
+	settings := app.DownloadClientSettings{
+		Name:     draft.Name,
+		Kind:     core.DownloadClientKind(draft.Kind),
+		URL:      draft.Url,
+		Password: draft.Password,
+		Enabled:  draft.Enabled == nil || *draft.Enabled,
+	}
+	if draft.Username != nil {
+		settings.Username = *draft.Username
+	}
+	if draft.Priority != nil {
+		settings.Priority = *draft.Priority
+		if settings.Priority == 0 {
+			// 0 would mean "the default" further down: here it was stated.
+			settings.Priority = -1
+		}
+	}
+	if draft.MovieCategory != nil {
+		settings.MovieCategory = *draft.MovieCategory
+	}
+	if draft.SeriesCategory != nil {
+		settings.SeriesCategory = *draft.SeriesCategory
+	}
+
+	return settings
+}
+
+// toDownloadClient never copies the password, sealed or not: only whether
+// one is set.
+func toDownloadClient(client core.DownloadClient) apigen.DownloadClient {
+	return apigen.DownloadClient{
+		Id:             client.ID,
+		Name:           client.Name,
+		Kind:           apigen.DownloadClientKind(client.Kind),
+		Protocol:       apigen.DownloadProtocol(client.Protocol()),
+		Url:            client.URL,
+		Username:       client.Username,
+		HasPassword:    client.Password != "",
+		Enabled:        client.Enabled,
+		Priority:       client.Priority,
+		MovieCategory:  client.MovieCategory,
+		SeriesCategory: client.SeriesCategory,
+	}
+}
+
+func toGrab(grab core.Grab) apigen.Grab {
+	out := apigen.Grab{
+		Id:               grab.ID,
+		MediaId:          grab.MediaID,
+		VersionId:        grab.VersionID,
+		IndexerId:        grab.IndexerID,
+		Indexer:          grab.Indexer,
+		DownloadClientId: grab.DownloadClientID,
+		DownloadClient:   grab.DownloadClient,
+		ReleaseName:      grab.ReleaseName,
+		Protocol:         apigen.DownloadProtocol(grab.Protocol),
+		Size:             grab.Size,
+		DownloadId:       grab.DownloadID,
+		Status:           apigen.GrabStatus(grab.Status),
+		GrabbedAt:        grab.GrabbedAt,
+	}
+	if grab.UnitID != 0 {
+		out.UnitId = &grab.UnitID
+	}
+
+	return out
+}

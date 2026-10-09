@@ -3,15 +3,30 @@ package app
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"fmt"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
 )
 
 // MaxFoundReleases bounds what a search returns: the best ones are kept.
 const MaxFoundReleases = 500
+
+const (
+	// foundTTL is how long a found release can be taken after its search.
+	foundTTL = 30 * time.Minute
+	// maxRemembered bounds the found releases kept in memory.
+	maxRemembered = 5000
+)
+
+// foundEntry is a found release and when it stops being known.
+type foundEntry struct {
+	release FoundRelease
+	expires time.Time
+}
 
 // MediaReader is the port to one media of the library, its versions
 // carrying the quality profile they follow.
@@ -38,6 +53,17 @@ type ReleaseSearchRequest struct {
 // FoundRelease is a release an indexer offers, what its name says and what
 // is decided of it.
 type FoundRelease struct {
+	// ID names the release for a while after its search: it is what a
+	// grab is asked with, in place of the address the release is
+	// downloaded from, which never leaves the server (ADR 0015).
+	ID string
+	// MediaID, MediaKind, UnitID and VersionID say what the release was
+	// searched for; UnitID is 0 for the whole media.
+	MediaID   int64
+	MediaKind core.MediaKind
+	UnitID    int64
+	VersionID int64
+
 	Release core.Release
 	// Indexer is the name of the indexer that offers it.
 	Indexer  string
@@ -97,6 +123,12 @@ func (r *Releases) Search(ctx context.Context, request ReleaseSearchRequest) (Re
 		for _, release := range answer.Releases {
 			info := ReadReleaseName(release.Name)
 			search.Releases = append(search.Releases, FoundRelease{
+				ID:        rand.Text(),
+				MediaID:   media.ID,
+				MediaKind: media.Kind,
+				UnitID:    request.UnitID,
+				VersionID: version.ID,
+
 				Release:  release,
 				Indexer:  answer.Indexer.Name,
 				Info:     info,
@@ -112,8 +144,51 @@ func (r *Releases) Search(ctx context.Context, request ReleaseSearchRequest) (Re
 		)
 	})
 	search.Releases = search.Releases[:min(len(search.Releases), MaxFoundReleases)]
+	r.remember(search.Releases)
 
 	return search, nil
+}
+
+// remember keeps found releases for foundTTL, forgetting first those that
+// expired, then the oldest ones when there are too many.
+func (r *Releases) remember(releases []FoundRelease) {
+	now := r.now()
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	for id, entry := range r.found {
+		if !entry.expires.After(now) {
+			delete(r.found, id)
+		}
+	}
+	for _, release := range releases {
+		r.found[release.ID] = foundEntry{release: release, expires: now.Add(foundTTL)}
+	}
+	if excess := len(r.found) - maxRemembered; excess > 0 {
+		ids := make([]string, 0, len(r.found))
+		for id := range r.found {
+			ids = append(ids, id)
+		}
+		slices.SortFunc(ids, func(a, b string) int { return r.found[a].expires.Compare(r.found[b].expires) })
+		for _, id := range ids[:excess] {
+			delete(r.found, id)
+		}
+	}
+}
+
+// Found returns a release a search found less than half an hour ago, or
+// core.ErrReleaseExpired.
+func (r *Releases) Found(id string) (FoundRelease, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	entry, known := r.found[id]
+	if !known || !entry.expires.After(r.now()) {
+		return FoundRelease{}, core.ErrReleaseExpired
+	}
+
+	return entry.release, nil
 }
 
 // versionOf returns the version of a media a search is made for, with the

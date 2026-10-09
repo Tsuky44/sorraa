@@ -16,6 +16,7 @@ import (
 
 	"github.com/Tsuky44/sorraa/internal/api"
 	"github.com/Tsuky44/sorraa/internal/app"
+	"github.com/Tsuky44/sorraa/internal/connector/downloader/qbittorrent"
 	"github.com/Tsuky44/sorraa/internal/connector/indexer/newznab"
 	"github.com/Tsuky44/sorraa/internal/core"
 	"github.com/Tsuky44/sorraa/internal/fileops"
@@ -112,6 +113,8 @@ func newAPIWithSource(t *testing.T) (*httptest.Server, metadata) {
 	folders := app.NewRootFolders(db, fileops.Dirs{})
 	library := app.NewLibrary(source, db, folders, db, clock)
 	indexers := app.NewIndexers(db, newznab.New(nil), testSecrets(t), clock, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	releases := app.NewReleases(db, db, library, indexers, clock)
+	downloadClients := app.NewDownloadClients(db, qbittorrent.New(nil), testSecrets(t))
 	services := api.Services{
 		Library:     library,
 		Refresher:   app.NewRefresher(source, db, db, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
@@ -119,9 +122,11 @@ func newAPIWithSource(t *testing.T) (*httptest.Server, metadata) {
 		Posters:     posters{},
 
 		QualityProfiles: app.NewQualityProfiles(db),
-		Releases:        app.NewReleases(db, db, library, indexers),
+		Releases:        releases,
 		CustomFormats:   app.NewCustomFormats(db),
 		Indexers:        indexers,
+		DownloadClients: downloadClients,
+		Grabs:           app.NewGrabs(releases, newznab.New(nil), downloadClients, db, clock),
 	}
 
 	srv := httptest.NewServer(api.NewHandler(services, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))
