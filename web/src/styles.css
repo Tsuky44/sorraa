@@ -383,6 +383,48 @@ tbody th a:hover {
   border-color: var(--muted);
 }
 
+.monitor-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  border-color: transparent;
+  vertical-align: middle;
+}
+
+.monitor-toggle:hover {
+  border-color: var(--border);
+  background: var(--bg);
+}
+
+.with-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.status {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.status[data-status='missing'] {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.status[data-status='downloaded'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 /* Posters and the grid of the library. */
 
 .poster {

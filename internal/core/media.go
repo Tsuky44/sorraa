@@ -34,6 +34,18 @@ const (
 	UnitKindEpisode UnitKind = "episode"
 )
 
+// UnitStatus says where a film or an episode stands in the library.
+type UnitStatus string
+
+// The statuses of a unit. Seasons have none of their own.
+const (
+	// UnitStatusUpcoming is a unit not released yet, or without a known
+	// release date.
+	UnitStatusUpcoming UnitStatus = "upcoming"
+	// UnitStatusMissing is a released unit the library does not hold.
+	UnitStatusMissing UnitStatus = "missing"
+)
+
 // DefaultVersionName names the version every media is created with.
 const DefaultVersionName = "Default"
 
@@ -68,6 +80,48 @@ type Unit struct {
 	// ReleaseDate is the zero time when unknown.
 	ReleaseDate time.Time
 	Monitored   bool
+	// Status is derived, never stored: Media.Evaluate sets it.
+	Status UnitStatus
+}
+
+// Evaluate returns the media with the status of each film and episode at
+// now. A unit counts as released from the start of its release day.
+func (m Media) Evaluate(now time.Time) Media {
+	units := slices.Clone(m.Units)
+	for i, unit := range units {
+		switch {
+		case unit.Kind == UnitKindSeason:
+			units[i].Status = ""
+		case unit.ReleaseDate.IsZero() || unit.ReleaseDate.After(now):
+			units[i].Status = UnitStatusUpcoming
+		default:
+			units[i].Status = UnitStatusMissing
+		}
+	}
+	m.Units = units
+
+	return m
+}
+
+// MonitoringScope returns the units a change of monitoring of the unit
+// unitID applies to: the unit itself and, for a season, its episodes.
+func (m Media) MonitoringScope(unitID int64) ([]int64, error) {
+	i := slices.IndexFunc(m.Units, func(unit Unit) bool { return unit.ID == unitID })
+	if i < 0 {
+		return nil, fmt.Errorf("%w: unit %d of media %d", ErrUnitNotFound, unitID, m.ID)
+	}
+	target := m.Units[i]
+
+	scope := []int64{target.ID}
+	if target.Kind == UnitKindSeason {
+		for _, unit := range m.Units {
+			if unit.Kind == UnitKindEpisode && unit.SeasonNumber == target.SeasonNumber {
+				scope = append(scope, unit.ID)
+			}
+		}
+	}
+
+	return scope, nil
 }
 
 // Version is one copy of a media the library keeps, each with its own quality

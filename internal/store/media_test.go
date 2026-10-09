@@ -209,6 +209,68 @@ func TestListMediaKeepsOneKind(t *testing.T) {
 	}
 }
 
+func TestSetMonitored(t *testing.T) {
+	t.Parallel()
+	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
+	ctx := context.Background()
+	created, err := s.CreateMedia(ctx, series(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Units: specials (0, 1), season 1 (2) and its episodes (3, 4), season 2.
+	season1 := []int64{created.Units[2].ID, created.Units[3].ID, created.Units[4].ID}
+
+	if err := s.SetMediaMonitored(ctx, created.ID, false); err != nil {
+		t.Fatalf("SetMediaMonitored() error = %v", err)
+	}
+	if err := s.SetUnitsMonitored(ctx, created.ID, season1, false); err != nil {
+		t.Fatalf("SetUnitsMonitored() error = %v", err)
+	}
+
+	got, err := s.Media(ctx, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Monitored {
+		t.Errorf("the media is still monitored")
+	}
+	for i, unit := range got.Units {
+		if want := i >= 5; unit.Monitored != want {
+			t.Errorf("unit %d (season %d, episode %d) monitored = %v, want %v", i, unit.SeasonNumber, unit.EpisodeNumber, unit.Monitored, want)
+		}
+	}
+}
+
+func TestSetMonitoredOfWhatDoesNotExist(t *testing.T) {
+	t.Parallel()
+	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
+	ctx := context.Background()
+	show, err := s.CreateMedia(ctx, series(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	film, err := s.CreateMedia(ctx, movie(t, 603, "The Matrix"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.SetMediaMonitored(ctx, 42, false); !errors.Is(err, core.ErrMediaNotFound) {
+		t.Errorf("SetMediaMonitored() error = %v, want %v", err, core.ErrMediaNotFound)
+	}
+	// One unit of the list belongs to another media: nothing is changed.
+	ids := []int64{show.Units[2].ID, film.Units[0].ID}
+	if err := s.SetUnitsMonitored(ctx, show.ID, ids, false); !errors.Is(err, core.ErrUnitNotFound) {
+		t.Errorf("SetUnitsMonitored() error = %v, want %v", err, core.ErrUnitNotFound)
+	}
+	got, err := s.Media(ctx, show.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Units[2].Monitored {
+		t.Errorf("a refused change was half applied: %+v", got.Units[2])
+	}
+}
+
 func TestOpenTwiceKeepsDataAndAppliesMigrationsOnce(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "sorraa.db")

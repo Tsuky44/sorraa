@@ -56,7 +56,33 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change how a media is monitored
+         * @description Monitoring a media or not leaves the monitoring of its units as it
+         *     is: the media is the switch above them.
+         */
+        patch: operations["updateMedia"];
+        trace?: never;
+    };
+    "/media/{mediaId}/units/{unitId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change how a unit of a media is monitored
+         * @description Monitoring a season or not applies to all its episodes; an episode
+         *     or a film changes alone.
+         */
+        patch: operations["updateUnit"];
         trace?: never;
     };
     "/titles": {
@@ -117,6 +143,17 @@ export interface components {
         MediaKind: "movie" | "series";
         /** @enum {string} */
         UnitKind: "movie" | "season" | "episode";
+        /**
+         * @description Where a film or an episode stands. `upcoming`: not released yet, or
+         *     no release date known. `missing`: released and not in the library.
+         *     `downloaded` and `upgradable` are reserved for when files are
+         *     imported; a client must accept them.
+         * @enum {string}
+         */
+        UnitStatus: "upcoming" | "missing" | "downloaded" | "upgradable";
+        MonitoringUpdate: {
+            monitored?: boolean;
+        };
         AddMediaRequest: {
             kind: components["schemas"]["MediaKind"];
             /**
@@ -181,6 +218,8 @@ export interface components {
              */
             releaseDate?: string;
             monitored: boolean;
+            /** @description Present for films and episodes. */
+            status?: components["schemas"]["UnitStatus"];
         };
         Version: {
             /** Format: int64 */
@@ -205,7 +244,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "media_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "media_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
         };
     };
     responses: {
@@ -219,7 +258,9 @@ export interface components {
             };
         };
     };
-    parameters: never;
+    parameters: {
+        MediaId: number;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -326,6 +367,65 @@ export interface operations {
                     "application/json": components["schemas"]["Media"];
                 };
             };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateMedia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MonitoringUpdate"];
+            };
+        };
+        responses: {
+            /** @description The media after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Media"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+                unitId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MonitoringUpdate"];
+            };
+        };
+        responses: {
+            /** @description The media after the change, with all its units. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Media"];
+                };
+            };
+            400: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };

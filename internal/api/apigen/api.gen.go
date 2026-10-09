@@ -67,6 +67,7 @@ const (
 	MetadataUnavailable ProblemCode = "metadata_unavailable"
 	PosterNotFound      ProblemCode = "poster_not_found"
 	TitleNotFound       ProblemCode = "title_not_found"
+	UnitNotFound        ProblemCode = "unit_not_found"
 )
 
 // Valid indicates whether the value is a known member of the ProblemCode enum.
@@ -85,6 +86,8 @@ func (e ProblemCode) Valid() bool {
 	case PosterNotFound:
 		return true
 	case TitleNotFound:
+		return true
+	case UnitNotFound:
 		return true
 	default:
 		return false
@@ -106,6 +109,30 @@ func (e UnitKind) Valid() bool {
 	case UnitKindMovie:
 		return true
 	case UnitKindSeason:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UnitStatus.
+const (
+	Downloaded UnitStatus = "downloaded"
+	Missing    UnitStatus = "missing"
+	Upcoming   UnitStatus = "upcoming"
+	Upgradable UnitStatus = "upgradable"
+)
+
+// Valid indicates whether the value is a known member of the UnitStatus enum.
+func (e UnitStatus) Valid() bool {
+	switch e {
+	case Downloaded:
+		return true
+	case Missing:
+		return true
+	case Upcoming:
+		return true
+	case Upgradable:
 		return true
 	default:
 		return false
@@ -159,6 +186,11 @@ type MediaPage struct {
 
 	// NextCursor Pass as `cursor` to get the next page; absent on the last page.
 	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// MonitoringUpdate defines model for MonitoringUpdate.
+type MonitoringUpdate struct {
+	Monitored *bool `json:"monitored,omitempty"`
 }
 
 // Problem defines model for Problem.
@@ -217,18 +249,30 @@ type Unit struct {
 	ReleaseDate *openapi_types.Date `json:"releaseDate,omitempty"`
 
 	// SeasonNumber Present for seasons and episodes.
-	SeasonNumber *int   `json:"seasonNumber,omitempty"`
-	Title        string `json:"title"`
+	SeasonNumber *int `json:"seasonNumber,omitempty"`
+
+	// Status Present for films and episodes.
+	Status *UnitStatus `json:"status,omitempty"`
+	Title  string      `json:"title"`
 }
 
 // UnitKind defines model for UnitKind.
 type UnitKind string
+
+// UnitStatus Where a film or an episode stands. `upcoming`: not released yet, or
+// no release date known. `missing`: released and not in the library.
+// `downloaded` and `upgradable` are reserved for when files are
+// imported; a client must accept them.
+type UnitStatus string
 
 // Version defines model for Version.
 type Version struct {
 	Id   int64  `json:"id"`
 	Name string `json:"name"`
 }
+
+// MediaId defines model for MediaId.
+type MediaId = int64
 
 // ListMediaParams defines parameters for ListMedia.
 type ListMediaParams struct {
@@ -253,6 +297,12 @@ type SearchTitlesParams struct {
 // AddMediaJSONRequestBody defines body for AddMedia for application/json ContentType.
 type AddMediaJSONRequestBody = AddMediaRequest
 
+// UpdateMediaJSONRequestBody defines body for UpdateMedia for application/json ContentType.
+type UpdateMediaJSONRequestBody = MonitoringUpdate
+
+// UpdateUnitJSONRequestBody defines body for UpdateUnit for application/json ContentType.
+type UpdateUnitJSONRequestBody = MonitoringUpdate
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetHealth Report whether the service is up
@@ -267,6 +317,12 @@ type ServerInterface interface {
 	// GetMedia Get one media with its units and versions
 	// (GET /media/{mediaId})
 	GetMedia(w http.ResponseWriter, r *http.Request, mediaId int64)
+	// UpdateMedia Change how a media is monitored
+	// (PATCH /media/{mediaId})
+	UpdateMedia(w http.ResponseWriter, r *http.Request, mediaId MediaId)
+	// UpdateUnit Change how a unit of a media is monitored
+	// (PATCH /media/{mediaId}/units/{unitId})
+	UpdateUnit(w http.ResponseWriter, r *http.Request, mediaId MediaId, unitId int64)
 	// GetPoster Get the poster of a title
 	// (GET /posters/{file})
 	GetPoster(w http.ResponseWriter, r *http.Request, file string)
@@ -388,6 +444,67 @@ func (siw *ServerInterfaceWrapper) GetMedia(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMedia(w, r, mediaId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateMedia operation middleware
+func (siw *ServerInterfaceWrapper) UpdateMedia(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mediaId" -------------
+	var mediaId MediaId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mediaId", r.PathValue("mediaId"), &mediaId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mediaId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateMedia(w, r, mediaId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateUnit operation middleware
+func (siw *ServerInterfaceWrapper) UpdateUnit(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mediaId" -------------
+	var mediaId MediaId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mediaId", r.PathValue("mediaId"), &mediaId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mediaId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "unitId" -------------
+	var unitId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "unitId", r.PathValue("unitId"), &unitId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "unitId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateUnit(w, r, mediaId, unitId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -593,6 +710,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/media", wrapper.ListMedia)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/media", wrapper.AddMedia)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/media/{mediaId}", wrapper.GetMedia)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/media/{mediaId}", wrapper.UpdateMedia)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/media/{mediaId}/units/{unitId}", wrapper.UpdateUnit)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/titles", wrapper.SearchTitles)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/posters/{file}", wrapper.GetPoster)
 
@@ -839,6 +958,147 @@ func (response GetMediadefaultApplicationProblemPlusJSONResponse) VisitGetMediaR
 	return err
 }
 
+type UpdateMediaRequestObject struct {
+	MediaId MediaId `json:"mediaId"`
+	Body    *UpdateMediaJSONRequestBody
+}
+
+type UpdateMediaResponseObject interface {
+	VisitUpdateMediaResponse(w http.ResponseWriter) error
+}
+
+type UpdateMedia200JSONResponse Media
+
+func (response UpdateMedia200JSONResponse) VisitUpdateMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMedia400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateMedia400ApplicationProblemPlusJSONResponse) VisitUpdateMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMedia404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateMedia404ApplicationProblemPlusJSONResponse) VisitUpdateMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMediadefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateMediadefaultApplicationProblemPlusJSONResponse) VisitUpdateMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateUnitRequestObject struct {
+	MediaId MediaId `json:"mediaId"`
+	UnitId  int64   `json:"unitId"`
+	Body    *UpdateUnitJSONRequestBody
+}
+
+type UpdateUnitResponseObject interface {
+	VisitUpdateUnitResponse(w http.ResponseWriter) error
+}
+
+type UpdateUnit200JSONResponse Media
+
+func (response UpdateUnit200JSONResponse) VisitUpdateUnitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateUnit400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateUnit400ApplicationProblemPlusJSONResponse) VisitUpdateUnitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateUnit404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateUnit404ApplicationProblemPlusJSONResponse) VisitUpdateUnitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateUnitdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateUnitdefaultApplicationProblemPlusJSONResponse) VisitUpdateUnitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetPosterRequestObject struct {
 	File string `json:"file"`
 }
@@ -1020,6 +1280,12 @@ type StrictServerInterface interface {
 	// GetMedia Get one media with its units and versions
 	// (GET /media/{mediaId})
 	GetMedia(ctx context.Context, request GetMediaRequestObject) (GetMediaResponseObject, error)
+	// UpdateMedia Change how a media is monitored
+	// (PATCH /media/{mediaId})
+	UpdateMedia(ctx context.Context, request UpdateMediaRequestObject) (UpdateMediaResponseObject, error)
+	// UpdateUnit Change how a unit of a media is monitored
+	// (PATCH /media/{mediaId}/units/{unitId})
+	UpdateUnit(ctx context.Context, request UpdateUnitRequestObject) (UpdateUnitResponseObject, error)
 	// GetPoster Get the poster of a title
 	// (GET /posters/{file})
 	GetPoster(ctx context.Context, request GetPosterRequestObject) (GetPosterResponseObject, error)
@@ -1174,6 +1440,73 @@ func (sh *strictHandler) GetMedia(w http.ResponseWriter, r *http.Request, mediaI
 	}
 }
 
+// UpdateMedia operation middleware
+func (sh *strictHandler) UpdateMedia(w http.ResponseWriter, r *http.Request, mediaId MediaId) {
+	var request UpdateMediaRequestObject
+
+	request.MediaId = mediaId
+
+	var body UpdateMediaJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateMedia(ctx, request.(UpdateMediaRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateMedia")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateMediaResponseObject); ok {
+		if err := validResponse.VisitUpdateMediaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateUnit operation middleware
+func (sh *strictHandler) UpdateUnit(w http.ResponseWriter, r *http.Request, mediaId MediaId, unitId int64) {
+	var request UpdateUnitRequestObject
+
+	request.MediaId = mediaId
+	request.UnitId = unitId
+
+	var body UpdateUnitJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateUnit(ctx, request.(UpdateUnitRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateUnit")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateUnitResponseObject); ok {
+		if err := validResponse.VisitUpdateUnitResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetPoster operation middleware
 func (sh *strictHandler) GetPoster(w http.ResponseWriter, r *http.Request, file string) {
 	var request GetPosterRequestObject
@@ -1231,43 +1564,50 @@ func (sh *strictHandler) SearchTitles(w http.ResponseWriter, r *http.Request, pa
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"3Flfc9s4Dv8qHN493B+t7PTP3az7lOteu522e5ls2pd1poZFyOJWIlWScuLJ+LvfgJRkW6ZSp9v2Zu4p",
-	"kUhCIPADfgB8xzNd1VqhcpbP7rhBW2tl0T9cGL0ssaJ/M60cKkf/Ql2XMgMntZrUYcfff7da0ZrNCqyA",
-	"/vuzwZzP+J8mO/mTsGonndztdptwgTYzsiZxfMavCmQGPzVoHctBliieMVcgW2qxYRY2lt0Um5TTwVYa",
-	"fexciLcoJFyGk/SqNrpG42S4yUepxOe08hJe08Ztwl0llq/8kWP9pEDlZC7RMJ177Zx0JTJw7OrtT8uU",
-	"vZBlZRkowSwaiZaBQaaaaokGxVxBDcbROYMzf9xC1a0zBRUdYLksKy8CFGuUwRIcdvLSueIJz7WpwPEZ",
-	"l8r94wlPeCWVrJqKz84S7jY1hiVcofH2IrNKg4LPfgv26G953e/Xy98xc2SAnxFKVxxb0jpwjf8PFX3r",
-	"N64/7gmwzki1IgFrNFYGVAzWBrq0EncnYup45xxrA0KgOPcO780hwOEPTlbII1pJcbC3M93QXMnDEVNp",
-	"JZ32d+pvvNS6RFC0rI1cSQXlFUElYpSE6zWatcSb6GKtrUNzAa6IY7IGV3RoDHsJjvRUoQMBDpjVjckw",
-	"IQytUdDyYhK22rud+O3iGcOqdht2U6AKKGXSMqUVpjGLutEL7WLoBHs3SoYMJB1W9nOWf6ekh0UrB4yB",
-	"zR7oThf0PhyIydogmLixDZYIFhnteMZgaVG5YK5GfVT6RqX8sxEoBW9B1plwiJE9RBz4vzfsPuaSPhQ6",
-	"U+4ZYzSgXrcg70K50mtJHw5pJhrW/twFrPA4GHuDn2R5Lyhmd4W37nljrI5Y/wKsZWDZIvMbFsxptsIA",
-	"dDrHalhh7xLt8ctKsGEhgt+hV7zmMXvtceHhrTMt8FjRc2YdLEtMWAVZIRX+YBAEvYnQR8uipF7nCanW",
-	"UErxoeVC8jXZ64PS7kOuGyX6N3grrbMdig42BNAMzoRs8KFRsAZZkkY88Sg1CsoPaIw2UccLdCDL2E2L",
-	"pgK1ux/e1iUoXx+EC0rLdJY1xqDK4jlkRyrHwfbz1dUFCxsY2TqNpo8+Cx25odDGJUMdbVNVYDYDBzCS",
-	"G09ymzoq/d3lK2YwR3+1zrMbqVaniB1gz6/ukkFPix5gMUhejd3Z1w7aMOjrDxujAhbOLdEy6Ui/P1gz",
-	"/d9SXJvvfwKH9xOCzrvKTRuvWS6NdQwkSQqrwSOjrHFQxXxDuv225HZYXj6U4Eax/kbGavuH0U74NNVr",
-	"cPsqHHg0HZLQyazg65AjjbCWVgv8xVf0ERIz6I2aa8ParTae1b5qtUq6nlis3gv48y9ErkWwWp1ilLAz",
-	"dFD3G2gsGk4otnYmGHPseHVE6vGk83OULt/v2p8BXE/1KXWCJ17Nbz2+Bu2VKtfxQD+/eEUpyWpjABIG",
-	"rFEylyhYBQpWaLwrrt73HKKET202ZXT6BpdzRdqaHDKfPrVClpXSF14t7dMnoNKU+yjL2hnDNZqNKygd",
-	"SseERsukne9qEVagwXSu5urfxmgTWufF2MhhwYTOmopgzv5y+eI5+/HJ03/+lWVgjCdhmKtQhrEFsegi",
-	"ZZRCgtAaKBU5FGy5oSZb1/Cpwb6yDD12KTNU1rshuINf6HLzQpuK/aJVpqsKTSahZGfpNJ3yhDem5DNe",
-	"OFfb2WRS63JDnq6NJo+k2qwmrUg7UfsCJkHADtI8+IVMuNcaz/g0PQv7dI0Kasln/HE6TR/zhBNBeohN",
-	"ir55X6HPTwRAbz4iCP4SXdveJ4cDn0fT6T3DnocNedovjMx4iKFlwE1Tt/OcUJPxGb/EWhufYQg1zA33",
-	"84Q7WFk/PNhYhxW/JgGTqhsSRG9Nrg9NB5nKQIUODQkZBsdrxNqjmTIGYdnLfRawG1765Be4MfXlM5/x",
-	"Tw2aTReMsy7dnGasvTpqmwz1eQu3NNfpJkSdQkyG9qbrbGJKlLKS7kALgTk0peOzp1PPgWFi9Gg6/dz8",
-	"KJZCFrtebbGrpXEtdWPv1SsE2YFiwzR3/Q2xuWtiI/D8jwo27S5UyqUBs0mYLgVSNSeEpK2huEspFp9M",
-	"p2Of7O+wm3omOyecfOYgPgjJbeFLODjUcy84/DK/bmvraHcUcru0zI8P2I10BYOyZNLZURo+DKtu9soD",
-	"L6F1/9Ji89VcNRztbg8J0JkGt0dIOfu6SBlLYmHsewOt9cg2BYLwWeWOv9Hhi3H2fXf5pnOcwpvgyfTe",
-	"gNh+AdCeTJ88cP+PD9r/dPr4ewL/XAgGrdmd3kc9y42uYs1gJBx6qpjc+T+vxPY+qhzhDJ/W6jCQa7Na",
-	"K40PAbrv1YdN7b95EhyDdovHL4DQH3TxS3See0Nq8/mIcpGfafpM1E81445t2/3JXS5L3Pfr4R1/RbNG",
-	"uz9L8N15m1DbJ4tgsoIZtE3pQtkrK2IGKllzdFmBYhR4rGMI1lj0mn/E2lGx2dUzaOYKcofmBoywMwZd",
-	"+ayo0mAFWAK5QciK6Aeks1jmoVA9Qu2Fv9XnSh1P4rvWexGzgg+3xLtCN857o0QQVF/bEmzRc/xhMJD9",
-	"742ECm7foFpRnXq214I/oADwzpj87RDyfYAtpWrpcJhIY4D3slJ23sEh+CArQK2Q4CfQ7P1WBxUOsv1z",
-	"yAr84blWzujyUKP/RSL/zon5ZTuD34+lrtHuotQ/2zZM24ex8LxE1xgV4nOJ1rEKKNpsR5nDUKBWda9i",
-	"n6sWtP5sqNN8+JbSOqp2ljQORzFjelDsBXnpXAWqCaE/5Jrlxl80NLGWLeirCx/iizDyot8l5moRWGYR",
-	"i9BffWq5ClaIc0u8nxiPpy/uL/pSJqGY9z9O67wdCcc06R5PCu2us+hDPfmulf5ubjhGdAQs8mRA5BeV",
-	"89852AJ2RuMgXIQwC0JE42/rf+Fbd2gLM4sJ1HKyPuPb6/5IP/Rou+xt0r+p2l/v+het9O319r8DAA==",
+	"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",
+	"a9p1k7TfFPUPf9ovaumby82/BwA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

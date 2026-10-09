@@ -123,6 +123,70 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateMedia
+      summary: Change how a media is monitored
+      description: |
+        Monitoring a media or not leaves the monitoring of its units as it
+        is: the media is the switch above them.
+      tags: [media]
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MonitoringUpdate"
+      responses:
+        "200":
+          description: The media after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Media"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /media/{mediaId}/units/{unitId}:
+    patch:
+      operationId: updateUnit
+      summary: Change how a unit of a media is monitored
+      description: |
+        Monitoring a season or not applies to all its episodes; an episode
+        or a film changes alone.
+      tags: [media]
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+        - name: unitId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MonitoringUpdate"
+      responses:
+        "200":
+          description: The media after the change, with all its units.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Media"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /titles:
     get:
       operationId: searchTitles
@@ -198,6 +262,15 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
 components:
+  parameters:
+    MediaId:
+      name: mediaId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
   responses:
     Problem:
       description: The request failed; the body says why.
@@ -221,6 +294,19 @@ components:
     UnitKind:
       type: string
       enum: [movie, season, episode]
+    UnitStatus:
+      type: string
+      description: |
+        Where a film or an episode stands. `upcoming`: not released yet, or
+        no release date known. `missing`: released and not in the library.
+        `downloaded` and `upgradable` are reserved for when files are
+        imported; a client must accept them.
+      enum: [upcoming, missing, downloaded, upgradable]
+    MonitoringUpdate:
+      type: object
+      properties:
+        monitored:
+          type: boolean
     AddMediaRequest:
       type: object
       required: [kind, tmdbId]
@@ -330,6 +416,10 @@ components:
           description: Absent when unknown.
         monitored:
           type: boolean
+        status:
+          allOf:
+            - $ref: "#/components/schemas/UnitStatus"
+          description: Present for films and episodes.
     Version:
       type: object
       required: [id, name]
@@ -372,6 +462,7 @@ components:
           enum:
             - invalid_request
             - media_not_found
+            - unit_not_found
             - media_exists
             - title_not_found
             - poster_not_found

@@ -131,6 +131,48 @@ func (s *Store) ListMedia(ctx context.Context, kind core.MediaKind, afterID int6
 	return page, nil
 }
 
+// SetMediaMonitored changes whether a media is monitored, leaving its units
+// as they are.
+func (s *Store) SetMediaMonitored(ctx context.Context, mediaID int64, monitored bool) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		changed, err := sqlcgen.New(tx).SetMediaMonitored(ctx, sqlcgen.SetMediaMonitoredParams{
+			Monitored: boolToInt(monitored),
+			ID:        mediaID,
+		})
+		if err != nil {
+			return fmt.Errorf("update media %d: %w", mediaID, err)
+		}
+		if changed == 0 {
+			return core.ErrMediaNotFound
+		}
+
+		return nil
+	})
+}
+
+// SetUnitsMonitored changes whether the given units of one media are
+// monitored: all of them, or none when one is not a unit of that media.
+func (s *Store) SetUnitsMonitored(ctx context.Context, mediaID int64, unitIDs []int64, monitored bool) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		q := sqlcgen.New(tx)
+		for _, unitID := range unitIDs {
+			changed, err := q.SetUnitMonitored(ctx, sqlcgen.SetUnitMonitoredParams{
+				Monitored: boolToInt(monitored),
+				ID:        unitID,
+				MediaID:   mediaID,
+			})
+			if err != nil {
+				return fmt.Errorf("update unit %d: %w", unitID, err)
+			}
+			if changed == 0 {
+				return fmt.Errorf("%w: unit %d of media %d", core.ErrUnitNotFound, unitID, mediaID)
+			}
+		}
+
+		return nil
+	})
+}
+
 func withChildren(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Media) (core.Media, error) {
 	media := core.Media{
 		ID:            row.ID,

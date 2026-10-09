@@ -1,23 +1,33 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 
-import { type Media, type Unit, getMedia } from '../api/client'
+import { type Media, type Unit, getMedia, setMediaMonitored, setUnitMonitored } from '../api/client'
 import { formatDate, plural, t } from '../i18n'
 import { Icon } from '../layout/Icon'
 import { Page } from '../layout/Layout'
-import { Monitored } from '../layout/Monitored'
+import { MonitorToggle } from '../layout/Monitored'
 import { Poster } from '../layout/Poster'
 import { type Season, seasonsOf } from '../library'
 import { LIBRARY } from './LibraryPage'
 import { problemText } from './problem'
 
+/** Asks for a unit of the media on screen to be monitored or not. */
+type MonitorUnit = (unit: Unit, monitored: boolean) => void
+
 export function MediaPage() {
   const mediaId = Number(useParams().mediaId)
-  const media = useQuery({
-    queryKey: [...LIBRARY, 'detail', mediaId],
-    queryFn: () => getMedia(mediaId),
-    retry: false,
-  })
+  const queryClient = useQueryClient()
+  const detail = [...LIBRARY, 'detail', mediaId]
+  const media = useQuery({ queryKey: detail, queryFn: () => getMedia(mediaId), retry: false })
+  // Either change answers the whole media: it replaces the one on screen.
+  const onSuccess = (changed: Media) => {
+    queryClient.setQueryData(detail, changed)
+
+    return queryClient.invalidateQueries({ queryKey: [...LIBRARY, 'list'] })
+  }
+  const monitorMedia = useMutation({ mutationFn: setMediaMonitored, onSuccess })
+  const monitorUnit = useMutation({ mutationFn: setUnitMonitored, onSuccess })
+  const failure = monitorMedia.error ?? monitorUnit.error
 
   const back = (
     <Link to="/" className="back">
@@ -43,15 +53,32 @@ export function MediaPage() {
     )
   }
 
+  const onMonitorUnit: MonitorUnit = (unit, monitored) => monitorUnit.mutate({ mediaId, unitId: unit.id, monitored })
+
   return (
     <Page title={media.data.title} toolbar={back}>
-      <Summary media={media.data} />
-      {media.data.kind === 'series' && <Seasons seasons={seasonsOf(media.data.units)} />}
+      <p role="alert" className="error">
+        {failure === null ? '' : problemText(failure)}
+      </p>
+      <Summary
+        media={media.data}
+        onMonitor={monitored => monitorMedia.mutate({ mediaId, monitored })}
+        onMonitorUnit={onMonitorUnit}
+      />
+      {media.data.kind === 'series' && <Seasons seasons={seasonsOf(media.data.units)} onMonitorUnit={onMonitorUnit} />}
     </Page>
   )
 }
 
-function Summary({ media }: { media: Media }) {
+function Summary({
+  media,
+  onMonitor,
+  onMonitorUnit,
+}: {
+  media: Media
+  onMonitor: (monitored: boolean) => void
+  onMonitorUnit: MonitorUnit
+}) {
   const film = media.units.find(unit => unit.kind === 'movie')
   const facts = [t(`library.kind.${media.kind}`), String(media.year ?? t('library.year.unknown'))]
   if (media.originalTitle !== '' && media.originalTitle !== media.title) facts.push(media.originalTitle)
@@ -61,14 +88,23 @@ function Summary({ media }: { media: Media }) {
       <Poster path={media.posterPath} title={media.title} />
       <div>
         <p className="facts">
-          <Monitored monitored={media.monitored} /> {facts.join(' · ')}
+          <MonitorToggle monitored={media.monitored} name={media.title} onToggle={onMonitor} /> {facts.join(' · ')}
         </p>
         <p>{media.overview === '' ? t('media.overview.none') : media.overview}</p>
         <dl>
-          {film?.releaseDate !== undefined && (
+          {film !== undefined && (
             <>
               <dt>{t('media.release')}</dt>
-              <dd>{formatDate(film.releaseDate)}</dd>
+              <dd>{film.releaseDate === undefined ? t('media.date.unknown') : formatDate(film.releaseDate)}</dd>
+              <dt>{t('media.column.status')}</dt>
+              <dd className="with-toggle">
+                <MonitorToggle
+                  monitored={film.monitored}
+                  name={t('library.kind.movie')}
+                  onToggle={monitored => onMonitorUnit(film, monitored)}
+                />
+                <Status unit={film} />
+              </dd>
             </>
           )}
           <dt>{t('media.versions')}</dt>
@@ -81,7 +117,17 @@ function Summary({ media }: { media: Media }) {
   )
 }
 
-function Seasons({ seasons }: { seasons: Season[] }) {
+function Status({ unit }: { unit: Unit }) {
+  if (unit.status === undefined) return null
+
+  return (
+    <span className="status" data-status={unit.status}>
+      {t(`status.${unit.status}`)}
+    </span>
+  )
+}
+
+function Seasons({ seasons, onMonitorUnit }: { seasons: Season[]; onMonitorUnit: MonitorUnit }) {
   // The latest season first, the specials last: what is being watched now
   // sits on top.
   const ordered = [...seasons].sort((a, b) => order(b.unit) - order(a.unit))
@@ -93,7 +139,11 @@ function Seasons({ seasons }: { seasons: Season[] }) {
       {ordered.map((season, index) => (
         <details key={season.unit.id} className="season" open={index === 0}>
           <summary>
-            <Monitored monitored={season.unit.monitored} />
+            <MonitorToggle
+              monitored={season.unit.monitored}
+              name={season.unit.title}
+              onToggle={monitored => onMonitorUnit(season.unit, monitored)}
+            />
             <span className="title">{season.unit.title}</span>
             <span className="meta">
               {season.episodes.length} {plural(season.episodes.length, 'library.episodes')}
@@ -113,17 +163,25 @@ function Seasons({ seasons }: { seasons: Season[] }) {
                   </th>
                   <th scope="col">{t('media.column.title')}</th>
                   <th scope="col">{t('media.column.date')}</th>
+                  <th scope="col">{t('media.column.status')}</th>
                 </tr>
               </thead>
               <tbody>
                 {season.episodes.map(episode => (
                   <tr key={episode.id}>
                     <td className="narrow">
-                      <Monitored monitored={episode.monitored} />
+                      <MonitorToggle
+                        monitored={episode.monitored}
+                        name={`${season.unit.title}, ${episode.episodeNumber}. ${episode.title}`}
+                        onToggle={monitored => onMonitorUnit(episode, monitored)}
+                      />
                     </td>
                     <td className="narrow">{episode.episodeNumber}</td>
                     <th scope="row">{episode.title}</th>
                     <td>{episode.releaseDate === undefined ? t('media.date.unknown') : formatDate(episode.releaseDate)}</td>
+                    <td>
+                      <Status unit={episode} />
+                    </td>
                   </tr>
                 ))}
               </tbody>

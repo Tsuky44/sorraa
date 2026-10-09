@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -61,6 +62,10 @@ func (f *fakeStore) CreateMedia(_ context.Context, media core.Media) (core.Media
 		}
 	}
 	media.ID = int64(len(f.media) + 1)
+	media.Units = slices.Clone(media.Units)
+	for i := range media.Units {
+		media.Units[i].ID = media.ID*100 + int64(i)
+	}
 	f.media = append(f.media, media)
 
 	return media, nil
@@ -85,6 +90,35 @@ func (f *fakeStore) ListMedia(_ context.Context, kind core.MediaKind, afterID in
 	}
 
 	return page, nil
+}
+
+func (f *fakeStore) SetMediaMonitored(_ context.Context, mediaID int64, monitored bool) error {
+	for i := range f.media {
+		if f.media[i].ID == mediaID {
+			f.media[i].Monitored = monitored
+
+			return nil
+		}
+	}
+
+	return core.ErrMediaNotFound
+}
+
+func (f *fakeStore) SetUnitsMonitored(_ context.Context, mediaID int64, unitIDs []int64, monitored bool) error {
+	for i := range f.media {
+		if f.media[i].ID != mediaID {
+			continue
+		}
+		for j := range f.media[i].Units {
+			if slices.Contains(unitIDs, f.media[i].Units[j].ID) {
+				f.media[i].Units[j].Monitored = monitored
+			}
+		}
+
+		return nil
+	}
+
+	return core.ErrMediaNotFound
 }
 
 func newLibrary(metadata fakeMetadata) (*app.Library, *fakeStore) {
@@ -225,6 +259,73 @@ func TestSearchTitlesErrors(t *testing.T) {
 				t.Errorf("SearchTitles() error = %v, want %v", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestMonitoring(t *testing.T) {
+	t.Parallel()
+	library, _ := newLibrary(matrix)
+	ctx := context.Background()
+	show, err := library.AddMedia(ctx, core.MediaKindSeries, 603)
+	if err != nil {
+		t.Fatal(err)
+	}
+	season, episode := show.Units[0], show.Units[2]
+
+	got, err := library.SetUnitMonitored(ctx, show.ID, season.ID, false)
+	if err != nil {
+		t.Fatalf("SetUnitMonitored(season) error = %v", err)
+	}
+	for _, unit := range got.Units {
+		if unit.Monitored {
+			t.Errorf("unit %d is still monitored after its season was dropped", unit.ID)
+		}
+	}
+
+	got, err = library.SetUnitMonitored(ctx, show.ID, episode.ID, true)
+	if err != nil {
+		t.Fatalf("SetUnitMonitored(episode) error = %v", err)
+	}
+	if !got.Units[2].Monitored || got.Units[0].Monitored || got.Units[1].Monitored {
+		t.Errorf("monitoring one episode changed more than it: %+v", got.Units)
+	}
+
+	got, err = library.SetMediaMonitored(ctx, show.ID, false)
+	if err != nil || got.Monitored || !got.Units[2].Monitored {
+		t.Errorf("SetMediaMonitored() = %+v, %v; want the media dropped, its units untouched", got, err)
+	}
+
+	if _, err := library.SetUnitMonitored(ctx, show.ID, 9999, true); !errors.Is(err, core.ErrUnitNotFound) {
+		t.Errorf("SetUnitMonitored(unknown unit) error = %v, want %v", err, core.ErrUnitNotFound)
+	}
+	if _, err := library.SetMediaMonitored(ctx, 42, true); !errors.Is(err, core.ErrMediaNotFound) {
+		t.Errorf("SetMediaMonitored(unknown media) error = %v, want %v", err, core.ErrMediaNotFound)
+	}
+}
+
+func TestMediaCarriesTheStatusOfItsUnits(t *testing.T) {
+	t.Parallel()
+	library, _ := newLibrary(matrix)
+	ctx := context.Background()
+
+	added, err := library.AddMedia(ctx, core.MediaKindMovie, 603)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := library.Media(ctx, added.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := library.ListMedia(ctx, "", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Released in 1999 and not in the library yet: missing, wherever it is read.
+	for name, media := range map[string]core.Media{"added": added, "read": read, "listed": page.Items[0]} {
+		if got := media.Units[0].Status; got != core.UnitStatusMissing {
+			t.Errorf("%s film status = %q, want %q", name, got, core.UnitStatusMissing)
+		}
 	}
 }
 

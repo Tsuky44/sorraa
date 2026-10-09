@@ -189,10 +189,10 @@ func TestAddThenReadASeries(t *testing.T) {
 	// Each season, then its episodes; the specials are not monitored.
 	want := []map[string]any{
 		{"kind": "season", "seasonNumber": 0.0, "title": "Specials", "monitored": false},
-		{"kind": "episode", "seasonNumber": 0.0, "episodeNumber": 1.0, "title": "Good Cop / Bad Cop", "monitored": false},
+		{"kind": "episode", "seasonNumber": 0.0, "episodeNumber": 1.0, "title": "Good Cop / Bad Cop", "monitored": false, "status": "upcoming"},
 		{"kind": "season", "seasonNumber": 1.0, "title": "Season 1", "monitored": true},
-		{"kind": "episode", "seasonNumber": 1.0, "episodeNumber": 1.0, "title": "Pilot", "monitored": true, "releaseDate": "2008-01-20"},
-		{"kind": "episode", "seasonNumber": 1.0, "episodeNumber": 2.0, "title": "Cat's in the Bag...", "monitored": true},
+		{"kind": "episode", "seasonNumber": 1.0, "episodeNumber": 1.0, "title": "Pilot", "monitored": true, "releaseDate": "2008-01-20", "status": "missing"},
+		{"kind": "episode", "seasonNumber": 1.0, "episodeNumber": 2.0, "title": "Cat's in the Bag...", "monitored": true, "status": "upcoming"},
 	}
 	units, _ := got["units"].([]any)
 	if len(units) != len(want) {
@@ -305,6 +305,61 @@ func TestGetPoster(t *testing.T) {
 	}
 }
 
+func TestMonitoringASeasonCarriesItsEpisodes(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+	if resp, doc := call(t, srv, http.MethodPost, "/api/v1/media", `{"kind":"series","tmdbId":1396}`); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("POST /media status = %d, body %v", resp.StatusCode, doc)
+	}
+	// Units, in order: specials (ids 1, 2), season 1 (3) and its episodes (4, 5).
+
+	resp, got := call(t, srv, http.MethodPatch, "/api/v1/media/1/units/3", `{"monitored":false}`)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("PATCH unit status = %d, body %v", resp.StatusCode, got)
+	}
+	units, _ := got["units"].([]any)
+	for i, want := range []any{false, false, false, false, false} {
+		if unit, _ := units[i].(map[string]any); unit["monitored"] != want {
+			t.Errorf("units[%d].monitored = %v, want %v", i, unit["monitored"], want)
+		}
+	}
+
+	resp, got = call(t, srv, http.MethodPatch, "/api/v1/media/1/units/5", `{"monitored":true}`)
+	units, _ = got["units"].([]any)
+	if unit, _ := units[4].(map[string]any); resp.StatusCode != http.StatusOK || unit["monitored"] != true {
+		t.Errorf("PATCH episode = %d, units[4] = %v", resp.StatusCode, units[4])
+	}
+
+	resp, got = call(t, srv, http.MethodPatch, "/api/v1/media/1", `{"monitored":false}`)
+	if resp.StatusCode != http.StatusOK || got["monitored"] != false {
+		t.Errorf("PATCH media = %d %v", resp.StatusCode, got["monitored"])
+	}
+	_, got = call(t, srv, http.MethodGet, "/api/v1/media/1", "")
+	if got["monitored"] != false {
+		t.Errorf("the change did not last: %v", got["monitored"])
+	}
+}
+
+func TestUnitsCarryAStatus(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	_, film := call(t, srv, http.MethodPost, "/api/v1/media", `{"kind":"movie","tmdbId":603}`)
+	units, _ := film["units"].([]any)
+	if unit, _ := units[0].(map[string]any); unit["status"] != "missing" {
+		t.Errorf("a released film not in the library has status %v, want missing", unit["status"])
+	}
+
+	_, show := call(t, srv, http.MethodPost, "/api/v1/media", `{"kind":"series","tmdbId":1396}`)
+	units, _ = show["units"].([]any)
+	want := []any{nil, "upcoming", nil, "missing", "upcoming"}
+	for i, status := range want {
+		if unit, _ := units[i].(map[string]any); unit["status"] != status {
+			t.Errorf("units[%d].status = %v, want %v", i, unit["status"], status)
+		}
+	}
+}
+
 func TestProblems(t *testing.T) {
 	t.Parallel()
 	srv := newAPI(t)
@@ -330,6 +385,10 @@ func TestProblems(t *testing.T) {
 		{"a search for an unknown kind", http.MethodGet, "/api/v1/titles?kind=book&query=dune", "", 400, "invalid_request"},
 		{"a search while the source is unavailable", http.MethodGet, "/api/v1/titles?kind=movie&query=unavailable", "", 503, "metadata_unavailable"},
 		{"a poster that does not exist", http.MethodGet, "/api/v1/posters/absent.jpg", "", 404, "poster_not_found"},
+		{"monitoring a media that does not exist", http.MethodPatch, "/api/v1/media/42", `{"monitored":true}`, 404, "media_not_found"},
+		{"monitoring a unit that does not exist", http.MethodPatch, "/api/v1/media/1/units/42", `{"monitored":true}`, 404, "unit_not_found"},
+		{"an update that changes nothing", http.MethodPatch, "/api/v1/media/1", `{}`, 400, "invalid_request"},
+		{"a unit update that changes nothing", http.MethodPatch, "/api/v1/media/1/units/1", `{}`, 400, "invalid_request"},
 		{"a media that does not exist", http.MethodGet, "/api/v1/media/42", "", 404, "media_not_found"},
 		{"a media id that is not a number", http.MethodGet, "/api/v1/media/abc", "", 400, "invalid_request"},
 		{"a list of an unknown kind", http.MethodGet, "/api/v1/media?kind=book", "", 400, "invalid_request"},

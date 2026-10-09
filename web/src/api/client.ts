@@ -46,6 +46,28 @@ export async function getMedia(mediaId: number): Promise<Media> {
   return data
 }
 
+/** Monitors a media or not; its units keep their own monitoring. */
+export async function setMediaMonitored(change: { mediaId: number; monitored: boolean }): Promise<Media> {
+  const { data, error } = await api.PATCH('/media/{mediaId}', {
+    params: { path: { mediaId: change.mediaId } },
+    body: { monitored: change.monitored },
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Monitors a unit or not; a season carries its episodes. Answers the whole media. */
+export async function setUnitMonitored(change: { mediaId: number; unitId: number; monitored: boolean }): Promise<Media> {
+  const { data, error } = await api.PATCH('/media/{mediaId}/units/{unitId}', {
+    params: { path: { mediaId: change.mediaId, unitId: change.unitId } },
+    body: { monitored: change.monitored },
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
 export async function addMedia(title: { kind: MediaKind; tmdbId: number }): Promise<Media> {
   const { data, error } = await api.POST('/media', { body: title })
   if (error) throw new ApiError(error)

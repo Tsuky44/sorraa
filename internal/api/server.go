@@ -29,6 +29,8 @@ type Library interface {
 	SearchTitles(ctx context.Context, kind core.MediaKind, query string) ([]core.TitleMetadata, error)
 	AddMedia(ctx context.Context, kind core.MediaKind, tmdbID int64) (core.Media, error)
 	Media(ctx context.Context, id int64) (core.Media, error)
+	SetMediaMonitored(ctx context.Context, id int64, monitored bool) (core.Media, error)
+	SetUnitMonitored(ctx context.Context, mediaID, unitID int64, monitored bool) (core.Media, error)
 	ListMedia(ctx context.Context, kind core.MediaKind, afterID int64, limit int) (app.MediaPage, error)
 }
 
@@ -126,6 +128,32 @@ func (s *server) GetMedia(ctx context.Context, request apigen.GetMediaRequestObj
 	}
 
 	return apigen.GetMedia200JSONResponse(toMedia(media)), nil
+}
+
+func (s *server) UpdateMedia(ctx context.Context, request apigen.UpdateMediaRequestObject) (apigen.UpdateMediaResponseObject, error) {
+	if request.Body == nil || request.Body.Monitored == nil {
+		return nil, fmt.Errorf("%w: nothing to change", core.ErrInvalid)
+	}
+
+	media, err := s.library.SetMediaMonitored(ctx, request.MediaId, *request.Body.Monitored)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.UpdateMedia200JSONResponse(toMedia(media)), nil
+}
+
+func (s *server) UpdateUnit(ctx context.Context, request apigen.UpdateUnitRequestObject) (apigen.UpdateUnitResponseObject, error) {
+	if request.Body == nil || request.Body.Monitored == nil {
+		return nil, fmt.Errorf("%w: nothing to change", core.ErrInvalid)
+	}
+
+	media, err := s.library.SetUnitMonitored(ctx, request.MediaId, request.UnitId, *request.Body.Monitored)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.UpdateUnit200JSONResponse(toMedia(media)), nil
 }
 
 func (s *server) ListMedia(ctx context.Context, request apigen.ListMediaRequestObject) (apigen.ListMediaResponseObject, error) {
@@ -247,6 +275,10 @@ func toUnit(unit core.Unit) apigen.Unit {
 	}
 	if !unit.ReleaseDate.IsZero() {
 		out.ReleaseDate = &openapi_types.Date{Time: unit.ReleaseDate}
+	}
+	if unit.Status != "" {
+		status := apigen.UnitStatus(unit.Status)
+		out.Status = &status
 	}
 
 	return out

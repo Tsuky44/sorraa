@@ -43,3 +43,13 @@ SELECT id, media_id, name
 FROM versions
 WHERE media_id = ?
 ORDER BY id;
+
+-- name: SetMediaMonitored :execrows
+UPDATE media
+SET monitored = ?
+WHERE id = ?;
+
+-- name: SetUnitMonitored :execrows
+UPDATE units
+SET monitored = ?
+WHERE id = ? AND media_id = ?;

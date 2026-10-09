@@ -10,3 +10,27 @@ export function Monitored({ monitored }: { monitored: boolean }) {
     </span>
   )
 }
+
+/** The same mark as a switch: pressing it asks for the other state of what name names. */
+export function MonitorToggle({
+  monitored,
+  name,
+  onToggle,
+}: {
+  monitored: boolean
+  name: string
+  onToggle: (monitored: boolean) => void
+}) {
+  return (
+    <button
+      type="button"
+      className="monitor-toggle"
+      aria-pressed={monitored}
+      aria-label={`${t('monitored.yes')} : ${name}`}
+      title={t(monitored ? 'monitored.yes' : 'monitored.no')}
+      onClick={() => onToggle(!monitored)}
+    >
+      <span className="monitored" data-monitored={monitored} />
+    </button>
+  )
+}

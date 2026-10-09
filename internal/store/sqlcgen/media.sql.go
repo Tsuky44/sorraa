@@ -284,3 +284,42 @@ func (q *Queries) ListVersionsByMedia(ctx context.Context, mediaID int64) ([]Ver
 	}
 	return items, nil
 }
+
+const setMediaMonitored = `-- name: SetMediaMonitored :execrows
+UPDATE media
+SET monitored = ?
+WHERE id = ?
+`
+
+type SetMediaMonitoredParams struct {
+	Monitored int64
+	ID        int64
+}
+
+func (q *Queries) SetMediaMonitored(ctx context.Context, arg SetMediaMonitoredParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setMediaMonitored, arg.Monitored, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setUnitMonitored = `-- name: SetUnitMonitored :execrows
+UPDATE units
+SET monitored = ?
+WHERE id = ? AND media_id = ?
+`
+
+type SetUnitMonitoredParams struct {
+	Monitored int64
+	ID        int64
+	MediaID   int64
+}
+
+func (q *Queries) SetUnitMonitored(ctx context.Context, arg SetUnitMonitoredParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setUnitMonitored, arg.Monitored, arg.ID, arg.MediaID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}

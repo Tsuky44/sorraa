@@ -47,15 +47,29 @@ type MediaStore interface {
 	ListMedia(ctx context.Context, kind core.MediaKind, afterID int64, limit int) ([]core.Media, error)
 }
 
+// MonitoringStore is the port to what the library is asked to watch.
+type MonitoringStore interface {
+	// SetMediaMonitored returns core.ErrMediaNotFound for an unknown media.
+	SetMediaMonitored(ctx context.Context, mediaID int64, monitored bool) error
+	// SetUnitsMonitored changes all the given units of a media, or none.
+	SetUnitsMonitored(ctx context.Context, mediaID int64, unitIDs []int64, monitored bool) error
+}
+
+// LibraryStore is everything the library use cases persist.
+type LibraryStore interface {
+	MediaStore
+	MonitoringStore
+}
+
 // Library is the use cases around the library's content.
 type Library struct {
 	metadata MetadataProvider
-	store    MediaStore
+	store    LibraryStore
 	now      func() time.Time
 }
 
 // NewLibrary wires the library use cases to their ports. now is the clock.
-func NewLibrary(metadata MetadataProvider, store MediaStore, now func() time.Time) *Library {
+func NewLibrary(metadata MetadataProvider, store LibraryStore, now func() time.Time) *Library {
 	return &Library{metadata: metadata, store: store, now: now}
 }
 
@@ -82,7 +96,7 @@ func (l *Library) AddMedia(ctx context.Context, kind core.MediaKind, tmdbID int6
 		return core.Media{}, fmt.Errorf("add %s %d: %w", kind, tmdbID, err)
 	}
 
-	return created, nil
+	return created.Evaluate(l.now()), nil
 }
 
 // SearchTitles looks for films or series by title in the metadata source.
@@ -109,7 +123,35 @@ func (l *Library) Media(ctx context.Context, id int64) (core.Media, error) {
 		return core.Media{}, fmt.Errorf("media %d: %w", id, err)
 	}
 
-	return media, nil
+	return media.Evaluate(l.now()), nil
+}
+
+// SetMediaMonitored changes whether a media is monitored. Its units keep
+// their own monitoring: the media is the switch above them.
+func (l *Library) SetMediaMonitored(ctx context.Context, id int64, monitored bool) (core.Media, error) {
+	if err := l.store.SetMediaMonitored(ctx, id, monitored); err != nil {
+		return core.Media{}, fmt.Errorf("monitor media %d: %w", id, err)
+	}
+
+	return l.Media(ctx, id)
+}
+
+// SetUnitMonitored changes whether a unit of a media is monitored; a season
+// carries its episodes with it.
+func (l *Library) SetUnitMonitored(ctx context.Context, mediaID, unitID int64, monitored bool) (core.Media, error) {
+	media, err := l.store.Media(ctx, mediaID)
+	if err != nil {
+		return core.Media{}, fmt.Errorf("monitor unit %d: media %d: %w", unitID, mediaID, err)
+	}
+	scope, err := media.MonitoringScope(unitID)
+	if err != nil {
+		return core.Media{}, fmt.Errorf("monitor unit %d: %w", unitID, err)
+	}
+	if err := l.store.SetUnitsMonitored(ctx, mediaID, scope, monitored); err != nil {
+		return core.Media{}, fmt.Errorf("monitor unit %d: %w", unitID, err)
+	}
+
+	return l.Media(ctx, mediaID)
 }
 
 // MediaPage is one page of a library listing.
@@ -140,6 +182,10 @@ func (l *Library) ListMedia(ctx context.Context, kind core.MediaKind, afterID in
 	items, err := l.store.ListMedia(ctx, kind, afterID, limit+1)
 	if err != nil {
 		return MediaPage{}, fmt.Errorf("list media: %w", err)
+	}
+	now := l.now()
+	for i := range items {
+		items[i] = items[i].Evaluate(now)
 	}
 	page := MediaPage{Items: items}
 	if len(items) > limit {
