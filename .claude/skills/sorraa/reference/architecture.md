@@ -1,6 +1,6 @@
 # Architecture et invariants
 
-Référence de l'étape **Placer**. La disposition ci-dessous est la proposition de départ ; une fois le dépôt créé, l'arborescence réelle et les ADR font foi, et ce fichier ne garde que les invariants.
+Référence de l'étape **Placer**. Les règles d'import entre couches sont appliquées par `depguard` (`.golangci.yml`) ; le `doc.go` de chaque paquet dit son rôle. Les paquets `parser`, `fileops`, `jobs` et `arrimport` existent mais sont encore vides.
 
 ## Couches
 
@@ -27,11 +27,12 @@ web/ (React, TypeScript)        clients tiers (MediaHub…)
 | `internal/core` | média, unité, version, qualité, formats personnalisés, moteur de décision | bibliothèque standard, sans E/S |
 | `internal/parser` | analyse des noms de release, corpus `testdata/` | bibliothèque standard |
 | `internal/app` | services (ajout, recherche, prise, import, upgrade) | `core`, `parser`, ports |
-| `internal/store` | dépôts SQLite, `migrations/` | `core` |
+| `internal/store` | dépôts SQLite, `migrations/`, `queries/` ; `sqlcgen/` est généré | `core` |
 | `internal/connector/<famille>/<service>` | une implémentation par service | `core`, le port de sa famille |
 | `internal/fileops` | lien dur, copie, déplacement, corbeille, journal, simulation | `core` |
 | `internal/jobs` | planification, file en base, reprise | `core`, `store` |
-| `internal/api` | handlers, mapping DTO, flux d'événements | `app` |
+| `internal/api` | handlers, mapping DTO, flux d'événements ; `apigen/` est généré depuis le contrat | `app` |
+| `internal/webui` | l'interface compilée, embarquée dans le binaire | bibliothèque standard |
 | `internal/arrimport` | migration depuis Sonarr et Radarr | `app`, `core` |
 | `web/` | interface, client d'API généré | l'API seulement |
 
@@ -49,7 +50,7 @@ Chacun vient d'une exigence ; un changement qui en touche un se vérifie contre 
 8. **SQLite, un seul écrivain** (NF-01, NF-03). Mode WAL, clés étrangères actives, transactions courtes, aucune E/S réseau ou disque à l'intérieur d'une transaction, écritures sérialisées, lectures sur un pool séparé. Toute requête de liste est paginée et couverte par un index.
 9. **Migrations en avant seulement** (section 11). Une migration versionnée ne se modifie plus : on en ajoute une. Sauvegarde automatique avant application.
 10. **Les tâches survivent au redémarrage** (NF-03). Tout travail différé est une ligne de la file en base, idempotent, rejouable.
-11. **Les secrets restent secrets** (NF-04, NF-05). Chiffrés au repos, absents des journaux, des réponses d'API (masqués) et des messages d'erreur. Authentification obligatoire dès la première requête.
+11. **Les secrets restent secrets** (NF-04, NF-05). Chiffrés au repos, absents des journaux, des réponses d'API (masqués) et des messages d'erreur. Authentification obligatoire dès la première requête : tant qu'elle n'existe pas, le serveur refuse toute adresse d'écoute hors boucle locale (`requireLoopback` dans `cmd/sorraa`), garde à ne lever qu'avec NF-04.
 12. **Aucune compatibilité d'API avec Sonarr ou Radarr** (section 15) : l'API est propre au projet.
 
 ## Le point fragile : l'analyse des noms

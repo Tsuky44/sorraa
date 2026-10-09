@@ -3,8 +3,8 @@
   "source": "Cahier des charges – Gestionnaire unifié séries & films (fusion Sonarr Radarr).md",
   "statuts": ["a_faire", "en_cours", "fait", "verifie", "reporte"],
   "exigences": [
-    { "id": "EF-01", "section": "4.1", "prio": "M", "statut": "a_faire", "titre": "Modèle de données commun : média et unités", "preuves": [], "notes": "" },
-    { "id": "EF-02", "section": "4.1", "prio": "M", "statut": "a_faire", "titre": "Recherche et ajout d'un titre via la base de métadonnées", "preuves": [], "notes": "" },
+    { "id": "EF-01", "section": "4.1", "prio": "M", "statut": "en_cours", "titre": "Modèle de données commun : média et unités", "preuves": ["internal/core/media_test.go", "internal/store/media_test.go"], "notes": "Modèle média/unités/versions en base et dans le domaine ; seuls les films sont créés. Reste : saisons et épisodes." },
+    { "id": "EF-02", "section": "4.1", "prio": "M", "statut": "en_cours", "titre": "Recherche et ajout d'un titre via la base de métadonnées", "preuves": ["internal/app/library_test.go", "internal/connector/metadata/tmdb/tmdb_test.go", "internal/api/server_test.go"], "notes": "Ajout d'un film par identifiant TMDb. Reste : recherche par titre, séries, affiche servie par l'interface. Jamais essayé contre le vrai TMDb (pas de jeton)." },
     { "id": "EF-03", "section": "4.1", "prio": "M", "statut": "a_faire", "titre": "Suivi par média, saison ou épisode avec état clair", "preuves": [], "notes": "" },
     { "id": "EF-04", "section": "4.1", "prio": "M", "statut": "a_faire", "titre": "Plusieurs dossiers racine, défaut par type de média", "preuves": [], "notes": "" },
     { "id": "EF-05", "section": "4.1", "prio": "S", "statut": "a_faire", "titre": "Séries spéciales : animes, épisodes spéciaux, quotidiennes", "preuves": [], "notes": "" },
@@ -52,7 +52,7 @@
     { "id": "EA-13", "section": "5", "prio": "C", "statut": "a_faire", "titre": "Santé détaillée et métriques Prometheus", "preuves": [], "notes": "" },
     { "id": "EA-14", "section": "5", "prio": "C", "statut": "a_faire", "titre": "Système de plugins", "preuves": [], "notes": "" },
 
-    { "id": "API-01", "section": "8", "prio": "M", "statut": "a_faire", "derive": true, "titre": "API REST complète, OpenAPI, clé d'API ou session, /api/v1", "preuves": [], "notes": "" },
+    { "id": "API-01", "section": "8", "prio": "M", "statut": "en_cours", "derive": true, "titre": "API REST complète, OpenAPI, clé d'API ou session, /api/v1", "preuves": ["internal/api/server_test.go"], "notes": "Contrat OpenAPI, /api/v1, erreurs problem+json, pagination par curseur. Reste : authentification (le serveur n'écoute qu'en boucle locale d'ici là)." },
     { "id": "API-02", "section": "8", "prio": "M", "statut": "a_faire", "derive": true, "titre": "Flux d'événements temps réel", "preuves": [], "notes": "" },
     { "id": "API-03", "section": "8", "prio": "M", "statut": "a_faire", "derive": true, "titre": "Webhooks sortants signés", "preuves": [], "notes": "" },
 
@@ -75,7 +75,7 @@
     { "id": "NF-07", "section": "10", "prio": "M", "statut": "a_faire", "titre": "Journaux structurés, écran de santé", "preuves": [], "notes": "" },
     { "id": "NF-08", "section": "10", "prio": "M", "statut": "a_faire", "titre": "Linux, Windows, macOS, Docker amd64 et arm64", "preuves": [], "notes": "" },
     { "id": "NF-09", "section": "10", "prio": "M", "statut": "a_faire", "titre": "Tests automatisés sur la sélection et l'import", "preuves": [], "notes": "" },
-    { "id": "NF-10", "section": "10", "prio": "M", "statut": "a_faire", "titre": "Licence non commerciale décidée avant le premier partage", "preuves": [], "notes": "" },
+    { "id": "NF-10", "section": "10", "prio": "M", "statut": "fait", "titre": "Licence non commerciale décidée avant le premier partage", "preuves": ["LICENSE.md", "docs/adr/0003-polyform-noncommercial-licence.md"], "notes": "PolyForm Noncommercial 1.0.0." },
 
     { "id": "DEP-01", "section": "11", "prio": "M", "statut": "a_faire", "derive": true, "titre": "Image Docker unique : un conteneur, un port, volumes", "preuves": [], "notes": "" },
     { "id": "DEP-02", "section": "11", "prio": "M", "statut": "a_faire", "derive": true, "titre": "Variables d'environnement : PUID/PGID, fuseau, URL de base, secrets", "preuves": [], "notes": "" },

@@ -54,7 +54,7 @@ Refs: EF-05
 
 - Types : `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`.
 - `Refs: <ID>` pour tout commit qui sert une exigence ; plusieurs ID séparés par des virgules.
-- Un commit = un changement cohérent qui passe `make check`. Le registre se met à jour dans le commit qui change le statut.
+- Un commit = un changement cohérent qui passe `go run ./tools/dev check`. Le registre se met à jour dans le commit qui change le statut.
 - Les crochets git s'exécutent toujours ; un crochet qui échoue se corrige.
 
 ## ADR

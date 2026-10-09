@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "sorraa",
+      "runtimeExecutable": "bin/sorraa.exe",
+      "runtimeArgs": [],
+      "port": 8787
+    }
+  ]
+}

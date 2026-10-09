@@ -17,7 +17,7 @@ Le code, ses commentaires, les commits et les ADR s'écrivent en anglais ; le ca
 
 ## Le cycle : une exigence à la fois
 
-Tout travail suit ce cycle. Le dépôt n'existe pas encore ? Lis d'abord [reference/demarrage.md](reference/demarrage.md).
+Tout travail suit ce cycle. Ce que le démarrage du dépôt a laissé ouvert est dans [reference/demarrage.md](reference/demarrage.md).
 
 1. **Ancrer.** Nomme l'exigence servie par son ID et relis sa ligne dans le cahier des charges. Passe-la à `en_cours` dans le registre. Un travail sans ID est soit de l'outillage (dis-le), soit hors périmètre : la section 2 du cahier liste les exclusions de la v1, et un ajout de périmètre se décide avec l'utilisateur avant d'écrire du code.
    *Fait quand* : le registre porte l'ID en `en_cours` et tu peux citer son critère d'acceptation.
@@ -30,8 +30,8 @@ Tout travail suit ce cycle. Le dépôt n'existe pas encore ? Lis d'abord [refere
 
 4. **Vert, puis propre.** Implémente le minimum qui passe, puis remets le code au niveau de [reference/conventions.md](reference/conventions.md).
 
-5. **Prouver.** Lance la vérification complète du dépôt (`make check`, défini au démarrage : format, lint, tests avec détecteur de courses, contrat OpenAPI, build du front). Une fonction visible dans l'interface existe aussi dans l'API et dans `api/openapi.yaml`.
-   *Fait quand* : `make check` sort en 0 et sa sortie est sous tes yeux, pas supposée.
+5. **Prouver.** Lance la vérification complète du dépôt, `go run ./tools/dev check` (format, lint et couches, dérive du code généré, tests, front). Une fonction visible dans l'interface existe aussi dans l'API et dans `api/openapi.yaml`. Un changement de comportement visible se constate aussi sur le serveur lancé, pas seulement dans les tests.
+   *Fait quand* : la commande sort en 0 et sa sortie est sous tes yeux, pas supposée.
 
 6. **Clore.** Mets à jour le registre : statut, `preuves` (chemins des tests qui couvrent l'exigence), `notes` pour ce qui reste. Commit au format de [reference/conventions.md](reference/conventions.md), avec `Refs: <ID>`.
    *Fait quand* : registre et code disent la même chose dans le même commit.
