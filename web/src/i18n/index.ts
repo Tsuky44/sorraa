@@ -39,6 +39,15 @@ export function plural(n: number, base: PluralBase): string {
 
 const dateFormat = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' })
 
+const dateTimeFormat = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' })
+
+/** A moment of the API as the language writes it, in the time of the browser. */
+export function formatDateTime(value: string): string {
+  const date = new Date(value)
+
+  return Number.isNaN(date.getTime()) ? value : dateTimeFormat.format(date)
+}
+
 /** A date of the API (`2008-01-20`, or a full timestamp) as the language writes it. */
 export function formatDate(value: string): string {
   const date = new Date(value)

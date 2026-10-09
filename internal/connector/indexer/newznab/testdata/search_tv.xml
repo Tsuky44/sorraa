@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
+  <channel>
+    <atom:link href="https://nzb.example/api" rel="self" type="application/rss+xml"/>
+    <title>NZB Example</title>
+    <description>NZB Example API results</description>
+    <link>https://nzb.example/</link>
+    <newznab:response offset="0" total="3"/>
+    <item>
+      <title>Breaking.Bad.S01E01.1080p.BluRay.x264-GRP</title>
+      <guid isPermaLink="true">https://nzb.example/details/8a1f</guid>
+      <link>https://nzb.example/getnzb/8a1f.nzb&amp;i=1&amp;r=RECORDED-KEY</link>
+      <comments>https://nzb.example/details/8a1f#comments</comments>
+      <pubDate>Fri, 09 Oct 2026 08:30:00 +0000</pubDate>
+      <category>TV &gt; HD</category>
+      <description>Breaking.Bad.S01E01.1080p.BluRay.x264-GRP</description>
+      <enclosure url="https://nzb.example/getnzb/8a1f.nzb&amp;i=1&amp;r=RECORDED-KEY" length="4294967296" type="application/x-nzb"/>
+      <newznab:attr name="category" value="5000"/>
+      <newznab:attr name="category" value="5040"/>
+      <newznab:attr name="size" value="4294967296"/>
+      <newznab:attr name="season" value="S01"/>
+      <newznab:attr name="episode" value="E01"/>
+      <newznab:attr name="grabs" value="12"/>
+      <newznab:attr name="usenetdate" value="Fri, 09 Oct 2026 08:00:00 +0000"/>
+    </item>
+    <item>
+      <title>Breaking.Bad.S01E01.720p.WEB-DL.DD5.1.H.264-OTHER</title>
+      <guid isPermaLink="false">b77c</guid>
+      <link>https://nzb.example/getnzb/b77c.nzb</link>
+      <pubDate>Thu, 8 Oct 2026 21:05:10 GMT</pubDate>
+      <enclosure url="https://nzb.example/getnzb/b77c.nzb" length="1610612736" type="application/x-nzb"/>
+    </item>
+    <item>
+      <title>   </title>
+      <guid>no-name</guid>
+      <enclosure url="https://nzb.example/getnzb/none.nzb" length="1" type="application/x-nzb"/>
+    </item>
+    <item>
+      <title>Breaking.Bad.S01E01.Nothing.To.Download-GRP</title>
+      <guid>no-link</guid>
+    </item>
+  </channel>
+</rss>

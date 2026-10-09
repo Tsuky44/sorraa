@@ -6,6 +6,9 @@ export type Condition = components['schemas']['Condition']
 export type CustomFormat = components['schemas']['CustomFormat']
 export type CustomFormatDraft = components['schemas']['CustomFormatDraft']
 export type Health = components['schemas']['Health']
+export type Indexer = components['schemas']['Indexer']
+export type IndexerDraft = components['schemas']['IndexerDraft']
+export type IndexerTest = components['schemas']['IndexerTest']
 export type Media = components['schemas']['Media']
 export type MediaKind = components['schemas']['MediaKind']
 export type MediaPage = components['schemas']['MediaPage']
@@ -233,4 +236,42 @@ export async function replaceCustomFormat(change: { customFormatId: number; draf
 export async function removeCustomFormat(customFormatId: number): Promise<void> {
   const { error } = await api.DELETE('/custom-formats/{customFormatId}', { params: { path: { customFormatId } } })
   if (error) throw new ApiError(error)
+}
+
+export async function listIndexers(): Promise<Indexer[]> {
+  const { data, error } = await api.GET('/indexers')
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+export async function addIndexer(draft: IndexerDraft): Promise<Indexer> {
+  const { data, error } = await api.POST('/indexers', { body: draft })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Changes the settings of an indexer; it keeps its API key unless the draft states one. */
+export async function replaceIndexer(change: { indexerId: number; draft: IndexerDraft }): Promise<Indexer> {
+  const { data, error } = await api.PUT('/indexers/{indexerId}', {
+    params: { path: { indexerId: change.indexerId } },
+    body: change.draft,
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function removeIndexer(indexerId: number): Promise<void> {
+  const { error } = await api.DELETE('/indexers/{indexerId}', { params: { path: { indexerId } } })
+  if (error) throw new ApiError(error)
+}
+
+/** Asks an indexer what it is; one that fails the test is an outcome, not an error. */
+export async function testIndexer(indexerId: number): Promise<IndexerTest> {
+  const { data, error } = await api.POST('/indexers/{indexerId}/test', { params: { path: { indexerId } } })
+  if (error) throw new ApiError(error)
+
+  return data
 }

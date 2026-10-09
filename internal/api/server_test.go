@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -15,10 +16,24 @@ import (
 
 	"github.com/Tsuky44/sorraa/internal/api"
 	"github.com/Tsuky44/sorraa/internal/app"
+	"github.com/Tsuky44/sorraa/internal/connector/indexer/newznab"
 	"github.com/Tsuky44/sorraa/internal/core"
 	"github.com/Tsuky44/sorraa/internal/fileops"
+	"github.com/Tsuky44/sorraa/internal/secret"
 	"github.com/Tsuky44/sorraa/internal/store"
 )
+
+// testSecrets seals secrets under a key made for the test.
+func testSecrets(t *testing.T) *secret.Box {
+	t.Helper()
+
+	box, err := secret.NewBox(bytes.Repeat([]byte{5}, secret.KeySize))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return box
+}
 
 type metadata map[int64]core.TitleMetadata
 
@@ -104,6 +119,7 @@ func newAPIWithSource(t *testing.T) (*httptest.Server, metadata) {
 		QualityProfiles: app.NewQualityProfiles(db),
 		Releases:        app.NewReleases(db, db),
 		CustomFormats:   app.NewCustomFormats(db),
+		Indexers:        app.NewIndexers(db, newznab.New(nil), testSecrets(t), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 	}
 
 	srv := httptest.NewServer(api.NewHandler(services, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))

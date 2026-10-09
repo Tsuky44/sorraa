@@ -61,7 +61,9 @@ linters:
             - "!$test"
           deny:
             - { pkg: "github.com/Tsuky44/sorraa/internal", desc: "core and parser depend on nothing in the project (core may be imported by parser only)" }
-            - { pkg: "net", desc: "core and parser perform no I/O" }
+            # net/url only parses text: it stays allowed.
+            - { pkg: "net$", desc: "core and parser perform no I/O" }
+            - { pkg: "net/http", desc: "core and parser perform no I/O" }
             - { pkg: "os", desc: "core and parser perform no I/O" }
             - { pkg: "io/ioutil", desc: "core and parser perform no I/O" }
             - { pkg: "database/sql", desc: "core and parser perform no I/O" }

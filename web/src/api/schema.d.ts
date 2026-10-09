@@ -158,6 +158,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/indexers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the indexers
+         * @description An indexer is a Newznab or Torznab service releases are looked for
+         *     at. Indexers are shared by every media. Their API key is never
+         *     returned: `hasApiKey` tells whether one is set.
+         */
+        get: operations["listIndexers"];
+        put?: never;
+        /** Declare an indexer */
+        post: operations["addIndexer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/indexers/{indexerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                indexerId: components["parameters"]["IndexerId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the settings of an indexer
+         * @description The API key stays as it is when `apiKey` is absent; an empty one
+         *     removes it. What is counted against the call limits stays.
+         */
+        put: operations["replaceIndexer"];
+        post?: never;
+        /** Forget an indexer */
+        delete: operations["removeIndexer"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/indexers/{indexerId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                indexerId: components["parameters"]["IndexerId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask an indexer what it is
+         * @description Proves the address and the API key of an indexer by asking for its
+         *     capabilities. The call is counted against its limits, but made
+         *     whatever they say. An indexer that fails the test is an outcome,
+         *     answered with 200: `failure` names why.
+         */
+        post: operations["testIndexer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/media/{mediaId}/versions/{versionId}/quality-profile": {
         parameters: {
             query?: never;
@@ -558,6 +630,74 @@ export interface components {
          * @enum {string}
          */
         ConditionKind: "source" | "resolution" | "video_codec" | "audio_codec" | "hdr" | "language" | "group" | "edition" | "name";
+        /** @enum {string} */
+        IndexerProtocol: "newznab" | "torznab";
+        /**
+         * @description Why an indexer could not be asked or did not answer: `unreachable`
+         *     (no answer), `unauthorized` (it refused the API key), `limited` (a
+         *     call limit is reached, its own or the one set here),
+         *     `invalid_response` (not what the protocol says), `key_unreadable`
+         *     (the stored API key can no longer be opened and has to be entered
+         *     again).
+         * @enum {string}
+         */
+        IndexerFailure: "unreachable" | "unauthorized" | "limited" | "invalid_response" | "key_unreadable";
+        Indexer: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            protocol: components["schemas"]["IndexerProtocol"];
+            /** @description The address of the service, without its /api endpoint. */
+            url: string;
+            /** @description Whether an API key is set. The key itself is never returned. */
+            hasApiKey: boolean;
+            enabled: boolean;
+            /** @description 1 is asked first, 50 last. */
+            priority: number;
+            /** @description The most calls made in 24 hours; 0 sets no limit. */
+            dailyLimit: number;
+            /** @description The least time between two calls; 0 sets none. */
+            minIntervalSeconds: number;
+            /** @description The calls counted against the daily limit. */
+            calls: number;
+            /**
+             * Format: date-time
+             * @description When the indexer may be asked again; absent when it may be now.
+             */
+            limitedUntil?: string;
+        };
+        IndexerDraft: {
+            name: string;
+            protocol: components["schemas"]["IndexerProtocol"];
+            /**
+             * @description The http or https address of the service, without credentials or
+             *     query: the key has its own field.
+             */
+            url: string;
+            /** @description Stored encrypted. Absent keeps the key there is; empty removes it. */
+            apiKey?: string;
+            /** @description True when absent. */
+            enabled?: boolean;
+            /** @description 25 when absent. */
+            priority?: number;
+            dailyLimit?: number;
+            minIntervalSeconds?: number;
+        };
+        IndexerList: {
+            items: components["schemas"]["Indexer"][];
+        };
+        IndexerTest: {
+            ok: boolean;
+            failure?: components["schemas"]["IndexerFailure"];
+            /** @description A human-readable explanation of the failure. */
+            detail?: string;
+            /** @description The name the service gives itself. */
+            server?: string;
+            /** @description Whether the indexer has the search made for films. */
+            movieSearch?: boolean;
+            /** @description Whether the indexer has the search made for series. */
+            tvSearch?: boolean;
+        };
         Condition: {
             kind: components["schemas"]["ConditionKind"];
             value: string;
@@ -796,7 +936,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "version_not_found" | "media_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "version_not_found" | "media_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
         };
     };
     responses: {
@@ -811,6 +951,7 @@ export interface components {
         };
     };
     parameters: {
+        IndexerId: number;
         MediaId: number;
     };
     requestBodies: never;
@@ -1104,6 +1245,132 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listIndexers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The indexers, the one asked first first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    addIndexer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndexerDraft"];
+            };
+        };
+        responses: {
+            /** @description The indexer was declared. */
+            201: {
+                headers: {
+                    /** @description The URL of the new indexer. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Indexer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    replaceIndexer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                indexerId: components["parameters"]["IndexerId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndexerDraft"];
+            };
+        };
+        responses: {
+            /** @description The indexer after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Indexer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeIndexer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                indexerId: components["parameters"]["IndexerId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The indexer was forgotten. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    testIndexer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                indexerId: components["parameters"]["IndexerId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The outcome of the test. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerTest"];
+                };
             };
             404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];

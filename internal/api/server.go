@@ -59,6 +59,7 @@ type Services struct {
 	QualityProfiles QualityProfiles
 	Releases        Releases
 	CustomFormats   CustomFormats
+	Indexers        Indexers
 }
 
 type server struct {

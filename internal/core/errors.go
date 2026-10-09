@@ -27,6 +27,23 @@ var (
 	ErrCustomFormatNotFound = errors.New("custom format not found")
 	// ErrCustomFormatExists reports a name another custom format has.
 	ErrCustomFormatExists = errors.New("custom format name already used")
+	// ErrIndexerNotFound reports an indexer that is not declared.
+	ErrIndexerNotFound = errors.New("indexer not found")
+	// ErrIndexerExists reports a name another indexer has.
+	ErrIndexerExists = errors.New("indexer name already used")
+	// ErrIndexerUnreachable reports an indexer that did not answer.
+	ErrIndexerUnreachable = errors.New("indexer unreachable")
+	// ErrIndexerUnauthorized reports an indexer that refused the API key.
+	ErrIndexerUnauthorized = errors.New("indexer refused the API key")
+	// ErrIndexerLimited reports an indexer whose call limit is reached, its
+	// own or the one set here.
+	ErrIndexerLimited = errors.New("indexer call limit reached")
+	// ErrIndexerInvalidResponse reports an answer that is not what the
+	// protocol of the indexer says.
+	ErrIndexerInvalidResponse = errors.New("indexer answered something unexpected")
+	// ErrIndexerKeyUnreadable reports an API key that can no longer be
+	// opened: the secret key changed, and the API key has to be entered again.
+	ErrIndexerKeyUnreadable = errors.New("indexer API key cannot be read: enter it again")
 	// ErrVersionNotFound reports a version that its media does not have.
 	ErrVersionNotFound = errors.New("version not found")
 	// ErrQualityProfileExists reports a name another quality profile has.

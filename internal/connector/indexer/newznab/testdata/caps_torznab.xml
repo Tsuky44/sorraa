@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<caps>
+  <server title="Tracker Example"/>
+  <limits max="100" default="50"/>
+  <searching>
+    <search available="yes" supportedParams="q"/>
+    <tv-search available="yes" supportedParams="q,season,ep"/>
+    <movie-search available="no" supportedParams="q"/>
+  </searching>
+  <categories>
+    <category id="5000" name="TV"/>
+  </categories>
+</caps>

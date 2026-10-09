@@ -31,6 +31,7 @@ web/ (React, TypeScript)        clients tiers (MediaHub…)
 | `internal/connector/<famille>/<service>` | une implémentation par service | `core`, le port de sa famille |
 | `internal/fileops` | lien dur, copie, déplacement, corbeille, journal, simulation ; cache de fichiers refaisables (non journalisé) | `core` |
 | `internal/jobs` | planification, file en base, reprise | `core`, `store` |
+| `internal/secret` | scellement des secrets au repos (ADR 0014), chargement de la clé | bibliothèque standard |
 | `internal/api` | handlers, mapping DTO, flux d'événements ; `apigen/` est généré depuis le contrat | `app` |
 | `internal/webui` | l'interface compilée, embarquée dans le binaire | bibliothèque standard |
 | `internal/arrimport` | migration depuis Sonarr et Radarr | `app`, `core` |

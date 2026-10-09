@@ -21,6 +21,22 @@ type CustomFormatCondition struct {
 	Negate   int64
 }
 
+type Indexer struct {
+	ID                 int64
+	Name               string
+	Protocol           string
+	Url                string
+	ApiKey             string
+	Enabled            int64
+	Priority           int64
+	DailyLimit         int64
+	MinIntervalSeconds int64
+	WindowStartedAt    int64
+	WindowCalls        int64
+	LastCallAt         int64
+	BlockedUntil       int64
+}
+
 type Job struct {
 	ID        int64
 	Kind      string

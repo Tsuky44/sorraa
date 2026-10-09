@@ -17,9 +17,11 @@ import (
 
 	"github.com/Tsuky44/sorraa/internal/api"
 	"github.com/Tsuky44/sorraa/internal/app"
+	"github.com/Tsuky44/sorraa/internal/connector/indexer/newznab"
 	"github.com/Tsuky44/sorraa/internal/connector/metadata/tmdb"
 	"github.com/Tsuky44/sorraa/internal/fileops"
 	"github.com/Tsuky44/sorraa/internal/jobs"
+	"github.com/Tsuky44/sorraa/internal/secret"
 	"github.com/Tsuky44/sorraa/internal/store"
 	"github.com/Tsuky44/sorraa/internal/webui"
 )
@@ -34,6 +36,9 @@ type config struct {
 	listen    string
 	dataDir   string
 	tmdbToken string
+	// secretKey seals the secrets kept in the database (ADR 0014); when
+	// empty, the key is the one of secret.key in the data directory.
+	secretKey string
 }
 
 func loadConfig(getenv func(string) string) config {
@@ -41,6 +46,7 @@ func loadConfig(getenv func(string) string) config {
 		listen:    getenv("SORRAA_LISTEN"),
 		dataDir:   getenv("SORRAA_DATA_DIR"),
 		tmdbToken: getenv("SORRAA_TMDB_TOKEN"),
+		secretKey: getenv("SORRAA_SECRET_KEY"),
 	}
 	if cfg.listen == "" {
 		cfg.listen = "127.0.0.1:8787"
@@ -70,6 +76,11 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	}
 	if err := os.MkdirAll(cfg.dataDir, 0o750); err != nil {
 		return fmt.Errorf("create data directory: %w", err)
+	}
+
+	secrets, err := openSecrets(cfg, logger)
+	if err != nil {
+		return err
 	}
 
 	db, err := store.Open(ctx, filepath.Join(cfg.dataDir, "sorraa.db"))
@@ -110,6 +121,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		QualityProfiles: app.NewQualityProfiles(db),
 		Releases:        app.NewReleases(db, db),
 		CustomFormats:   app.NewCustomFormats(db),
+		Indexers:        app.NewIndexers(db, newznab.New(nil), secrets, time.Now, logger),
 	}
 
 	mux := http.NewServeMux()
@@ -151,6 +163,21 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	}
 
 	return nil
+}
+
+// openSecrets returns what seals the secrets kept in the database, under
+// the configured key or the one of the data directory.
+func openSecrets(cfg config, logger *slog.Logger) (*secret.Box, error) {
+	keyFile := filepath.Join(cfg.dataDir, "secret.key")
+	key, created, err := secret.LoadKey(cfg.secretKey, keyFile)
+	if err != nil {
+		return nil, err
+	}
+	if created {
+		logger.Info("secret key created: keep it with your backups, the stored API keys cannot be read without it", "file", keyFile)
+	}
+
+	return secret.NewBox(key)
 }
 
 // requireLoopback refuses any address reachable from another machine.
