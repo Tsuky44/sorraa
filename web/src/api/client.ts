@@ -5,8 +5,10 @@ import type { components, paths } from './schema'
 export type Condition = components['schemas']['Condition']
 export type CustomFormat = components['schemas']['CustomFormat']
 export type CustomFormatDraft = components['schemas']['CustomFormatDraft']
+export type FoundRelease = components['schemas']['FoundRelease']
 export type Health = components['schemas']['Health']
 export type Indexer = components['schemas']['Indexer']
+export type IndexerAnswer = components['schemas']['IndexerAnswer']
 export type IndexerDraft = components['schemas']['IndexerDraft']
 export type IndexerTest = components['schemas']['IndexerTest']
 export type Media = components['schemas']['Media']
@@ -21,6 +23,7 @@ export type QualityProfileDraft = components['schemas']['QualityProfileDraft']
 export type Rejection = components['schemas']['Rejection']
 export type ReleaseEvaluation = components['schemas']['ReleaseEvaluation']
 export type ReleaseInfo = components['schemas']['ReleaseInfo']
+export type ReleaseSearch = components['schemas']['ReleaseSearch']
 export type RootFolder = components['schemas']['RootFolder']
 export type Title = components['schemas']['Title']
 export type Unit = components['schemas']['Unit']
@@ -271,6 +274,17 @@ export async function removeIndexer(indexerId: number): Promise<void> {
 /** Asks an indexer what it is; one that fails the test is an outcome, not an error. */
 export async function testIndexer(indexerId: number): Promise<IndexerTest> {
   const { data, error } = await api.POST('/indexers/{indexerId}/test', { params: { path: { indexerId } } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Asks the indexers for a media, or one of its units, and decides on each release; nothing is grabbed. */
+export async function searchReleases(request: { mediaId: number; unitId?: number | undefined }): Promise<ReleaseSearch> {
+  const { data, error } = await api.POST('/media/{mediaId}/release-searches', {
+    params: { path: { mediaId: request.mediaId } },
+    body: request.unitId === undefined ? {} : { unitId: request.unitId },
+  })
   if (error) throw new ApiError(error)
 
   return data

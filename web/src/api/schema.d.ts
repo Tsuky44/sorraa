@@ -230,6 +230,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/media/{mediaId}/release-searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the indexers for releases of a media and decide on each
+         * @description Asks every enabled indexer, within its call limits, for the media or
+         *     for one of its units, and weighs each release it offers for one
+         *     version of the media. Every release is returned, the one to prefer
+         *     first; a rejected one comes with every reason. Nothing is grabbed.
+         *     The calls are counted against the limits of the indexers.
+         */
+        post: operations["searchReleases"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/media/{mediaId}/versions/{versionId}/quality-profile": {
         parameters: {
             query?: never;
@@ -793,6 +819,79 @@ export interface components {
         QualityProfileList: {
             items: components["schemas"]["QualityProfile"][];
         };
+        ReleaseSearchRequest: {
+            /**
+             * Format: int64
+             * @description The film, the season or the episode wanted; the whole media when absent.
+             */
+            unitId?: number;
+            /**
+             * Format: int64
+             * @description The version the releases are weighed for; the first one when absent.
+             */
+            versionId?: number;
+        };
+        ReleaseSearch: {
+            query: components["schemas"]["ReleaseQuery"];
+            /** @description The enabled indexers, the one asked first first. */
+            indexers: components["schemas"]["IndexerAnswer"][];
+            /**
+             * @description The releases, the one to prefer first: the accepted ones, then
+             *     by wanted language, quality, score of the custom formats and
+             *     revision; between equals the most seeded, then the most recent.
+             */
+            releases: components["schemas"]["FoundRelease"][];
+        };
+        /** @description What the indexers were asked. */
+        ReleaseQuery: {
+            text: string;
+            season?: number;
+            episode?: number;
+        };
+        IndexerAnswer: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** @description How many releases the indexer offered. */
+            releases: number;
+            failure?: components["schemas"]["IndexerFailure"];
+            /** @description A human-readable explanation of the failure. */
+            detail?: string;
+            /**
+             * Format: date-time
+             * @description When an indexer at its call limit may be asked again.
+             */
+            retryAt?: string;
+        };
+        /** @enum {string} */
+        DownloadProtocol: "usenet" | "torrent";
+        /**
+         * @description A release an indexer offers. Where it is downloaded from is not
+         *     returned: that address often holds the key of the indexer.
+         */
+        FoundRelease: {
+            /** Format: int64 */
+            indexerId: number;
+            /** @description The name of the indexer. */
+            indexer: string;
+            protocol: components["schemas"]["DownloadProtocol"];
+            name: string;
+            /**
+             * Format: int64
+             * @description In bytes; 0 when the indexer does not say.
+             */
+            size: number;
+            /** Format: date-time */
+            publishedAt?: string;
+            /** @description For torrents only. */
+            seeders?: number;
+            /** @description For torrents only. */
+            leechers?: number;
+            /** @description The page of the release at the indexer. */
+            infoUrl?: string;
+            release: components["schemas"]["ReleaseInfo"];
+            decision: components["schemas"]["Decision"];
+        };
         ReleaseEvaluationRequest: {
             /** @description The name of the release, as an indexer gives it. */
             name: string;
@@ -855,10 +954,14 @@ export interface components {
          *     wanted language and the release is not. `language_required`: the
          *     profile waits for a wanted language and the release is in none.
          *     `format_score_too_low`: the custom formats of the release add up to
-         *     `score`, less than the `minimum` of the profile.
+         *     `score`, less than the `minimum` of the profile. In a search only:
+         *     `wrong_title`: the release is for another title, or its title could
+         *     not be read. `wrong_year`: it is a film of that title from another
+         *     year. `wrong_unit`: it does not hold the wanted film, season or
+         *     episode.
          * @enum {string}
          */
-        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "language_required" | "format_score_too_low";
+        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "language_required" | "format_score_too_low" | "wrong_title" | "wrong_year" | "wrong_unit";
         /**
          * @description `wanted`: the release is in a language the profile wants, or has
          *     several audio tracks. `other`: it is in another language, or states
@@ -1372,6 +1475,35 @@ export interface operations {
                     "application/json": components["schemas"]["IndexerTest"];
                 };
             };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    searchReleases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReleaseSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description What was asked, what each indexer answered and the releases. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseSearch"];
+                };
+            };
+            400: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };

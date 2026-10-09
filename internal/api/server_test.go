@@ -110,16 +110,18 @@ func newAPIWithSource(t *testing.T) (*httptest.Server, metadata) {
 	}
 	clock := func() time.Time { return time.Date(2026, 10, 9, 10, 0, 0, 0, time.UTC) }
 	folders := app.NewRootFolders(db, fileops.Dirs{})
+	library := app.NewLibrary(source, db, folders, db, clock)
+	indexers := app.NewIndexers(db, newznab.New(nil), testSecrets(t), clock, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	services := api.Services{
-		Library:     app.NewLibrary(source, db, folders, db, clock),
+		Library:     library,
 		Refresher:   app.NewRefresher(source, db, db, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		RootFolders: folders,
 		Posters:     posters{},
 
 		QualityProfiles: app.NewQualityProfiles(db),
-		Releases:        app.NewReleases(db, db),
+		Releases:        app.NewReleases(db, db, library, indexers),
 		CustomFormats:   app.NewCustomFormats(db),
-		Indexers:        app.NewIndexers(db, newznab.New(nil), testSecrets(t), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
+		Indexers:        indexers,
 	}
 
 	srv := httptest.NewServer(api.NewHandler(services, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))

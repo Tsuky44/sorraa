@@ -112,6 +112,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		runner.Every(app.JobPlanRefreshes, app.RefreshPlanInterval, refresher.PlanJob)
 	}
 
+	indexers := app.NewIndexers(db, newznab.New(nil), secrets, time.Now, logger)
 	services := api.Services{
 		Library:     library,
 		Refresher:   refresher,
@@ -119,9 +120,9 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Posters:     app.NewPosters(metadata, posterCache, logger),
 
 		QualityProfiles: app.NewQualityProfiles(db),
-		Releases:        app.NewReleases(db, db),
+		Releases:        app.NewReleases(db, db, library, indexers),
 		CustomFormats:   app.NewCustomFormats(db),
-		Indexers:        app.NewIndexers(db, newznab.New(nil), secrets, time.Now, logger),
+		Indexers:        indexers,
 	}
 
 	mux := http.NewServeMux()

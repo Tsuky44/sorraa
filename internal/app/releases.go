@@ -37,11 +37,13 @@ type FormatLister interface {
 type Releases struct {
 	profiles ProfileReader
 	formats  FormatLister
+	media    MediaReader
+	indexers ReleaseSearcher
 }
 
 // NewReleases wires the release use cases to their ports.
-func NewReleases(profiles ProfileReader, formats FormatLister) *Releases {
-	return &Releases{profiles: profiles, formats: formats}
+func NewReleases(profiles ProfileReader, formats FormatLister, media MediaReader, indexers ReleaseSearcher) *Releases {
+	return &Releases{profiles: profiles, formats: formats, media: media, indexers: indexers}
 }
 
 // EvaluationRequest is a release name to weigh against a quality profile.

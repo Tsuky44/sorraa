@@ -25,6 +25,7 @@ import { type Season, countChanges, seasonsOf } from '../library'
 import { LIBRARY } from './LibraryPage'
 import { problemText } from './problem'
 import { QUALITY_PROFILES } from './QualityProfilesSection'
+import { ReleaseSearchPanel } from './ReleaseSearchPanel'
 import { ROOT_FOLDERS } from './SettingsPage'
 
 /** Asks for a version to use a quality profile of its own, or the default one. */
@@ -100,6 +101,7 @@ export function MediaPage() {
         onProfile={(version, qualityProfileId) => setProfile.mutate({ mediaId, versionId: version.id, qualityProfileId })}
       />
       {media.data.kind === 'series' && <Seasons seasons={seasonsOf(media.data.units)} onMonitorUnit={onMonitorUnit} />}
+      <ReleaseSearchPanel key={media.data.id} media={media.data} />
     </Page>
   )
 }

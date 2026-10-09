@@ -64,6 +64,9 @@ type Target struct {
 	// made in, or empty when unknown: a release or a file that states no
 	// language is taken to be in it.
 	OriginalLanguage string
+	// Wanted is what the release is looked for, or nil when the release is
+	// known to be for the right title and unit.
+	Wanted *Wanted
 }
 
 // FormatMatch is a custom format a release has, with the score the profile
@@ -117,6 +120,15 @@ const (
 	// less than the profile asks for. Rejection.Score and Minimum say how
 	// much.
 	RejectFormatScoreTooLow RejectionReason = "format_score_too_low"
+	// RejectWrongTitle: the release is for another title than the wanted
+	// one, or its title could not be read.
+	RejectWrongTitle RejectionReason = "wrong_title"
+	// RejectWrongYear: the release is a film of the wanted title, from
+	// another year.
+	RejectWrongYear RejectionReason = "wrong_year"
+	// RejectWrongUnit: the release does not hold the wanted film, season
+	// or episode.
+	RejectWrongUnit RejectionReason = "wrong_unit"
 )
 
 // Rejection is one reason a release is not taken, with the facts behind it.
@@ -191,6 +203,9 @@ func Decide(target Target, release ReleaseInfo) Decision {
 	}
 	reject := func(rejection Rejection) {
 		decision.Rejections = append(decision.Rejections, rejection)
+	}
+	if target.Wanted != nil {
+		decision.Rejections = target.Wanted.rejections(release)
 	}
 
 	accepted := profile.Accepts(quality)

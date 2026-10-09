@@ -929,3 +929,15 @@ dd {
 .editor input[type='number'] {
   width: 8rem;
 }
+
+/* The releases a search found. */
+
+.releases .reasons {
+  margin-top: 0.25rem;
+  font-weight: 400;
+}
+
+.releases td {
+  vertical-align: top;
+  white-space: nowrap;
+}

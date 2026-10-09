@@ -1,0 +1,126 @@
+package core_test
+
+import (
+	"reflect"
+	"slices"
+	"testing"
+
+	"github.com/Tsuky44/sorraa/internal/core"
+)
+
+func number(n int) *int { return &n }
+
+func TestDecideRejectsAReleaseThatIsNotWhatIsWanted(t *testing.T) {
+	t.Parallel()
+
+	film := core.Wanted{Kind: core.MediaKindMovie, Titles: []string{"Amélie", "Le Fabuleux Destin d'Amélie Poulain"}, Year: 2001}
+	series := core.Wanted{Kind: core.MediaKindSeries, Titles: []string{"Marvel's Agents of S.H.I.E.L.D."}, Year: 2013}
+	episode := series
+	episode.Season, episode.Episode = number(2), number(5)
+	season := series
+	season.Season = number(2)
+
+	tests := []struct {
+		name    string
+		wanted  core.Wanted
+		release core.ReleaseInfo
+		want    []core.RejectionReason
+	}{
+		{"the film, written without its accent", film, core.ReleaseInfo{Title: "Amelie", Year: 2001}, nil},
+		{"the film under its original title", film, core.ReleaseInfo{Title: "Le Fabuleux Destin d Amelie Poulain"}, nil},
+		{"the film dated a year off", film, core.ReleaseInfo{Title: "Amelie", Year: 2002}, nil},
+		{"another film", film, core.ReleaseInfo{Title: "Amelie 2", Year: 2001}, []core.RejectionReason{core.RejectWrongTitle}},
+		{"a name whose title could not be read", film, core.ReleaseInfo{}, []core.RejectionReason{core.RejectWrongTitle}},
+		{"a film of the same title from another year", film, core.ReleaseInfo{Title: "Amélie", Year: 1987}, []core.RejectionReason{core.RejectWrongYear}},
+		{
+			"an episode when a film is wanted", film,
+			core.ReleaseInfo{Title: "Amelie", Seasons: []int{1}, Episodes: []int{1}},
+			[]core.RejectionReason{core.RejectWrongUnit},
+		},
+
+		{"the episode", episode, core.ReleaseInfo{Title: "Marvels Agents of S H I E L D", Seasons: []int{2}, Episodes: []int{5}}, nil},
+		{"the episode, the title followed by the year", episode, core.ReleaseInfo{Title: "Marvels Agents of SHIELD 2013", Seasons: []int{2}, Episodes: []int{5}}, nil},
+		{"the episode among several", episode, core.ReleaseInfo{Title: "Marvel's Agents of S.H.I.E.L.D.", Seasons: []int{2}, Episodes: []int{4, 5}}, nil},
+		{"the whole season the episode is in", episode, core.ReleaseInfo{Title: "Marvels Agents of SHIELD", Seasons: []int{2}}, nil},
+		{
+			"another episode of the season", episode,
+			core.ReleaseInfo{Title: "Marvels Agents of SHIELD", Seasons: []int{2}, Episodes: []int{6}},
+			[]core.RejectionReason{core.RejectWrongUnit},
+		},
+		{
+			"the same episode of another season", episode,
+			core.ReleaseInfo{Title: "Marvels Agents of SHIELD", Seasons: []int{3}, Episodes: []int{5}},
+			[]core.RejectionReason{core.RejectWrongUnit},
+		},
+		{"the season, as a pack", season, core.ReleaseInfo{Title: "Marvels Agents of SHIELD", Seasons: []int{2}}, nil},
+		{"the season, among several", season, core.ReleaseInfo{Title: "Marvels Agents of SHIELD", Seasons: []int{1, 2, 3}}, nil},
+		{"an episode of the season", season, core.ReleaseInfo{Title: "Marvels Agents of SHIELD", Seasons: []int{2}, Episodes: []int{1}}, nil},
+		{"any part of the series", series, core.ReleaseInfo{Title: "Marvels Agents of SHIELD", Seasons: []int{6}, Episodes: []int{1}}, nil},
+		{
+			"a series release that names no season", series,
+			core.ReleaseInfo{Title: "Marvels Agents of SHIELD"},
+			[]core.RejectionReason{core.RejectWrongUnit},
+		},
+		{
+			"another series, another episode", episode,
+			core.ReleaseInfo{Title: "Agent Carter", Seasons: []int{1}, Episodes: []int{5}},
+			[]core.RejectionReason{core.RejectWrongTitle, core.RejectWrongUnit},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			release := tt.release
+			release.Source, release.Resolution, release.Revision = core.SourceWebDL, 1080, 1
+			decision := core.Decide(core.Target{Profile: hd(t), Wanted: &tt.wanted}, release)
+
+			var got []core.RejectionReason
+			for _, rejection := range decision.Rejections {
+				got = append(got, rejection.Reason)
+			}
+			if !reflect.DeepEqual(got, tt.want) || decision.Accepted != (len(tt.want) == 0) {
+				t.Errorf("Decide() rejected for %v (accepted %v), want %v", got, decision.Accepted, tt.want)
+			}
+		})
+	}
+}
+
+func TestSearchText(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]string{
+		"The Matrix":                      "The Matrix",
+		"Spider-Man: No Way Home":         "Spider Man No Way Home",
+		"Amélie":                          "Amelie",
+		"Marvel's Agents of S.H.I.E.L.D.": "Marvels Agents of S H I E L D",
+		"  Mr. & Mrs. Smith ":             "Mr and Mrs Smith",
+		"Cœur de pirate":                  "Coeur de pirate",
+	}
+	for title, want := range tests {
+		if got := core.SearchText(title); got != want {
+			t.Errorf("SearchText(%q) = %q, want %q", title, got, want)
+		}
+	}
+}
+
+func TestCompareDecisionsOrdersTheBestFirst(t *testing.T) {
+	t.Parallel()
+
+	rejected := core.Decision{QualityRank: 1, FormatScore: 500}
+	other := core.Decision{Accepted: true, Language: core.LanguageOther, QualityRank: 1}
+	second := core.Decision{Accepted: true, Language: core.LanguageWanted, QualityRank: 2, FormatScore: 10, Revision: 1}
+	scored := core.Decision{Accepted: true, Language: core.LanguageWanted, QualityRank: 1, FormatScore: 10, Revision: 1}
+	plain := core.Decision{Accepted: true, Language: core.LanguageWanted, QualityRank: 1, Revision: 2}
+	proper := core.Decision{Accepted: true, Language: core.LanguageWanted, QualityRank: 1, FormatScore: 10, Revision: 2}
+	unranked := core.Decision{Language: core.LanguageWanted}
+
+	// Accepted first; then the wanted language, the quality, the score of
+	// the formats, the revision.
+	want := []core.Decision{proper, scored, plain, second, other, rejected, unranked}
+	got := []core.Decision{unranked, rejected, other, second, plain, scored, proper}
+	slices.SortStableFunc(got, core.CompareDecisions)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("sorted = %+v\nwant %+v", got, want)
+	}
+}

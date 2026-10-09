@@ -419,6 +419,38 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /media/{mediaId}/release-searches:
+    parameters:
+      - $ref: "#/components/parameters/MediaId"
+    post:
+      operationId: searchReleases
+      summary: Ask the indexers for releases of a media and decide on each
+      description: |
+        Asks every enabled indexer, within its call limits, for the media or
+        for one of its units, and weighs each release it offers for one
+        version of the media. Every release is returned, the one to prefer
+        first; a rejected one comes with every reason. Nothing is grabbed.
+        The calls are counted against the limits of the indexers.
+      tags: [releases]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReleaseSearchRequest"
+      responses:
+        "200":
+          description: What was asked, what each indexer answered and the releases.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReleaseSearch"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /media/{mediaId}/versions/{versionId}/quality-profile:
     parameters:
       - $ref: "#/components/parameters/MediaId"
@@ -1386,6 +1418,112 @@ components:
           maxItems: 200
           items:
             $ref: "#/components/schemas/QualityProfile"
+    ReleaseSearchRequest:
+      type: object
+      properties:
+        unitId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The film, the season or the episode wanted; the whole media when absent.
+        versionId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The version the releases are weighed for; the first one when absent.
+    ReleaseSearch:
+      type: object
+      required: [query, indexers, releases]
+      properties:
+        query:
+          $ref: "#/components/schemas/ReleaseQuery"
+        indexers:
+          type: array
+          maxItems: 200
+          description: The enabled indexers, the one asked first first.
+          items:
+            $ref: "#/components/schemas/IndexerAnswer"
+        releases:
+          type: array
+          maxItems: 500
+          description: |
+            The releases, the one to prefer first: the accepted ones, then
+            by wanted language, quality, score of the custom formats and
+            revision; between equals the most seeded, then the most recent.
+          items:
+            $ref: "#/components/schemas/FoundRelease"
+    ReleaseQuery:
+      type: object
+      required: [text]
+      description: What the indexers were asked.
+      properties:
+        text:
+          type: string
+        season:
+          type: integer
+        episode:
+          type: integer
+    IndexerAnswer:
+      type: object
+      required: [id, name, releases]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        releases:
+          type: integer
+          description: How many releases the indexer offered.
+        failure:
+          $ref: "#/components/schemas/IndexerFailure"
+        detail:
+          type: string
+          description: A human-readable explanation of the failure.
+        retryAt:
+          type: string
+          format: date-time
+          description: When an indexer at its call limit may be asked again.
+    DownloadProtocol:
+      type: string
+      enum: [usenet, torrent]
+    FoundRelease:
+      type: object
+      required: [indexerId, indexer, protocol, name, size, release, decision]
+      description: |
+        A release an indexer offers. Where it is downloaded from is not
+        returned: that address often holds the key of the indexer.
+      properties:
+        indexerId:
+          type: integer
+          format: int64
+        indexer:
+          type: string
+          description: The name of the indexer.
+        protocol:
+          $ref: "#/components/schemas/DownloadProtocol"
+        name:
+          type: string
+        size:
+          type: integer
+          format: int64
+          description: In bytes; 0 when the indexer does not say.
+        publishedAt:
+          type: string
+          format: date-time
+        seeders:
+          type: integer
+          description: For torrents only.
+        leechers:
+          type: integer
+          description: For torrents only.
+        infoUrl:
+          type: string
+          description: The page of the release at the indexer.
+        release:
+          $ref: "#/components/schemas/ReleaseInfo"
+        decision:
+          $ref: "#/components/schemas/Decision"
     ReleaseEvaluationRequest:
       type: object
       required: [name, qualityProfileId]
@@ -1496,7 +1634,11 @@ components:
         wanted language and the release is not. `language_required`: the
         profile waits for a wanted language and the release is in none.
         `format_score_too_low`: the custom formats of the release add up to
-        `score`, less than the `minimum` of the profile.
+        `score`, less than the `minimum` of the profile. In a search only:
+        `wrong_title`: the release is for another title, or its title could
+        not be read. `wrong_year`: it is a film of that title from another
+        year. `wrong_unit`: it does not hold the wanted film, season or
+        episode.
       enum:
         - quality_not_accepted
         - upgrades_not_allowed
@@ -1505,6 +1647,9 @@ components:
         - language_not_wanted
         - language_required
         - format_score_too_low
+        - wrong_title
+        - wrong_year
+        - wrong_unit
     LanguageMatch:
       type: string
       description: |

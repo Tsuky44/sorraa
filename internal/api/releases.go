@@ -12,6 +12,68 @@ import (
 // Releases is the port to the release use cases.
 type Releases interface {
 	Evaluate(ctx context.Context, request app.EvaluationRequest) (app.ReleaseEvaluation, error)
+	Search(ctx context.Context, request app.ReleaseSearchRequest) (app.ReleaseSearch, error)
+}
+
+func (s *server) SearchReleases(ctx context.Context, request apigen.SearchReleasesRequestObject) (apigen.SearchReleasesResponseObject, error) {
+	asked := app.ReleaseSearchRequest{MediaID: request.MediaId}
+	if request.Body != nil && request.Body.UnitId != nil {
+		asked.UnitID = *request.Body.UnitId
+	}
+	if request.Body != nil && request.Body.VersionId != nil {
+		asked.VersionID = *request.Body.VersionId
+	}
+
+	search, err := s.Releases.Search(ctx, asked)
+	if err != nil {
+		return nil, err
+	}
+
+	response := apigen.SearchReleases200JSONResponse{
+		Query:    apigen.ReleaseQuery{Text: search.Query.Text, Season: search.Query.Season, Episode: search.Query.Episode},
+		Indexers: make([]apigen.IndexerAnswer, 0, len(search.Indexers)),
+		Releases: make([]apigen.FoundRelease, 0, len(search.Releases)),
+	}
+	for _, answer := range search.Indexers {
+		out := apigen.IndexerAnswer{Id: answer.Indexer.ID, Name: answer.Indexer.Name, Releases: len(answer.Releases)}
+		if answer.Failure != "" {
+			failure := apigen.IndexerFailure(answer.Failure)
+			out.Failure, out.Detail = &failure, optional(answer.Detail)
+		}
+		if !answer.RetryAt.IsZero() {
+			out.RetryAt = &answer.RetryAt
+		}
+		response.Indexers = append(response.Indexers, out)
+	}
+	for _, found := range search.Releases {
+		response.Releases = append(response.Releases, toFoundRelease(found))
+	}
+
+	return response, nil
+}
+
+// toFoundRelease leaves out where the release is downloaded from: that
+// address often holds the key of the indexer.
+func toFoundRelease(found app.FoundRelease) apigen.FoundRelease {
+	release := found.Release
+	out := apigen.FoundRelease{
+		IndexerId: release.IndexerID,
+		Indexer:   found.Indexer,
+		Protocol:  apigen.DownloadProtocol(release.Protocol),
+		Name:      release.Name,
+		Size:      release.Size,
+		InfoUrl:   optional(release.InfoURL),
+		Release:   toReleaseInfo(found.Info),
+		Decision:  toDecision(found.Decision),
+	}
+	if !release.PublishedAt.IsZero() {
+		out.PublishedAt = &release.PublishedAt
+	}
+	if release.Protocol == core.DownloadTorrent {
+		out.Seeders, out.Leechers = &release.Seeders, &release.Leechers
+	}
+
+	return out
 }
 
 func (s *server) EvaluateRelease(ctx context.Context, request apigen.EvaluateReleaseRequestObject) (apigen.EvaluateReleaseResponseObject, error) {

@@ -1,0 +1,159 @@
+package app
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+
+	"github.com/Tsuky44/sorraa/internal/core"
+)
+
+// MaxFoundReleases bounds what a search returns: the best ones are kept.
+const MaxFoundReleases = 500
+
+// MediaReader is the port to one media of the library, its versions
+// carrying the quality profile they follow.
+type MediaReader interface {
+	Media(ctx context.Context, id int64) (core.Media, error)
+}
+
+// ReleaseSearcher is the port to the indexers.
+type ReleaseSearcher interface {
+	Search(ctx context.Context, query core.ReleaseQuery) ([]IndexerResult, error)
+}
+
+// ReleaseSearchRequest is what releases are looked for.
+type ReleaseSearchRequest struct {
+	MediaID int64
+	// UnitID is the film, the season or the episode wanted; 0 means the
+	// whole media.
+	UnitID int64
+	// VersionID is the version the releases are weighed for; 0 means the
+	// first one.
+	VersionID int64
+}
+
+// FoundRelease is a release an indexer offers, what its name says and what
+// is decided of it.
+type FoundRelease struct {
+	Release core.Release
+	// Indexer is the name of the indexer that offers it.
+	Indexer  string
+	Info     core.ReleaseInfo
+	Decision core.Decision
+}
+
+// ReleaseSearch is the outcome of a search: what was asked, what each
+// indexer answered, and every release with its decision, the one to prefer
+// first.
+type ReleaseSearch struct {
+	Query    core.ReleaseQuery
+	Indexers []IndexerResult
+	Releases []FoundRelease
+}
+
+// Search asks the indexers for a media, or a part of it, and decides on
+// each release they offer for one version (EF-13): nothing is hidden, a
+// rejected release comes with every reason. Nothing is grabbed.
+func (r *Releases) Search(ctx context.Context, request ReleaseSearchRequest) (ReleaseSearch, error) {
+	media, err := r.media.Media(ctx, request.MediaID)
+	if err != nil {
+		return ReleaseSearch{}, fmt.Errorf("search releases: %w", err)
+	}
+	version, err := versionOf(media, request.VersionID)
+	if err != nil {
+		return ReleaseSearch{}, fmt.Errorf("search releases for media %d: %w", media.ID, err)
+	}
+	wanted, err := wantedOf(media, request.UnitID)
+	if err != nil {
+		return ReleaseSearch{}, fmt.Errorf("search releases for media %d: %w", media.ID, err)
+	}
+
+	profile, err := r.profiles.QualityProfile(ctx, version.EffectiveQualityProfileID)
+	if err != nil {
+		return ReleaseSearch{}, fmt.Errorf("search releases for media %d: quality profile: %w", media.ID, err)
+	}
+	formats, err := r.formats.CustomFormats(ctx)
+	if err != nil {
+		return ReleaseSearch{}, fmt.Errorf("search releases for media %d: custom formats: %w", media.ID, err)
+	}
+
+	query := core.ReleaseQuery{Kind: media.Kind, Text: core.SearchText(media.Title), Season: wanted.Season, Episode: wanted.Episode}
+	if media.Kind == core.MediaKindMovie && media.Year != 0 {
+		// Without the year, the remakes and the sequels come first.
+		query.Text += " " + strconv.Itoa(media.Year)
+	}
+	answers, err := r.indexers.Search(ctx, query)
+	if err != nil {
+		return ReleaseSearch{}, fmt.Errorf("search releases for media %d: %w", media.ID, err)
+	}
+
+	// Nothing is held yet: files arrive with the import (EF-30).
+	target := core.Target{Profile: profile, Formats: formats, OriginalLanguage: media.OriginalLanguage, Wanted: &wanted}
+	search := ReleaseSearch{Query: query, Indexers: answers, Releases: []FoundRelease{}}
+	for _, answer := range answers {
+		for _, release := range answer.Releases {
+			info := ReadReleaseName(release.Name)
+			search.Releases = append(search.Releases, FoundRelease{
+				Release:  release,
+				Indexer:  answer.Indexer.Name,
+				Info:     info,
+				Decision: core.Decide(target, info),
+			})
+		}
+	}
+	slices.SortStableFunc(search.Releases, func(a, b FoundRelease) int {
+		return cmp.Or(
+			core.CompareDecisions(a.Decision, b.Decision),
+			cmp.Compare(b.Release.Seeders, a.Release.Seeders),
+			b.Release.PublishedAt.Compare(a.Release.PublishedAt),
+		)
+	})
+	search.Releases = search.Releases[:min(len(search.Releases), MaxFoundReleases)]
+
+	return search, nil
+}
+
+// versionOf returns the version of a media a search is made for, with the
+// profile it follows.
+func versionOf(media core.Media, id int64) (core.Version, error) {
+	for _, version := range media.Versions {
+		if id != 0 && version.ID != id {
+			continue
+		}
+		if version.EffectiveQualityProfileID == 0 {
+			return core.Version{}, fmt.Errorf("%w: version %d follows none", core.ErrQualityProfileNotFound, version.ID)
+		}
+
+		return version, nil
+	}
+
+	return core.Version{}, fmt.Errorf("%w: version %d", core.ErrVersionNotFound, id)
+}
+
+// wantedOf says what releases have to be to serve a unit of a media, or
+// the whole media for unit 0.
+func wantedOf(media core.Media, unitID int64) (core.Wanted, error) {
+	wanted := core.Wanted{Kind: media.Kind, Titles: []string{media.Title, media.OriginalTitle}, Year: media.Year}
+	if unitID == 0 {
+		return wanted, nil
+	}
+
+	for _, unit := range media.Units {
+		if unit.ID != unitID {
+			continue
+		}
+		if unit.Kind == core.UnitKindSeason || unit.Kind == core.UnitKindEpisode {
+			wanted.Season = &unit.SeasonNumber
+		}
+		if unit.Kind == core.UnitKindEpisode {
+			wanted.Episode = &unit.EpisodeNumber
+		}
+
+		return wanted, nil
+	}
+
+	return core.Wanted{}, fmt.Errorf("%w: unit %d", core.ErrUnitNotFound, unitID)
+}
