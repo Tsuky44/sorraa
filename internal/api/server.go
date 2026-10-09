@@ -6,6 +6,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -31,14 +32,24 @@ type Library interface {
 	ListMedia(ctx context.Context, kind core.MediaKind, afterID int64, limit int) (app.MediaPage, error)
 }
 
+// Posters is the port to the poster use case.
+type Posters interface {
+	Poster(ctx context.Context, file string) (app.Poster, error)
+}
+
+// posterCacheControl lets clients keep a poster for good: the metadata
+// source never changes an image under the same name.
+const posterCacheControl = "public, max-age=31536000, immutable"
+
 type server struct {
 	library Library
+	posters Posters
 	version string
 }
 
 // NewHandler returns the handler of the API, to be mounted at the root of
 // the service: its routes all start with BasePath.
-func NewHandler(library Library, version string, logger *slog.Logger) http.Handler {
+func NewHandler(library Library, posters Posters, version string, logger *slog.Logger) http.Handler {
 	onError := func(w http.ResponseWriter, r *http.Request, err error) {
 		writeProblem(logger, w, r, err)
 	}
@@ -47,7 +58,7 @@ func NewHandler(library Library, version string, logger *slog.Logger) http.Handl
 	}
 
 	strict := apigen.NewStrictHandlerWithOptions(
-		&server{library: library, version: version},
+		&server{library: library, posters: posters, version: version},
 		nil,
 		apigen.StrictHTTPServerOptions{RequestErrorHandlerFunc: onBadRequest, ResponseErrorHandlerFunc: onError},
 	)
@@ -74,6 +85,21 @@ func (s *server) SearchTitles(ctx context.Context, request apigen.SearchTitlesRe
 	}
 
 	return response, nil
+}
+
+func (s *server) GetPoster(ctx context.Context, request apigen.GetPosterRequestObject) (apigen.GetPosterResponseObject, error) {
+	poster, err := s.posters.Poster(ctx, request.File)
+	if err != nil {
+		return nil, err
+	}
+	cacheControl := posterCacheControl
+
+	return apigen.GetPoster200ImageResponse{
+		Body:          bytes.NewReader(poster.Data),
+		Headers:       apigen.GetPoster200ResponseHeaders{CacheControl: &cacheControl},
+		ContentType:   poster.ContentType,
+		ContentLength: int64(len(poster.Data)),
+	}, nil
 }
 
 func (s *server) AddMedia(ctx context.Context, request apigen.AddMediaRequestObject) (apigen.AddMediaResponseObject, error) {

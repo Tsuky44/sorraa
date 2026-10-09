@@ -20,6 +20,7 @@ var problems = []struct {
 }{
 	{core.ErrInvalid, http.StatusBadRequest, apigen.InvalidRequest, "Invalid request"},
 	{core.ErrMediaNotFound, http.StatusNotFound, apigen.MediaNotFound, "Media not found"},
+	{core.ErrPosterNotFound, http.StatusNotFound, apigen.PosterNotFound, "Poster not found"},
 	{core.ErrTitleNotFound, http.StatusNotFound, apigen.TitleNotFound, "Title not found in the metadata source"},
 	{core.ErrMediaExists, http.StatusConflict, apigen.MediaExists, "Media already in the library"},
 	{core.ErrMetadataUnavailable, http.StatusServiceUnavailable, apigen.MetadataUnavailable, "Metadata source unavailable"},

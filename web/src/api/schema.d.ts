@@ -82,6 +82,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/posters/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the poster of a title
+         * @description Serves the poster of a media or of a search result. The image is
+         *     fetched from the metadata source on first use and kept by the server
+         *     afterwards: a client never has to reach the metadata source itself.
+         */
+        get: operations["getPoster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -119,7 +141,7 @@ export interface components {
              */
             releaseDate?: string;
             overview: string;
-            /** @description The path of the poster at the metadata source; empty when there is none. */
+            /** @description The path of the poster at the metadata source, served at `/posters{posterPath}`; empty when there is none. */
             posterPath: string;
         };
         TitleList: {
@@ -134,7 +156,7 @@ export interface components {
             /** @description The release year; absent when unknown. */
             year?: number;
             overview: string;
-            /** @description The path of the poster at the metadata source; empty when there is none. */
+            /** @description The path of the poster at the metadata source, served at `/posters{posterPath}`; empty when there is none. */
             posterPath: string;
             /** Format: int64 */
             tmdbId: number;
@@ -183,7 +205,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "media_exists" | "title_not_found" | "metadata_unavailable" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "media_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
         };
     };
     responses: {
@@ -331,6 +353,34 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getPoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `posterPath` of a media or of a title, without its leading slash. */
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image. A poster never changes under the same name. */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };

@@ -13,6 +13,8 @@ var (
 	ErrMediaExists = errors.New("media already in library")
 	// ErrTitleNotFound reports a title the metadata source does not know.
 	ErrTitleNotFound = errors.New("title not found in metadata source")
+	// ErrPosterNotFound reports a poster the metadata source does not have.
+	ErrPosterNotFound = errors.New("poster not found")
 	// ErrMetadataUnavailable reports a metadata source that cannot answer
 	// now: unreachable, rate limited, misconfigured or failing.
 	ErrMetadataUnavailable = errors.New("metadata source unavailable")

@@ -48,6 +48,17 @@ func (m metadata) Search(_ context.Context, kind core.MediaKind, query string) (
 	return found, nil
 }
 
+// posters serves one poster from memory, without any cache.
+type posters struct{}
+
+func (posters) Poster(_ context.Context, file string) (app.Poster, error) {
+	if file != "poster603.jpg" {
+		return app.Poster{}, core.ErrPosterNotFound
+	}
+
+	return app.Poster{Data: []byte("jpeg bytes"), ContentType: "image/jpeg"}, nil
+}
+
 // newAPI serves the real handler over the real store, with a fixed clock and
 // an in-memory metadata source.
 func newAPI(t *testing.T) *httptest.Server {
@@ -74,7 +85,7 @@ func newAPI(t *testing.T) *httptest.Server {
 	clock := func() time.Time { return time.Date(2026, 10, 9, 10, 0, 0, 0, time.UTC) }
 	library := app.NewLibrary(source, db, clock)
 
-	srv := httptest.NewServer(api.NewHandler(library, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))
+	srv := httptest.NewServer(api.NewHandler(library, posters{}, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))
 	t.Cleanup(func() {
 		srv.Close()
 		if err := db.Close(); err != nil {
@@ -265,6 +276,35 @@ func TestListKeepsOneKind(t *testing.T) {
 	}
 }
 
+func TestGetPoster(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL+"/api/v1/posters/poster603.jpg", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if resp.StatusCode != http.StatusOK || string(body) != "jpeg bytes" {
+		t.Fatalf("GET /posters/poster603.jpg = %d %q", resp.StatusCode, body)
+	}
+	if got := resp.Header.Get("Content-Type"); got != "image/jpeg" {
+		t.Errorf("Content-Type = %q, want image/jpeg", got)
+	}
+	if got := resp.Header.Get("Cache-Control"); !strings.Contains(got, "immutable") {
+		t.Errorf("Cache-Control = %q, want a poster cached for good", got)
+	}
+}
+
 func TestProblems(t *testing.T) {
 	t.Parallel()
 	srv := newAPI(t)
@@ -289,6 +329,7 @@ func TestProblems(t *testing.T) {
 		{"a search without a kind", http.MethodGet, "/api/v1/titles?query=matrix", "", 400, "invalid_request"},
 		{"a search for an unknown kind", http.MethodGet, "/api/v1/titles?kind=book&query=dune", "", 400, "invalid_request"},
 		{"a search while the source is unavailable", http.MethodGet, "/api/v1/titles?kind=movie&query=unavailable", "", 503, "metadata_unavailable"},
+		{"a poster that does not exist", http.MethodGet, "/api/v1/posters/absent.jpg", "", 404, "poster_not_found"},
 		{"a media that does not exist", http.MethodGet, "/api/v1/media/42", "", 404, "media_not_found"},
 		{"a media id that is not a number", http.MethodGet, "/api/v1/media/abc", "", 400, "invalid_request"},
 		{"a list of an unknown kind", http.MethodGet, "/api/v1/media?kind=book", "", 400, "invalid_request"},

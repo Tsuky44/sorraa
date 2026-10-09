@@ -1,4 +1,4 @@
-// Package tmdb reads film and series metadata from The Movie Database (TMDb) API.
+// Package tmdb reads film and series metadata and posters from The Movie Database (TMDb) API.
 package tmdb
 
 import (
@@ -11,36 +11,60 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
 )
 
-// DefaultBaseURL is the public TMDb API.
-const DefaultBaseURL = "https://api.themoviedb.org/3"
+// The public TMDb services.
+const (
+	DefaultBaseURL      = "https://api.themoviedb.org/3"
+	DefaultImageBaseURL = "https://image.tmdb.org/t/p"
+)
 
 const (
 	requestTimeout = 15 * time.Second
 	maxBodyBytes   = 4 << 20
+	maxImageBytes  = 8 << 20
 	dateLayout     = "2006-01-02"
+	// posterSize is the one width posters are fetched in: enough for a
+	// library grid and a media page, small enough to cache by the thousand.
+	posterSize = "w342"
 )
+
+// Config is where TMDb is and how to authenticate to it.
+type Config struct {
+	// BaseURL is the API; DefaultBaseURL when empty.
+	BaseURL string
+	// ImageBaseURL is the image host; DefaultImageBaseURL when empty.
+	ImageBaseURL string
+	// Token is the user's API read access token.
+	Token string
+}
 
 // Client is a TMDb API client authenticated by the user's own API read
 // access token.
 type Client struct {
-	baseURL string
-	token   string
-	http    *http.Client
+	baseURL      string
+	imageBaseURL string
+	token        string
+	http         *http.Client
 }
 
-// New returns a client for the API at baseURL. The token travels in the
-// Authorization header, never in the URL, so that it stays out of logs.
-func New(baseURL, token string, httpClient *http.Client) *Client {
+// New returns a client for TMDb. The token travels in the Authorization
+// header, never in the URL, so that it stays out of logs.
+func New(cfg Config, httpClient *http.Client) *Client {
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: requestTimeout}
 	}
 
-	return &Client{baseURL: baseURL, token: token, http: httpClient}
+	return &Client{
+		baseURL:      cmp.Or(cfg.BaseURL, DefaultBaseURL),
+		imageBaseURL: cmp.Or(cfg.ImageBaseURL, DefaultImageBaseURL),
+		token:        cfg.Token,
+		http:         httpClient,
+	}
 }
 
 // Title returns the metadata of the film or series with the given TMDb id;
@@ -229,6 +253,55 @@ func parseDate(text string) time.Time {
 	}
 
 	return date
+}
+
+// Poster returns the image TMDb keeps under file, the poster path of a
+// title without its leading slash. The image host is public: the token is
+// not sent to it.
+//
+// It returns core.ErrPosterNotFound when TMDb has no such image, and an
+// error wrapping core.ErrMetadataUnavailable when it cannot answer with one.
+func (c *Client) Poster(ctx context.Context, file string) ([]byte, error) {
+	endpoint, err := url.JoinPath(c.imageBaseURL, posterSize, file)
+	if err != nil {
+		return nil, fmt.Errorf("tmdb poster %s: build URL: %w", file, err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, fmt.Errorf("tmdb poster %s: build request: %w", file, err)
+	}
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+
+		return nil, fmt.Errorf("tmdb poster %s: %w: the image host is unreachable", file, core.ErrMetadataUnavailable)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		return nil, fmt.Errorf("tmdb poster %s: %w", file, core.ErrPosterNotFound)
+	default:
+		return nil, fmt.Errorf("tmdb poster %s: %w: the image host answered HTTP %d", file, core.ErrMetadataUnavailable, resp.StatusCode)
+	}
+
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxImageBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("tmdb poster %s: %w: reading the image failed", file, core.ErrMetadataUnavailable)
+	}
+	if len(data) > maxImageBytes {
+		return nil, fmt.Errorf("tmdb poster %s: %w: image larger than %d bytes", file, core.ErrMetadataUnavailable, maxImageBytes)
+	}
+	// Whatever the host claims, only an image is kept and served.
+	if kind := http.DetectContentType(data); !strings.HasPrefix(kind, "image/") {
+		return nil, fmt.Errorf("tmdb poster %s: %w: the image host answered %s", file, core.ErrMetadataUnavailable, kind)
+	}
+
+	return data, nil
 }
 
 // get decodes into the JSON document at the given path of the API.

@@ -1,6 +1,7 @@
 package tmdb_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -42,6 +43,8 @@ func serve(t *testing.T) *httptest.Server {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		file, known := recorded[r.URL.RequestURI()]
 		switch {
+		case strings.HasPrefix(r.URL.Path, "/img/"):
+			serveImage(t, w, r)
 		case r.Header.Get("Authorization") != "Bearer "+token:
 			w.WriteHeader(http.StatusUnauthorized)
 		case strings.Contains(r.URL.RequestURI(), token):
@@ -64,6 +67,37 @@ func serve(t *testing.T) *httptest.Server {
 	t.Cleanup(srv.Close)
 
 	return srv
+}
+
+// newClient returns a client of the recorded API and of its image host,
+// both played by srv.
+func newClient(srv *httptest.Server, token string) *tmdb.Client {
+	return tmdb.New(tmdb.Config{BaseURL: srv.URL, ImageBaseURL: srv.URL + "/img", Token: token}, srv.Client())
+}
+
+// jpeg is the start of a JPEG file, enough to be recognised as one.
+var jpeg = []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00}
+
+// serveImage plays the image host, which takes no token.
+func serveImage(t *testing.T, w http.ResponseWriter, r *http.Request) {
+	t.Helper()
+
+	if r.Header.Get("Authorization") != "" {
+		t.Errorf("the image request %s carries the token", r.URL.Path)
+	}
+	switch r.URL.Path {
+	case "/img/w342/poster603.jpg":
+		w.Header().Set("Content-Type", "image/jpeg")
+		_, _ = w.Write(jpeg)
+	case "/img/w342/broken.jpg":
+		w.WriteHeader(http.StatusInternalServerError)
+	case "/img/w342/page.jpg":
+		_, _ = w.Write([]byte("<html>not an image</html>"))
+	case "/img/w342/huge.jpg":
+		_, _ = w.Write(append(jpeg, make([]byte, 9<<20)...))
+	default:
+		w.WriteHeader(http.StatusNotFound)
+	}
 }
 
 func date(year int, month time.Month, day int) time.Time {
@@ -126,7 +160,7 @@ func TestTitle(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := tmdb.New(srv.URL, token, srv.Client()).Title(context.Background(), tt.kind, tt.id)
+			got, err := newClient(srv, token).Title(context.Background(), tt.kind, tt.id)
 			if err != nil {
 				t.Fatalf("Title() error = %v", err)
 			}
@@ -165,7 +199,7 @@ func TestTitleErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := tmdb.New(srv.URL, tt.token, srv.Client()).Title(context.Background(), tt.kind, tt.id)
+			_, err := newClient(srv, tt.token).Title(context.Background(), tt.kind, tt.id)
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("Title() error = %v, want %v", err, tt.wantErr)
 			}
@@ -215,7 +249,7 @@ func TestSearch(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := tmdb.New(srv.URL, token, srv.Client()).Search(context.Background(), tt.kind, tt.query)
+			got, err := newClient(srv, token).Search(context.Background(), tt.kind, tt.query)
 			if err != nil {
 				t.Fatalf("Search() error = %v", err)
 			}
@@ -246,9 +280,50 @@ func TestSearchErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := tmdb.New(srv.URL, tt.token, srv.Client()).Search(context.Background(), tt.kind, tt.query)
+			_, err := newClient(srv, tt.token).Search(context.Background(), tt.kind, tt.query)
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("Search() error = %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestPoster(t *testing.T) {
+	t.Parallel()
+	srv := serve(t)
+
+	got, err := newClient(srv, token).Poster(context.Background(), "poster603.jpg")
+	if err != nil {
+		t.Fatalf("Poster() error = %v", err)
+	}
+	if !bytes.Equal(got, jpeg) {
+		t.Errorf("Poster() = %d bytes, want the %d of the image", len(got), len(jpeg))
+	}
+}
+
+func TestPosterErrors(t *testing.T) {
+	t.Parallel()
+	srv := serve(t)
+
+	tests := []struct {
+		name    string
+		file    string
+		wantErr error
+	}{
+		{name: "a poster the host does not have", file: "absent.jpg", wantErr: core.ErrPosterNotFound},
+		{name: "a host error makes the source unavailable", file: "broken.jpg", wantErr: core.ErrMetadataUnavailable},
+		{name: "an answer that is not an image is refused", file: "page.jpg", wantErr: core.ErrMetadataUnavailable},
+		{name: "an oversized image is refused", file: "huge.jpg", wantErr: core.ErrMetadataUnavailable},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Posters need no token: the image host is public.
+			_, err := newClient(srv, "").Poster(context.Background(), tt.file)
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("Poster() error = %v, want %v", err, tt.wantErr)
 			}
 		})
 	}
@@ -257,7 +332,7 @@ func TestSearchErrors(t *testing.T) {
 func TestTitleUnreachableDoesNotLeakTheToken(t *testing.T) {
 	t.Parallel()
 	srv := serve(t)
-	client := tmdb.New(srv.URL, token, srv.Client())
+	client := newClient(srv, token)
 	srv.Close()
 
 	_, err := client.Title(context.Background(), core.MediaKindMovie, 603)

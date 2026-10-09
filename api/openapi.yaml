@@ -160,6 +160,43 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /posters/{file}:
+    get:
+      operationId: getPoster
+      summary: Get the poster of a title
+      description: |
+        Serves the poster of a media or of a search result. The image is
+        fetched from the metadata source on first use and kept by the server
+        afterwards: a client never has to reach the metadata source itself.
+      tags: [titles]
+      parameters:
+        - name: file
+          in: path
+          required: true
+          description: The `posterPath` of a media or of a title, without its leading slash.
+          schema:
+            type: string
+            maxLength: 120
+      responses:
+        "200":
+          description: The image. A poster never changes under the same name.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   responses:
     Problem:
@@ -222,7 +259,7 @@ components:
           type: string
         posterPath:
           type: string
-          description: The path of the poster at the metadata source; empty when there is none.
+          description: The path of the poster at the metadata source, served at `/posters{posterPath}`; empty when there is none.
     TitleList:
       type: object
       required: [items]
@@ -253,7 +290,7 @@ components:
           type: string
         posterPath:
           type: string
-          description: The path of the poster at the metadata source; empty when there is none.
+          description: The path of the poster at the metadata source, served at `/posters{posterPath}`; empty when there is none.
         tmdbId:
           type: integer
           format: int64
@@ -337,5 +374,6 @@ components:
             - media_not_found
             - media_exists
             - title_not_found
+            - poster_not_found
             - metadata_unavailable
             - internal_error
