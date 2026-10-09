@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -74,7 +75,7 @@ func newSearchAt(t *testing.T, searcher *fakeSearcher, now func() time.Time) *ap
 		3: {ID: 3, Kind: core.MediaKindMovie, Title: "No Profile", Versions: []core.Version{{ID: 300, Name: "Standard"}}},
 	}
 
-	return app.NewReleases(db, db, library, searcher, db, now)
+	return app.NewReleases(db, db, library, searcher, db, db, now)
 }
 
 func TestSearchDecidesOnWhatIndexersOffer(t *testing.T) {
@@ -253,7 +254,7 @@ func TestASearchRejectsWhatIsOnTheBlocklist(t *testing.T) {
 		t.Fatal(err)
 	}
 	media.Versions[0].EffectiveQualityProfileID = 1
-	releases := app.NewReleases(db, db, fakeLibrary{media.ID: media}, searcher, db, time.Now)
+	releases := app.NewReleases(db, db, fakeLibrary{media.ID: media}, searcher, db, db, time.Now)
 
 	before, err := releases.Search(ctx, app.ReleaseSearchRequest{MediaID: media.ID})
 	if err != nil || len(before.Releases) != 1 || !before.Releases[0].Decision.Accepted {
@@ -266,5 +267,137 @@ func TestASearchRejectsWhatIsOnTheBlocklist(t *testing.T) {
 	if err != nil || len(after.Releases) != 1 || after.Releases[0].Decision.Accepted ||
 		after.Releases[0].Decision.Rejections[0].Reason != core.RejectBlocklisted {
 		t.Errorf("Search() after the block = %+v, %v; want the release rejected as blocklisted", after.Releases, err)
+	}
+}
+
+func TestRecentKeepsWhatTheLibraryWantsOfTheFeeds(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "sorraa.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	})
+	noon := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
+	aired := noon.AddDate(-1, 0, 0)
+	add := func(meta core.TitleMetadata) core.Media {
+		t.Helper()
+
+		media, err := db.CreateMedia(ctx, mustMedia(t, meta, noon))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return media
+	}
+	film := add(core.TitleMetadata{Kind: core.MediaKindMovie, TMDBID: 603, Title: "The Matrix", ReleaseDate: time.Date(1999, 3, 31, 0, 0, 0, 0, time.UTC)})
+	show := add(core.TitleMetadata{
+		Kind: core.MediaKindSeries, TMDBID: 1396, Title: "Breaking Bad", ReleaseDate: aired,
+		Seasons: []core.SeasonMetadata{{Number: 1, Title: "Season 1", Episodes: []core.EpisodeMetadata{
+			{Number: 1, Title: "Pilot", ReleaseDate: aired}, {Number: 2, Title: "Second", ReleaseDate: aired},
+		}}},
+	})
+	// Two films of the same title: a release that states no year is for
+	// neither.
+	add(core.TitleMetadata{Kind: core.MediaKindMovie, TMDBID: 841, Title: "Dune", ReleaseDate: time.Date(1984, 12, 14, 0, 0, 0, 0, time.UTC)})
+	add(core.TitleMetadata{Kind: core.MediaKindMovie, TMDBID: 438631, Title: "Dune", ReleaseDate: time.Date(2021, 9, 15, 0, 0, 0, 0, time.UTC)})
+
+	feed := []string{
+		"The.Matrix.1999.720p.WEB-DL.H264-GRP",
+		"The.Matrix.1999.1080p.BluRay.x264-GRP",
+		"The.Matrix.1999.DVDRip.XviD-GRP",
+		"Breaking.Bad.S01E02.1080p.WEB-DL.H264-GRP",
+		"Breaking.Bad.S01.1080p.BluRay.x264-GRP",
+		"Breaking.Bad.S01E09.1080p.WEB-DL.H264-GRP",
+		"Inception.2010.1080p.BluRay.x264-GRP",
+		"Dune.1080p.BluRay.x264-GRP",
+		"Dune.2021.1080p.BluRay.x264-GRP",
+	}
+	var offered []core.Release
+	for _, name := range feed {
+		offered = append(offered, core.Release{IndexerID: 1, Protocol: core.DownloadTorrent, Name: name})
+	}
+	searcher := &fakeSearcher{results: []app.IndexerResult{{Indexer: core.Indexer{ID: 1, Name: "Tracker"}, Releases: offered}}}
+	releases := app.NewReleases(db, db, storedLibrary{db}, searcher, db, db, func() time.Time { return noon })
+
+	names := func() []string {
+		t.Helper()
+
+		found, err := releases.Recent(ctx)
+		if err != nil {
+			t.Fatalf("Recent() error = %v", err)
+		}
+		out := []string{}
+		for _, release := range found {
+			out = append(out, release.Release.Name)
+		}
+		slices.Sort(out)
+
+		return out
+	}
+
+	// What is for a monitored unit of the library and accepted by its
+	// profile: not the DVD rip, not the episode the series does not have,
+	// not the film that is not there, not the Dune nobody can tell.
+	want := []string{
+		"Breaking.Bad.S01.1080p.BluRay.x264-GRP",
+		"Breaking.Bad.S01E02.1080p.WEB-DL.H264-GRP",
+		"Dune.2021.1080p.BluRay.x264-GRP",
+		"The.Matrix.1999.1080p.BluRay.x264-GRP",
+		"The.Matrix.1999.720p.WEB-DL.H264-GRP",
+	}
+	if got := names(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("Recent() = %v\nwant %v", got, want)
+	}
+	if asked := searcher.asked[0]; !asked.Recent {
+		t.Errorf("the indexers were asked %+v, want their feed", asked)
+	}
+	// Each comes with what it is for, and can be taken by its id.
+	found, err := releases.Recent(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, release := range found {
+		if release.Release.Name != "The.Matrix.1999.1080p.BluRay.x264-GRP" {
+			continue
+		}
+		if release.MediaID != film.ID || release.UnitID != film.Units[0].ID || release.VersionID != film.Versions[0].ID || !release.Decision.Accepted {
+			t.Errorf("the film release is for %+v, want the film unit of The Matrix", release)
+		}
+		if again, err := releases.Found(release.ID); err != nil || again.Release.Name != release.Release.Name {
+			t.Errorf("Found(%q) = %+v, %v; want the release", release.ID, again, err)
+		}
+	}
+
+	// The film is being downloaded; the first episode is held.
+	if _, err := db.CreateGrab(ctx, core.Grab{
+		MediaID: film.ID, UnitID: film.Units[0].ID, VersionID: film.Versions[0].ID, ReleaseName: "x", Protocol: core.DownloadTorrent,
+		Status: core.GrabDownloading, GrabbedAt: noon,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.SaveMediaFile(ctx, core.MediaFile{
+		MediaID: show.ID, UnitID: show.Units[1].ID, VersionID: show.Versions[0].ID, Path: "a.mkv", Quality: core.QualityWebDL1080p, ImportedAt: noon,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Nothing more for the film; no whole season for a season one episode
+	// of which is held; the other episode still.
+	want = []string{"Breaking.Bad.S01E02.1080p.WEB-DL.H264-GRP", "Dune.2021.1080p.BluRay.x264-GRP"}
+	if got := names(); !reflect.DeepEqual(got, want) {
+		t.Errorf("Recent() with a download under way and a file held = %v\nwant %v", got, want)
+	}
+
+	// A series that is not monitored is not downloaded for.
+	if err := db.SetMediaMonitored(ctx, show.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := names(), []string{"Dune.2021.1080p.BluRay.x264-GRP"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("Recent() with the series not monitored = %v, want %v", got, want)
 	}
 }

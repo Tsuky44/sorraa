@@ -165,11 +165,15 @@ func (c *Client) Caps(ctx context.Context, indexer core.Indexer) (core.IndexerCa
 // them.
 func (c *Client) Search(ctx context.Context, indexer core.Indexer, query core.ReleaseQuery) ([]core.Release, error) {
 	params := url.Values{"extended": {"1"}, "limit": {strconv.Itoa(pageSize)}}
-	switch query.Kind {
-	case core.MediaKindMovie:
+	switch {
+	case query.Recent:
+		// The feed: the plain search, without a text, over films and series.
+		params.Set("t", "search")
+		params.Set("cat", categoryMovies+","+categoryTV)
+	case query.Kind == core.MediaKindMovie:
 		params.Set("t", "movie")
 		params.Set("cat", categoryMovies)
-	case core.MediaKindSeries:
+	case query.Kind == core.MediaKindSeries:
 		params.Set("t", "tvsearch")
 		params.Set("cat", categoryTV)
 		if query.Season != nil {
@@ -181,7 +185,7 @@ func (c *Client) Search(ctx context.Context, indexer core.Indexer, query core.Re
 	default:
 		return nil, fmt.Errorf("search indexer %q: %w: unknown kind %q", indexer.Name, core.ErrInvalid, query.Kind)
 	}
-	if query.Text != "" {
+	if query.Text != "" && !query.Recent {
 		params.Set("q", query.Text)
 	}
 

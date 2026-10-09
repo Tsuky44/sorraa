@@ -308,6 +308,27 @@ func (s *Store) SetVersionQualityProfile(ctx context.Context, mediaID, versionID
 	})
 }
 
+// maxMediaTitles bounds the titles releases are recognised against.
+const maxMediaTitles = 100000
+
+// MediaTitles returns what is needed of every media to recognise the
+// releases that are for it.
+func (s *Store) MediaTitles(ctx context.Context) ([]core.MediaTitle, error) {
+	rows, err := s.reader().ListMediaTitles(ctx, maxMediaTitles)
+	if err != nil {
+		return nil, fmt.Errorf("select media titles: %w", err)
+	}
+
+	titles := make([]core.MediaTitle, 0, len(rows))
+	for _, row := range rows {
+		titles = append(titles, core.MediaTitle{
+			ID: row.ID, Kind: core.MediaKind(row.Kind), Title: row.Title, OriginalTitle: row.OriginalTitle, Year: int(row.Year),
+		})
+	}
+
+	return titles, nil
+}
+
 // SetVersionRootFolder keeps a version of a media in a root folder. It
 // returns core.ErrRootFolderNotFound for a root folder that does not exist.
 func (s *Store) SetVersionRootFolder(ctx context.Context, mediaID, versionID, rootFolderID int64) error {

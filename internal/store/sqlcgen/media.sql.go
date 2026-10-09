@@ -263,6 +263,50 @@ func (q *Queries) ListMediaDueForRefresh(ctx context.Context, arg ListMediaDueFo
 	return items, nil
 }
 
+const listMediaTitles = `-- name: ListMediaTitles :many
+SELECT id, kind, title, original_title, year
+FROM media
+ORDER BY id
+LIMIT ?1
+`
+
+type ListMediaTitlesRow struct {
+	ID            int64
+	Kind          string
+	Title         string
+	OriginalTitle string
+	Year          int64
+}
+
+func (q *Queries) ListMediaTitles(ctx context.Context, pageSize int64) ([]ListMediaTitlesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMediaTitles, pageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMediaTitlesRow{}
+	for rows.Next() {
+		var i ListMediaTitlesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Title,
+			&i.OriginalTitle,
+			&i.Year,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUnitsByMedia = `-- name: ListUnitsByMedia :many
 SELECT id, media_id, parent_id, kind, season_number, episode_number, title, release_date, monitored
 FROM units

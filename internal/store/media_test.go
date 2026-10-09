@@ -296,3 +296,24 @@ func TestOpenTwiceKeepsDataAndAppliesMigrationsOnce(t *testing.T) {
 		t.Errorf("library after reopening holds %d media, want 1", len(all))
 	}
 }
+
+func TestMediaTitles(t *testing.T) {
+	t.Parallel()
+	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
+	ctx := context.Background()
+
+	if _, err := s.CreateMedia(ctx, movie(t, 603, "The Matrix")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateMedia(ctx, series(t)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.MediaTitles(ctx)
+	want := []core.MediaTitle{
+		{ID: 1, Kind: core.MediaKindMovie, Title: "The Matrix", Year: 1999},
+		{ID: 2, Kind: core.MediaKindSeries, Title: "Breaking Bad", Year: 2008},
+	}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("MediaTitles() = %+v, %v; want %+v", got, err, want)
+	}
+}

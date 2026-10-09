@@ -25,6 +25,9 @@ type FoundReleases interface {
 	// Search asks the indexers and decides on each release, the one to
 	// prefer first.
 	Search(ctx context.Context, request ReleaseSearchRequest) (ReleaseSearch, error)
+	// Recent reads the feeds of the indexers and returns the releases
+	// worth taking, the one to prefer first.
+	Recent(ctx context.Context) ([]FoundRelease, error)
 }
 
 // TorrentFetcher is the port to what a torrent release is downloaded from.
@@ -502,6 +505,62 @@ func (g *Grabs) SearchMedia(ctx context.Context, mediaID int64) ([]core.Grab, er
 		case grab != nil:
 			g.logger.InfoContext(ctx, "release taken", "media_id", mediaID, "unit_id", target.UnitID, "release", grab.ReleaseName)
 			taken = append(taken, *grab)
+		}
+	}
+
+	return taken, nil
+}
+
+// The feeds of the indexers are read by themselves (EF-10).
+const (
+	// JobSyncFeeds reads the feeds and takes what the library wants of
+	// them.
+	JobSyncFeeds = "feeds.sync"
+	// FeedInterval is how often it runs.
+	FeedInterval = 15 * time.Minute
+)
+
+// SyncFeedsJob is the handler of JobSyncFeeds.
+func (g *Grabs) SyncFeedsJob(ctx context.Context, _ string) error {
+	_, err := g.SyncFeeds(ctx)
+
+	return err
+}
+
+// SyncFeeds reads the feeds of the indexers and takes, for each film,
+// season or episode they have something worth taking for, the release the
+// engine prefers. It returns the grabs it made.
+func (g *Grabs) SyncFeeds(ctx context.Context) ([]core.Grab, error) {
+	found, err := g.found.Recent(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("sync feeds: %w", err)
+	}
+
+	type unit struct{ mediaID, unitID int64 }
+	done := map[unit]bool{}
+	var taken []core.Grab
+	// The releases come the one to prefer first: the first for a unit is
+	// the one to take.
+	for _, release := range found {
+		key := unit{release.MediaID, release.UnitID}
+		if done[key] {
+			continue
+		}
+		done[key] = true
+
+		grab, err := g.take(ctx, release)
+		switch {
+		case errors.Is(err, core.ErrNoDownloadClient):
+			g.logger.WarnContext(ctx, "feeds read, nothing taken: no download client", "releases", len(found))
+
+			return taken, nil
+		case ctx.Err() != nil:
+			return taken, ctx.Err()
+		case err != nil:
+			g.logger.WarnContext(ctx, "release of a feed not taken", "release", release.Release.Name, "error", err)
+		default:
+			g.logger.InfoContext(ctx, "release of a feed taken", "media_id", grab.MediaID, "release", grab.ReleaseName)
+			taken = append(taken, grab)
 		}
 	}
 

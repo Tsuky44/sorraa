@@ -1,0 +1,90 @@
+package core_test
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/Tsuky44/sorraa/internal/core"
+)
+
+func TestLibraryIndexFindsTheMediaOfARelease(t *testing.T) {
+	t.Parallel()
+
+	index := core.NewLibraryIndex([]core.MediaTitle{
+		{ID: 1, Kind: core.MediaKindMovie, Title: "The Matrix", Year: 1999},
+		{ID: 2, Kind: core.MediaKindSeries, Title: "Doctor Who", Year: 2005},
+		{ID: 3, Kind: core.MediaKindSeries, Title: "Doctor Who", Year: 1963},
+		{ID: 4, Kind: core.MediaKindMovie, Title: "Amélie", OriginalTitle: "Le Fabuleux Destin d'Amélie Poulain", Year: 2001},
+		{ID: 5, Kind: core.MediaKindSeries, Title: "The Matrix", Year: 2030},
+		{ID: 6, Kind: core.MediaKindMovie, Title: "Dune", Year: 1984},
+		{ID: 7, Kind: core.MediaKindMovie, Title: "Dune", Year: 2021},
+	})
+
+	tests := []struct {
+		name    string
+		release core.ReleaseInfo
+		want    []int64
+	}{
+		{"a film by its title and year", core.ReleaseInfo{Title: "The Matrix", Year: 1999}, []int64{1}},
+		{"a film whose release states no year", core.ReleaseInfo{Title: "the matrix"}, []int64{1}},
+		{"the series of the same title, for an episode", core.ReleaseInfo{Title: "The Matrix", Seasons: []int{1}, Episodes: []int{1}}, []int64{5}},
+		{"a film under its original title, without accents", core.ReleaseInfo{Title: "Le Fabuleux Destin d Amelie Poulain", Year: 2001}, []int64{4}},
+		{"two films of the same title, told apart by the year", core.ReleaseInfo{Title: "Dune", Year: 2021}, []int64{7}},
+		{"two films of the same title and no year to tell", core.ReleaseInfo{Title: "Dune"}, nil},
+		{"a series named with its year", core.ReleaseInfo{Title: "Doctor Who 2005", Seasons: []int{1}}, []int64{2}},
+		{"two series of the same title and no year to tell", core.ReleaseInfo{Title: "Doctor Who", Seasons: []int{1}}, nil},
+		{"a film of another year", core.ReleaseInfo{Title: "The Matrix", Year: 2021}, nil},
+		{"a title the library does not have", core.ReleaseInfo{Title: "Inception", Year: 2010}, nil},
+		{"a name whose title could not be read", core.ReleaseInfo{}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var got []int64
+			for _, media := range index.Match(tt.release) {
+				got = append(got, media.ID)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("Match() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestUnitOfARelease(t *testing.T) {
+	t.Parallel()
+
+	film := core.Media{Kind: core.MediaKindMovie, Units: []core.Unit{{ID: 10, Kind: core.UnitKindMovie}}}
+	series := core.Media{Kind: core.MediaKindSeries, Units: []core.Unit{
+		{ID: 20, Kind: core.UnitKindSeason, SeasonNumber: 1},
+		{ID: 21, Kind: core.UnitKindEpisode, SeasonNumber: 1, EpisodeNumber: 1},
+		{ID: 22, Kind: core.UnitKindEpisode, SeasonNumber: 1, EpisodeNumber: 2},
+	}}
+
+	tests := []struct {
+		name    string
+		media   core.Media
+		release core.ReleaseInfo
+		want    int64
+	}{
+		{"a film", film, core.ReleaseInfo{}, 10},
+		{"an episode", series, core.ReleaseInfo{Seasons: []int{1}, Episodes: []int{2}}, 22},
+		{"several episodes: the first", series, core.ReleaseInfo{Seasons: []int{1}, Episodes: []int{1, 2}}, 21},
+		{"a whole season", series, core.ReleaseInfo{Seasons: []int{1}}, 20},
+		{"an episode the series does not have", series, core.ReleaseInfo{Seasons: []int{1}, Episodes: []int{9}}, 0},
+		{"a season the series does not have", series, core.ReleaseInfo{Seasons: []int{4}}, 0},
+		{"several seasons at once", series, core.ReleaseInfo{Seasons: []int{1, 2}}, 0},
+		{"a film release for a series", series, core.ReleaseInfo{}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			unit, found := tt.media.UnitFor(tt.release)
+			if unit.ID != tt.want || found != (tt.want != 0) {
+				t.Errorf("UnitFor() = unit %d, %v; want unit %d", unit.ID, found, tt.want)
+			}
+		})
+	}
+}

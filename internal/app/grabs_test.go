@@ -45,8 +45,12 @@ type fakeFinder struct {
 	search app.ReleaseSearch
 	// byUnit, when set, is what a search for each unit finds.
 	byUnit map[int64]app.ReleaseSearch
+	// recent is what the feeds hold that is worth taking.
+	recent []app.FoundRelease
 	asked  []app.ReleaseSearchRequest
 }
+
+func (f *fakeFinder) Recent(context.Context) ([]app.FoundRelease, error) { return f.recent, nil }
 
 func (f *fakeFinder) Found(string) (app.FoundRelease, error) {
 	return app.FoundRelease{}, core.ErrReleaseExpired
@@ -423,4 +427,61 @@ func mustMedia(t *testing.T, meta core.TitleMetadata, at time.Time) core.Media {
 	}
 
 	return media
+}
+
+func TestSyncFeedsTakesTheBestReleaseOfEachUnit(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "sorraa.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	})
+	noon := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
+	film, err := db.CreateMedia(ctx, mustMedia(t, core.TitleMetadata{Kind: core.MediaKindMovie, TMDBID: 603, Title: "The Matrix"}, noon))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := db.CreateMedia(ctx, mustMedia(t, core.TitleMetadata{Kind: core.MediaKindMovie, TMDBID: 604, Title: "The Matrix Reloaded"}, noon))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := func(media core.Media, name, hash string) app.FoundRelease {
+		return app.FoundRelease{
+			ID: name, MediaID: media.ID, MediaKind: core.MediaKindMovie, UnitID: media.Units[0].ID, VersionID: media.Versions[0].ID, Indexer: "Tracker",
+			Release:  core.Release{IndexerID: 1, Protocol: core.DownloadTorrent, Name: name, DownloadURL: "magnet:?xt=urn:btih:" + hash},
+			Decision: core.Decision{Accepted: true},
+		}
+	}
+	// The feeds hold two releases of the first film, the better first.
+	finder := &fakeFinder{recent: []app.FoundRelease{
+		found(film, "The.Matrix.1080p", "1111111111111111111111111111111111111111"),
+		found(film, "The.Matrix.720p", "2222222222222222222222222222222222222222"),
+		found(other, "The.Matrix.Reloaded.1080p", "3333333333333333333333333333333333333333"),
+	}}
+	clients := &fakeClients{clients: map[int64]core.DownloadClient{1: {ID: 1, Name: "qBit", MovieCategory: "films"}}}
+	now := &clock{at: noon}
+	grabs := app.NewGrabs(finder, magnets{}, clients, db, db, storedLibrary{db}, now.now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	taken, err := grabs.SyncFeeds(ctx)
+	if err != nil {
+		t.Fatalf("SyncFeeds() error = %v", err)
+	}
+	if len(taken) != 2 || taken[0].ReleaseName != "The.Matrix.1080p" || taken[1].ReleaseName != "The.Matrix.Reloaded.1080p" || len(clients.sent) != 2 {
+		t.Errorf("SyncFeeds() took %+v; want the better release of the first film and the one of the second", taken)
+	}
+	if err := grabs.SyncFeedsJob(ctx, ""); err != nil {
+		t.Errorf("SyncFeedsJob() error = %v", err)
+	}
+
+	// Without a download client nothing is taken, and it is no failure.
+	clients.clients = map[int64]core.DownloadClient{}
+	if none, err := grabs.SyncFeeds(ctx); err != nil || len(none) != 0 {
+		t.Errorf("SyncFeeds() without a download client = %+v, %v; want nothing and no error", none, err)
+	}
 }

@@ -123,7 +123,7 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 	folders := app.NewRootFolders(db, fileops.Dirs{})
 	library := app.NewLibrary(source, db, folders, db, clock)
 	indexers := app.NewIndexers(db, newznab.New(nil), testSecrets(t), clock, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	releases := app.NewReleases(db, db, library, indexers, db, clock)
+	releases := app.NewReleases(db, db, library, indexers, db, db, clock)
 	downloadClients := app.NewDownloadClients(db, qbittorrent.New(nil), testSecrets(t))
 	services := api.Services{
 		Library:     library,

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -37,6 +38,14 @@ type MediaReader interface {
 // BlockedNames is the port to the blocklist of a media (EF-15).
 type BlockedNames interface {
 	BlockedReleaseNames(ctx context.Context, mediaID int64) ([]string, error)
+}
+
+// LibraryTitles is the port to what the releases of a feed are recognised
+// against: the titles of the library, and what downloads are under way.
+type LibraryTitles interface {
+	MediaTitles(ctx context.Context) ([]core.MediaTitle, error)
+	// Grabs returns the grabs of a media, the latest first.
+	Grabs(ctx context.Context, mediaID, beforeID int64, activeOnly bool, limit int) ([]core.Grab, error)
 }
 
 // ReleaseSearcher is the port to the indexers.
@@ -263,4 +272,144 @@ func heldFor(media core.Media, unitID, versionID int64) *core.HeldFile {
 	}
 
 	return nil
+}
+
+// Recent reads the feeds of the indexers and returns the releases worth
+// taking (EF-10): those that are for a monitored film, season or episode
+// of the library and that the engine accepts for its first version, given
+// what it holds. The one to prefer comes first. What a download is already
+// under way for is left out, and so is a whole season when the version
+// already holds one of its episodes.
+func (r *Releases) Recent(ctx context.Context) ([]FoundRelease, error) {
+	answers, err := r.indexers.Search(ctx, core.ReleaseQuery{Recent: true})
+	if err != nil {
+		return nil, fmt.Errorf("read feeds: %w", err)
+	}
+	titles, err := r.library.MediaTitles(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read feeds: %w", err)
+	}
+	index := core.NewLibraryIndex(titles)
+	formats, err := r.formats.CustomFormats(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read feeds: custom formats: %w", err)
+	}
+
+	// What is read of each media a release is for, once per reading.
+	known := map[int64]*feedMedia{}
+	found := []FoundRelease{}
+	for _, answer := range answers {
+		for _, release := range answer.Releases {
+			info := ReadReleaseName(release.Name)
+			for _, title := range index.Match(info) {
+				entry, err := r.feedMedia(ctx, known, title.ID)
+				if err != nil {
+					return nil, fmt.Errorf("read feeds: media %d: %w", title.ID, err)
+				}
+				if candidate, wanted := entry.weigh(release, answer.Indexer.Name, info, formats); wanted {
+					found = append(found, candidate)
+				}
+			}
+		}
+	}
+
+	slices.SortStableFunc(found, func(a, b FoundRelease) int {
+		return cmp.Or(
+			core.CompareDecisions(a.Decision, b.Decision),
+			cmp.Compare(b.Release.Seeders, a.Release.Seeders),
+			b.Release.PublishedAt.Compare(a.Release.PublishedAt),
+		)
+	})
+	found = found[:min(len(found), MaxFoundReleases)]
+	r.remember(found)
+
+	return found, nil
+}
+
+// feedMedia is a media of the library as a feed is read against it.
+type feedMedia struct {
+	media   core.Media
+	version core.Version
+	profile core.QualityProfile
+	blocked []string
+	busy    []int64
+	// usable is false for a media nothing can be taken for: not monitored,
+	// or without a version that follows a profile.
+	usable bool
+}
+
+func (r *Releases) feedMedia(ctx context.Context, known map[int64]*feedMedia, mediaID int64) (*feedMedia, error) {
+	if entry, read := known[mediaID]; read {
+		return entry, nil
+	}
+	entry := &feedMedia{}
+	known[mediaID] = entry
+
+	media, err := r.media.Media(ctx, mediaID)
+	if errors.Is(err, core.ErrMediaNotFound) {
+		return entry, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	version, err := versionOf(media, 0)
+	if err != nil || !media.Monitored {
+		return entry, nil //nolint:nilerr // a media without a profile is one nothing is taken for
+	}
+	profile, err := r.profiles.QualityProfile(ctx, version.EffectiveQualityProfileID)
+	if errors.Is(err, core.ErrQualityProfileNotFound) {
+		return entry, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if entry.blocked, err = r.blocked.BlockedReleaseNames(ctx, mediaID); err != nil {
+		return nil, err
+	}
+	grabs, err := r.library.Grabs(ctx, mediaID, 0, false, maxTracked)
+	if err != nil {
+		return nil, err
+	}
+	for _, grab := range grabs {
+		if grab.VersionID == version.ID && (grab.Status.Active() || grab.Status.Importable()) {
+			entry.busy = append(entry.busy, grab.UnitID)
+		}
+	}
+	entry.media, entry.version, entry.profile, entry.usable = media, version, profile, true
+
+	return entry, nil
+}
+
+// weigh decides whether a release of a feed is worth taking for the media.
+func (m *feedMedia) weigh(release core.Release, indexer string, info core.ReleaseInfo, formats []core.CustomFormat) (FoundRelease, bool) {
+	if !m.usable {
+		return FoundRelease{}, false
+	}
+	unit, found := m.media.UnitFor(info)
+	if !found || !unit.Monitored || m.media.Busy(unit, m.busy) {
+		return FoundRelease{}, false
+	}
+	// A whole season is for a season nothing is held of: what is held is
+	// improved episode by episode.
+	if unit.Kind == core.UnitKindSeason && m.media.HoldsSeason(unit.SeasonNumber, m.version.ID) {
+		return FoundRelease{}, false
+	}
+
+	wanted, err := wantedOf(m.media, unit.ID)
+	if err != nil {
+		return FoundRelease{}, false
+	}
+	target := core.Target{
+		Profile: m.profile, Formats: formats, OriginalLanguage: m.media.OriginalLanguage, Wanted: &wanted, Blocked: m.blocked,
+		Held: heldFor(m.media, unit.ID, m.version.ID),
+	}
+	decision := core.Decide(target, info)
+	if !decision.Accepted {
+		return FoundRelease{}, false
+	}
+
+	return FoundRelease{
+		ID: rand.Text(), MediaID: m.media.ID, MediaKind: m.media.Kind, UnitID: unit.ID, VersionID: m.version.ID,
+		Release: release, Indexer: indexer, Info: info, Decision: decision,
+	}, true
 }

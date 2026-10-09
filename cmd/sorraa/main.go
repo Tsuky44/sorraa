@@ -115,12 +115,13 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 
 	indexerClient := newznab.New(nil)
 	indexers := app.NewIndexers(db, indexerClient, secrets, time.Now, logger)
-	releases := app.NewReleases(db, db, library, indexers, db, time.Now)
+	releases := app.NewReleases(db, db, library, indexers, db, db, time.Now)
 	downloadClients := app.NewDownloadClients(db, qbittorrent.New(nil), secrets)
 	grabs := app.NewGrabs(releases, indexerClient, downloadClients, db, db, library, time.Now, logger)
 	runner.Every(app.JobTrackDownloads, app.TrackInterval, grabs.TrackJob)
 	runner.Handle(app.JobRetryGrab, grabs.RetryJob)
 	runner.Handle(app.JobSearchMedia, grabs.SearchJob)
+	runner.Every(app.JobSyncFeeds, app.FeedInterval, grabs.SyncFeedsJob)
 
 	files := fileops.New(db, time.Now)
 	// What a stop of the service interrupted is settled before anything

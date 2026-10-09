@@ -86,3 +86,9 @@ WHERE id = ? AND media_id = ?;
 UPDATE versions
 SET root_folder_id = ?
 WHERE id = ? AND media_id = ?;
+
+-- name: ListMediaTitles :many
+SELECT id, kind, title, original_title, year
+FROM media
+ORDER BY id
+LIMIT sqlc.arg(page_size);

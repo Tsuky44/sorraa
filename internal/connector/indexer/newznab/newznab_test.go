@@ -26,6 +26,7 @@ var recorded = map[string]string{
 	"cat=5000&ep=1&extended=1&limit=100&q=breaking+bad&season=1&t=tvsearch": "testdata/search_tv.xml",
 	"cat=5000&extended=1&limit=100&q=breaking+bad&season=0&t=tvsearch":      "testdata/search_empty.xml",
 	"cat=2000&extended=1&limit=100&q=the+matrix+1999&t=movie":               "testdata/search_movie_torznab.xml",
+	"cat=2000%2C5000&extended=1&limit=100&t=search":                         "testdata/search_tv.xml",
 	"cat=5000&extended=1&limit=100&q=limited&t=tvsearch":                    "testdata/error_limit.xml",
 	"cat=5000&extended=1&limit=100&q=refused&t=tvsearch":                    "testdata/error_function.xml",
 }
@@ -326,5 +327,17 @@ func TestFetchTorrent(t *testing.T) {
 		if strings.Contains(err.Error(), "secret-key") || strings.Contains(err.Error(), "://") {
 			t.Errorf("FetchTorrent(%s) error %q carries the address", name, err)
 		}
+	}
+}
+
+func TestTheFeedIsTheSearchWithoutAText(t *testing.T) {
+	t.Parallel()
+	srv := serve(t)
+
+	// Whatever else the query says, the feed asks for the latest releases
+	// of films and series.
+	got, err := newznab.New(nil).Search(context.Background(), usenet(srv), core.ReleaseQuery{Recent: true, Text: "ignored"})
+	if err != nil || len(got) != 2 || got[0].Name != "Breaking.Bad.S01E01.1080p.BluRay.x264-GRP" {
+		t.Errorf("Search(recent) = %+v, %v; want the two releases of the feed", got, err)
 	}
 }

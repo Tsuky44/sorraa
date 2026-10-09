@@ -42,6 +42,7 @@ type Releases struct {
 	media    MediaReader
 	indexers ReleaseSearcher
 	blocked  BlockedNames
+	library  LibraryTitles
 	now      func() time.Time
 
 	// found remembers for a while what searches found (ADR 0015).
@@ -51,10 +52,11 @@ type Releases struct {
 
 // NewReleases wires the release use cases to their ports.
 func NewReleases(
-	profiles ProfileReader, formats FormatLister, media MediaReader, indexers ReleaseSearcher, blocked BlockedNames, now func() time.Time,
+	profiles ProfileReader, formats FormatLister, media MediaReader, indexers ReleaseSearcher, blocked BlockedNames, library LibraryTitles,
+	now func() time.Time,
 ) *Releases {
 	return &Releases{
-		profiles: profiles, formats: formats, media: media, indexers: indexers, blocked: blocked, now: now,
+		profiles: profiles, formats: formats, media: media, indexers: indexers, blocked: blocked, library: library, now: now,
 		found: map[string]foundEntry{},
 	}
 }

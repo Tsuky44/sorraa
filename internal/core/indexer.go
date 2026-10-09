@@ -215,7 +215,10 @@ type IndexerCaps struct {
 
 // ReleaseQuery is what is asked of an indexer.
 type ReleaseQuery struct {
-	Kind MediaKind
+	// Recent asks for the latest releases of films and series, whatever
+	// they are: the feed of the indexer. Nothing else is looked at then.
+	Recent bool
+	Kind   MediaKind
 	// Text is the title looked for.
 	Text string
 	// Season and Episode narrow a search for a series; nil asks for any.
