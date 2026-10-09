@@ -92,3 +92,17 @@ SELECT id, kind, title, original_title, year
 FROM media
 ORDER BY id
 LIMIT sqlc.arg(page_size);
+
+-- name: ListCalendar :many
+-- The films and episodes that come out from one day to another, with
+-- whether a version holds a file of them.
+SELECT units.id, units.media_id, units.kind, units.season_number, units.episode_number, units.title, units.release_date,
+       units.monitored, media.title AS media_title, media.kind AS media_kind, media.monitored AS media_monitored,
+       (SELECT count(*) FROM media_files WHERE media_files.unit_id = units.id) AS held
+FROM units
+JOIN media ON media.id = units.media_id
+WHERE units.kind IN ('movie', 'episode')
+  AND units.release_date >= sqlc.arg(from_date)
+  AND units.release_date <= sqlc.arg(to_date)
+ORDER BY units.release_date, media.title, units.season_number, units.episode_number, units.id
+LIMIT sqlc.arg(page_size);

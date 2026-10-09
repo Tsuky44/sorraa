@@ -978,3 +978,22 @@ progress {
   min-width: 0;
   max-width: 100%;
 }
+
+/* The calendar: one block per day something comes out. */
+
+.calendar-day h2 {
+  margin: 1.25rem 0 0.4rem;
+  font-size: 1rem;
+}
+
+.calendar-day[data-today='true'] h2 {
+  color: var(--accent);
+}
+
+.calendar-day ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.35rem;
+}

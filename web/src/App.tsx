@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from 'react-router'
 import { Layout } from './layout/Layout'
 import { ActivityPage } from './pages/ActivityPage'
 import { AddPage } from './pages/AddPage'
+import { CalendarPage } from './pages/CalendarPage'
 import { LibraryPage } from './pages/LibraryPage'
 import { MediaPage } from './pages/MediaPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -16,6 +17,7 @@ export function App() {
           <Route index element={<LibraryPage />} />
           <Route path="add" element={<AddPage />} />
           <Route path="media/:mediaId" element={<MediaPage />} />
+          <Route path="calendar" element={<CalendarPage />} />
           <Route path="activity" element={<ActivityPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="system" element={<SystemPage />} />

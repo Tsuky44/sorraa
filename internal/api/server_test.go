@@ -141,6 +141,7 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 		Importer:        app.NewImporter(db, db, library, db, db, fileops.New(db, clock), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		PathMappings:    app.NewPathMappings(db),
 		History:         app.NewHistory(db),
+		Calendar:        app.NewCalendar(db, clock),
 	}
 
 	srv := httptest.NewServer(api.NewHandler(services, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))

@@ -308,6 +308,47 @@ func (s *Store) SetVersionQualityProfile(ctx context.Context, mediaID, versionID
 	})
 }
 
+// Calendar returns the films and episodes that come out from one day to
+// another, both included, by day. Their status is "downloaded" when a
+// version holds a file of them, empty otherwise.
+func (s *Store) Calendar(ctx context.Context, from, to time.Time, limit int) ([]core.CalendarEntry, error) {
+	rows, err := s.reader().ListCalendar(ctx, sqlcgen.ListCalendarParams{
+		FromDate: formatDate(from), ToDate: formatDate(to), PageSize: int64(limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("select calendar: %w", err)
+	}
+
+	entries := make([]core.CalendarEntry, 0, len(rows))
+	for _, row := range rows {
+		date, err := parseDate(row.ReleaseDate)
+		if err != nil {
+			return nil, fmt.Errorf("unit %d: %w", row.ID, err)
+		}
+		entry := core.CalendarEntry{
+			MediaID:       row.MediaID,
+			MediaTitle:    row.MediaTitle,
+			MediaKind:     core.MediaKind(row.MediaKind),
+			UnitID:        row.ID,
+			UnitKind:      core.UnitKind(row.Kind),
+			SeasonNumber:  int(row.SeasonNumber),
+			EpisodeNumber: int(row.EpisodeNumber),
+			Date:          date,
+			Monitored:     row.Monitored != 0 && row.MediaMonitored != 0,
+		}
+		// The title of a film is the title of its media.
+		if entry.UnitKind == core.UnitKindEpisode {
+			entry.Title = row.Title
+		}
+		if row.Held > 0 {
+			entry.Status = core.UnitStatusDownloaded
+		}
+		entries = append(entries, entry)
+	}
+
+	return entries, nil
+}
+
 // maxMediaTitles bounds the titles releases are recognised against.
 const maxMediaTitles = 100000
 

@@ -255,6 +255,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What comes out when
+         * @description The films and the episodes of the library by the day they come out,
+         *     on one calendar. Without `from`, from a week ago; without `to`, to
+         *     four weeks after `from`. At most a year at a time.
+         */
+        get: operations["getCalendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar.ics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The calendar as an iCalendar file
+         * @description What a calendar application subscribes to: the monitored films and
+         *     episodes of the last month and of the eleven to come, one all-day
+         *     event each.
+         */
+        get: operations["getCalendarFeed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/events": {
         parameters: {
             query?: never;
@@ -1189,6 +1233,31 @@ export interface components {
             grab: components["schemas"]["Grab"];
             imported: components["schemas"]["ImportedFile"][];
             skipped: components["schemas"]["SkippedFile"][];
+        };
+        CalendarEntry: {
+            /** Format: int64 */
+            mediaId: number;
+            mediaTitle: string;
+            mediaKind: components["schemas"]["MediaKind"];
+            /** Format: int64 */
+            unitId: number;
+            unitKind: components["schemas"]["UnitKind"];
+            seasonNumber?: number;
+            episodeNumber?: number;
+            /** @description The title of the episode; absent for a film. */
+            title?: string;
+            /** Format: date */
+            date: string;
+            /** @description Whether the unit and its media are both monitored. */
+            monitored: boolean;
+            status: components["schemas"]["UnitStatus"];
+        };
+        Calendar: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            items: components["schemas"]["CalendarEntry"][];
         };
         /**
          * @description `searched`: an automatic search found nothing to take. `grabbed`: a
@@ -2151,6 +2220,54 @@ export interface operations {
                 };
             };
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getCalendar: {
+        parameters: {
+            query?: {
+                /** @description The first day. */
+                from?: string;
+                /** @description The last day, included. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What comes out from the first day to the last, by day. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getCalendarFeed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The calendar. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/calendar": string;
+                };
+            };
             default: components["responses"]["Problem"];
         };
     };

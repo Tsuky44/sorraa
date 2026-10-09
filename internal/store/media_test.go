@@ -317,3 +317,52 @@ func TestMediaTitles(t *testing.T) {
 		t.Errorf("MediaTitles() = %+v, %v; want %+v", got, err, want)
 	}
 }
+
+func TestCalendarListsUnitsByTheDayTheyComeOut(t *testing.T) {
+	t.Parallel()
+	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
+	ctx := context.Background()
+
+	// The film came out on 1999-03-31; the pilot of the series on
+	// 2008-01-20; its other episodes have no date.
+	film, err := s.CreateMedia(ctx, movie(t, 603, "The Matrix"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	show, err := s.CreateMedia(ctx, series(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pilot := show.Units[3]
+	if _, err := s.SaveMediaFile(ctx, core.MediaFile{
+		MediaID: show.ID, UnitID: pilot.ID, VersionID: show.Versions[0].ID, Path: "a.mkv", Quality: core.QualityWebDL1080p, ImportedAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetMediaMonitored(ctx, film.ID, false); err != nil {
+		t.Fatal(err)
+	}
+
+	day := func(year int, month time.Month, d int) time.Time {
+		return time.Date(year, month, d, 0, 0, 0, 0, time.UTC)
+	}
+	got, err := s.Calendar(ctx, day(1999, 1, 1), day(2008, 12, 31), 100)
+	want := []core.CalendarEntry{
+		{MediaID: film.ID, MediaTitle: "The Matrix", MediaKind: core.MediaKindMovie, UnitID: film.Units[0].ID, UnitKind: core.UnitKindMovie, Date: day(1999, 3, 31)},
+		{
+			MediaID: show.ID, MediaTitle: "Breaking Bad", MediaKind: core.MediaKindSeries, UnitID: pilot.ID, UnitKind: core.UnitKindEpisode,
+			SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", Date: day(2008, 1, 20), Monitored: true, Status: core.UnitStatusDownloaded,
+		},
+	}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("Calendar() = %+v, %v\nwant %+v", got, err, want)
+	}
+
+	// Both ends are included; outside them there is nothing.
+	if one, err := s.Calendar(ctx, day(2008, 1, 20), day(2008, 1, 20), 100); err != nil || len(one) != 1 {
+		t.Errorf("Calendar(the very day) = %+v, %v; want the pilot", one, err)
+	}
+	if none, err := s.Calendar(ctx, day(2008, 1, 21), day(2020, 1, 1), 100); err != nil || len(none) != 0 {
+		t.Errorf("Calendar(afterwards) = %+v, %v; want nothing", none, err)
+	}
+}

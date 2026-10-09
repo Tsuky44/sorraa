@@ -3,6 +3,8 @@ import createClient from 'openapi-fetch'
 import type { components, paths } from './schema'
 
 export type BlockedRelease = components['schemas']['BlockedRelease']
+export type Calendar = components['schemas']['Calendar']
+export type CalendarEntry = components['schemas']['CalendarEntry']
 export type Condition = components['schemas']['Condition']
 export type CustomFormat = components['schemas']['CustomFormat']
 export type CustomFormatDraft = components['schemas']['CustomFormatDraft']
@@ -450,4 +452,12 @@ export async function listEvents(mediaId?: number): Promise<Event[]> {
   if (error) throw new ApiError(error)
 
   return data.items
+}
+
+/** What comes out from one day to another, both included. */
+export async function getCalendar(span: { from: string; to: string }): Promise<Calendar> {
+  const { data, error } = await api.GET('/calendar', { params: { query: span } })
+  if (error) throw new ApiError(error)
+
+  return data
 }

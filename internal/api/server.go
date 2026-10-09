@@ -67,6 +67,7 @@ type Services struct {
 	Importer        Importer
 	PathMappings    PathMappings
 	History         History
+	Calendar        Calendar
 }
 
 type server struct {

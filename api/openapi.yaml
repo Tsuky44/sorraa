@@ -437,6 +437,57 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /calendar:
+    get:
+      operationId: getCalendar
+      summary: What comes out when
+      description: |
+        The films and the episodes of the library by the day they come out,
+        on one calendar. Without `from`, from a week ago; without `to`, to
+        four weeks after `from`. At most a year at a time.
+      tags: [media]
+      parameters:
+        - name: from
+          in: query
+          description: The first day.
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: The last day, included.
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: What comes out from the first day to the last, by day.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Calendar"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /calendar.ics:
+    get:
+      operationId: getCalendarFeed
+      summary: The calendar as an iCalendar file
+      description: |
+        What a calendar application subscribes to: the monitored films and
+        episodes of the last month and of the eleven to come, one all-day
+        event each.
+      tags: [media]
+      responses:
+        "200":
+          description: The calendar.
+          content:
+            text/calendar:
+              schema:
+                type: string
+        default:
+          $ref: "#/components/responses/Problem"
   /events:
     get:
       operationId: listEvents
@@ -1987,6 +2038,52 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SkippedFile"
+    CalendarEntry:
+      type: object
+      required: [mediaId, mediaTitle, mediaKind, unitId, unitKind, date, monitored, status]
+      properties:
+        mediaId:
+          type: integer
+          format: int64
+        mediaTitle:
+          type: string
+        mediaKind:
+          $ref: "#/components/schemas/MediaKind"
+        unitId:
+          type: integer
+          format: int64
+        unitKind:
+          $ref: "#/components/schemas/UnitKind"
+        seasonNumber:
+          type: integer
+        episodeNumber:
+          type: integer
+        title:
+          type: string
+          description: The title of the episode; absent for a film.
+        date:
+          type: string
+          format: date
+        monitored:
+          type: boolean
+          description: Whether the unit and its media are both monitored.
+        status:
+          $ref: "#/components/schemas/UnitStatus"
+    Calendar:
+      type: object
+      required: [from, to, items]
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        items:
+          type: array
+          maxItems: 5000
+          items:
+            $ref: "#/components/schemas/CalendarEntry"
     EventKind:
       type: string
       description: |

@@ -3,6 +3,10 @@ package api
 import (
 	"context"
 	"fmt"
+	"strings"
+	"time"
+
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/Tsuky44/sorraa/internal/api/apigen"
 	"github.com/Tsuky44/sorraa/internal/app"
@@ -73,6 +77,61 @@ func (s *server) ListEvents(ctx context.Context, request apigen.ListEventsReques
 	}
 
 	return response, nil
+}
+
+// Calendar is the port to the calendar use case.
+type Calendar interface {
+	Between(ctx context.Context, from, to time.Time) (app.CalendarSpan, error)
+	Feed(ctx context.Context) (string, error)
+}
+
+func (s *server) GetCalendar(ctx context.Context, request apigen.GetCalendarRequestObject) (apigen.GetCalendarResponseObject, error) {
+	var from, to time.Time
+	if request.Params.From != nil {
+		from = request.Params.From.Time
+	}
+	if request.Params.To != nil {
+		to = request.Params.To.Time
+	}
+
+	span, err := s.Calendar.Between(ctx, from, to)
+	if err != nil {
+		return nil, err
+	}
+
+	response := apigen.GetCalendar200JSONResponse{
+		From:  openapi_types.Date{Time: span.From},
+		To:    openapi_types.Date{Time: span.To},
+		Items: make([]apigen.CalendarEntry, 0, len(span.Entries)),
+	}
+	for _, entry := range span.Entries {
+		out := apigen.CalendarEntry{
+			MediaId:    entry.MediaID,
+			MediaTitle: entry.MediaTitle,
+			MediaKind:  apigen.MediaKind(entry.MediaKind),
+			UnitId:     entry.UnitID,
+			UnitKind:   apigen.UnitKind(entry.UnitKind),
+			Title:      optional(entry.Title),
+			Date:       openapi_types.Date{Time: entry.Date},
+			Monitored:  entry.Monitored,
+			Status:     apigen.UnitStatus(entry.Status),
+		}
+		if entry.UnitKind == core.UnitKindEpisode {
+			out.SeasonNumber, out.EpisodeNumber = &entry.SeasonNumber, &entry.EpisodeNumber
+		}
+		response.Items = append(response.Items, out)
+	}
+
+	return response, nil
+}
+
+func (s *server) GetCalendarFeed(ctx context.Context, _ apigen.GetCalendarFeedRequestObject) (apigen.GetCalendarFeedResponseObject, error) {
+	feed, err := s.Calendar.Feed(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.GetCalendarFeed200TextcalendarResponse{Body: strings.NewReader(feed), ContentLength: int64(len(feed))}, nil
 }
 
 // PathMappings is the port to the path mapping use cases.

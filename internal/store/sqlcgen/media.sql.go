@@ -128,6 +128,78 @@ func (q *Queries) InsertVersion(ctx context.Context, arg InsertVersionParams) (i
 	return id, err
 }
 
+const listCalendar = `-- name: ListCalendar :many
+SELECT units.id, units.media_id, units.kind, units.season_number, units.episode_number, units.title, units.release_date,
+       units.monitored, media.title AS media_title, media.kind AS media_kind, media.monitored AS media_monitored,
+       (SELECT count(*) FROM media_files WHERE media_files.unit_id = units.id) AS held
+FROM units
+JOIN media ON media.id = units.media_id
+WHERE units.kind IN ('movie', 'episode')
+  AND units.release_date >= ?1
+  AND units.release_date <= ?2
+ORDER BY units.release_date, media.title, units.season_number, units.episode_number, units.id
+LIMIT ?3
+`
+
+type ListCalendarParams struct {
+	FromDate string
+	ToDate   string
+	PageSize int64
+}
+
+type ListCalendarRow struct {
+	ID             int64
+	MediaID        int64
+	Kind           string
+	SeasonNumber   int64
+	EpisodeNumber  int64
+	Title          string
+	ReleaseDate    string
+	Monitored      int64
+	MediaTitle     string
+	MediaKind      string
+	MediaMonitored int64
+	Held           int64
+}
+
+// The films and episodes that come out from one day to another, with
+// whether a version holds a file of them.
+func (q *Queries) ListCalendar(ctx context.Context, arg ListCalendarParams) ([]ListCalendarRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCalendar, arg.FromDate, arg.ToDate, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCalendarRow{}
+	for rows.Next() {
+		var i ListCalendarRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MediaID,
+			&i.Kind,
+			&i.SeasonNumber,
+			&i.EpisodeNumber,
+			&i.Title,
+			&i.ReleaseDate,
+			&i.Monitored,
+			&i.MediaTitle,
+			&i.MediaKind,
+			&i.MediaMonitored,
+			&i.Held,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMedia = `-- name: ListMedia :many
 SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language
 FROM media

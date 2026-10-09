@@ -8,7 +8,6 @@ import { Icon, type IconName } from './Icon'
 // Sections of the product that are not built yet: shown so the menu keeps
 // its shape, but not reachable.
 const SOON = [
-  { key: 'nav.calendar', icon: 'calendar' },
   { key: 'nav.wanted', icon: 'wanted' },
 ] as const satisfies readonly { key: string; icon: IconName }[]
 
@@ -68,6 +67,12 @@ export function Layout() {
                 </NavLink>
               </li>
             </ul>
+          </li>
+          <li>
+            <NavLink to="/calendar" className="nav-item" onClick={close}>
+              <Icon name="calendar" />
+              {t('nav.calendar')}
+            </NavLink>
           </li>
           {SOON.map(item => (
             <li key={item.key}>
