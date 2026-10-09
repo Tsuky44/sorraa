@@ -59,6 +59,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search the metadata source for titles to add
+         * @description Returns the best matches of the metadata source for one kind of
+         *     title, best first. The list is bounded: one page of the source.
+         *     Add a result to the library by posting its `kind` and `tmdbId` to
+         *     `/media`.
+         */
+        get: operations["searchTitles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -80,6 +103,27 @@ export interface components {
              *     apart there: the same number names a film and an unrelated series.
              */
             tmdbId: number;
+        };
+        /** @description A film or a series as the metadata source describes it. */
+        Title: {
+            kind: components["schemas"]["MediaKind"];
+            /** Format: int64 */
+            tmdbId: number;
+            title: string;
+            originalTitle: string;
+            /** @description The release year; absent when unknown. */
+            year?: number;
+            /**
+             * Format: date
+             * @description The release of a film or the first airing of a series; absent when unknown.
+             */
+            releaseDate?: string;
+            overview: string;
+            /** @description The path of the poster at the metadata source; empty when there is none. */
+            posterPath: string;
+        };
+        TitleList: {
+            items: components["schemas"]["Title"][];
         };
         Media: {
             /** Format: int64 */
@@ -259,6 +303,33 @@ export interface operations {
                 };
             };
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    searchTitles: {
+        parameters: {
+            query: {
+                kind: components["schemas"]["MediaKind"];
+                /** @description The title, or part of it. */
+                query: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The matching titles. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

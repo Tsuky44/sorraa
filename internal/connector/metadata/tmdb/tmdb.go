@@ -2,6 +2,7 @@
 package tmdb
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -67,6 +68,58 @@ func (c *Client) Title(ctx context.Context, kind core.MediaKind, tmdbID int64) (
 	return meta, nil
 }
 
+// Search returns the films or the series whose title matches query, best
+// match first: the first page of what TMDb finds, without seasons.
+//
+// It returns an error wrapping core.ErrMetadataUnavailable when TMDb cannot
+// answer.
+func (c *Client) Search(ctx context.Context, kind core.MediaKind, query string) ([]core.TitleMetadata, error) {
+	var segment string
+	switch kind {
+	case core.MediaKindMovie:
+		segment = "movie"
+	case core.MediaKindSeries:
+		segment = "tv"
+	default:
+		return nil, fmt.Errorf("tmdb search: %w: unknown kind %q", core.ErrInvalid, kind)
+	}
+
+	var body searchResponse
+	if err := c.get(ctx, &body, url.Values{"query": {query}}, "search", segment); err != nil {
+		return nil, fmt.Errorf("tmdb search %s: %w", kind, err)
+	}
+
+	titles := make([]core.TitleMetadata, 0, len(body.Results))
+	for _, result := range body.Results {
+		// Films carry title and release_date, series name and first_air_date.
+		titles = append(titles, core.TitleMetadata{
+			Kind:          kind,
+			TMDBID:        result.ID,
+			Title:         cmp.Or(result.Title, result.Name),
+			OriginalTitle: cmp.Or(result.OriginalTitle, result.OriginalName),
+			Overview:      result.Overview,
+			PosterPath:    result.PosterPath,
+			ReleaseDate:   parseDate(cmp.Or(result.ReleaseDate, result.FirstAirDate)),
+		})
+	}
+
+	return titles, nil
+}
+
+type searchResponse struct {
+	Results []struct {
+		ID            int64  `json:"id"`
+		Title         string `json:"title"`
+		Name          string `json:"name"`
+		OriginalTitle string `json:"original_title"`
+		OriginalName  string `json:"original_name"`
+		Overview      string `json:"overview"`
+		PosterPath    string `json:"poster_path"`
+		ReleaseDate   string `json:"release_date"`
+		FirstAirDate  string `json:"first_air_date"`
+	} `json:"results"`
+}
+
 type movieResponse struct {
 	ID            int64  `json:"id"`
 	Title         string `json:"title"`
@@ -78,7 +131,7 @@ type movieResponse struct {
 
 func (c *Client) movie(ctx context.Context, tmdbID int64) (core.TitleMetadata, error) {
 	var body movieResponse
-	if err := c.get(ctx, &body, "movie", strconv.FormatInt(tmdbID, 10)); err != nil {
+	if err := c.get(ctx, &body, nil, "movie", strconv.FormatInt(tmdbID, 10)); err != nil {
 		return core.TitleMetadata{}, err
 	}
 
@@ -122,7 +175,7 @@ func (c *Client) series(ctx context.Context, tmdbID int64) (core.TitleMetadata, 
 	id := strconv.FormatInt(tmdbID, 10)
 
 	var body seriesResponse
-	if err := c.get(ctx, &body, "tv", id); err != nil {
+	if err := c.get(ctx, &body, nil, "tv", id); err != nil {
 		return core.TitleMetadata{}, err
 	}
 	meta := core.TitleMetadata{
@@ -138,7 +191,7 @@ func (c *Client) series(ctx context.Context, tmdbID int64) (core.TitleMetadata, 
 
 	for _, listed := range body.Seasons {
 		var season seasonResponse
-		err := c.get(ctx, &season, "tv", id, "season", strconv.Itoa(listed.SeasonNumber))
+		err := c.get(ctx, &season, nil, "tv", id, "season", strconv.Itoa(listed.SeasonNumber))
 		if errors.Is(err, core.ErrTitleNotFound) {
 			// The series exists: a season it lists and cannot show is a
 			// failure of the source, not an unknown title.
@@ -179,13 +232,16 @@ func parseDate(text string) time.Time {
 }
 
 // get decodes into the JSON document at the given path of the API.
-func (c *Client) get(ctx context.Context, into any, path ...string) error {
+func (c *Client) get(ctx context.Context, into any, query url.Values, path ...string) error {
 	if c.token == "" {
 		return fmt.Errorf("%w: no TMDb token configured", core.ErrMetadataUnavailable)
 	}
 	endpoint, err := url.JoinPath(c.baseURL, path...)
 	if err != nil {
 		return fmt.Errorf("build URL: %w", err)
+	}
+	if len(query) > 0 {
+		endpoint += "?" + query.Encode()
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {

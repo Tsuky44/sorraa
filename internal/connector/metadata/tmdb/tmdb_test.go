@@ -28,6 +28,10 @@ var recorded = map[string]string{
 	"/tv/77":          "testdata/tv_1396.json",
 	"/tv/77/season/0": "testdata/tv_1396_season_0.json",
 	"/tv/77/season/1": "testdata/tv_1396_season_1.json",
+
+	"/search/movie?query=the+matrix": "testdata/search_movie_matrix.json",
+	"/search/tv?query=breaking":      "testdata/search_tv_breaking.json",
+	"/search/tv?query=the+matrix":    "testdata/search_empty.json",
 }
 
 // serve answers the recorded paths, 404 for any other title, and 401 to a
@@ -36,12 +40,12 @@ func serve(t *testing.T) *httptest.Server {
 	t.Helper()
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		file, known := recorded[r.URL.Path]
+		file, known := recorded[r.URL.RequestURI()]
 		switch {
 		case r.Header.Get("Authorization") != "Bearer "+token:
 			w.WriteHeader(http.StatusUnauthorized)
-		case r.URL.RawQuery != "":
-			t.Errorf("request carries a query string %q: the token must stay out of the URL", r.URL.RawQuery)
+		case strings.Contains(r.URL.RequestURI(), token):
+			t.Errorf("request %q carries the token: it must stay out of the URL", r.URL.RequestURI())
 		case known:
 			body, err := os.ReadFile(file)
 			if err != nil {
@@ -49,7 +53,7 @@ func serve(t *testing.T) *httptest.Server {
 			}
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write(body)
-		case r.URL.Path == "/movie/500", r.URL.Path == "/tv/500", r.URL.Path == "/tv/77/season/2":
+		case r.URL.Path == "/movie/500", r.URL.Path == "/tv/500", r.URL.Path == "/tv/77/season/2", r.URL.RawQuery == "query=broken":
 			w.WriteHeader(http.StatusInternalServerError)
 		case r.URL.Path == "/movie/7", r.URL.Path == "/tv/7":
 			_, _ = w.Write([]byte("<html>not json</html>"))
@@ -164,6 +168,87 @@ func TestTitleErrors(t *testing.T) {
 			_, err := tmdb.New(srv.URL, tt.token, srv.Client()).Title(context.Background(), tt.kind, tt.id)
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("Title() error = %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestSearch(t *testing.T) {
+	t.Parallel()
+	srv := serve(t)
+
+	tests := []struct {
+		name  string
+		kind  core.MediaKind
+		query string
+		want  []core.TitleMetadata
+	}{
+		{
+			name:  "films, in the order of the source, without their dates when unknown",
+			kind:  core.MediaKindMovie,
+			query: "the matrix",
+			want: []core.TitleMetadata{
+				{
+					Kind: core.MediaKindMovie, TMDBID: 603, Title: "The Matrix", OriginalTitle: "The Matrix",
+					Overview:    "A hacker learns that the world he lives in is a simulation and joins the people fighting it.",
+					PosterPath:  "/poster603.jpg",
+					ReleaseDate: date(1999, 3, 31),
+				},
+				{Kind: core.MediaKindMovie, TMDBID: 624860, Title: "The Matrix Resurrections", OriginalTitle: "The Matrix Resurrections"},
+			},
+		},
+		{
+			name:  "series",
+			kind:  core.MediaKindSeries,
+			query: "breaking",
+			want: []core.TitleMetadata{{
+				Kind: core.MediaKindSeries, TMDBID: 1396, Title: "Breaking Bad", OriginalTitle: "Breaking Bad",
+				Overview:    "A chemistry teacher diagnosed with cancer starts making methamphetamine to provide for his family.",
+				PosterPath:  "/poster1396.jpg",
+				ReleaseDate: date(2008, 1, 20),
+			}},
+		},
+		{name: "a film title is not found among series", kind: core.MediaKindSeries, query: "the matrix", want: []core.TitleMetadata{}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := tmdb.New(srv.URL, token, srv.Client()).Search(context.Background(), tt.kind, tt.query)
+			if err != nil {
+				t.Fatalf("Search() error = %v", err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("Search() =\n%+v\nwant\n%+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSearchErrors(t *testing.T) {
+	t.Parallel()
+	srv := serve(t)
+
+	tests := []struct {
+		name    string
+		token   string
+		kind    core.MediaKind
+		query   string
+		wantErr error
+	}{
+		{name: "a rejected token makes the source unavailable", token: "wrong", kind: core.MediaKindMovie, query: "the matrix", wantErr: core.ErrMetadataUnavailable},
+		{name: "a server error makes the source unavailable", token: token, kind: core.MediaKindMovie, query: "broken", wantErr: core.ErrMetadataUnavailable},
+		{name: "an unknown kind is invalid", token: token, kind: "book", query: "dune", wantErr: core.ErrInvalid},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := tmdb.New(srv.URL, tt.token, srv.Client()).Search(context.Background(), tt.kind, tt.query)
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("Search() error = %v, want %v", err, tt.wantErr)
 			}
 		})
 	}

@@ -6,7 +6,9 @@ package app
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Tsuky44/sorraa/internal/core"
 )
@@ -17,12 +19,18 @@ const (
 	MaxPageSize     = 200
 )
 
+// MaxSearchQueryLength is the longest title search accepted, in characters.
+const MaxSearchQueryLength = 200
+
 // MetadataProvider is the port to a source of film and series metadata.
 type MetadataProvider interface {
 	// Title returns what the source knows about a film or a series, a series
 	// with its seasons and episodes. It returns core.ErrTitleNotFound for an
 	// id the source does not know.
 	Title(ctx context.Context, kind core.MediaKind, tmdbID int64) (core.TitleMetadata, error)
+	// Search returns the titles of one kind matching query, best match
+	// first, without their seasons: a bounded list, one page of the source.
+	Search(ctx context.Context, kind core.MediaKind, query string) ([]core.TitleMetadata, error)
 }
 
 // MediaStore is the port to the persisted library.
@@ -74,6 +82,23 @@ func (l *Library) AddMedia(ctx context.Context, kind core.MediaKind, tmdbID int6
 	}
 
 	return created, nil
+}
+
+// SearchTitles looks for films or series by title in the metadata source.
+func (l *Library) SearchTitles(ctx context.Context, kind core.MediaKind, query string) ([]core.TitleMetadata, error) {
+	query = strings.TrimSpace(query)
+	if !kind.Valid() {
+		return nil, fmt.Errorf("%w: unknown kind %q", core.ErrInvalid, kind)
+	}
+	if length := utf8.RuneCountInString(query); length == 0 || length > MaxSearchQueryLength {
+		return nil, fmt.Errorf("%w: query must be 1 to %d characters long", core.ErrInvalid, MaxSearchQueryLength)
+	}
+	titles, err := l.metadata.Search(ctx, kind, query)
+	if err != nil {
+		return nil, fmt.Errorf("search %s titles: %w", kind, err)
+	}
+
+	return titles, nil
 }
 
 // Media returns one media of the library.

@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,6 +33,20 @@ func (f fakeMetadata) Title(_ context.Context, kind core.MediaKind, tmdbID int64
 	}
 
 	return meta, nil
+}
+
+func (f fakeMetadata) Search(_ context.Context, kind core.MediaKind, query string) ([]core.TitleMetadata, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	found := []core.TitleMetadata{}
+	for _, id := range []int64{603, 604, 605} {
+		if meta, ok := f.titles[titleKey{kind, id}]; ok && strings.Contains(strings.ToLower(meta.Title), strings.ToLower(query)) {
+			found = append(found, meta)
+		}
+	}
+
+	return found, nil
 }
 
 // fakeStore keeps media in memory, in insertion order, ids from 1.
@@ -160,6 +175,54 @@ func TestAddMediaErrors(t *testing.T) {
 			}
 			if len(store.media) != 1 {
 				t.Errorf("store holds %d media after a refused add, want 1", len(store.media))
+			}
+		})
+	}
+}
+
+func TestSearchTitles(t *testing.T) {
+	t.Parallel()
+	library, _ := newLibrary(matrix)
+
+	got, err := library.SearchTitles(context.Background(), core.MediaKindMovie, "  matrix re ")
+	if err != nil {
+		t.Fatalf("SearchTitles() error = %v", err)
+	}
+	if len(got) != 2 || got[0].TMDBID != 604 || got[1].TMDBID != 605 {
+		t.Errorf("SearchTitles() = %+v, want the two sequels, the query trimmed", got)
+	}
+}
+
+func TestSearchTitlesErrors(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		metadata fakeMetadata
+		kind     core.MediaKind
+		query    string
+		wantErr  error
+	}{
+		{name: "an empty query is invalid", metadata: matrix, kind: core.MediaKindMovie, query: "   ", wantErr: core.ErrInvalid},
+		{name: "an oversized query is invalid", metadata: matrix, kind: core.MediaKindMovie, query: strings.Repeat("é", app.MaxSearchQueryLength+1), wantErr: core.ErrInvalid},
+		{name: "an unknown kind is invalid", metadata: matrix, kind: "book", query: "dune", wantErr: core.ErrInvalid},
+		{
+			name:     "an unavailable source is reported as such",
+			metadata: fakeMetadata{err: core.ErrMetadataUnavailable},
+			kind:     core.MediaKindMovie,
+			query:    "matrix",
+			wantErr:  core.ErrMetadataUnavailable,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			library, _ := newLibrary(tt.metadata)
+
+			_, err := library.SearchTitles(context.Background(), tt.kind, tt.query)
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("SearchTitles() error = %v, want %v", err, tt.wantErr)
 			}
 		})
 	}

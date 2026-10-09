@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useId, useState } from 'react'
 
-import { ApiError, type Media, type MediaKind, addMedia, listMedia } from './api/client'
+import { ApiError, type Media, type MediaKind, type Title, addMedia, listMedia, searchTitles } from './api/client'
 import { plural, t } from './i18n'
 
 const LIBRARY = ['media'] as const
@@ -30,29 +30,27 @@ function problemText(error: unknown): string {
 
 function AddMedia() {
   const [kind, setKind] = useState<MediaKind>('movie')
-  const [tmdbId, setTmdbId] = useState('')
+  const [query, setQuery] = useState('')
+  // What was last submitted: results stay on screen while the form is edited.
+  const [asked, setAsked] = useState<{ kind: MediaKind; query: string } | null>(null)
   const kindId = useId()
-  const inputId = useId()
-  const hintId = useId()
-  const queryClient = useQueryClient()
-  const add = useMutation({
-    mutationFn: addMedia,
-    onSuccess: () => {
-      setTmdbId('')
-
-      return queryClient.invalidateQueries({ queryKey: LIBRARY })
-    },
+  const queryId = useId()
+  const search = useQuery({
+    queryKey: ['titles', asked],
+    queryFn: () => searchTitles(asked ?? { kind, query }),
+    enabled: asked !== null,
+    retry: false,
   })
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    add.mutate({ kind, tmdbId: Number(tmdbId) })
+    setAsked({ kind, query: query.trim() })
   }
 
   return (
     <section aria-labelledby="add-title">
       <h2 id="add-title">{t('add.title')}</h2>
-      <form onSubmit={submit}>
+      <form role="search" onSubmit={submit}>
         <label htmlFor={kindId}>{t('add.kind')}</label>
         <select id={kindId} value={kind} onChange={event => setKind(event.target.value as MediaKind)}>
           {KINDS.map(option => (
@@ -61,29 +59,62 @@ function AddMedia() {
             </option>
           ))}
         </select>
-        <label htmlFor={inputId}>{t('add.label')}</label>
+        <label htmlFor={queryId}>{t('add.query')}</label>
         <input
-          id={inputId}
-          type="number"
-          inputMode="numeric"
-          min={1}
-          step={1}
+          id={queryId}
+          type="search"
           required
-          value={tmdbId}
-          aria-describedby={hintId}
-          onChange={event => setTmdbId(event.target.value)}
+          maxLength={200}
+          value={query}
+          onChange={event => setQuery(event.target.value)}
         />
-        <button type="submit" disabled={add.isPending}>
-          {add.isPending ? t('add.pending') : t('add.submit')}
+        <button type="submit" disabled={query.trim() === '' || search.isFetching}>
+          {search.isFetching ? t('add.searching') : t('add.search')}
         </button>
-        <p id={hintId} className="hint">
-          {t('add.hint')}
-        </p>
       </form>
       <p role="alert" className="error">
-        {add.isError ? problemText(add.error) : ''}
+        {search.isError ? problemText(search.error) : ''}
       </p>
+      <div aria-live="polite">
+        {search.data?.length === 0 && <p>{t('add.none')}</p>}
+        <ul className="results">
+          {search.data?.map(title => (
+            <Result key={`${title.kind}-${title.tmdbId}`} title={title} />
+          ))}
+        </ul>
+      </div>
     </section>
+  )
+}
+
+function Result({ title }: { title: Title }) {
+  const queryClient = useQueryClient()
+  const add = useMutation({
+    mutationFn: addMedia,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: LIBRARY }),
+  })
+  const exists = add.isError && add.error instanceof ApiError && add.error.problem.code === 'media_exists'
+  const inLibrary = add.isSuccess || exists
+
+  return (
+    <li>
+      <div>
+        <span className="title">{title.title}</span>{' '}
+        <span className="meta">{title.year ?? t('library.year.unknown')}</span>
+        {title.overview !== '' && <p className="overview">{title.overview}</p>}
+        <p role="alert" className="error">
+          {add.isError && !exists ? problemText(add.error) : ''}
+        </p>
+      </div>
+      <button
+        type="button"
+        disabled={add.isPending || inLibrary}
+        aria-label={`${t('add.submit')} : ${title.title}`}
+        onClick={() => add.mutate({ kind: title.kind, tmdbId: title.tmdbId })}
+      >
+        {inLibrary ? t('add.done') : add.isPending ? t('add.pending') : t('add.submit')}
+      </button>
+    </li>
   )
 }
 

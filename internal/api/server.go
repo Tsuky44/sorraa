@@ -25,6 +25,7 @@ const BasePath = "/api/v1"
 
 // Library is the port to the library use cases.
 type Library interface {
+	SearchTitles(ctx context.Context, kind core.MediaKind, query string) ([]core.TitleMetadata, error)
 	AddMedia(ctx context.Context, kind core.MediaKind, tmdbID int64) (core.Media, error)
 	Media(ctx context.Context, id int64) (core.Media, error)
 	ListMedia(ctx context.Context, afterID int64, limit int) (app.MediaPage, error)
@@ -59,6 +60,20 @@ func NewHandler(library Library, version string, logger *slog.Logger) http.Handl
 
 func (s *server) GetHealth(context.Context, apigen.GetHealthRequestObject) (apigen.GetHealthResponseObject, error) {
 	return apigen.GetHealth200JSONResponse{Status: apigen.Ok, Version: s.version}, nil
+}
+
+func (s *server) SearchTitles(ctx context.Context, request apigen.SearchTitlesRequestObject) (apigen.SearchTitlesResponseObject, error) {
+	titles, err := s.library.SearchTitles(ctx, core.MediaKind(request.Params.Kind), request.Params.Query)
+	if err != nil {
+		return nil, err
+	}
+
+	response := apigen.SearchTitles200JSONResponse{Items: make([]apigen.Title, 0, len(titles))}
+	for _, title := range titles {
+		response.Items = append(response.Items, toTitle(title))
+	}
+
+	return response, nil
 }
 
 func (s *server) AddMedia(ctx context.Context, request apigen.AddMediaRequestObject) (apigen.AddMediaResponseObject, error) {
@@ -136,6 +151,24 @@ func decodeCursor(cursor *string) (int64, error) {
 	}
 
 	return afterID, nil
+}
+
+func toTitle(title core.TitleMetadata) apigen.Title {
+	out := apigen.Title{
+		Kind:          apigen.MediaKind(title.Kind),
+		TmdbId:        title.TMDBID,
+		Title:         title.Title,
+		OriginalTitle: title.OriginalTitle,
+		Overview:      title.Overview,
+		PosterPath:    title.PosterPath,
+	}
+	if !title.ReleaseDate.IsZero() {
+		year := title.ReleaseDate.Year()
+		out.Year = &year
+		out.ReleaseDate = &openapi_types.Date{Time: title.ReleaseDate}
+	}
+
+	return out
 }
 
 func toMedia(media core.Media) apigen.Media {

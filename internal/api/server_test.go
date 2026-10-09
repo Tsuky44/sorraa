@@ -33,6 +33,21 @@ func (m metadata) Title(_ context.Context, kind core.MediaKind, tmdbID int64) (c
 	return meta, nil
 }
 
+func (m metadata) Search(_ context.Context, kind core.MediaKind, query string) ([]core.TitleMetadata, error) {
+	if query == "unavailable" {
+		return nil, core.ErrMetadataUnavailable
+	}
+	found := []core.TitleMetadata{}
+	for _, id := range []int64{603, 604, 1396} {
+		if meta := m[id]; meta.Kind == kind && strings.Contains(strings.ToLower(meta.Title), strings.ToLower(query)) {
+			meta.Seasons = nil
+			found = append(found, meta)
+		}
+	}
+
+	return found, nil
+}
+
 // newAPI serves the real handler over the real store, with a fixed clock and
 // an in-memory metadata source.
 func newAPI(t *testing.T) *httptest.Server {
@@ -181,6 +196,33 @@ func TestAddThenReadASeries(t *testing.T) {
 	}
 }
 
+func TestSearchTitles(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	resp, found := call(t, srv, http.MethodGet, "/api/v1/titles?kind=movie&query=the%20matrix", "")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /titles status = %d, body %v", resp.StatusCode, found)
+	}
+	want := []any{
+		map[string]any{
+			"kind": "movie", "tmdbId": 603.0, "title": "The Matrix", "originalTitle": "", "overview": "", "posterPath": "",
+			"year": 1999.0, "releaseDate": "1999-03-31",
+		},
+		map[string]any{
+			"kind": "movie", "tmdbId": 604.0, "title": "The Matrix Reloaded", "originalTitle": "", "overview": "", "posterPath": "",
+		},
+	}
+	if !reflect.DeepEqual(found["items"], want) {
+		t.Errorf("GET /titles items =\n%v\nwant\n%v", found["items"], want)
+	}
+
+	resp, found = call(t, srv, http.MethodGet, "/api/v1/titles?kind=series&query=the%20matrix", "")
+	if items, _ := found["items"].([]any); resp.StatusCode != http.StatusOK || items == nil || len(items) != 0 {
+		t.Errorf("GET /titles without a match = %d %v, want 200 and an empty list", resp.StatusCode, found)
+	}
+}
+
 func TestListFollowsTheCursor(t *testing.T) {
 	t.Parallel()
 	srv := newAPI(t)
@@ -226,6 +268,11 @@ func TestProblems(t *testing.T) {
 		{"a film id given as a series", http.MethodPost, "/api/v1/media", `{"kind":"series","tmdbId":604}`, 404, "title_not_found"},
 		{"a non-positive TMDb id", http.MethodPost, "/api/v1/media", `{"kind":"movie","tmdbId":0}`, 400, "invalid_request"},
 		{"a body that is not JSON", http.MethodPost, "/api/v1/media", `{`, 400, "invalid_request"},
+		{"a search without a query", http.MethodGet, "/api/v1/titles?kind=movie", "", 400, "invalid_request"},
+		{"a search with a blank query", http.MethodGet, "/api/v1/titles?kind=movie&query=%20", "", 400, "invalid_request"},
+		{"a search without a kind", http.MethodGet, "/api/v1/titles?query=matrix", "", 400, "invalid_request"},
+		{"a search for an unknown kind", http.MethodGet, "/api/v1/titles?kind=book&query=dune", "", 400, "invalid_request"},
+		{"a search while the source is unavailable", http.MethodGet, "/api/v1/titles?kind=movie&query=unavailable", "", 503, "metadata_unavailable"},
 		{"a media that does not exist", http.MethodGet, "/api/v1/media/42", "", 404, "media_not_found"},
 		{"a media id that is not a number", http.MethodGet, "/api/v1/media/abc", "", 400, "invalid_request"},
 		{"a page larger than allowed", http.MethodGet, "/api/v1/media?limit=201", "", 400, "invalid_request"},

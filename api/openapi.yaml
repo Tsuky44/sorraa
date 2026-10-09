@@ -17,6 +17,7 @@ servers:
 tags:
   - name: system
   - name: media
+  - name: titles
 paths:
   /health:
     get:
@@ -117,6 +118,43 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /titles:
+    get:
+      operationId: searchTitles
+      summary: Search the metadata source for titles to add
+      description: |
+        Returns the best matches of the metadata source for one kind of
+        title, best first. The list is bounded: one page of the source.
+        Add a result to the library by posting its `kind` and `tmdbId` to
+        `/media`.
+      tags: [titles]
+      parameters:
+        - name: kind
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/MediaKind"
+        - name: query
+          in: query
+          required: true
+          description: The title, or part of it.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+      responses:
+        "200":
+          description: The matching titles.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TitleList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   responses:
     Problem:
@@ -154,6 +192,41 @@ components:
           description: |
             The identifier of the title at TMDb. Films and series are numbered
             apart there: the same number names a film and an unrelated series.
+    Title:
+      type: object
+      description: A film or a series as the metadata source describes it.
+      required: [kind, tmdbId, title, originalTitle, overview, posterPath]
+      properties:
+        kind:
+          $ref: "#/components/schemas/MediaKind"
+        tmdbId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        originalTitle:
+          type: string
+        year:
+          type: integer
+          description: The release year; absent when unknown.
+        releaseDate:
+          type: string
+          format: date
+          description: The release of a film or the first airing of a series; absent when unknown.
+        overview:
+          type: string
+        posterPath:
+          type: string
+          description: The path of the poster at the metadata source; empty when there is none.
+    TitleList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/Title"
     Media:
       type: object
       required:

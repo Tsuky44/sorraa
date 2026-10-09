@@ -4,6 +4,7 @@ import type { components, paths } from './schema'
 
 export type Media = components['schemas']['Media']
 export type MediaKind = components['schemas']['MediaKind']
+export type Title = components['schemas']['Title']
 export type Problem = components['schemas']['Problem']
 
 /** The typed client of the sorraa API; its types come from the contract. */
@@ -32,4 +33,11 @@ export async function addMedia(title: { kind: MediaKind; tmdbId: number }): Prom
   if (error) throw new ApiError(error)
 
   return data
+}
+
+export async function searchTitles(search: { kind: MediaKind; query: string }): Promise<Title[]> {
+  const { data, error } = await api.GET('/titles', { params: { query: search } })
+  if (error) throw new ApiError(error)
+
+  return data.items
 }
