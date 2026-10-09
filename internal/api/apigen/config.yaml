@@ -1,0 +1,10 @@
+# oapi-codegen configuration: server interface and types from the contract.
+package: apigen
+output: api.gen.go
+generate:
+  std-http-server: true
+  strict-server: true
+  models: true
+  embedded-spec: true
+output-options:
+  skip-prune: false

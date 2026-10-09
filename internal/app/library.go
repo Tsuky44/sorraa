@@ -1,0 +1,115 @@
+// Package app holds the use cases of the service. It orchestrates the pure
+// domain (core) and the outside world, which it reaches only through the
+// ports declared here.
+package app
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/Tsuky44/sorraa/internal/core"
+)
+
+// Page sizes of a library listing.
+const (
+	DefaultPageSize = 50
+	MaxPageSize     = 200
+)
+
+// MetadataProvider is the port to a source of film metadata.
+type MetadataProvider interface {
+	Movie(ctx context.Context, tmdbID int64) (core.MovieMetadata, error)
+}
+
+// MediaStore is the port to the persisted library.
+type MediaStore interface {
+	// CreateMedia stores a media with its units and versions and returns it
+	// with its identifiers. It returns core.ErrMediaExists for a title that
+	// is already in the library.
+	CreateMedia(ctx context.Context, media core.Media) (core.Media, error)
+	// Media returns one media with its units and versions, or
+	// core.ErrMediaNotFound.
+	Media(ctx context.Context, id int64) (core.Media, error)
+	// ListMedia returns up to limit media whose id is above afterID, by id.
+	ListMedia(ctx context.Context, afterID int64, limit int) ([]core.Media, error)
+}
+
+// Library is the use cases around the library's content.
+type Library struct {
+	metadata MetadataProvider
+	store    MediaStore
+	now      func() time.Time
+}
+
+// NewLibrary wires the library use cases to their ports. now is the clock.
+func NewLibrary(metadata MetadataProvider, store MediaStore, now func() time.Time) *Library {
+	return &Library{metadata: metadata, store: store, now: now}
+}
+
+// AddMovie adds the film with the given TMDb id to the library.
+func (l *Library) AddMovie(ctx context.Context, tmdbID int64) (core.Media, error) {
+	if tmdbID <= 0 {
+		return core.Media{}, fmt.Errorf("%w: TMDb id must be positive, got %d", core.ErrInvalid, tmdbID)
+	}
+	// The metadata lookup is network I/O: it runs before, never inside, the
+	// write transaction.
+	meta, err := l.metadata.Movie(ctx, tmdbID)
+	if err != nil {
+		return core.Media{}, fmt.Errorf("add movie %d: %w", tmdbID, err)
+	}
+	movie, err := core.NewMovie(meta, l.now())
+	if err != nil {
+		return core.Media{}, fmt.Errorf("add movie %d: %w", tmdbID, err)
+	}
+	created, err := l.store.CreateMedia(ctx, movie)
+	if err != nil {
+		return core.Media{}, fmt.Errorf("add movie %d: %w", tmdbID, err)
+	}
+
+	return created, nil
+}
+
+// Media returns one media of the library.
+func (l *Library) Media(ctx context.Context, id int64) (core.Media, error) {
+	media, err := l.store.Media(ctx, id)
+	if err != nil {
+		return core.Media{}, fmt.Errorf("media %d: %w", id, err)
+	}
+
+	return media, nil
+}
+
+// MediaPage is one page of a library listing.
+type MediaPage struct {
+	Items []core.Media
+	// NextAfterID is the cursor of the following page, or 0 on the last one.
+	NextAfterID int64
+}
+
+// ListMedia returns the page of the library that follows afterID. A limit
+// of 0 means the default page size.
+func (l *Library) ListMedia(ctx context.Context, afterID int64, limit int) (MediaPage, error) {
+	switch {
+	case limit == 0:
+		limit = DefaultPageSize
+	case limit < 0 || limit > MaxPageSize:
+		return MediaPage{}, fmt.Errorf("%w: limit must be between 1 and %d, got %d", core.ErrInvalid, MaxPageSize, limit)
+	}
+	if afterID < 0 {
+		return MediaPage{}, fmt.Errorf("%w: cursor", core.ErrInvalid)
+	}
+
+	// One row more than asked tells whether another page follows.
+	items, err := l.store.ListMedia(ctx, afterID, limit+1)
+	if err != nil {
+		return MediaPage{}, fmt.Errorf("list media: %w", err)
+	}
+	page := MediaPage{Items: items}
+	if len(items) > limit {
+		page.Items = items[:limit]
+		page.NextAfterID = page.Items[limit-1].ID
+	}
+
+	return page, nil
+}

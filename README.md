@@ -20,6 +20,18 @@ go run ./cmd/sorraa         # start the server on :8787
 ```
 
 `make check` and friends wrap the same commands where `make` is available.
+`go run ./tools/dev build` embeds the web interface and writes `bin/sorraa`.
+
+## Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `SORRAA_LISTEN` | `127.0.0.1:8787` | Listen address. Only loopback addresses are accepted until authentication exists. |
+| `SORRAA_DATA_DIR` | `data` | Where the database lives. |
+| `SORRAA_TMDB_TOKEN` | — | Your TMDb "API Read Access Token". Required to add titles. |
+
+Metadata comes from TMDb with your own token. This product uses the TMDB API
+but is not endorsed or certified by TMDB.
 
 - Requirements: `Cahier des charges – Gestionnaire unifié séries & films (fusion Sonarr Radarr).md`
 - Architecture decisions: [`docs/adr/`](docs/adr/)

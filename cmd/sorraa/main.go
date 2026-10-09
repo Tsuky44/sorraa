@@ -1,0 +1,137 @@
+// Command sorraa is the single service: API, web interface and background
+// work in one process.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"github.com/Tsuky44/sorraa/internal/api"
+	"github.com/Tsuky44/sorraa/internal/app"
+	"github.com/Tsuky44/sorraa/internal/connector/metadata/tmdb"
+	"github.com/Tsuky44/sorraa/internal/store"
+	"github.com/Tsuky44/sorraa/internal/webui"
+)
+
+// version is set at build time with -ldflags "-X main.version=...".
+var version = "dev"
+
+const shutdownTimeout = 10 * time.Second
+
+// config is the process settings, read from the environment (ADR 0010).
+type config struct {
+	listen    string
+	dataDir   string
+	tmdbToken string
+}
+
+func loadConfig(getenv func(string) string) config {
+	cfg := config{
+		listen:    getenv("SORRAA_LISTEN"),
+		dataDir:   getenv("SORRAA_DATA_DIR"),
+		tmdbToken: getenv("SORRAA_TMDB_TOKEN"),
+	}
+	if cfg.listen == "" {
+		cfg.listen = "127.0.0.1:8787"
+	}
+	if cfg.dataDir == "" {
+		cfg.dataDir = "data"
+	}
+
+	return cfg
+}
+
+func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err := run(ctx, loadConfig(os.Getenv), logger)
+	stop()
+	if err != nil {
+		logger.Error("sorraa stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, cfg config, logger *slog.Logger) error {
+	if err := requireLoopback(cfg.listen); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(cfg.dataDir, 0o750); err != nil {
+		return fmt.Errorf("create data directory: %w", err)
+	}
+
+	db, err := store.Open(ctx, filepath.Join(cfg.dataDir, "sorraa.db"))
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := db.Close(); err != nil {
+			logger.Error("close database", "error", err)
+		}
+	}()
+
+	if cfg.tmdbToken == "" {
+		logger.Warn("SORRAA_TMDB_TOKEN is not set: titles cannot be added until it is")
+	}
+	library := app.NewLibrary(tmdb.New(tmdb.DefaultBaseURL, cfg.tmdbToken, nil), db, time.Now)
+
+	mux := http.NewServeMux()
+	mux.Handle(api.BasePath+"/", api.NewHandler(library, version, logger))
+	mux.Handle("/", webui.Handler())
+
+	srv := &http.Server{
+		Addr:              cfg.listen,
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+	}
+
+	failed := make(chan error, 1)
+	go func() { failed <- srv.ListenAndServe() }()
+	logger.Info("sorraa started", "version", version, "listen", cfg.listen, "data_dir", cfg.dataDir)
+
+	select {
+	case err := <-failed:
+		return fmt.Errorf("serve: %w", err)
+	case <-ctx.Done():
+	}
+
+	logger.Info("sorraa stopping")
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("shut down: %w", err)
+	}
+
+	return nil
+}
+
+// requireLoopback refuses any address reachable from another machine.
+//
+// Authentication (NF-04) is not implemented yet, and the service must be safe
+// by default: until it is, sorraa only listens on the local machine.
+func requireLoopback(listen string) error {
+	host, _, err := net.SplitHostPort(listen)
+	if err != nil {
+		return fmt.Errorf("SORRAA_LISTEN %q: %w", listen, err)
+	}
+	if host == "localhost" {
+		return nil
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return nil
+	}
+
+	return fmt.Errorf("SORRAA_LISTEN %q is not a loopback address: authentication is not implemented yet, "+
+		"so sorraa refuses to be reachable from the network", listen)
+}

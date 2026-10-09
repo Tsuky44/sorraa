@@ -1,0 +1,186 @@
+// Package api exposes the use cases over HTTP under /api/v1.
+//
+// Handlers are thin adapters between the types generated from the contract
+// (api/openapi.yaml, ADR 0007) and internal/app. Every failure is returned
+// as an error and turned into a problem document in one place.
+package api
+
+import (
+	"context"
+	"encoding/base64"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strconv"
+
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
+	"github.com/Tsuky44/sorraa/internal/api/apigen"
+	"github.com/Tsuky44/sorraa/internal/app"
+	"github.com/Tsuky44/sorraa/internal/core"
+)
+
+// BasePath is where version 1 of the API is mounted.
+const BasePath = "/api/v1"
+
+// Library is the port to the library use cases.
+type Library interface {
+	AddMovie(ctx context.Context, tmdbID int64) (core.Media, error)
+	Media(ctx context.Context, id int64) (core.Media, error)
+	ListMedia(ctx context.Context, afterID int64, limit int) (app.MediaPage, error)
+}
+
+type server struct {
+	library Library
+	version string
+}
+
+// NewHandler returns the handler of the API, to be mounted at the root of
+// the service: its routes all start with BasePath.
+func NewHandler(library Library, version string, logger *slog.Logger) http.Handler {
+	onError := func(w http.ResponseWriter, r *http.Request, err error) {
+		writeProblem(logger, w, r, err)
+	}
+	onBadRequest := func(w http.ResponseWriter, r *http.Request, err error) {
+		writeProblem(logger, w, r, fmt.Errorf("%w: %w", errBadRequest, err))
+	}
+
+	strict := apigen.NewStrictHandlerWithOptions(
+		&server{library: library, version: version},
+		nil,
+		apigen.StrictHTTPServerOptions{RequestErrorHandlerFunc: onBadRequest, ResponseErrorHandlerFunc: onError},
+	)
+
+	return apigen.HandlerWithOptions(strict, apigen.StdHTTPServerOptions{
+		BaseURL:          BasePath,
+		ErrorHandlerFunc: onBadRequest,
+	})
+}
+
+func (s *server) GetHealth(context.Context, apigen.GetHealthRequestObject) (apigen.GetHealthResponseObject, error) {
+	return apigen.GetHealth200JSONResponse{Status: apigen.Ok, Version: s.version}, nil
+}
+
+func (s *server) AddMedia(ctx context.Context, request apigen.AddMediaRequestObject) (apigen.AddMediaResponseObject, error) {
+	if request.Body == nil || !request.Body.Kind.Valid() {
+		return nil, fmt.Errorf("%w: kind must be \"movie\"", core.ErrInvalid)
+	}
+
+	media, err := s.library.AddMovie(ctx, request.Body.TmdbId)
+	if err != nil {
+		return nil, err
+	}
+	location := BasePath + "/media/" + strconv.FormatInt(media.ID, 10)
+
+	return apigen.AddMedia201JSONResponse{
+		Body:    toMedia(media),
+		Headers: apigen.AddMedia201ResponseHeaders{Location: &location},
+	}, nil
+}
+
+func (s *server) GetMedia(ctx context.Context, request apigen.GetMediaRequestObject) (apigen.GetMediaResponseObject, error) {
+	media, err := s.library.Media(ctx, request.MediaId)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.GetMedia200JSONResponse(toMedia(media)), nil
+}
+
+func (s *server) ListMedia(ctx context.Context, request apigen.ListMediaRequestObject) (apigen.ListMediaResponseObject, error) {
+	afterID, err := decodeCursor(request.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	limit := 0
+	if request.Params.Limit != nil {
+		limit = *request.Params.Limit
+		if limit == 0 {
+			return nil, fmt.Errorf("%w: limit must be at least 1", core.ErrInvalid)
+		}
+	}
+
+	page, err := s.library.ListMedia(ctx, afterID, limit)
+	if err != nil {
+		return nil, err
+	}
+
+	response := apigen.ListMedia200JSONResponse{Items: make([]apigen.Media, 0, len(page.Items))}
+	for _, media := range page.Items {
+		response.Items = append(response.Items, toMedia(media))
+	}
+	if page.NextAfterID != 0 {
+		cursor := encodeCursor(page.NextAfterID)
+		response.NextCursor = &cursor
+	}
+
+	return response, nil
+}
+
+// A cursor is opaque to clients: the id of the last media of a page, encoded.
+func encodeCursor(afterID int64) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(strconv.FormatInt(afterID, 10)))
+}
+
+func decodeCursor(cursor *string) (int64, error) {
+	if cursor == nil || *cursor == "" {
+		return 0, nil
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(*cursor)
+	if err != nil {
+		return 0, fmt.Errorf("%w: cursor", core.ErrInvalid)
+	}
+	afterID, err := strconv.ParseInt(string(raw), 10, 64)
+	if err != nil || afterID < 0 {
+		return 0, fmt.Errorf("%w: cursor", core.ErrInvalid)
+	}
+
+	return afterID, nil
+}
+
+func toMedia(media core.Media) apigen.Media {
+	out := apigen.Media{
+		Id:            media.ID,
+		Kind:          apigen.MediaKind(media.Kind),
+		Title:         media.Title,
+		OriginalTitle: media.OriginalTitle,
+		Overview:      media.Overview,
+		PosterPath:    media.PosterPath,
+		TmdbId:        media.TMDBID,
+		Monitored:     media.Monitored,
+		AddedAt:       media.AddedAt,
+		Units:         make([]apigen.Unit, 0, len(media.Units)),
+		Versions:      make([]apigen.Version, 0, len(media.Versions)),
+	}
+	if media.Year != 0 {
+		out.Year = &media.Year
+	}
+	for _, unit := range media.Units {
+		out.Units = append(out.Units, toUnit(unit))
+	}
+	for _, version := range media.Versions {
+		out.Versions = append(out.Versions, apigen.Version{Id: version.ID, Name: version.Name})
+	}
+
+	return out
+}
+
+func toUnit(unit core.Unit) apigen.Unit {
+	out := apigen.Unit{
+		Id:        unit.ID,
+		Kind:      apigen.UnitKind(unit.Kind),
+		Title:     unit.Title,
+		Monitored: unit.Monitored,
+	}
+	if unit.Kind == core.UnitKindSeason || unit.Kind == core.UnitKindEpisode {
+		out.SeasonNumber = &unit.SeasonNumber
+	}
+	if unit.Kind == core.UnitKindEpisode {
+		out.EpisodeNumber = &unit.EpisodeNumber
+	}
+	if !unit.ReleaseDate.IsZero() {
+		out.ReleaseDate = &openapi_types.Date{Time: unit.ReleaseDate}
+	}
+
+	return out
+}

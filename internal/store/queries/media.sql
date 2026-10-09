@@ -1,0 +1,38 @@
+-- name: InsertMedia :one
+INSERT INTO media (kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id;
+
+-- name: InsertUnit :one
+INSERT INTO units (media_id, parent_id, kind, season_number, episode_number, title, release_date, monitored)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id;
+
+-- name: InsertVersion :one
+INSERT INTO versions (media_id, name)
+VALUES (?, ?)
+RETURNING id;
+
+-- name: GetMedia :one
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at
+FROM media
+WHERE id = ?;
+
+-- name: ListMedia :many
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at
+FROM media
+WHERE id > sqlc.arg(after_id)
+ORDER BY id
+LIMIT sqlc.arg(page_size);
+
+-- name: ListUnitsByMedia :many
+SELECT id, media_id, parent_id, kind, season_number, episode_number, title, release_date, monitored
+FROM units
+WHERE media_id = ?
+ORDER BY season_number, episode_number, id;
+
+-- name: ListVersionsByMedia :many
+SELECT id, media_id, name
+FROM versions
+WHERE media_id = ?
+ORDER BY id;

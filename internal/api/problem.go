@@ -1,0 +1,65 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"github.com/Tsuky44/sorraa/internal/api/apigen"
+	"github.com/Tsuky44/sorraa/internal/core"
+)
+
+// problems is the single place where a domain error becomes an HTTP status
+// and a stable problem code. The first match wins.
+var problems = []struct {
+	err    error
+	status int
+	code   apigen.ProblemCode
+	title  string
+}{
+	{core.ErrInvalid, http.StatusBadRequest, apigen.InvalidRequest, "Invalid request"},
+	{core.ErrMediaNotFound, http.StatusNotFound, apigen.MediaNotFound, "Media not found"},
+	{core.ErrTitleNotFound, http.StatusNotFound, apigen.TitleNotFound, "Title not found in the metadata source"},
+	{core.ErrMediaExists, http.StatusConflict, apigen.MediaExists, "Media already in the library"},
+	{core.ErrMetadataUnavailable, http.StatusServiceUnavailable, apigen.MetadataUnavailable, "Metadata source unavailable"},
+}
+
+// errBadRequest marks a request the transport could not decode.
+var errBadRequest = errors.New("malformed request")
+
+func problemFor(err error) apigen.Problem {
+	if errors.Is(err, errBadRequest) {
+		return newProblem(http.StatusBadRequest, apigen.InvalidRequest, "Invalid request")
+	}
+	for _, known := range problems {
+		if errors.Is(err, known.err) {
+			return newProblem(known.status, known.code, known.title)
+		}
+	}
+
+	return newProblem(http.StatusInternalServerError, apigen.InternalError, "Internal error")
+}
+
+func newProblem(status int, code apigen.ProblemCode, title string) apigen.Problem {
+	return apigen.Problem{Type: "about:blank", Title: title, Status: status, Code: code}
+}
+
+// writeProblem answers a failed request. Expected failures carry their
+// explanation; an unexpected one is logged and answered without detail, so
+// that nothing internal reaches the client.
+func writeProblem(logger *slog.Logger, w http.ResponseWriter, r *http.Request, err error) {
+	problem := problemFor(err)
+	if problem.Status >= http.StatusInternalServerError && problem.Code == apigen.InternalError {
+		logger.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
+	} else {
+		detail := err.Error()
+		problem.Detail = &detail
+	}
+
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(problem.Status)
+	if err := json.NewEncoder(w).Encode(problem); err != nil {
+		logger.WarnContext(r.Context(), "write problem response", "error", err)
+	}
+}
