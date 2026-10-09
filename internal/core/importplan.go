@@ -142,11 +142,23 @@ func extensionOf(path string) string {
 	return ""
 }
 
+// DownloadedFile is a file found in a download.
+type DownloadedFile struct {
+	// Path is the path of the file in its download, with slashes; the
+	// name of the file when the download is that one file.
+	Path string
+	// Source is where the file is, as sorraa sees it.
+	Source string
+	Size   int64
+}
+
 // CandidateFile is a file of a download that may go into the library.
 type CandidateFile struct {
-	// Path is the path of the file in its download, with slashes.
-	Path string
-	Size int64
+	// Path is the path of the file in its download, with slashes; Source
+	// where the file is, as sorraa sees it.
+	Path   string
+	Source string
+	Size   int64
 	// Info is what the name of the file says.
 	Info ReleaseInfo
 }
@@ -318,4 +330,44 @@ func unitByID(media Media, id int64) (Unit, bool) {
 	}
 
 	return Unit{}, false
+}
+
+// ImportMode is how a downloaded file is brought into the library (EF-30).
+type ImportMode string
+
+// The import modes.
+const (
+	// ImportHardlink makes a hard link, or a copy when the download and
+	// the library are not on the same volume: the download stays whole,
+	// and a torrent keeps seeding.
+	ImportHardlink ImportMode = "hardlink"
+	// ImportCopy always copies.
+	ImportCopy ImportMode = "copy"
+	// ImportMove moves the file out of its download.
+	ImportMove ImportMode = "move"
+)
+
+// Valid reports whether m is a known import mode.
+func (m ImportMode) Valid() bool {
+	return m == ImportHardlink || m == ImportCopy || m == ImportMove
+}
+
+// FileOperationKind names what a file operation does.
+type FileOperationKind string
+
+// The kinds of file operation.
+const (
+	FileOperationLink  FileOperationKind = "link"
+	FileOperationCopy  FileOperationKind = "copy"
+	FileOperationMove  FileOperationKind = "move"
+	FileOperationTrash FileOperationKind = "trash"
+)
+
+// FileOperation is one operation on a file of the library, as the journal
+// keeps it (NF-03, ADR 0016).
+type FileOperation struct {
+	ID          int64
+	Kind        FileOperationKind
+	Source      string
+	Destination string
 }

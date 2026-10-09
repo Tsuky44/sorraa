@@ -22,7 +22,7 @@ A completed download has to end up in the library (EF-30), under a name of the u
 
 - A crash at any point leaves the library consistent: no half-written file, no file lost, and the job runs again.
 - The trash grows until it is emptied; it lives inside the root folders, hidden from media servers by its leading dot on most of them.
-- Hard links need the download folder and the library on the same volume, which Docker users must arrange with a single mount; otherwise the import silently costs a copy. The journal says which was done.
+- Hard links need the download folder and the library on the same volume, which Docker users must arrange with a single mount; otherwise the import costs a copy, and the outcome of the import says which was done.
 - The plan being pure, naming and matching are tested without touching a disk.
 - `media_files` is the truth of what is held; a file removed outside sorraa is not noticed until a scan exists (EF-32, EF-34).
 

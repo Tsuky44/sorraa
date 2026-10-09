@@ -1,0 +1,231 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/Tsuky44/sorraa/internal/core"
+	"github.com/Tsuky44/sorraa/internal/store/sqlcgen"
+)
+
+const (
+	// maxPlannedOperations bounds the operations settled at one start.
+	maxPlannedOperations = 10000
+	// maxPathMappings bounds the list of path mappings.
+	maxPathMappings = 500
+)
+
+// PlanFileOperation records a file operation about to run (ADR 0016).
+func (s *Store) PlanFileOperation(ctx context.Context, operation core.FileOperation, at time.Time) (int64, error) {
+	var id int64
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		id, err = sqlcgen.New(tx).InsertFileOperation(ctx, sqlcgen.InsertFileOperationParams{
+			Kind:        string(operation.Kind),
+			Source:      operation.Source,
+			Destination: operation.Destination,
+			PlannedAt:   at.Unix(),
+		})
+		if err != nil {
+			return fmt.Errorf("insert file operation: %w", err)
+		}
+
+		return nil
+	})
+
+	return id, err
+}
+
+// CloseFileOperation records the end of a file operation: done, or failed
+// when failure is not empty.
+func (s *Store) CloseFileOperation(ctx context.Context, id int64, failure string, at time.Time) error {
+	state := "done"
+	if failure != "" {
+		state = "failed"
+	}
+
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		err := sqlcgen.New(tx).CloseFileOperation(ctx, sqlcgen.CloseFileOperationParams{State: state, Error: failure, EndedAt: at.Unix(), ID: id})
+		if err != nil {
+			return fmt.Errorf("close file operation %d: %w", id, err)
+		}
+
+		return nil
+	})
+}
+
+// PlannedFileOperations returns the file operations that never ended.
+func (s *Store) PlannedFileOperations(ctx context.Context) ([]core.FileOperation, error) {
+	rows, err := s.reader().ListPlannedFileOperations(ctx, maxPlannedOperations)
+	if err != nil {
+		return nil, fmt.Errorf("select planned file operations: %w", err)
+	}
+
+	operations := make([]core.FileOperation, 0, len(rows))
+	for _, row := range rows {
+		operations = append(operations, core.FileOperation{
+			ID: row.ID, Kind: core.FileOperationKind(row.Kind), Source: row.Source, Destination: row.Destination,
+		})
+	}
+
+	return operations, nil
+}
+
+// SaveMediaFile records the file a version holds for a unit, in place of
+// the one it held before. It returns core.ErrMediaNotFound when the media,
+// the unit or the version is gone.
+func (s *Store) SaveMediaFile(ctx context.Context, file core.MediaFile) (core.MediaFile, error) {
+	file.ImportedAt = time.Unix(file.ImportedAt.Unix(), 0).UTC()
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		id, err := sqlcgen.New(tx).UpsertMediaFile(ctx, sqlcgen.UpsertMediaFileParams{
+			MediaID:      file.MediaID,
+			UnitID:       file.UnitID,
+			VersionID:    file.VersionID,
+			RootFolderID: file.RootFolderID,
+			Path:         file.Path,
+			Size:         file.Size,
+			Quality:      string(file.Quality),
+			Revision:     int64(file.Revision),
+			Languages:    strings.Join(file.Languages, ","),
+			FormatScore:  int64(file.FormatScore),
+			ReleaseName:  file.ReleaseName,
+			GrabID:       file.GrabID,
+			ImportedAt:   file.ImportedAt.Unix(),
+		})
+		if isForeignKeyViolation(err) {
+			return core.ErrMediaNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("upsert media file: %w", err)
+		}
+		file.ID = id
+
+		return nil
+	})
+	if err != nil {
+		return core.MediaFile{}, err
+	}
+
+	return file, nil
+}
+
+// MediaFilesAt counts the units whose file is at a path of a root folder:
+// more than one for a file that holds several episodes.
+func (s *Store) MediaFilesAt(ctx context.Context, rootFolderID int64, path string) (int, error) {
+	count, err := s.reader().CountMediaFilesAtPath(ctx, sqlcgen.CountMediaFilesAtPathParams{RootFolderID: rootFolderID, Path: path})
+	if err != nil {
+		return 0, fmt.Errorf("count media files at %s: %w", path, err)
+	}
+
+	return int(count), nil
+}
+
+func toMediaFile(row sqlcgen.MediaFile) core.MediaFile {
+	languages := []string{}
+	if row.Languages != "" {
+		languages = strings.Split(row.Languages, ",")
+	}
+
+	return core.MediaFile{
+		ID:           row.ID,
+		MediaID:      row.MediaID,
+		UnitID:       row.UnitID,
+		VersionID:    row.VersionID,
+		RootFolderID: row.RootFolderID,
+		Path:         row.Path,
+		Size:         row.Size,
+		Quality:      core.Quality(row.Quality),
+		Revision:     int(row.Revision),
+		Languages:    languages,
+		FormatScore:  int(row.FormatScore),
+		ReleaseName:  row.ReleaseName,
+		GrabID:       row.GrabID,
+		ImportedAt:   time.Unix(row.ImportedAt, 0).UTC(),
+	}
+}
+
+// CreatePathMapping stores a path mapping. It returns
+// core.ErrPathMappingExists for a remote path the client already maps, and
+// core.ErrDownloadClientNotFound for an unknown client.
+func (s *Store) CreatePathMapping(ctx context.Context, mapping core.PathMapping) (core.PathMapping, error) {
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		id, err := sqlcgen.New(tx).InsertPathMapping(ctx, sqlcgen.InsertPathMappingParams{
+			DownloadClientID: mapping.DownloadClientID, RemotePath: mapping.Remote, LocalPath: mapping.Local,
+		})
+		switch {
+		case isUniqueViolation(err):
+			return core.ErrPathMappingExists
+		case isForeignKeyViolation(err):
+			return core.ErrDownloadClientNotFound
+		case err != nil:
+			return fmt.Errorf("insert path mapping: %w", err)
+		}
+		mapping.ID = id
+
+		return nil
+	})
+	if err != nil {
+		return core.PathMapping{}, err
+	}
+
+	return mapping, nil
+}
+
+// PathMappings returns the path mappings, by client then remote path.
+func (s *Store) PathMappings(ctx context.Context) ([]core.PathMapping, error) {
+	rows, err := s.reader().ListPathMappings(ctx, maxPathMappings)
+	if err != nil {
+		return nil, fmt.Errorf("select path mappings: %w", err)
+	}
+
+	mappings := make([]core.PathMapping, 0, len(rows))
+	for _, row := range rows {
+		mappings = append(mappings, core.PathMapping{ID: row.ID, DownloadClientID: row.DownloadClientID, Remote: row.RemotePath, Local: row.LocalPath})
+	}
+
+	return mappings, nil
+}
+
+// DeletePathMapping forgets a path mapping, or returns
+// core.ErrPathMappingNotFound.
+func (s *Store) DeletePathMapping(ctx context.Context, id int64) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		deleted, err := sqlcgen.New(tx).DeletePathMapping(ctx, id)
+		if err != nil {
+			return fmt.Errorf("delete path mapping %d: %w", id, err)
+		}
+		if deleted == 0 {
+			return core.ErrPathMappingNotFound
+		}
+
+		return nil
+	})
+}
+
+// Setting returns the value stored under key, and whether there is one.
+func (s *Store) Setting(ctx context.Context, key string) (string, bool, error) {
+	value, err := s.reader().GetSetting(ctx, key)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("select setting %s: %w", key, err)
+	}
+
+	return value, true, nil
+}
+
+// SetSetting stores a value under key.
+func (s *Store) SetSetting(ctx context.Context, key, value string) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if err := sqlcgen.New(tx).UpsertSetting(ctx, sqlcgen.UpsertSettingParams{Key: key, Value: value}); err != nil {
+			return fmt.Errorf("upsert setting %s: %w", key, err)
+		}
+
+		return nil
+	})
+}

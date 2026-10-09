@@ -1,0 +1,235 @@
+package api_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/Tsuky44/sorraa/internal/app"
+)
+
+func quote(t *testing.T, text string) string {
+	t.Helper()
+
+	encoded, err := json.Marshal(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return string(encoded)
+}
+
+func TestACompletedDownloadIsImported(t *testing.T) {
+	t.Parallel()
+	srv, _, services := newAPIWithServices(t)
+	indexer := grabIndexer(t)
+	client := newFakeClient(t)
+	ctx := context.Background()
+
+	library, downloads := filepath.Join(t.TempDir(), "library"), filepath.Join(t.TempDir(), "downloads")
+	for _, dir := range []string{library, downloads} {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(downloads, "the.matrix.1999.1080p.bluray.x264-file.mkv"), []byte("the film"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The client is in a container: it calls the downloads /remote.
+	client.contentPath = "/remote/the.matrix.1999.1080p.bluray.x264-file.mkv"
+
+	for _, request := range [][2]string{
+		{"/root-folders", `{"path":` + quote(t, library) + `}`},
+		{"/media", `{"kind":"movie","tmdbId":603,"rootFolderId":1}`},
+		{"/indexers", `{"name":"Tracker","protocol":"torznab","url":"` + indexer.URL + `"}`},
+		{"/download-clients", `{"name":"qBit","kind":"qbittorrent","url":"` + client.URL + `","username":"admin","password":"` + clientPassword + `"}`},
+	} {
+		if resp, body := call(t, srv, http.MethodPost, "/api/v1"+request[0], request[1]); resp.StatusCode != http.StatusCreated {
+			t.Fatalf("POST %s: status %d, body %v", request[0], resp.StatusCode, body)
+		}
+	}
+	ids := searchIDs(t, srv)
+	if resp, grab := call(t, srv, http.MethodPost, "/api/v1/grabs", `{"releaseId":"`+ids["FILE"]+`"}`); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("grab: status %d, body %v", resp.StatusCode, grab)
+	}
+	if resp, problem := call(t, srv, http.MethodPost, "/api/v1/grabs/1/import", ""); resp.StatusCode != http.StatusConflict || problem["code"] != "grab_not_importable" {
+		t.Errorf("import before the download completed: status %d, body %v; want 409 grab_not_importable", resp.StatusCode, problem)
+	}
+
+	// What the service does every few seconds: ask the client.
+	grabs, isGrabs := services.Grabs.(*app.Grabs)
+	if !isGrabs {
+		t.Fatal("the grab use cases are not *app.Grabs")
+	}
+	if err := grabs.Track(ctx); err != nil {
+		t.Fatalf("Track() error = %v", err)
+	}
+
+	// Without a mapping sorraa looks for /remote on its own disk.
+	resp, failed := call(t, srv, http.MethodPost, "/api/v1/grabs/1/import", "")
+	failedGrab, _ := failed["grab"].(map[string]any)
+	message, _ := failedGrab["message"].(string)
+	if resp.StatusCode != http.StatusOK || failedGrab["status"] != "import_failed" || !strings.Contains(message, "path mapping") {
+		t.Fatalf("import without mapping: status %d, body %v; want it failed, pointing at the path mappings", resp.StatusCode, failed)
+	}
+
+	resp, mapping := call(t, srv, http.MethodPost, "/api/v1/path-mappings", `{"downloadClientId":1,"remotePath":"/remote/","localPath":`+quote(t, downloads)+`}`)
+	wantMapping := map[string]any{"id": 1.0, "downloadClientId": 1.0, "remotePath": "/remote", "localPath": downloads}
+	if resp.StatusCode != http.StatusCreated || !reflect.DeepEqual(mapping, wantMapping) {
+		t.Fatalf("POST path mapping: status %d, body %v\nwant %v", resp.StatusCode, mapping, wantMapping)
+	}
+
+	const name = "The Matrix (1999)/The Matrix (1999) Bluray-1080p.mkv"
+	resp, imported := call(t, srv, http.MethodPost, "/api/v1/grabs/1/import", "")
+	importedGrab, _ := imported["grab"].(map[string]any)
+	files, _ := imported["imported"].([]any)
+	if resp.StatusCode != http.StatusOK || importedGrab["status"] != "imported" || importedGrab["message"] != nil || len(files) != 1 {
+		t.Fatalf("import: status %d, body %v; want the grab imported with one file", resp.StatusCode, imported)
+	}
+	if file, _ := files[0].(map[string]any); file["path"] != name || !reflect.DeepEqual(file["unitIds"], []any{1.0}) {
+		t.Errorf("imported file = %v, want %q for the film", files[0], name)
+	}
+	if content, err := os.ReadFile(filepath.Join(library, filepath.FromSlash(name))); err != nil || string(content) != "the film" {
+		t.Errorf("the library holds %q, %v; want the film under its name", content, err)
+	}
+
+	// The media says what it holds, and the film is downloaded.
+	_, media := call(t, srv, http.MethodGet, "/api/v1/media/1", "")
+	held, _ := media["files"].([]any)
+	unit, _ := media["units"].([]any)[0].(map[string]any)
+	wantFile := map[string]any{
+		"unitId": 1.0, "versionId": 1.0, "path": name, "size": 8.0, "quality": "bluray-1080p",
+		"releaseName": "The.Matrix.1999.1080p.BluRay.x264-FILE", "importedAt": "2026-10-09T10:00:00Z",
+	}
+	if len(held) != 1 || !reflect.DeepEqual(held[0], wantFile) || unit["status"] != "downloaded" {
+		t.Errorf("media: files %v, status %v\nwant %v and downloaded", held, unit["status"], wantFile)
+	}
+
+	// A search now weighs releases against that file: the same quality is
+	// no upgrade.
+	_, search := call(t, srv, http.MethodPost, "/api/v1/media/1/release-searches", "")
+	for _, item := range search["releases"].([]any) {
+		found, _ := item.(map[string]any)
+		if got := reasons(found); len(got) == 0 {
+			t.Errorf("release %v is accepted although a file of the same quality is held", found["name"])
+		}
+	}
+
+	if resp, problem := call(t, srv, http.MethodPost, "/api/v1/grabs/1/import", ""); resp.StatusCode != http.StatusConflict || problem["code"] != "grab_not_importable" {
+		t.Errorf("import again: status %d, body %v; want 409 grab_not_importable", resp.StatusCode, problem)
+	}
+
+	tests := []struct {
+		name       string
+		method     string
+		path       string
+		body       string
+		wantStatus int
+		wantCode   string
+	}{
+		{"an unknown grab to import", http.MethodPost, "/grabs/42/import", "", http.StatusNotFound, "grab_not_found"},
+		{"a remote path already mapped", http.MethodPost, "/path-mappings", `{"downloadClientId":1,"remotePath":"/remote","localPath":"/other"}`, http.StatusConflict, "path_mapping_exists"},
+		{"a mapping for an unknown client", http.MethodPost, "/path-mappings", `{"downloadClientId":42,"remotePath":"/a","localPath":"/b"}`, http.StatusNotFound, "download_client_not_found"},
+		{"a relative path", http.MethodPost, "/path-mappings", `{"downloadClientId":1,"remotePath":"downloads","localPath":"/b"}`, http.StatusBadRequest, "invalid_request"},
+		{"an unknown mapping to remove", http.MethodDelete, "/path-mappings/42", "", http.StatusNotFound, "path_mapping_not_found"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			resp, problem := call(t, srv, tt.method, "/api/v1"+tt.path, tt.body)
+			if resp.StatusCode != tt.wantStatus || problem["code"] != tt.wantCode {
+				t.Errorf("status %d, body %v; want %d %s", resp.StatusCode, problem, tt.wantStatus, tt.wantCode)
+			}
+		})
+	}
+}
+
+func TestPathMappingsAreListedAndRemoved(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	if resp, created := call(t, srv, http.MethodPost, "/api/v1/download-clients", `{"name":"qBit","kind":"qbittorrent","url":"http://127.0.0.1:1"}`); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("POST client: status %d, body %v", resp.StatusCode, created)
+	}
+	for _, body := range []string{
+		`{"downloadClientId":1,"remotePath":"/downloads/series","localPath":"E:\\Series"}`,
+		`{"downloadClientId":1,"remotePath":"/downloads","localPath":"D:\\Torrents\\"}`,
+	} {
+		if resp, created := call(t, srv, http.MethodPost, "/api/v1/path-mappings", body); resp.StatusCode != http.StatusCreated {
+			t.Fatalf("POST mapping: status %d, body %v", resp.StatusCode, created)
+		}
+	}
+	_, list := call(t, srv, http.MethodGet, "/api/v1/path-mappings", "")
+	want := []any{
+		map[string]any{"id": 2.0, "downloadClientId": 1.0, "remotePath": "/downloads", "localPath": `D:\Torrents`},
+		map[string]any{"id": 1.0, "downloadClientId": 1.0, "remotePath": "/downloads/series", "localPath": `E:\Series`},
+	}
+	if !reflect.DeepEqual(list["items"], want) {
+		t.Errorf("GET = %v\nwant %v", list["items"], want)
+	}
+	if code := status(t, srv, http.MethodDelete, "/api/v1/path-mappings/2"); code != http.StatusNoContent {
+		t.Errorf("DELETE: status %d, want 204", code)
+	}
+	if _, list := call(t, srv, http.MethodGet, "/api/v1/path-mappings", ""); len(list["items"].([]any)) != 1 {
+		t.Errorf("GET after the removal = %v, want one mapping", list["items"])
+	}
+}
+
+func TestImportSettings(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	_, defaults := call(t, srv, http.MethodGet, "/api/v1/settings/import", "")
+	wantNaming := map[string]any{
+		"movieFolder": "{title} ({year})", "movieFile": "{title} ({year}) {quality}", "seriesFolder": "{title} ({year})",
+		"seasonFolder": "Season {season:00}", "episodeFile": "{title} - S{season:00}E{episode:00} - {episode_title} {quality}",
+	}
+	wantExamples := map[string]any{
+		"movie":        "The Matrix (1999)/The Matrix (1999) Bluray-1080p.mkv",
+		"episode":      "Breaking Bad (2008)/Season 02/Breaking Bad - S02E12 - Phoenix WEB-DL-1080p.mkv",
+		"multiEpisode": "Breaking Bad (2008)/Season 02/Breaking Bad - S02E12-E13 - Phoenix + ABQ WEB-DL-1080p.mkv",
+	}
+	if defaults["mode"] != "hardlink" || !reflect.DeepEqual(defaults["naming"], wantNaming) || !reflect.DeepEqual(defaults["examples"], wantExamples) {
+		t.Fatalf("GET = %v\nwant hard links, %v and %v", defaults, wantNaming, wantExamples)
+	}
+
+	const templates = `{"movieFolder":"{title}","movieFile":"{title}.{year}.{quality}-{group}","seriesFolder":"{title}","seasonFolder":"S{season:00}","episodeFile":"{title}.S{season:00}E{episode:00}"}`
+	resp, changed := call(t, srv, http.MethodPut, "/api/v1/settings/import", `{"mode":"copy","naming":`+templates+`}`)
+	examples, _ := changed["examples"].(map[string]any)
+	if resp.StatusCode != http.StatusOK || changed["mode"] != "copy" || examples["movie"] != "The Matrix/The Matrix.1999.Bluray-1080p-GROUP.mkv" ||
+		examples["episode"] != "Breaking Bad/S02/Breaking Bad.S02E12.mkv" {
+		t.Errorf("PUT: status %d, body %v; want the copy mode and the examples of the new templates", resp.StatusCode, changed)
+	}
+	if _, read := call(t, srv, http.MethodGet, "/api/v1/settings/import", ""); !reflect.DeepEqual(read, changed) {
+		t.Errorf("GET after the change = %v, want %v", read, changed)
+	}
+
+	// A preview saves nothing.
+	resp, preview := call(t, srv, http.MethodPost, "/api/v1/naming-previews", strings.Replace(templates, `"{title}.{year}.{quality}-{group}"`, `"{title} [{edition}]"`, 1))
+	if resp.StatusCode != http.StatusOK || preview["movie"] != "The Matrix/The Matrix [remastered].mkv" {
+		t.Errorf("preview: status %d, body %v; want the film under the previewed template", resp.StatusCode, preview)
+	}
+	if _, read := call(t, srv, http.MethodGet, "/api/v1/settings/import", ""); !reflect.DeepEqual(read, changed) {
+		t.Errorf("GET after a preview = %v, want the settings unchanged", read)
+	}
+
+	for name, body := range map[string]string{
+		"an unknown mode":               `{"mode":"symlink","naming":` + templates + `}`,
+		"an unknown token":              `{"mode":"copy","naming":` + strings.Replace(templates, "{group}", "{resolution}", 1) + `}`,
+		"an episode without number":     `{"mode":"copy","naming":` + strings.Replace(templates, "E{episode:00}", "", 1) + `}`,
+		"a folder that leaves its root": `{"mode":"copy","naming":` + strings.Replace(templates, `"movieFolder":"{title}"`, `"movieFolder":"../{title}"`, 1) + `}`,
+	} {
+		if resp, problem := call(t, srv, http.MethodPut, "/api/v1/settings/import", body); resp.StatusCode != http.StatusBadRequest || problem["code"] != "invalid_request" {
+			t.Errorf("PUT %s: status %d, body %v; want 400 invalid_request", name, resp.StatusCode, problem)
+		}
+	}
+	if resp, problem := call(t, srv, http.MethodPost, "/api/v1/naming-previews", strings.Replace(templates, "{group}", "{nope}", 1)); resp.StatusCode != http.StatusBadRequest || problem["code"] != "invalid_request" {
+		t.Errorf("preview of an unknown token: status %d, body %v; want 400", resp.StatusCode, problem)
+	}
+}

@@ -11,6 +11,11 @@ export type DownloadClientDraft = components['schemas']['DownloadClientDraft']
 export type DownloadClientTest = components['schemas']['DownloadClientTest']
 export type FoundRelease = components['schemas']['FoundRelease']
 export type Grab = components['schemas']['Grab']
+export type ImportResult = components['schemas']['ImportResult']
+export type ImportSettings = components['schemas']['ImportSettings']
+export type NamingExamples = components['schemas']['NamingExamples']
+export type NamingTemplates = components['schemas']['NamingTemplates']
+export type PathMapping = components['schemas']['PathMapping']
 export type Health = components['schemas']['Health']
 export type Indexer = components['schemas']['Indexer']
 export type IndexerAnswer = components['schemas']['IndexerAnswer']
@@ -208,6 +213,17 @@ export async function setVersionQualityProfile(change: {
   return data
 }
 
+/** Keeps a version of a media in a root folder: what is imported for it from now on goes there. */
+export async function setVersionRootFolder(change: { mediaId: number; versionId: number; rootFolderId: number }): Promise<Media> {
+  const { data, error } = await api.PUT('/media/{mediaId}/versions/{versionId}/root-folder', {
+    params: { path: { mediaId: change.mediaId, versionId: change.versionId } },
+    body: { rootFolderId: change.rootFolderId },
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
 /** Reads a release name and decides whether a profile would take it; nothing is stored. */
 export async function evaluateRelease(request: components['schemas']['ReleaseEvaluationRequest']): Promise<ReleaseEvaluation> {
   const { data, error } = await api.POST('/release-evaluations', { body: request })
@@ -369,5 +385,54 @@ export async function listBlockedReleases(): Promise<BlockedRelease[]> {
 
 export async function unblockRelease(blockedReleaseId: number): Promise<void> {
   const { error } = await api.DELETE('/blocked-releases/{blockedReleaseId}', { params: { path: { blockedReleaseId } } })
+  if (error) throw new ApiError(error)
+}
+
+/** Brings a completed download into the library; an import that cannot be done is an outcome, said on the grab. */
+export async function importGrab(grabId: number): Promise<ImportResult> {
+  const { data, error } = await api.POST('/grabs/{grabId}/import', { params: { path: { grabId } } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function getImportSettings(): Promise<ImportSettings> {
+  const { data, error } = await api.GET('/settings/import')
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function setImportSettings(settings: components['schemas']['ImportSettingsDraft']): Promise<ImportSettings> {
+  const { data, error } = await api.PUT('/settings/import', { body: settings })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** What naming templates give on a film and on episodes; nothing is saved. */
+export async function previewNaming(naming: NamingTemplates): Promise<NamingExamples> {
+  const { data, error } = await api.POST('/naming-previews', { body: naming })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function listPathMappings(): Promise<PathMapping[]> {
+  const { data, error } = await api.GET('/path-mappings')
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+export async function addPathMapping(draft: components['schemas']['PathMappingDraft']): Promise<PathMapping> {
+  const { data, error } = await api.POST('/path-mappings', { body: draft })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function removePathMapping(pathMappingId: number): Promise<void> {
+  const { error } = await api.DELETE('/path-mappings/{pathMappingId}', { params: { path: { pathMappingId } } })
   if (error) throw new ApiError(error)
 }

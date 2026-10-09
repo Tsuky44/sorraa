@@ -120,6 +120,15 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	grabs := app.NewGrabs(releases, indexerClient, downloadClients, db, db, time.Now, logger)
 	runner.Every(app.JobTrackDownloads, app.TrackInterval, grabs.TrackJob)
 	runner.Handle(app.JobRetryGrab, grabs.RetryJob)
+
+	files := fileops.New(db, time.Now)
+	// What a stop of the service interrupted is settled before anything
+	// touches the library again (ADR 0016).
+	if err := files.Recover(ctx); err != nil {
+		return err
+	}
+	importer := app.NewImporter(db, db, library, db, db, files, time.Now, logger)
+	runner.Handle(app.JobImportGrab, importer.ImportJob)
 	services := api.Services{
 		Library:     library,
 		Refresher:   refresher,
@@ -133,6 +142,8 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		DownloadClients: downloadClients,
 		Grabs:           grabs,
 		Blocklist:       app.NewBlocklist(db),
+		Importer:        importer,
+		PathMappings:    app.NewPathMappings(db),
 	}
 
 	mux := http.NewServeMux()

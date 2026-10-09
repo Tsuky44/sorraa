@@ -91,6 +91,16 @@ func newAPI(t *testing.T) *httptest.Server {
 func newAPIWithSource(t *testing.T) (*httptest.Server, metadata) {
 	t.Helper()
 
+	srv, source, _ := newAPIWithServices(t)
+
+	return srv, source
+}
+
+// newAPIWithServices is newAPIWithSource, with the use cases behind the
+// API: for what the service does by itself, in the background.
+func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services) {
+	t.Helper()
+
 	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "sorraa.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -128,6 +138,8 @@ func newAPIWithSource(t *testing.T) (*httptest.Server, metadata) {
 		DownloadClients: downloadClients,
 		Grabs:           app.NewGrabs(releases, newznab.New(nil), downloadClients, db, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		Blocklist:       app.NewBlocklist(db),
+		Importer:        app.NewImporter(db, db, library, db, db, fileops.New(db, clock), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
+		PathMappings:    app.NewPathMappings(db),
 	}
 
 	srv := httptest.NewServer(api.NewHandler(services, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))
@@ -138,7 +150,7 @@ func newAPIWithSource(t *testing.T) (*httptest.Server, metadata) {
 		}
 	})
 
-	return srv, source
+	return srv, source, services
 }
 
 // answer is what a test looks at in a response.

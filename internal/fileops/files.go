@@ -1,0 +1,338 @@
+package fileops
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Tsuky44/sorraa/internal/core"
+)
+
+// partialSuffix ends the name a copy is written under until it is whole.
+const partialSuffix = ".sorraa-partial"
+
+// TrashFolder is the folder, at the root of a root folder, replaced files
+// are moved to (ADR 0016).
+const TrashFolder = ".sorraa-trash"
+
+// copyChunk is how much is copied between two looks at the context.
+const copyChunk = 4 << 20
+
+// ErrDestinationExists reports a destination that already holds another
+// file: nothing is ever overwritten.
+var ErrDestinationExists = errors.New("destination already holds another file")
+
+// ErrOutsideRoot reports a destination that is not inside the folder it
+// was meant for.
+var ErrOutsideRoot = errors.New("destination outside its root folder")
+
+// Journal is the port to where operations are written before they run
+// (NF-03, ADR 0016).
+type Journal interface {
+	// PlanFileOperation records an operation about to run and returns its
+	// identifier.
+	PlanFileOperation(ctx context.Context, operation core.FileOperation, at time.Time) (int64, error)
+	// CloseFileOperation records the end of an operation: done, or failed
+	// when failure is not empty.
+	CloseFileOperation(ctx context.Context, id int64, failure string, at time.Time) error
+	// PlannedFileOperations returns the operations that never ended.
+	PlannedFileOperations(ctx context.Context) ([]core.FileOperation, error)
+}
+
+// Files moves, links, copies and trashes the files of the library. Every
+// operation is journaled before it runs and is atomic at its destination:
+// a file of the library is whole or absent.
+type Files struct {
+	journal Journal
+	now     func() time.Time
+}
+
+// New returns the file operations, journaled in journal.
+func New(journal Journal, now func() time.Time) *Files {
+	return &Files{journal: journal, now: now}
+}
+
+// Place brings the file source into root, at the relative path given with
+// slashes, the way mode says. It returns how it was done: a hard link that
+// is not possible (another volume) is done as a copy.
+//
+// Placing a file that is already there is done. A destination that holds
+// another file is never overwritten: ErrDestinationExists.
+func (f *Files) Place(ctx context.Context, mode core.ImportMode, source, root, relative string) (core.FileOperationKind, error) {
+	destination, err := within(root, relative)
+	if err != nil {
+		return "", err
+	}
+	if same, err := sameContent(source, destination); err != nil {
+		return "", err
+	} else if same {
+		return kindOf(mode), nil
+	}
+
+	kind := kindOf(mode)
+	err = f.journaled(ctx, core.FileOperation{Kind: kind, Source: source, Destination: destination}, func() error {
+		if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil { //nolint:gosec // media servers read the library under other users
+			return fmt.Errorf("create folder: %w", err)
+		}
+		switch mode {
+		case core.ImportHardlink:
+			if os.Link(source, destination) == nil {
+				return nil
+			}
+			// Another volume, or a file system without hard links.
+			kind = core.FileOperationCopy
+
+			return copyFile(ctx, source, destination)
+		case core.ImportMove:
+			if os.Rename(source, destination) == nil {
+				return nil
+			}
+			// Another volume: the file is copied whole, then the
+			// original goes.
+			if err := copyFile(ctx, source, destination); err != nil {
+				return err
+			}
+
+			return os.Remove(source)
+		default:
+			return copyFile(ctx, source, destination)
+		}
+	})
+	if err != nil {
+		return "", fmt.Errorf("place %s: %w", relative, err)
+	}
+
+	return kind, nil
+}
+
+// Trash moves the file at the relative path of root into the trash of
+// that root folder, and returns where it is now, relative to root. A file
+// that is not there is nothing to trash: "" is returned.
+func (f *Files) Trash(ctx context.Context, root, relative string) (string, error) {
+	source, err := within(root, relative)
+	if err != nil {
+		return "", err
+	}
+	if _, err := os.Stat(source); errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	} else if err != nil {
+		return "", fmt.Errorf("trash %s: %w", relative, err)
+	}
+
+	day := f.now().UTC().Format("2006-01-02")
+	base := filepath.Base(source)
+	trashed := TrashFolder + "/" + day + "/" + base
+	// A file of the same name trashed the same day keeps its own place.
+	for n := 1; ; n++ {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(trashed))); errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		trashed = TrashFolder + "/" + day + "/" + strconv.Itoa(n) + "-" + base
+	}
+	destination := filepath.Join(root, filepath.FromSlash(trashed))
+
+	err = f.journaled(ctx, core.FileOperation{Kind: core.FileOperationTrash, Source: source, Destination: destination}, func() error {
+		if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil { //nolint:gosec // as the library
+			return fmt.Errorf("create folder: %w", err)
+		}
+
+		return os.Rename(source, destination)
+	})
+	if err != nil {
+		return "", fmt.Errorf("trash %s: %w", relative, err)
+	}
+
+	return trashed, nil
+}
+
+// Recover settles the operations a stop of the service interrupted: what
+// they left half-written is removed and they are closed as failed. What
+// planned them runs again.
+func (f *Files) Recover(ctx context.Context) error {
+	planned, err := f.journal.PlannedFileOperations(ctx)
+	if err != nil {
+		return fmt.Errorf("recover file operations: %w", err)
+	}
+	for _, operation := range planned {
+		if err := os.Remove(operation.Destination + partialSuffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("recover file operation %d: %w", operation.ID, err)
+		}
+		if err := f.journal.CloseFileOperation(ctx, operation.ID, "interrupted by a stop of the service", f.now()); err != nil {
+			return fmt.Errorf("recover file operation %d: %w", operation.ID, err)
+		}
+	}
+
+	return nil
+}
+
+// maxEntries bounds the files listed under one path.
+const maxEntries = 10000
+
+// List returns the files at path: the file itself, or every file under the
+// folder. It returns an error wrapping fs.ErrNotExist when nothing is
+// there.
+func (f *Files) List(path string) ([]core.DownloadedFile, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("list files: %w", err)
+	}
+	if !info.IsDir() {
+		return []core.DownloadedFile{{Path: info.Name(), Source: path, Size: info.Size()}}, nil
+	}
+
+	var entries []core.DownloadedFile
+	err = filepath.WalkDir(path, func(file string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		relative, err := filepath.Rel(path, file)
+		if err != nil {
+			return err
+		}
+		entries = append(entries, core.DownloadedFile{Path: filepath.ToSlash(relative), Source: file, Size: info.Size()})
+		if len(entries) > maxEntries {
+			return fmt.Errorf("more than %d files", maxEntries)
+		}
+
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list files: %w", err)
+	}
+
+	return entries, nil
+}
+
+// journaled writes an operation in the journal, runs it, and writes how it
+// ended.
+func (f *Files) journaled(ctx context.Context, operation core.FileOperation, run func() error) error {
+	id, err := f.journal.PlanFileOperation(ctx, operation, f.now())
+	if err != nil {
+		return fmt.Errorf("journal: %w", err)
+	}
+
+	failure := ""
+	runErr := run()
+	if runErr != nil {
+		failure = runErr.Error()
+	}
+	// The end is written even when the service is stopping.
+	if err := f.journal.CloseFileOperation(context.WithoutCancel(ctx), id, failure, f.now()); err != nil {
+		return errors.Join(runErr, fmt.Errorf("journal: %w", err))
+	}
+
+	return runErr
+}
+
+func kindOf(mode core.ImportMode) core.FileOperationKind {
+	switch mode {
+	case core.ImportHardlink:
+		return core.FileOperationLink
+	case core.ImportMove:
+		return core.FileOperationMove
+	default:
+		return core.FileOperationCopy
+	}
+}
+
+// within returns the path of relative, given with slashes, inside root. It
+// refuses whatever would climb out of root.
+func within(root, relative string) (string, error) {
+	if root == "" || !filepath.IsAbs(root) {
+		return "", fmt.Errorf("%w: the root folder is not an absolute path", ErrOutsideRoot)
+	}
+	local := filepath.FromSlash(relative)
+	if relative == "" || !filepath.IsLocal(local) {
+		return "", fmt.Errorf("%w: %q", ErrOutsideRoot, relative)
+	}
+
+	return filepath.Join(root, local), nil
+}
+
+// sameContent tells whether destination already is source: the same file
+// (a hard link made earlier), or a file of the same size (a copy made
+// earlier). A destination that is another file is ErrDestinationExists.
+func sameContent(source, destination string) (bool, error) {
+	there, err := os.Stat(destination)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("look at the destination: %w", err)
+	}
+	from, err := os.Stat(source)
+	if errors.Is(err, fs.ErrNotExist) {
+		// Moved earlier: the destination is all there is.
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("look at the source: %w", err)
+	}
+	if os.SameFile(from, there) || from.Size() == there.Size() && !there.IsDir() {
+		return true, nil
+	}
+
+	return false, ErrDestinationExists
+}
+
+// copyFile copies source beside destination under a temporary name, then
+// renames it: destination is whole or absent.
+func copyFile(ctx context.Context, source, destination string) (err error) {
+	in, err := os.Open(source) //nolint:gosec // the path of a download, given by the import
+	if err != nil {
+		return fmt.Errorf("open source: %w", err)
+	}
+	defer func() { _ = in.Close() }()
+
+	partial := destination + partialSuffix
+	out, err := os.OpenFile(partial, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644) //nolint:gosec // as the library
+	if err != nil {
+		return fmt.Errorf("create destination: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = out.Close()
+			_ = os.Remove(partial)
+		}
+	}()
+
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		_, err := io.CopyN(out, in, copyChunk)
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("copy: %w", err)
+		}
+	}
+	if err := out.Sync(); err != nil {
+		return fmt.Errorf("flush destination: %w", err)
+	}
+	if err := out.Close(); err != nil {
+		return fmt.Errorf("close destination: %w", err)
+	}
+	if err := os.Rename(partial, destination); err != nil {
+		return fmt.Errorf("finish copy: %w", err)
+	}
+
+	return nil
+}
+
+// IsPartial tells a file a copy left half-written.
+func IsPartial(name string) bool {
+	return strings.HasSuffix(name, partialSuffix)
+}

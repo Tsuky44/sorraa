@@ -1,0 +1,71 @@
+-- name: InsertFileOperation :one
+INSERT INTO file_operations (kind, source, destination, planned_at)
+VALUES (?, ?, ?, ?)
+RETURNING id;
+
+-- name: CloseFileOperation :exec
+UPDATE file_operations
+SET state = ?, error = ?, ended_at = ?
+WHERE id = ?;
+
+-- name: ListPlannedFileOperations :many
+SELECT id, kind, source, destination
+FROM file_operations
+WHERE state = 'planned'
+ORDER BY id
+LIMIT sqlc.arg(page_size);
+
+-- name: UpsertMediaFile :one
+INSERT INTO media_files (
+    media_id, unit_id, version_id, root_folder_id, path, size, quality, revision, languages, format_score,
+    release_name, grab_id, imported_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (unit_id, version_id) DO UPDATE SET
+    root_folder_id = excluded.root_folder_id,
+    path = excluded.path,
+    size = excluded.size,
+    quality = excluded.quality,
+    revision = excluded.revision,
+    languages = excluded.languages,
+    format_score = excluded.format_score,
+    release_name = excluded.release_name,
+    grab_id = excluded.grab_id,
+    imported_at = excluded.imported_at
+RETURNING id;
+
+-- name: ListMediaFilesByMedia :many
+SELECT *
+FROM media_files
+WHERE media_id = ?
+ORDER BY unit_id, version_id;
+
+-- name: CountMediaFilesAtPath :one
+SELECT count(*)
+FROM media_files
+WHERE root_folder_id = ? AND path = ?;
+
+-- name: InsertPathMapping :one
+INSERT INTO path_mappings (download_client_id, remote_path, local_path)
+VALUES (?, ?, ?)
+RETURNING id;
+
+-- name: ListPathMappings :many
+SELECT *
+FROM path_mappings
+ORDER BY download_client_id, remote_path
+LIMIT sqlc.arg(page_size);
+
+-- name: DeletePathMapping :execrows
+DELETE FROM path_mappings
+WHERE id = ?;
+
+-- name: GetSetting :one
+SELECT value
+FROM settings
+WHERE key = ?;
+
+-- name: UpsertSetting :exec
+INSERT INTO settings (key, value)
+VALUES (?, ?)
+ON CONFLICT (key) DO UPDATE SET value = excluded.value;

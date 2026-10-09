@@ -121,6 +121,23 @@ func (f *fakeStore) SetUnitsMonitored(_ context.Context, mediaID int64, unitIDs 
 	return core.ErrMediaNotFound
 }
 
+func (f *fakeStore) SetVersionRootFolder(_ context.Context, mediaID, versionID, rootFolderID int64) error {
+	for i := range f.media {
+		if f.media[i].ID != mediaID {
+			continue
+		}
+		for j := range f.media[i].Versions {
+			if f.media[i].Versions[j].ID == versionID {
+				f.media[i].Versions[j].RootFolderID = rootFolderID
+			}
+		}
+
+		return nil
+	}
+
+	return core.ErrMediaNotFound
+}
+
 func (f *fakeStore) SetVersionQualityProfile(_ context.Context, mediaID, versionID, profileID int64) error {
 	for i := range f.media {
 		if f.media[i].ID != mediaID {

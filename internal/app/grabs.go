@@ -285,6 +285,11 @@ func (g *Grabs) trackClient(ctx context.Context, clientID int64, grabs []core.Gr
 				return err
 			}
 		}
+		if followed.Status == core.GrabCompleted {
+			if err := g.queue.EnqueueJob(ctx, JobImportGrab, strconv.FormatInt(grab.ID, 10), now); err != nil {
+				return fmt.Errorf("queue the import of grab %d: %w", grab.ID, err)
+			}
+		}
 	}
 
 	return nil

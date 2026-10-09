@@ -77,6 +77,14 @@ var (
 	// ErrBlockedReleaseNotFound reports a release that is not on the
 	// blocklist.
 	ErrBlockedReleaseNotFound = errors.New("blocked release not found")
+	// ErrPathMappingNotFound reports a path mapping that does not exist.
+	ErrPathMappingNotFound = errors.New("path mapping not found")
+	// ErrPathMappingExists reports a remote path a download client already
+	// maps.
+	ErrPathMappingExists = errors.New("remote path already mapped for this download client")
+	// ErrGrabNotImportable reports a grab there is nothing to import of:
+	// its download is not complete, or was imported already.
+	ErrGrabNotImportable = errors.New("grab cannot be imported")
 	// ErrVersionNotFound reports a version that its media does not have.
 	ErrVersionNotFound = errors.New("version not found")
 	// ErrQualityProfileExists reports a name another quality profile has.

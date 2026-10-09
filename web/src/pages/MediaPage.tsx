@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router'
 import {
   type Media,
   type MetadataChange,
+  type RootFolder,
   type Unit,
   type Version,
   getMedia,
@@ -14,6 +15,7 @@ import {
   setMediaMonitored,
   setUnitMonitored,
   setVersionQualityProfile,
+  setVersionRootFolder,
 } from '../api/client'
 import { formatDate, plural, t } from '../i18n'
 import { languageName } from '../languages'
@@ -22,6 +24,7 @@ import { Page } from '../layout/Layout'
 import { MonitorToggle } from '../layout/Monitored'
 import { Poster } from '../layout/Poster'
 import { type Season, countChanges, seasonsOf } from '../library'
+import { formatSize } from '../search'
 import { LIBRARY } from './LibraryPage'
 import { problemText } from './problem'
 import { QUALITY_PROFILES } from './QualityProfilesSection'
@@ -30,6 +33,9 @@ import { ROOT_FOLDERS } from './SettingsPage'
 
 /** Asks for a version to use a quality profile of its own, or the default one. */
 type SetProfile = (version: Version, qualityProfileId: number | undefined) => void
+
+/** Asks for a version to be kept in a root folder. */
+type SetFolder = (version: Version, rootFolderId: number) => void
 
 /** Asks for a unit of the media on screen to be monitored or not. */
 type MonitorUnit = (unit: Unit, monitored: boolean) => void
@@ -49,7 +55,8 @@ export function MediaPage() {
   const monitorUnit = useMutation({ mutationFn: setUnitMonitored, onSuccess })
   const refresh = useMutation({ mutationFn: refreshMedia, onSuccess: refreshed => onSuccess(refreshed.media) })
   const setProfile = useMutation({ mutationFn: setVersionQualityProfile, onSuccess })
-  const failure = monitorMedia.error ?? monitorUnit.error ?? refresh.error ?? setProfile.error
+  const setFolder = useMutation({ mutationFn: setVersionRootFolder, onSuccess })
+  const failure = monitorMedia.error ?? monitorUnit.error ?? refresh.error ?? setProfile.error ?? setFolder.error
 
   const back = (
     <Link to="/" className="back">
@@ -99,6 +106,7 @@ export function MediaPage() {
         onMonitor={monitored => monitorMedia.mutate({ mediaId, monitored })}
         onMonitorUnit={onMonitorUnit}
         onProfile={(version, qualityProfileId) => setProfile.mutate({ mediaId, versionId: version.id, qualityProfileId })}
+        onFolder={(version, rootFolderId) => setFolder.mutate({ mediaId, versionId: version.id, rootFolderId })}
       />
       {media.data.kind === 'series' && <Seasons seasons={seasonsOf(media.data.units)} onMonitorUnit={onMonitorUnit} />}
       <ReleaseSearchPanel key={media.data.id} media={media.data} />
@@ -111,16 +119,16 @@ function Summary({
   onMonitor,
   onMonitorUnit,
   onProfile,
+  onFolder,
 }: {
   media: Media
   onMonitor: (monitored: boolean) => void
   onMonitorUnit: MonitorUnit
   onProfile: SetProfile
+  onFolder: SetFolder
 }) {
   const film = media.units.find(unit => unit.kind === 'movie')
   const folders = useQuery({ queryKey: ROOT_FOLDERS, queryFn: listRootFolders })
-  const folderOf = (rootFolderId: number | undefined) =>
-    folders.data?.find(folder => folder.id === rootFolderId)?.path ?? t('media.folder.none')
   const facts = [t(`library.kind.${media.kind}`), String(media.year ?? t('library.year.unknown'))]
   if (media.originalTitle !== '' && media.originalTitle !== media.title) facts.push(media.originalTitle)
 
@@ -146,12 +154,17 @@ function Summary({
                 />
                 <Status unit={film} />
               </dd>
+              {media.files
+                ?.filter(file => file.unitId === film.id)
+                .map(file => (
+                  <FileLine key={`${file.unitId}-${file.versionId}`} path={file.path} size={file.size} />
+                ))}
             </>
           )}
           <dt>{t('media.versions')}</dt>
           <dd>
             {media.versions.map(version => (
-              <VersionLine key={version.id} version={version} folder={folderOf(version.rootFolderId)} onProfile={onProfile} />
+              <VersionLine key={version.id} version={version} folders={folders.data ?? []} onProfile={onProfile} onFolder={onFolder} />
             ))}
           </dd>
           {media.originalLanguage !== undefined && (
@@ -171,9 +184,20 @@ function Summary({
 }
 
 /** One version of the media: its name, where it is kept and its quality profile. */
-function VersionLine({ version, folder, onProfile }: { version: Version; folder: string; onProfile: SetProfile }) {
+function VersionLine({
+  version,
+  folders,
+  onProfile,
+  onFolder,
+}: {
+  version: Version
+  folders: readonly RootFolder[]
+  onProfile: SetProfile
+  onFolder: SetFolder
+}) {
   const profiles = useQuery({ queryKey: QUALITY_PROFILES, queryFn: listQualityProfiles })
   const profileId = useId()
+  const folderId = useId()
   // Without a profile of its own, the version follows the default of its kind.
   const followed =
     version.qualityProfileId === undefined
@@ -182,9 +206,24 @@ function VersionLine({ version, folder, onProfile }: { version: Version; folder:
 
   return (
     <span className="version">
-      <span>
-        {version.name} <span className="meta path">{folder}</span>
-      </span>
+      <span>{version.name}</span>
+      <label htmlFor={folderId} className="visually-hidden">
+        {`${t('media.folder')} : ${version.name}`}
+      </label>
+      <select
+        id={folderId}
+        value={version.rootFolderId ?? ''}
+        onChange={event => {
+          if (event.target.value !== '') onFolder(version, Number(event.target.value))
+        }}
+      >
+        {version.rootFolderId === undefined && <option value="">{t('media.folder.none')}</option>}
+        {folders.map(folder => (
+          <option key={folder.id} value={folder.id}>
+            {folder.path}
+          </option>
+        ))}
+      </select>
       <label htmlFor={profileId} className="visually-hidden">
         {`${t('media.profile')} : ${version.name}`}
       </label>
@@ -203,6 +242,18 @@ function VersionLine({ version, folder, onProfile }: { version: Version; folder:
         ))}
       </select>
     </span>
+  )
+}
+
+/** The file a version holds, as a line of the summary. */
+function FileLine({ path, size }: { path: string; size: number }) {
+  return (
+    <>
+      <dt>{t('media.file')}</dt>
+      <dd className="path">
+        {path} <span className="meta">{formatSize(size)}</span>
+      </dd>
+    </>
   )
 }
 

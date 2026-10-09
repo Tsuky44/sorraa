@@ -954,3 +954,27 @@ progress {
   vertical-align: middle;
   accent-color: var(--accent);
 }
+
+/* What naming templates give. */
+
+.examples {
+  display: grid;
+  gap: 0.15rem 0;
+  margin: 0.5rem 0 0;
+}
+
+.examples dt {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.examples dd {
+  margin: 0 0 0.4rem;
+}
+
+/* A version: its root folder can be a long path. */
+
+.version select {
+  min-width: 0;
+  max-width: 100%;
+}

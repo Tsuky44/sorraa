@@ -44,6 +44,17 @@ type DownloadClient struct {
 	SeriesCategory string
 }
 
+type FileOperation struct {
+	ID          int64
+	Kind        string
+	Source      string
+	Destination string
+	State       string
+	Error       string
+	PlannedAt   int64
+	EndedAt     int64
+}
+
 type Grab struct {
 	ID                 int64
 	MediaID            int64
@@ -109,6 +120,30 @@ type Media struct {
 	OriginalLanguage string
 }
 
+type MediaFile struct {
+	ID           int64
+	MediaID      int64
+	UnitID       int64
+	VersionID    int64
+	RootFolderID int64
+	Path         string
+	Size         int64
+	Quality      string
+	Revision     int64
+	Languages    string
+	FormatScore  int64
+	ReleaseName  string
+	GrabID       int64
+	ImportedAt   int64
+}
+
+type PathMapping struct {
+	ID               int64
+	DownloadClientID int64
+	RemotePath       string
+	LocalPath        string
+}
+
 type QualityProfile struct {
 	ID               int64
 	Name             string
@@ -144,6 +179,11 @@ type RootFolder struct {
 type RootFolderDefault struct {
 	Kind         string
 	RootFolderID int64
+}
+
+type Setting struct {
+	Key   string
+	Value string
 }
 
 type Unit struct {

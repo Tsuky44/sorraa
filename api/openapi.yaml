@@ -494,6 +494,162 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /grabs/{grabId}/import:
+    parameters:
+      - name: grabId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    post:
+      operationId: importGrab
+      summary: Bring a completed download into the library
+      description: |
+        Done by itself when a download completes; asked for here after an
+        import that failed, once its cause is dealt with. Each video of the
+        download that is a film or an episode of the media is placed under
+        its name in the root folder of the version; the file it replaces
+        goes to the trash of that root folder. An import that cannot be
+        done is an outcome, answered with 200: the grab is `import_failed`
+        and its `message` says why.
+      tags: [releases]
+      responses:
+        "200":
+          description: The outcome of the import.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportResult"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /path-mappings:
+    get:
+      operationId: listPathMappings
+      summary: List the path mappings
+      description: |
+        A download client in a container or on another machine does not
+        name its folders as sorraa does. A mapping says, for one client,
+        what a folder it names is called here; the deepest mapped folder
+        that holds a path wins.
+      tags: [settings]
+      responses:
+        "200":
+          description: The path mappings, by client then remote path.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PathMappingList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: addPathMapping
+      summary: Declare a path mapping
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PathMappingDraft"
+      responses:
+        "201":
+          description: The path mapping was declared.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PathMapping"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /path-mappings/{pathMappingId}:
+    parameters:
+      - name: pathMappingId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    delete:
+      operationId: removePathMapping
+      summary: Forget a path mapping
+      tags: [settings]
+      responses:
+        "204":
+          description: The path mapping was forgotten.
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /settings/import:
+    get:
+      operationId: getImportSettings
+      summary: How downloads are imported and what their files are called
+      tags: [settings]
+      responses:
+        "200":
+          description: The settings, with what the naming templates give on examples.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportSettings"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: setImportSettings
+      summary: Change how downloads are imported and what their files are called
+      description: Files already in the library keep their name.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportSettingsDraft"
+      responses:
+        "200":
+          description: The settings after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportSettings"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /naming-previews:
+    post:
+      operationId: previewNaming
+      summary: Show what naming templates give, without saving them
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NamingTemplates"
+      responses:
+        "200":
+          description: What the templates give on a film and on episodes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamingExamples"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /grabs/{grabId}/fail:
     parameters:
       - name: grabId
@@ -772,6 +928,42 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Media"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /media/{mediaId}/versions/{versionId}/root-folder:
+    parameters:
+      - $ref: "#/components/parameters/MediaId"
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    put:
+      operationId: setVersionRootFolder
+      summary: Keep a version of a media in a root folder
+      description: |
+        What is imported for the version from now on goes to that root
+        folder. Files the version already holds stay where they are.
+      tags: [media]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VersionRootFolder"
+      responses:
+        "200":
+          description: The media after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Media"
+        "400":
+          $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
         default:
@@ -1153,8 +1345,8 @@ components:
       description: |
         Where a film or an episode stands. `upcoming`: not released yet, or
         no release date known. `missing`: released and not in the library.
-        `downloaded` and `upgradable` are reserved for when files are
-        imported; a client must accept them.
+        `downloaded`: a version of the media holds a file of it.
+        `upgradable` is reserved; a client must accept it.
       enum: [upcoming, missing, downloaded, upgradable]
     MonitoringUpdate:
       type: object
@@ -1264,6 +1456,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Version"
+        files:
+          type: array
+          description: What the versions hold; at most one file per unit and version.
+          items:
+            $ref: "#/components/schemas/MediaFile"
     MediaRefresh:
       type: object
       required: [media, changes]
@@ -1360,6 +1557,14 @@ components:
           description: |
             The quality profile that applies: the version's own, else the
             default of the kind of the media. Absent when neither exists.
+    VersionRootFolder:
+      type: object
+      required: [rootFolderId]
+      properties:
+        rootFolderId:
+          type: integer
+          format: int64
+          minimum: 1
     VersionQualityProfile:
       type: object
       required: [qualityProfileId]
@@ -1543,6 +1748,182 @@ components:
         nextCursor:
           type: string
           description: Pass it as `cursor` to get the next page; absent on the last one.
+    MediaFile:
+      type: object
+      required: [unitId, versionId, path, size, quality, releaseName, importedAt]
+      description: The file a version of a media holds for one unit.
+      properties:
+        unitId:
+          type: integer
+          format: int64
+        versionId:
+          type: integer
+          format: int64
+        path:
+          type: string
+          description: From the root folder of the version, with slashes.
+        size:
+          type: integer
+          format: int64
+        quality:
+          type: string
+          description: The id of the quality of the file.
+        releaseName:
+          type: string
+          description: The release the file came from.
+        importedAt:
+          type: string
+          format: date-time
+    ImportMode:
+      type: string
+      description: |
+        `hardlink`: a hard link, or a copy when the download and the library
+        are not on the same volume; the download stays whole and a torrent
+        keeps seeding. `copy`: always a copy. `move`: the file leaves its
+        download.
+      enum: [hardlink, copy, move]
+    NamingTemplates:
+      type: object
+      required: [movieFolder, movieFile, seriesFolder, seasonFolder, episodeFile]
+      description: |
+        What the files of the library are called. A template is text with
+        tokens: `{title}`, `{year}`, `{season}`, `{episode}`,
+        `{episode_title}`, `{quality}`, `{group}`, `{edition}`, `{release}`.
+        A number can be padded: `{season:00}`. The file of a film needs
+        `{title}`; the file of an episode `{season}` and `{episode}`.
+      properties:
+        movieFolder:
+          type: string
+          maxLength: 255
+        movieFile:
+          type: string
+          maxLength: 255
+        seriesFolder:
+          type: string
+          maxLength: 255
+        seasonFolder:
+          type: string
+          maxLength: 255
+          description: Season 0 is always the folder `Specials`.
+        episodeFile:
+          type: string
+          maxLength: 255
+    NamingExamples:
+      type: object
+      required: [movie, episode, multiEpisode]
+      properties:
+        movie:
+          type: string
+        episode:
+          type: string
+        multiEpisode:
+          type: string
+    ImportSettingsDraft:
+      type: object
+      required: [mode, naming]
+      properties:
+        mode:
+          $ref: "#/components/schemas/ImportMode"
+        naming:
+          $ref: "#/components/schemas/NamingTemplates"
+    ImportSettings:
+      type: object
+      required: [mode, naming, examples]
+      properties:
+        mode:
+          $ref: "#/components/schemas/ImportMode"
+        naming:
+          $ref: "#/components/schemas/NamingTemplates"
+        examples:
+          $ref: "#/components/schemas/NamingExamples"
+    PathMappingDraft:
+      type: object
+      required: [downloadClientId, remotePath, localPath]
+      properties:
+        downloadClientId:
+          type: integer
+          format: int64
+          minimum: 1
+        remotePath:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: An absolute folder as the download client names it.
+        localPath:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: The same folder as sorraa sees it.
+    PathMapping:
+      type: object
+      required: [id, downloadClientId, remotePath, localPath]
+      properties:
+        id:
+          type: integer
+          format: int64
+        downloadClientId:
+          type: integer
+          format: int64
+        remotePath:
+          type: string
+        localPath:
+          type: string
+    PathMappingList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/PathMapping"
+    ImportedFile:
+      type: object
+      required: [path, kind, unitIds]
+      properties:
+        path:
+          type: string
+          description: Where the file is now, from its root folder.
+        kind:
+          type: string
+          description: How it was brought in.
+          enum: [link, copy, move]
+        unitIds:
+          type: array
+          description: The film or the episodes the file holds.
+          items:
+            type: integer
+            format: int64
+        replaced:
+          type: string
+          description: Where the file it replaced went, in the trash of the root folder.
+    SkippedFile:
+      type: object
+      required: [path, reason]
+      properties:
+        path:
+          type: string
+        reason:
+          type: string
+          description: |
+            `not_video`: not a video file. `sample`: a sample of the
+            release. `extra`: a video beside the film. `no_unit`: a video
+            that is no film or episode the media has.
+          enum: [not_video, sample, extra, no_unit]
+    ImportResult:
+      type: object
+      required: [grab, imported, skipped]
+      properties:
+        grab:
+          $ref: "#/components/schemas/Grab"
+        imported:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportedFile"
+        skipped:
+          type: array
+          items:
+            $ref: "#/components/schemas/SkippedFile"
     GrabRequest:
       type: object
       required: [releaseId]
@@ -1559,8 +1940,10 @@ components:
         (handed over, not heard about yet), `queued`, `downloading`,
         `paused`, `stalled` (nothing arrives). Ended: `completed`, `failed`
         (the client reports an error), `missing` (the client no longer
-        lists it, or was removed).
-      enum: [sent, queued, downloading, paused, stalled, completed, failed, missing]
+        lists it, or was removed). After completion: `imported` (in the
+        library), `import_failed` (`message` says why; it can be asked for
+        again).
+      enum: [sent, queued, downloading, paused, stalled, completed, failed, missing, imported, import_failed]
     Grab:
       type: object
       required:
@@ -2356,6 +2739,9 @@ components:
             - grab_not_found
             - grab_not_active
             - blocked_release_not_found
+            - grab_not_importable
+            - path_mapping_not_found
+            - path_mapping_exists
             - version_not_found
             - media_exists
             - title_not_found

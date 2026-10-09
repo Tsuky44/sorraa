@@ -1,0 +1,178 @@
+package store_test
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/Tsuky44/sorraa/internal/core"
+)
+
+func TestFileOperationsJournal(t *testing.T) {
+	t.Parallel()
+	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
+	ctx := context.Background()
+	at := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
+
+	plan := func(kind core.FileOperationKind, destination string) int64 {
+		t.Helper()
+
+		id, err := s.PlanFileOperation(ctx, core.FileOperation{Kind: kind, Source: "/downloads/a.mkv", Destination: destination}, at)
+		if err != nil {
+			t.Fatalf("PlanFileOperation() error = %v", err)
+		}
+
+		return id
+	}
+	done := plan(core.FileOperationLink, "/library/a.mkv")
+	failed := plan(core.FileOperationCopy, "/library/b.mkv")
+	interrupted := plan(core.FileOperationTrash, "/library/.sorraa-trash/c.mkv")
+	if err := s.CloseFileOperation(ctx, done, "", at); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CloseFileOperation(ctx, failed, "no space left", at); err != nil {
+		t.Fatal(err)
+	}
+
+	// Only what never ended is left to settle.
+	planned, err := s.PlannedFileOperations(ctx)
+	want := []core.FileOperation{{ID: interrupted, Kind: core.FileOperationTrash, Source: "/downloads/a.mkv", Destination: "/library/.sorraa-trash/c.mkv"}}
+	if err != nil || !reflect.DeepEqual(planned, want) {
+		t.Errorf("PlannedFileOperations() = %+v, %v; want %+v", planned, err, want)
+	}
+}
+
+func TestMediaFilesAreWhatAVersionHolds(t *testing.T) {
+	t.Parallel()
+	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
+	ctx := context.Background()
+
+	show, err := s.CreateMedia(ctx, series(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 10, 9, 12, 0, 0, 900, time.UTC)
+	// Units: the specials season, its episode, season 1, its two episodes.
+	first, second := show.Units[3], show.Units[4]
+	file := func(unit core.Unit, path string, quality core.Quality) core.MediaFile {
+		return core.MediaFile{
+			MediaID: show.ID, UnitID: unit.ID, VersionID: show.Versions[0].ID, RootFolderID: 7, Path: path, Size: 1 << 30,
+			Quality: quality, Revision: 2, Languages: []string{"fr", "en"}, FormatScore: 50, ReleaseName: "Breaking.Bad.S01-GRP", GrabID: 3, ImportedAt: at,
+		}
+	}
+
+	// One file for two episodes: a row each, at the same path.
+	double := "Breaking Bad/Season 01/Breaking Bad - S01E01-E02.mkv"
+	saved, err := s.SaveMediaFile(ctx, file(first, double, core.QualityWebDL720p))
+	if err != nil || saved.ID == 0 || !saved.ImportedAt.Equal(at.Truncate(time.Second)) {
+		t.Fatalf("SaveMediaFile() = %+v, %v; want an id and the time to the second", saved, err)
+	}
+	if _, err := s.SaveMediaFile(ctx, file(second, double, core.QualityWebDL720p)); err != nil {
+		t.Fatal(err)
+	}
+	if count, err := s.MediaFilesAt(ctx, 7, double); err != nil || count != 2 {
+		t.Errorf("MediaFilesAt() = %d, %v; want the two episodes", count, err)
+	}
+
+	// A better file for the first episode takes the place of its row.
+	better := "Breaking Bad/Season 01/Breaking Bad - S01E01.mkv"
+	replaced, err := s.SaveMediaFile(ctx, file(first, better, core.QualityBluray1080p))
+	if err != nil || replaced.ID != saved.ID {
+		t.Fatalf("SaveMediaFile(again) = %+v, %v; want the same row", replaced, err)
+	}
+	if count, err := s.MediaFilesAt(ctx, 7, double); err != nil || count != 1 {
+		t.Errorf("MediaFilesAt(old path) = %d, %v; want the one episode left on it", count, err)
+	}
+
+	got, err := s.Media(ctx, show.ID)
+	if err != nil || len(got.Files) != 2 {
+		t.Fatalf("Media() files = %+v, %v; want one per episode", got.Files, err)
+	}
+	if held, found := got.FileOf(first.ID, show.Versions[0].ID); !found || !reflect.DeepEqual(held, replaced) {
+		t.Errorf("FileOf(first episode) = %+v, %v\nwant %+v", held, found, replaced)
+	}
+	if _, found := got.FileOf(show.Units[1].ID, show.Versions[0].ID); found {
+		t.Error("FileOf(the special) found a file, want none")
+	}
+	// A unit that holds a file is downloaded, whatever its date.
+	evaluated := got.Evaluate(at)
+	if evaluated.Units[3].Status != core.UnitStatusDownloaded || evaluated.Units[4].Status != core.UnitStatusDownloaded || evaluated.Units[1].Status == core.UnitStatusDownloaded {
+		t.Errorf("statuses = %q, %q, %q; want the two episodes downloaded and not the special",
+			evaluated.Units[3].Status, evaluated.Units[4].Status, evaluated.Units[1].Status)
+	}
+
+	orphan := file(first, "x.mkv", core.QualityDVD)
+	orphan.UnitID = 4242
+	if _, err := s.SaveMediaFile(ctx, orphan); !errors.Is(err, core.ErrMediaNotFound) {
+		t.Errorf("SaveMediaFile(unknown unit) error = %v, want %v", err, core.ErrMediaNotFound)
+	}
+}
+
+func TestPathMappingsAndSettings(t *testing.T) {
+	t.Parallel()
+	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
+	ctx := context.Background()
+
+	client, err := s.CreateDownloadClient(ctx, downloadClient(t, core.DownloadClientDraft{Name: "qBit", Kind: core.DownloadClientQBittorrent, URL: "http://localhost:8080"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mapping := func(remote, local string) core.PathMapping {
+		t.Helper()
+
+		made, err := core.NewPathMapping(client.ID, remote, local)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return made
+	}
+	series, err := s.CreatePathMapping(ctx, mapping("/downloads/series", `E:\Series`))
+	if err != nil || series.ID == 0 {
+		t.Fatalf("CreatePathMapping() = %+v, %v", series, err)
+	}
+	all, err := s.CreatePathMapping(ctx, mapping("/downloads", `D:\Torrents`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.PathMappings(ctx); err != nil || !reflect.DeepEqual(got, []core.PathMapping{all, series}) {
+		t.Errorf("PathMappings() = %+v, %v; want both, by remote path", got, err)
+	}
+
+	if _, err := s.CreatePathMapping(ctx, mapping("/downloads", "/other")); !errors.Is(err, core.ErrPathMappingExists) {
+		t.Errorf("CreatePathMapping(same remote) error = %v, want %v", err, core.ErrPathMappingExists)
+	}
+	stray := mapping("/x", "/y")
+	stray.DownloadClientID = 4242
+	if _, err := s.CreatePathMapping(ctx, stray); !errors.Is(err, core.ErrDownloadClientNotFound) {
+		t.Errorf("CreatePathMapping(unknown client) error = %v, want %v", err, core.ErrDownloadClientNotFound)
+	}
+	if err := s.DeletePathMapping(ctx, all.ID); err != nil {
+		t.Fatalf("DeletePathMapping() error = %v", err)
+	}
+	if err := s.DeletePathMapping(ctx, all.ID); !errors.Is(err, core.ErrPathMappingNotFound) {
+		t.Errorf("DeletePathMapping(again) error = %v, want %v", err, core.ErrPathMappingNotFound)
+	}
+	// The mappings of a client go with it.
+	if err := s.DeleteDownloadClient(ctx, client.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.PathMappings(ctx); err != nil || len(got) != 0 {
+		t.Errorf("PathMappings() after the client was removed = %+v, %v; want none", got, err)
+	}
+
+	if value, found, err := s.Setting(ctx, "import.mode"); err != nil || found || value != "" {
+		t.Errorf("Setting(never set) = %q, %v, %v; want none", value, found, err)
+	}
+	for _, value := range []string{"copy", "move"} {
+		if err := s.SetSetting(ctx, "import.mode", value); err != nil {
+			t.Fatalf("SetSetting() error = %v", err)
+		}
+	}
+	if value, found, err := s.Setting(ctx, "import.mode"); err != nil || !found || value != "move" {
+		t.Errorf("Setting() = %q, %v, %v; want the last value", value, found, err)
+	}
+}

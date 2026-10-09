@@ -126,8 +126,10 @@ func (r *Releases) Search(ctx context.Context, request ReleaseSearchRequest) (Re
 		return ReleaseSearch{}, fmt.Errorf("search releases for media %d: %w", media.ID, err)
 	}
 
-	// Nothing is held yet: files arrive with the import (EF-30).
-	target := core.Target{Profile: profile, Formats: formats, OriginalLanguage: media.OriginalLanguage, Wanted: &wanted, Blocked: blocked}
+	target := core.Target{
+		Profile: profile, Formats: formats, OriginalLanguage: media.OriginalLanguage, Wanted: &wanted, Blocked: blocked,
+		Held: heldFor(media, request.UnitID, version.ID),
+	}
 	search := ReleaseSearch{Query: query, Indexers: answers, Releases: []FoundRelease{}}
 	for _, answer := range answers {
 		for _, release := range answer.Releases {
@@ -241,4 +243,24 @@ func wantedOf(media core.Media, unitID int64) (core.Wanted, error) {
 	}
 
 	return core.Wanted{}, fmt.Errorf("%w: unit %d", core.ErrUnitNotFound, unitID)
+}
+
+// heldFor returns what a version holds for the unit a search is for: the
+// film of a movie, or the episode asked for. A search for a season or a
+// whole series is weighed as if nothing were held: each of its releases
+// covers units that stand differently.
+func heldFor(media core.Media, unitID, versionID int64) *core.HeldFile {
+	for _, unit := range media.Units {
+		wanted := unit.ID == unitID && unit.Kind == core.UnitKindEpisode || unit.Kind == core.UnitKindMovie
+		if !wanted {
+			continue
+		}
+		if file, found := media.FileOf(unit.ID, versionID); found {
+			held := file.Held()
+
+			return &held
+		}
+	}
+
+	return nil
 }

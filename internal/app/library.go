@@ -61,6 +61,9 @@ type VersionStore interface {
 	// none with profileID 0. It returns core.ErrQualityProfileNotFound for
 	// a profile that does not exist.
 	SetVersionQualityProfile(ctx context.Context, mediaID, versionID, profileID int64) error
+	// SetVersionRootFolder keeps a version in a root folder. It returns
+	// core.ErrRootFolderNotFound for a root folder that does not exist.
+	SetVersionRootFolder(ctx context.Context, mediaID, versionID, rootFolderID int64) error
 }
 
 // LibraryStore is everything the library use cases persist.
@@ -278,4 +281,22 @@ func (l *Library) ListMedia(ctx context.Context, kind core.MediaKind, afterID in
 	}
 
 	return page, nil
+}
+
+// SetVersionRootFolder keeps a version of a media in a root folder: what
+// is imported for it from now on goes there. Files it already holds stay
+// where they are.
+func (l *Library) SetVersionRootFolder(ctx context.Context, mediaID, versionID, rootFolderID int64) (core.Media, error) {
+	media, err := l.store.Media(ctx, mediaID)
+	if err != nil {
+		return core.Media{}, fmt.Errorf("root folder of version %d: media %d: %w", versionID, mediaID, err)
+	}
+	if !media.HasVersion(versionID) {
+		return core.Media{}, fmt.Errorf("%w: version %d of media %d", core.ErrVersionNotFound, versionID, mediaID)
+	}
+	if err := l.store.SetVersionRootFolder(ctx, mediaID, versionID, rootFolderID); err != nil {
+		return core.Media{}, fmt.Errorf("root folder of version %d: %w", versionID, err)
+	}
+
+	return l.Media(ctx, mediaID)
 }

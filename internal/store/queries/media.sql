@@ -81,3 +81,8 @@ LIMIT sqlc.arg(batch_size);
 UPDATE versions
 SET quality_profile_id = ?
 WHERE id = ? AND media_id = ?;
+
+-- name: SetVersionRootFolder :execrows
+UPDATE versions
+SET root_folder_id = ?
+WHERE id = ? AND media_id = ?;

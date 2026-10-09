@@ -27,6 +27,8 @@ type fakeClient struct {
 
 	mu    sync.Mutex
 	added []map[string]string
+	// contentPath is where the client says its downloads are.
+	contentPath string
 }
 
 func newFakeClient(t *testing.T) *fakeClient {
@@ -50,6 +52,15 @@ func newFakeClient(t *testing.T) *fakeClient {
 			return
 		}
 		_, _ = w.Write([]byte("v5.0.2"))
+	})
+	mux.HandleFunc("GET /api/v2/torrents/info", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		rows := []string{}
+		for _, hash := range strings.Split(r.URL.Query().Get("hashes"), "|") {
+			rows = append(rows, fmt.Sprintf(`{"hash":%q,"state":"uploading","progress":1,"content_path":%q}`, hash, f.contentPath))
+		}
+		_, _ = w.Write([]byte("[" + strings.Join(rows, ",") + "]"))
 	})
 	mux.HandleFunc("POST /api/v2/torrents/add", func(w http.ResponseWriter, r *http.Request) {
 		if _, err := r.Cookie("SID"); err != nil {

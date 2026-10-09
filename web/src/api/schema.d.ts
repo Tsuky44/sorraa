@@ -261,6 +261,115 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/grabs/{grabId}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                grabId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bring a completed download into the library
+         * @description Done by itself when a download completes; asked for here after an
+         *     import that failed, once its cause is dealt with. Each video of the
+         *     download that is a film or an episode of the media is placed under
+         *     its name in the root folder of the version; the file it replaces
+         *     goes to the trash of that root folder. An import that cannot be
+         *     done is an outcome, answered with 200: the grab is `import_failed`
+         *     and its `message` says why.
+         */
+        post: operations["importGrab"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/path-mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the path mappings
+         * @description A download client in a container or on another machine does not
+         *     name its folders as sorraa does. A mapping says, for one client,
+         *     what a folder it names is called here; the deepest mapped folder
+         *     that holds a path wins.
+         */
+        get: operations["listPathMappings"];
+        put?: never;
+        /** Declare a path mapping */
+        post: operations["addPathMapping"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/path-mappings/{pathMappingId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pathMappingId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forget a path mapping */
+        delete: operations["removePathMapping"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How downloads are imported and what their files are called */
+        get: operations["getImportSettings"];
+        /**
+         * Change how downloads are imported and what their files are called
+         * @description Files already in the library keep their name.
+         */
+        put: operations["setImportSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/naming-previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Show what naming templates give, without saving them */
+        post: operations["previewNaming"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/grabs/{grabId}/fail": {
         parameters: {
             query?: never;
@@ -443,6 +552,30 @@ export interface paths {
         post?: never;
         /** Let a version follow the default quality profile of its kind again */
         delete: operations["resetVersionQualityProfile"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/{mediaId}/versions/{versionId}/root-folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+                versionId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Keep a version of a media in a root folder
+         * @description What is imported for the version from now on goes to that root
+         *     folder. Files the version already holds stay where they are.
+         */
+        put: operations["setVersionRootFolder"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -651,8 +784,8 @@ export interface components {
         /**
          * @description Where a film or an episode stands. `upcoming`: not released yet, or
          *     no release date known. `missing`: released and not in the library.
-         *     `downloaded` and `upgradable` are reserved for when files are
-         *     imported; a client must accept them.
+         *     `downloaded`: a version of the media holds a file of it.
+         *     `upgradable` is reserved; a client must accept it.
          * @enum {string}
          */
         UnitStatus: "upcoming" | "missing" | "downloaded" | "upgradable";
@@ -722,6 +855,8 @@ export interface components {
             refreshedAt: string;
             units: components["schemas"]["Unit"][];
             versions: components["schemas"]["Version"][];
+            /** @description What the versions hold; at most one file per unit and version. */
+            files?: components["schemas"]["MediaFile"][];
         };
         MediaRefresh: {
             media: components["schemas"]["Media"];
@@ -795,6 +930,10 @@ export interface components {
              *     default of the kind of the media. Absent when neither exists.
              */
             effectiveQualityProfileId?: number;
+        };
+        VersionRootFolder: {
+            /** Format: int64 */
+            rootFolderId: number;
         };
         VersionQualityProfile: {
             /** Format: int64 */
@@ -900,6 +1039,107 @@ export interface components {
             /** @description Pass it as `cursor` to get the next page; absent on the last one. */
             nextCursor?: string;
         };
+        /** @description The file a version of a media holds for one unit. */
+        MediaFile: {
+            /** Format: int64 */
+            unitId: number;
+            /** Format: int64 */
+            versionId: number;
+            /** @description From the root folder of the version, with slashes. */
+            path: string;
+            /** Format: int64 */
+            size: number;
+            /** @description The id of the quality of the file. */
+            quality: string;
+            /** @description The release the file came from. */
+            releaseName: string;
+            /** Format: date-time */
+            importedAt: string;
+        };
+        /**
+         * @description `hardlink`: a hard link, or a copy when the download and the library
+         *     are not on the same volume; the download stays whole and a torrent
+         *     keeps seeding. `copy`: always a copy. `move`: the file leaves its
+         *     download.
+         * @enum {string}
+         */
+        ImportMode: "hardlink" | "copy" | "move";
+        /**
+         * @description What the files of the library are called. A template is text with
+         *     tokens: `{title}`, `{year}`, `{season}`, `{episode}`,
+         *     `{episode_title}`, `{quality}`, `{group}`, `{edition}`, `{release}`.
+         *     A number can be padded: `{season:00}`. The file of a film needs
+         *     `{title}`; the file of an episode `{season}` and `{episode}`.
+         */
+        NamingTemplates: {
+            movieFolder: string;
+            movieFile: string;
+            seriesFolder: string;
+            /** @description Season 0 is always the folder `Specials`. */
+            seasonFolder: string;
+            episodeFile: string;
+        };
+        NamingExamples: {
+            movie: string;
+            episode: string;
+            multiEpisode: string;
+        };
+        ImportSettingsDraft: {
+            mode: components["schemas"]["ImportMode"];
+            naming: components["schemas"]["NamingTemplates"];
+        };
+        ImportSettings: {
+            mode: components["schemas"]["ImportMode"];
+            naming: components["schemas"]["NamingTemplates"];
+            examples: components["schemas"]["NamingExamples"];
+        };
+        PathMappingDraft: {
+            /** Format: int64 */
+            downloadClientId: number;
+            /** @description An absolute folder as the download client names it. */
+            remotePath: string;
+            /** @description The same folder as sorraa sees it. */
+            localPath: string;
+        };
+        PathMapping: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            downloadClientId: number;
+            remotePath: string;
+            localPath: string;
+        };
+        PathMappingList: {
+            items: components["schemas"]["PathMapping"][];
+        };
+        ImportedFile: {
+            /** @description Where the file is now, from its root folder. */
+            path: string;
+            /**
+             * @description How it was brought in.
+             * @enum {string}
+             */
+            kind: "link" | "copy" | "move";
+            /** @description The film or the episodes the file holds. */
+            unitIds: number[];
+            /** @description Where the file it replaced went, in the trash of the root folder. */
+            replaced?: string;
+        };
+        SkippedFile: {
+            path: string;
+            /**
+             * @description `not_video`: not a video file. `sample`: a sample of the
+             *     release. `extra`: a video beside the film. `no_unit`: a video
+             *     that is no film or episode the media has.
+             * @enum {string}
+             */
+            reason: "not_video" | "sample" | "extra" | "no_unit";
+        };
+        ImportResult: {
+            grab: components["schemas"]["Grab"];
+            imported: components["schemas"]["ImportedFile"][];
+            skipped: components["schemas"]["SkippedFile"][];
+        };
         GrabRequest: {
             /** @description The `id` of a release found by a search. */
             releaseId: string;
@@ -909,10 +1149,12 @@ export interface components {
          *     (handed over, not heard about yet), `queued`, `downloading`,
          *     `paused`, `stalled` (nothing arrives). Ended: `completed`, `failed`
          *     (the client reports an error), `missing` (the client no longer
-         *     lists it, or was removed).
+         *     lists it, or was removed). After completion: `imported` (in the
+         *     library), `import_failed` (`message` says why; it can be asked for
+         *     again).
          * @enum {string}
          */
-        GrabStatus: "sent" | "queued" | "downloading" | "paused" | "stalled" | "completed" | "failed" | "missing";
+        GrabStatus: "sent" | "queued" | "downloading" | "paused" | "stalled" | "completed" | "failed" | "missing" | "imported" | "import_failed";
         Grab: {
             /** Format: int64 */
             id: number;
@@ -1360,7 +1602,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "version_not_found" | "media_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "version_not_found" | "media_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
         };
     };
     responses: {
@@ -1860,6 +2102,175 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    importGrab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                grabId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The outcome of the import. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPathMappings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The path mappings, by client then remote path. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PathMappingList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    addPathMapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PathMappingDraft"];
+            };
+        };
+        responses: {
+            /** @description The path mapping was declared. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PathMapping"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    removePathMapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pathMappingId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The path mapping was forgotten. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getImportSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings, with what the naming templates give on examples. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportSettings"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setImportSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportSettingsDraft"];
+            };
+        };
+        responses: {
+            /** @description The settings after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    previewNaming: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NamingTemplates"];
+            };
+        };
+        responses: {
+            /** @description What the templates give on a film and on episodes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamingExamples"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
     failGrab: {
         parameters: {
             query?: never;
@@ -2141,6 +2552,36 @@ export interface operations {
                     "application/json": components["schemas"]["Media"];
                 };
             };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    setVersionRootFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+                versionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionRootFolder"];
+            };
+        };
+        responses: {
+            /** @description The media after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Media"];
+                };
+            };
+            400: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };

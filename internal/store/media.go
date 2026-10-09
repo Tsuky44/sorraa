@@ -308,6 +308,29 @@ func (s *Store) SetVersionQualityProfile(ctx context.Context, mediaID, versionID
 	})
 }
 
+// SetVersionRootFolder keeps a version of a media in a root folder. It
+// returns core.ErrRootFolderNotFound for a root folder that does not exist.
+func (s *Store) SetVersionRootFolder(ctx context.Context, mediaID, versionID, rootFolderID int64) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		changed, err := sqlcgen.New(tx).SetVersionRootFolder(ctx, sqlcgen.SetVersionRootFolderParams{
+			RootFolderID: sql.NullInt64{Int64: rootFolderID, Valid: true},
+			ID:           versionID,
+			MediaID:      mediaID,
+		})
+		if isForeignKeyViolation(err) {
+			return core.ErrRootFolderNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("update version %d: %w", versionID, err)
+		}
+		if changed == 0 {
+			return fmt.Errorf("%w: version %d of media %d", core.ErrVersionNotFound, versionID, mediaID)
+		}
+
+		return nil
+	})
+}
+
 func withChildren(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Media) (core.Media, error) {
 	media := core.Media{
 		ID:            row.ID,
@@ -359,6 +382,15 @@ func withChildren(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Media) (c
 			RootFolderID:     version.RootFolderID.Int64,
 			QualityProfileID: version.QualityProfileID.Int64,
 		})
+	}
+
+	files, err := q.ListMediaFilesByMedia(ctx, row.ID)
+	if err != nil {
+		return core.Media{}, fmt.Errorf("select files of media %d: %w", row.ID, err)
+	}
+	// Nothing held stays nil: a media just created has no list either.
+	for _, file := range files {
+		media.Files = append(media.Files, toMediaFile(file))
 	}
 
 	return media, nil

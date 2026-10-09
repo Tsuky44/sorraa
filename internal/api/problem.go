@@ -36,6 +36,9 @@ var problems = []struct {
 	{core.ErrGrabNotFound, http.StatusNotFound, apigen.GrabNotFound, "Grab not found"},
 	{core.ErrGrabNotActive, http.StatusConflict, apigen.GrabNotActive, "Grab already ended"},
 	{core.ErrBlockedReleaseNotFound, http.StatusNotFound, apigen.BlockedReleaseNotFound, "Blocked release not found"},
+	{core.ErrGrabNotImportable, http.StatusConflict, apigen.GrabNotImportable, "Grab cannot be imported"},
+	{core.ErrPathMappingNotFound, http.StatusNotFound, apigen.PathMappingNotFound, "Path mapping not found"},
+	{core.ErrPathMappingExists, http.StatusConflict, apigen.PathMappingExists, "Remote path already mapped"},
 	{core.ErrReleaseExpired, http.StatusGone, apigen.ReleaseExpired, "Release no longer known"},
 	// What a service sorraa calls did wrong is a bad gateway, said in the
 	// detail; the errors of the connectors carry no address and no secret.

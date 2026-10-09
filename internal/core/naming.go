@@ -129,7 +129,9 @@ func (n NamingTemplates) EpisodePath(media Media, episodes []Unit, facts FileFac
 	titles := make([]string, 0, len(episodes))
 	for _, episode := range episodes {
 		values.numbers["episode"] = append(values.numbers["episode"], episode.EpisodeNumber)
-		if title := strings.TrimSpace(episode.Title); title != "" {
+		// Each title is tidied on its own: "Bag..." then "...And" would
+		// otherwise meet as dots around the plus.
+		if title := safe(episode.Title); title != "" {
 			titles = append(titles, title)
 		}
 	}

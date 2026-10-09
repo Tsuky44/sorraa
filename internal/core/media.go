@@ -44,6 +44,9 @@ const (
 	UnitStatusUpcoming UnitStatus = "upcoming"
 	// UnitStatusMissing is a released unit the library does not hold.
 	UnitStatusMissing UnitStatus = "missing"
+	// UnitStatusDownloaded is a unit a version of the media holds a file
+	// of.
+	UnitStatusDownloaded UnitStatus = "downloaded"
 )
 
 // DefaultVersionName names the version every media is created with.
@@ -69,6 +72,52 @@ type Media struct {
 	RefreshedAt time.Time
 	Units       []Unit
 	Versions    []Version
+	// Files lists what the versions hold: at most one file per unit and
+	// version. Nil when nothing is held.
+	Files []MediaFile
+}
+
+// MediaFile is the file a version of a media holds for one unit. A file
+// that holds several episodes is one MediaFile per episode, at the same
+// path.
+type MediaFile struct {
+	ID        int64
+	MediaID   int64
+	UnitID    int64
+	VersionID int64
+	// RootFolderID is the root folder Path starts from; Path uses slashes.
+	RootFolderID int64
+	Path         string
+	Size         int64
+	// Quality, Revision, Languages and FormatScore are what the decision
+	// engine judges an upgrade on.
+	Quality     Quality
+	Revision    int
+	Languages   []string
+	FormatScore int
+	// ReleaseName is the name of the release the file came from.
+	ReleaseName string
+	// GrabID is the grab the file came from; 0 when it came another way.
+	GrabID     int64
+	ImportedAt time.Time
+}
+
+// Held returns the file as the decision engine weighs a release against
+// it.
+func (f MediaFile) Held() HeldFile {
+	return HeldFile{Quality: f.Quality, Revision: max(f.Revision, 1), Languages: f.Languages, FormatScore: f.FormatScore}
+}
+
+// FileOf returns the file a version holds for a unit, and whether it holds
+// one.
+func (m Media) FileOf(unitID, versionID int64) (MediaFile, bool) {
+	for _, file := range m.Files {
+		if file.UnitID == unitID && file.VersionID == versionID {
+			return file, true
+		}
+	}
+
+	return MediaFile{}, false
 }
 
 // Unit is the smallest thing that is acquired and tracked: a film, a season
@@ -92,11 +141,18 @@ type Unit struct {
 // Evaluate returns the media with the status of each film and episode at
 // now. A unit counts as released from the start of its release day.
 func (m Media) Evaluate(now time.Time) Media {
+	held := make(map[int64]bool, len(m.Files))
+	for _, file := range m.Files {
+		held[file.UnitID] = true
+	}
+
 	units := slices.Clone(m.Units)
 	for i, unit := range units {
 		switch {
 		case unit.Kind == UnitKindSeason:
 			units[i].Status = ""
+		case held[unit.ID]:
+			units[i].Status = UnitStatusDownloaded
 		case unit.ReleaseDate.IsZero() || unit.ReleaseDate.After(now):
 			units[i].Status = UnitStatusUpcoming
 		default:

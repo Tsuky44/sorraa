@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 
-import { type Grab, failGrab, listBlockedReleases, listGrabs, unblockRelease } from '../api/client'
+import { type Grab, failGrab, importGrab, listBlockedReleases, listGrabs, unblockRelease } from '../api/client'
 import { fill } from '../decision'
 import { formatDateTime, t } from '../i18n'
 import { Page } from '../layout/Layout'
@@ -28,7 +28,9 @@ export function ActivityPage() {
       Promise.all([queryClient.invalidateQueries({ queryKey: ['grabs'] }), queryClient.invalidateQueries({ queryKey: BLOCKLIST })]),
   })
   const unblock = useMutation({ mutationFn: unblockRelease, onSuccess: () => queryClient.invalidateQueries({ queryKey: BLOCKLIST }) })
-  const failure = queue.error ?? history.error ?? blocklist.error ?? giveUp.error ?? unblock.error
+  // An import that fails again is no error: the grab says why.
+  const reimport = useMutation({ mutationFn: importGrab, onSuccess: () => queryClient.invalidateQueries({ queryKey: ['grabs'] }) })
+  const failure = queue.error ?? history.error ?? blocklist.error ?? giveUp.error ?? unblock.error ?? reimport.error
   const ended = history.data?.filter(grab => !ACTIVE.has(grab.status)) ?? []
 
   return (
@@ -109,6 +111,9 @@ export function ActivityPage() {
                   <th scope="col">{t('grabs.column.indexer')}</th>
                   <th scope="col">{t('grabs.column.client')}</th>
                   <th scope="col">{t('grabs.column.date')}</th>
+                  <th scope="col" className="narrow">
+                    <span className="visually-hidden">{t('activity.import')}</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -117,10 +122,29 @@ export function ActivityPage() {
                     <ReleaseCell grab={grab} />
                     <td>
                       <GrabStatus grab={grab} />
+                      {grab.message !== undefined && (
+                        <>
+                          <br />
+                          <span className="meta">{grab.message}</span>
+                        </>
+                      )}
                     </td>
                     <td>{grab.indexer}</td>
                     <td>{grab.downloadClient}</td>
                     <td>{formatDateTime(grab.grabbedAt)}</td>
+                    <td className="narrow">
+                      {(grab.status === 'import_failed' || grab.status === 'completed') && (
+                        <button
+                          type="button"
+                          className="quiet"
+                          disabled={reimport.isPending}
+                          aria-label={`${t('activity.import')} : ${grab.releaseName}`}
+                          onClick={() => reimport.mutate(grab.id)}
+                        >
+                          {t('activity.import')}
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -182,6 +206,7 @@ export function ActivityPage() {
 const BLOCKLIST = ['blocked-releases'] as const
 
 const ACTIVE: ReadonlySet<Grab['status']> = new Set(['sent', 'queued', 'downloading', 'paused', 'stalled'])
+const BAD: ReadonlySet<Grab['status']> = new Set(['failed', 'missing', 'import_failed'])
 
 function ReleaseCell({ grab }: { grab: Grab }) {
   return (
@@ -197,7 +222,7 @@ function ReleaseCell({ grab }: { grab: Grab }) {
 
 /** Where a grab stands, with the reason when it went wrong. */
 export function GrabStatus({ grab }: { grab: Grab }) {
-  const verdict = grab.status === 'failed' || grab.status === 'missing' ? 'rejected' : grab.status === 'completed' ? 'accepted' : undefined
+  const verdict = BAD.has(grab.status) ? 'rejected' : grab.status === 'imported' ? 'accepted' : undefined
 
   return (
     <span className="status" data-verdict={verdict} title={grab.message}>

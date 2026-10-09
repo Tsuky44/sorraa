@@ -212,7 +212,8 @@ func DownloadClientFailureOf(err error) DownloadClientFailure {
 type GrabStatus string
 
 // The statuses of a grab. The first five are followed in the download
-// client; the last three are where a grab ends.
+// client; the next three are where a download ends; the last two say what
+// became of a completed download.
 const (
 	// GrabSent: the release was handed to the download client, which has
 	// not been heard about it yet.
@@ -231,7 +232,18 @@ const (
 	GrabFailed GrabStatus = "failed"
 	// GrabMissing: the client no longer knows it, or is gone itself.
 	GrabMissing GrabStatus = "missing"
+	// GrabImported: what the client downloaded is in the library.
+	GrabImported GrabStatus = "imported"
+	// GrabImportFailed: the download is complete but could not be brought
+	// into the library; the message says why, and it can be tried again.
+	GrabImportFailed GrabStatus = "import_failed"
 )
+
+// Importable tells whether what the grab downloaded can be brought into
+// the library: the download is complete, or an earlier import failed.
+func (s GrabStatus) Importable() bool {
+	return s == GrabCompleted || s == GrabImportFailed
+}
 
 // Active tells whether the grab is still followed in its download client.
 func (s GrabStatus) Active() bool {

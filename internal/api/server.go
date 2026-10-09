@@ -32,6 +32,7 @@ type Library interface {
 	SetMediaMonitored(ctx context.Context, id int64, monitored bool) (core.Media, error)
 	SetUnitMonitored(ctx context.Context, mediaID, unitID int64, monitored bool) (core.Media, error)
 	SetVersionQualityProfile(ctx context.Context, mediaID, versionID, profileID int64) (core.Media, error)
+	SetVersionRootFolder(ctx context.Context, mediaID, versionID, rootFolderID int64) (core.Media, error)
 	ListMedia(ctx context.Context, kind core.MediaKind, afterID int64, limit int) (app.MediaPage, error)
 }
 
@@ -63,6 +64,8 @@ type Services struct {
 	DownloadClients DownloadClients
 	Grabs           Grabs
 	Blocklist       Blocklist
+	Importer        Importer
+	PathMappings    PathMappings
 }
 
 type server struct {
@@ -215,6 +218,21 @@ func (s *server) SetVersionQualityProfile(
 	return apigen.SetVersionQualityProfile200JSONResponse(toMedia(media)), nil
 }
 
+func (s *server) SetVersionRootFolder(
+	ctx context.Context, request apigen.SetVersionRootFolderRequestObject,
+) (apigen.SetVersionRootFolderResponseObject, error) {
+	if request.Body == nil || request.Body.RootFolderId <= 0 {
+		return nil, fmt.Errorf("%w: no root folder", core.ErrInvalid)
+	}
+
+	media, err := s.Library.SetVersionRootFolder(ctx, request.MediaId, request.VersionId, request.Body.RootFolderId)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.SetVersionRootFolder200JSONResponse(toMedia(media)), nil
+}
+
 func (s *server) ResetVersionQualityProfile(
 	ctx context.Context, request apigen.ResetVersionQualityProfileRequestObject,
 ) (apigen.ResetVersionQualityProfileResponseObject, error) {
@@ -321,6 +339,16 @@ func toMedia(media core.Media) apigen.Media {
 		RefreshedAt:      media.RefreshedAt,
 		Units:            make([]apigen.Unit, 0, len(media.Units)),
 		Versions:         make([]apigen.Version, 0, len(media.Versions)),
+	}
+	if len(media.Files) > 0 {
+		files := make([]apigen.MediaFile, 0, len(media.Files))
+		for _, file := range media.Files {
+			files = append(files, apigen.MediaFile{
+				UnitId: file.UnitID, VersionId: file.VersionID, Path: file.Path, Size: file.Size,
+				Quality: string(file.Quality), ReleaseName: file.ReleaseName, ImportedAt: file.ImportedAt,
+			})
+		}
+		out.Files = &files
 	}
 	if media.Year != 0 {
 		out.Year = &media.Year

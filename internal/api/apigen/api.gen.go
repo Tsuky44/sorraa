@@ -126,14 +126,16 @@ func (e DownloadProtocol) Valid() bool {
 
 // Defines values for GrabStatus.
 const (
-	GrabStatusCompleted   GrabStatus = "completed"
-	GrabStatusDownloading GrabStatus = "downloading"
-	GrabStatusFailed      GrabStatus = "failed"
-	GrabStatusMissing     GrabStatus = "missing"
-	GrabStatusPaused      GrabStatus = "paused"
-	GrabStatusQueued      GrabStatus = "queued"
-	GrabStatusSent        GrabStatus = "sent"
-	GrabStatusStalled     GrabStatus = "stalled"
+	GrabStatusCompleted    GrabStatus = "completed"
+	GrabStatusDownloading  GrabStatus = "downloading"
+	GrabStatusFailed       GrabStatus = "failed"
+	GrabStatusImportFailed GrabStatus = "import_failed"
+	GrabStatusImported     GrabStatus = "imported"
+	GrabStatusMissing      GrabStatus = "missing"
+	GrabStatusPaused       GrabStatus = "paused"
+	GrabStatusQueued       GrabStatus = "queued"
+	GrabStatusSent         GrabStatus = "sent"
+	GrabStatusStalled      GrabStatus = "stalled"
 )
 
 // Valid indicates whether the value is a known member of the GrabStatus enum.
@@ -144,6 +146,10 @@ func (e GrabStatus) Valid() bool {
 	case GrabStatusDownloading:
 		return true
 	case GrabStatusFailed:
+		return true
+	case GrabStatusImportFailed:
+		return true
+	case GrabStatusImported:
 		return true
 	case GrabStatusMissing:
 		return true
@@ -169,6 +175,48 @@ const (
 func (e HealthStatus) Valid() bool {
 	switch e {
 	case Ok:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImportMode.
+const (
+	ImportModeCopy     ImportMode = "copy"
+	ImportModeHardlink ImportMode = "hardlink"
+	ImportModeMove     ImportMode = "move"
+)
+
+// Valid indicates whether the value is a known member of the ImportMode enum.
+func (e ImportMode) Valid() bool {
+	switch e {
+	case ImportModeCopy:
+		return true
+	case ImportModeHardlink:
+		return true
+	case ImportModeMove:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImportedFileKind.
+const (
+	ImportedFileKindCopy ImportedFileKind = "copy"
+	ImportedFileKindLink ImportedFileKind = "link"
+	ImportedFileKindMove ImportedFileKind = "move"
+)
+
+// Valid indicates whether the value is a known member of the ImportedFileKind enum.
+func (e ImportedFileKind) Valid() bool {
+	switch e {
+	case ImportedFileKindCopy:
+		return true
+	case ImportedFileKindLink:
+		return true
+	case ImportedFileKindMove:
 		return true
 	default:
 		return false
@@ -291,6 +339,7 @@ const (
 	FolderNotFound            ProblemCode = "folder_not_found"
 	GrabNotActive             ProblemCode = "grab_not_active"
 	GrabNotFound              ProblemCode = "grab_not_found"
+	GrabNotImportable         ProblemCode = "grab_not_importable"
 	IndexerExists             ProblemCode = "indexer_exists"
 	IndexerNotFound           ProblemCode = "indexer_not_found"
 	IndexerUnavailable        ProblemCode = "indexer_unavailable"
@@ -300,6 +349,8 @@ const (
 	MediaNotFound             ProblemCode = "media_not_found"
 	MetadataUnavailable       ProblemCode = "metadata_unavailable"
 	NoDownloadClient          ProblemCode = "no_download_client"
+	PathMappingExists         ProblemCode = "path_mapping_exists"
+	PathMappingNotFound       ProblemCode = "path_mapping_not_found"
 	PosterNotFound            ProblemCode = "poster_not_found"
 	QualityProfileExists      ProblemCode = "quality_profile_exists"
 	QualityProfileInUse       ProblemCode = "quality_profile_in_use"
@@ -334,6 +385,8 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case GrabNotFound:
 		return true
+	case GrabNotImportable:
+		return true
 	case IndexerExists:
 		return true
 	case IndexerNotFound:
@@ -351,6 +404,10 @@ func (e ProblemCode) Valid() bool {
 	case MetadataUnavailable:
 		return true
 	case NoDownloadClient:
+		return true
+	case PathMappingExists:
+		return true
+	case PathMappingNotFound:
 		return true
 	case PosterNotFound:
 		return true
@@ -418,6 +475,30 @@ func (e RejectionReason) Valid() bool {
 	case WrongUnit:
 		return true
 	case WrongYear:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SkippedFileReason.
+const (
+	Extra    SkippedFileReason = "extra"
+	NoUnit   SkippedFileReason = "no_unit"
+	NotVideo SkippedFileReason = "not_video"
+	Sample   SkippedFileReason = "sample"
+)
+
+// Valid indicates whether the value is a known member of the SkippedFileReason enum.
+func (e SkippedFileReason) Valid() bool {
+	switch e {
+	case Extra:
+		return true
+	case NoUnit:
+		return true
+	case NotVideo:
+		return true
+	case Sample:
 		return true
 	default:
 		return false
@@ -759,7 +840,9 @@ type Grab struct {
 	// (handed over, not heard about yet), `queued`, `downloading`,
 	// `paused`, `stalled` (nothing arrives). Ended: `completed`, `failed`
 	// (the client reports an error), `missing` (the client no longer
-	// lists it, or was removed).
+	// lists it, or was removed). After completion: `imported` (in the
+	// library), `import_failed` (`message` says why; it can be asked for
+	// again).
 	Status GrabStatus `json:"status"`
 
 	// UnitId The film, season or episode the release was searched for; absent for the whole media.
@@ -788,7 +871,9 @@ type GrabRequest struct {
 // (handed over, not heard about yet), `queued`, `downloading`,
 // `paused`, `stalled` (nothing arrives). Ended: `completed`, `failed`
 // (the client reports an error), `missing` (the client no longer
-// lists it, or was removed).
+// lists it, or was removed). After completion: `imported` (in the
+// library), `import_failed` (`message` says why; it can be asked for
+// again).
 type GrabStatus string
 
 // Health defines model for Health.
@@ -799,6 +884,71 @@ type Health struct {
 
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
+
+// ImportMode `hardlink`: a hard link, or a copy when the download and the library
+// are not on the same volume; the download stays whole and a torrent
+// keeps seeding. `copy`: always a copy. `move`: the file leaves its
+// download.
+type ImportMode string
+
+// ImportResult defines model for ImportResult.
+type ImportResult struct {
+	Grab     Grab           `json:"grab"`
+	Imported []ImportedFile `json:"imported"`
+	Skipped  []SkippedFile  `json:"skipped"`
+}
+
+// ImportSettings defines model for ImportSettings.
+type ImportSettings struct {
+	Examples NamingExamples `json:"examples"`
+
+	// Mode `hardlink`: a hard link, or a copy when the download and the library
+	// are not on the same volume; the download stays whole and a torrent
+	// keeps seeding. `copy`: always a copy. `move`: the file leaves its
+	// download.
+	Mode ImportMode `json:"mode"`
+
+	// Naming What the files of the library are called. A template is text with
+	// tokens: `{title}`, `{year}`, `{season}`, `{episode}`,
+	// `{episode_title}`, `{quality}`, `{group}`, `{edition}`, `{release}`.
+	// A number can be padded: `{season:00}`. The file of a film needs
+	// `{title}`; the file of an episode `{season}` and `{episode}`.
+	Naming NamingTemplates `json:"naming"`
+}
+
+// ImportSettingsDraft defines model for ImportSettingsDraft.
+type ImportSettingsDraft struct {
+	// Mode `hardlink`: a hard link, or a copy when the download and the library
+	// are not on the same volume; the download stays whole and a torrent
+	// keeps seeding. `copy`: always a copy. `move`: the file leaves its
+	// download.
+	Mode ImportMode `json:"mode"`
+
+	// Naming What the files of the library are called. A template is text with
+	// tokens: `{title}`, `{year}`, `{season}`, `{episode}`,
+	// `{episode_title}`, `{quality}`, `{group}`, `{edition}`, `{release}`.
+	// A number can be padded: `{season:00}`. The file of a film needs
+	// `{title}`; the file of an episode `{season}` and `{episode}`.
+	Naming NamingTemplates `json:"naming"`
+}
+
+// ImportedFile defines model for ImportedFile.
+type ImportedFile struct {
+	// Kind How it was brought in.
+	Kind ImportedFileKind `json:"kind"`
+
+	// Path Where the file is now, from its root folder.
+	Path string `json:"path"`
+
+	// Replaced Where the file it replaced went, in the trash of the root folder.
+	Replaced *string `json:"replaced,omitempty"`
+
+	// UnitIds The film or the episodes the file holds.
+	UnitIds []int64 `json:"unitIds"`
+}
+
+// ImportedFileKind How it was brought in.
+type ImportedFileKind string
 
 // Indexer defines model for Indexer.
 type Indexer struct {
@@ -917,10 +1067,13 @@ type LanguageMatch string
 
 // Media defines model for Media.
 type Media struct {
-	AddedAt   time.Time `json:"addedAt"`
-	Id        int64     `json:"id"`
-	Kind      MediaKind `json:"kind"`
-	Monitored bool      `json:"monitored"`
+	AddedAt time.Time `json:"addedAt"`
+
+	// Files What the versions hold; at most one file per unit and version.
+	Files     *[]MediaFile `json:"files,omitempty"`
+	Id        int64        `json:"id"`
+	Kind      MediaKind    `json:"kind"`
+	Monitored bool         `json:"monitored"`
 
 	// OriginalLanguage The ISO 639-1 code of the language the title was made in; absent when unknown.
 	OriginalLanguage *string `json:"originalLanguage,omitempty"`
@@ -939,6 +1092,23 @@ type Media struct {
 
 	// Year The release year; absent when unknown.
 	Year *int `json:"year,omitempty"`
+}
+
+// MediaFile The file a version of a media holds for one unit.
+type MediaFile struct {
+	ImportedAt time.Time `json:"importedAt"`
+
+	// Path From the root folder of the version, with slashes.
+	Path string `json:"path"`
+
+	// Quality The id of the quality of the file.
+	Quality string `json:"quality"`
+
+	// ReleaseName The release the file came from.
+	ReleaseName string `json:"releaseName"`
+	Size        int64  `json:"size"`
+	UnitId      int64  `json:"unitId"`
+	VersionId   int64  `json:"versionId"`
 }
 
 // MediaKind defines model for MediaKind.
@@ -995,6 +1165,52 @@ type MetadataChangeKind string
 // MonitoringUpdate defines model for MonitoringUpdate.
 type MonitoringUpdate struct {
 	Monitored *bool `json:"monitored,omitempty"`
+}
+
+// NamingExamples defines model for NamingExamples.
+type NamingExamples struct {
+	Episode      string `json:"episode"`
+	Movie        string `json:"movie"`
+	MultiEpisode string `json:"multiEpisode"`
+}
+
+// NamingTemplates What the files of the library are called. A template is text with
+// tokens: `{title}`, `{year}`, `{season}`, `{episode}`,
+// `{episode_title}`, `{quality}`, `{group}`, `{edition}`, `{release}`.
+// A number can be padded: `{season:00}`. The file of a film needs
+// `{title}`; the file of an episode `{season}` and `{episode}`.
+type NamingTemplates struct {
+	EpisodeFile string `json:"episodeFile"`
+	MovieFile   string `json:"movieFile"`
+	MovieFolder string `json:"movieFolder"`
+
+	// SeasonFolder Season 0 is always the folder `Specials`.
+	SeasonFolder string `json:"seasonFolder"`
+	SeriesFolder string `json:"seriesFolder"`
+}
+
+// PathMapping defines model for PathMapping.
+type PathMapping struct {
+	DownloadClientId int64  `json:"downloadClientId"`
+	Id               int64  `json:"id"`
+	LocalPath        string `json:"localPath"`
+	RemotePath       string `json:"remotePath"`
+}
+
+// PathMappingDraft defines model for PathMappingDraft.
+type PathMappingDraft struct {
+	DownloadClientId int64 `json:"downloadClientId"`
+
+	// LocalPath The same folder as sorraa sees it.
+	LocalPath string `json:"localPath"`
+
+	// RemotePath An absolute folder as the download client names it.
+	RemotePath string `json:"remotePath"`
+}
+
+// PathMappingList defines model for PathMappingList.
+type PathMappingList struct {
+	Items []PathMapping `json:"items"`
 }
 
 // Problem defines model for Problem.
@@ -1268,6 +1484,21 @@ type RootFolderUpdate struct {
 	DefaultFor *[]MediaKind `json:"defaultFor,omitempty"`
 }
 
+// SkippedFile defines model for SkippedFile.
+type SkippedFile struct {
+	Path string `json:"path"`
+
+	// Reason `not_video`: not a video file. `sample`: a sample of the
+	// release. `extra`: a video beside the film. `no_unit`: a video
+	// that is no film or episode the media has.
+	Reason SkippedFileReason `json:"reason"`
+}
+
+// SkippedFileReason `not_video`: not a video file. `sample`: a sample of the
+// release. `extra`: a video beside the film. `no_unit`: a video
+// that is no film or episode the media has.
+type SkippedFileReason string
+
 // Title A film or a series as the metadata source describes it.
 type Title struct {
 	Kind MediaKind `json:"kind"`
@@ -1318,8 +1549,8 @@ type UnitKind string
 
 // UnitStatus Where a film or an episode stands. `upcoming`: not released yet, or
 // no release date known. `missing`: released and not in the library.
-// `downloaded` and `upgradable` are reserved for when files are
-// imported; a client must accept them.
+// `downloaded`: a version of the media holds a file of it.
+// `upgradable` is reserved; a client must accept it.
 type UnitStatus string
 
 // Version defines model for Version.
@@ -1340,6 +1571,11 @@ type Version struct {
 // VersionQualityProfile defines model for VersionQualityProfile.
 type VersionQualityProfile struct {
 	QualityProfileId int64 `json:"qualityProfileId"`
+}
+
+// VersionRootFolder defines model for VersionRootFolder.
+type VersionRootFolder struct {
+	RootFolderId int64 `json:"rootFolderId"`
 }
 
 // DownloadClientId defines model for DownloadClientId.
@@ -1430,6 +1666,15 @@ type UpdateUnitJSONRequestBody = MonitoringUpdate
 // SetVersionQualityProfileJSONRequestBody defines body for SetVersionQualityProfile for application/json ContentType.
 type SetVersionQualityProfileJSONRequestBody = VersionQualityProfile
 
+// SetVersionRootFolderJSONRequestBody defines body for SetVersionRootFolder for application/json ContentType.
+type SetVersionRootFolderJSONRequestBody = VersionRootFolder
+
+// PreviewNamingJSONRequestBody defines body for PreviewNaming for application/json ContentType.
+type PreviewNamingJSONRequestBody = NamingTemplates
+
+// AddPathMappingJSONRequestBody defines body for AddPathMapping for application/json ContentType.
+type AddPathMappingJSONRequestBody = PathMappingDraft
+
 // AddQualityProfileJSONRequestBody defines body for AddQualityProfile for application/json ContentType.
 type AddQualityProfileJSONRequestBody = QualityProfileDraft
 
@@ -1444,6 +1689,9 @@ type AddRootFolderJSONRequestBody = AddRootFolderRequest
 
 // UpdateRootFolderJSONRequestBody defines body for UpdateRootFolder for application/json ContentType.
 type UpdateRootFolderJSONRequestBody = RootFolderUpdate
+
+// SetImportSettingsJSONRequestBody defines body for SetImportSettings for application/json ContentType.
+type SetImportSettingsJSONRequestBody = ImportSettingsDraft
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -1489,6 +1737,9 @@ type ServerInterface interface {
 	// FailGrab Give up on a grab that is still under way
 	// (POST /grabs/{grabId}/fail)
 	FailGrab(w http.ResponseWriter, r *http.Request, grabId int64)
+	// ImportGrab Bring a completed download into the library
+	// (POST /grabs/{grabId}/import)
+	ImportGrab(w http.ResponseWriter, r *http.Request, grabId int64)
 	// GetHealth Report whether the service is up
 	// (GET /health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
@@ -1534,6 +1785,21 @@ type ServerInterface interface {
 	// SetVersionQualityProfile Give a version of a media a quality profile of its own
 	// (PUT /media/{mediaId}/versions/{versionId}/quality-profile)
 	SetVersionQualityProfile(w http.ResponseWriter, r *http.Request, mediaId MediaId, versionId int64)
+	// SetVersionRootFolder Keep a version of a media in a root folder
+	// (PUT /media/{mediaId}/versions/{versionId}/root-folder)
+	SetVersionRootFolder(w http.ResponseWriter, r *http.Request, mediaId MediaId, versionId int64)
+	// PreviewNaming Show what naming templates give, without saving them
+	// (POST /naming-previews)
+	PreviewNaming(w http.ResponseWriter, r *http.Request)
+	// ListPathMappings List the path mappings
+	// (GET /path-mappings)
+	ListPathMappings(w http.ResponseWriter, r *http.Request)
+	// AddPathMapping Declare a path mapping
+	// (POST /path-mappings)
+	AddPathMapping(w http.ResponseWriter, r *http.Request)
+	// RemovePathMapping Forget a path mapping
+	// (DELETE /path-mappings/{pathMappingId})
+	RemovePathMapping(w http.ResponseWriter, r *http.Request, pathMappingId int64)
 	// GetPoster Get the poster of a title
 	// (GET /posters/{file})
 	GetPoster(w http.ResponseWriter, r *http.Request, file string)
@@ -1570,6 +1836,12 @@ type ServerInterface interface {
 	// UpdateRootFolder Change the kinds of media a root folder is the default for
 	// (PATCH /root-folders/{rootFolderId})
 	UpdateRootFolder(w http.ResponseWriter, r *http.Request, rootFolderId int64)
+	// GetImportSettings How downloads are imported and what their files are called
+	// (GET /settings/import)
+	GetImportSettings(w http.ResponseWriter, r *http.Request)
+	// SetImportSettings Change how downloads are imported and what their files are called
+	// (PUT /settings/import)
+	SetImportSettings(w http.ResponseWriter, r *http.Request)
 	// SearchTitles Search the metadata source for titles to add
 	// (GET /titles)
 	SearchTitles(w http.ResponseWriter, r *http.Request, params SearchTitlesParams)
@@ -1958,6 +2230,32 @@ func (siw *ServerInterfaceWrapper) FailGrab(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.FailGrab(w, r, grabId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ImportGrab operation middleware
+func (siw *ServerInterfaceWrapper) ImportGrab(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "grabId" -------------
+	var grabId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "grabId", r.PathValue("grabId"), &grabId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "grabId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportGrab(w, r, grabId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2369,6 +2667,109 @@ func (siw *ServerInterfaceWrapper) SetVersionQualityProfile(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// SetVersionRootFolder operation middleware
+func (siw *ServerInterfaceWrapper) SetVersionRootFolder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mediaId" -------------
+	var mediaId MediaId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mediaId", r.PathValue("mediaId"), &mediaId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mediaId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "versionId" -------------
+	var versionId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "versionId", r.PathValue("versionId"), &versionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "versionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetVersionRootFolder(w, r, mediaId, versionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewNaming operation middleware
+func (siw *ServerInterfaceWrapper) PreviewNaming(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewNaming(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPathMappings operation middleware
+func (siw *ServerInterfaceWrapper) ListPathMappings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPathMappings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddPathMapping operation middleware
+func (siw *ServerInterfaceWrapper) AddPathMapping(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddPathMapping(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemovePathMapping operation middleware
+func (siw *ServerInterfaceWrapper) RemovePathMapping(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pathMappingId" -------------
+	var pathMappingId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pathMappingId", r.PathValue("pathMappingId"), &pathMappingId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pathMappingId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemovePathMapping(w, r, pathMappingId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetPoster operation middleware
 func (siw *ServerInterfaceWrapper) GetPoster(w http.ResponseWriter, r *http.Request) {
 
@@ -2609,6 +3010,34 @@ func (siw *ServerInterfaceWrapper) UpdateRootFolder(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetImportSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetImportSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetImportSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetImportSettings operation middleware
+func (siw *ServerInterfaceWrapper) SetImportSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetImportSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SearchTitles operation middleware
 func (siw *ServerInterfaceWrapper) SearchTitles(w http.ResponseWriter, r *http.Request) {
 
@@ -2793,6 +3222,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/download-clients/{downloadClientId}/test", wrapper.TestDownloadClient)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/grabs", wrapper.ListGrabs)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/grabs", wrapper.GrabRelease)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/grabs/{grabId}/import", wrapper.ImportGrab)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/path-mappings", wrapper.ListPathMappings)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/path-mappings", wrapper.AddPathMapping)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/path-mappings/{pathMappingId}", wrapper.RemovePathMapping)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/settings/import", wrapper.GetImportSettings)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/settings/import", wrapper.SetImportSettings)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/naming-previews", wrapper.PreviewNaming)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/grabs/{grabId}/fail", wrapper.FailGrab)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/blocked-releases", wrapper.ListBlockedReleases)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/blocked-releases/{blockedReleaseId}", wrapper.UnblockRelease)
@@ -2804,6 +3240,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/media/{mediaId}/release-searches", wrapper.SearchReleases)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/media/{mediaId}/versions/{versionId}/quality-profile", wrapper.ResetVersionQualityProfile)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/media/{mediaId}/versions/{versionId}/quality-profile", wrapper.SetVersionQualityProfile)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/media/{mediaId}/versions/{versionId}/root-folder", wrapper.SetVersionRootFolder)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/qualities", wrapper.ListQualities)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/quality-profiles", wrapper.ListQualityProfiles)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/quality-profiles", wrapper.AddQualityProfile)
@@ -3692,6 +4129,75 @@ type FailGrabdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response FailGrabdefaultApplicationProblemPlusJSONResponse) VisitFailGrabResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportGrabRequestObject struct {
+	GrabId int64 `json:"grabId"`
+}
+
+type ImportGrabResponseObject interface {
+	VisitImportGrabResponse(w http.ResponseWriter) error
+}
+
+type ImportGrab200JSONResponse ImportResult
+
+func (response ImportGrab200JSONResponse) VisitImportGrabResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportGrab404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ImportGrab404ApplicationProblemPlusJSONResponse) VisitImportGrabResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportGrab409ApplicationProblemPlusJSONResponse Problem
+
+func (response ImportGrab409ApplicationProblemPlusJSONResponse) VisitImportGrabResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportGrabdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ImportGrabdefaultApplicationProblemPlusJSONResponse) VisitImportGrabResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -4653,6 +5159,302 @@ func (response SetVersionQualityProfiledefaultApplicationProblemPlusJSONResponse
 	return err
 }
 
+type SetVersionRootFolderRequestObject struct {
+	MediaId   MediaId `json:"mediaId"`
+	VersionId int64   `json:"versionId"`
+	Body      *SetVersionRootFolderJSONRequestBody
+}
+
+type SetVersionRootFolderResponseObject interface {
+	VisitSetVersionRootFolderResponse(w http.ResponseWriter) error
+}
+
+type SetVersionRootFolder200JSONResponse Media
+
+func (response SetVersionRootFolder200JSONResponse) VisitSetVersionRootFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetVersionRootFolder400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetVersionRootFolder400ApplicationProblemPlusJSONResponse) VisitSetVersionRootFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetVersionRootFolder404ApplicationProblemPlusJSONResponse Problem
+
+func (response SetVersionRootFolder404ApplicationProblemPlusJSONResponse) VisitSetVersionRootFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetVersionRootFolderdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetVersionRootFolderdefaultApplicationProblemPlusJSONResponse) VisitSetVersionRootFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewNamingRequestObject struct {
+	Body *PreviewNamingJSONRequestBody
+}
+
+type PreviewNamingResponseObject interface {
+	VisitPreviewNamingResponse(w http.ResponseWriter) error
+}
+
+type PreviewNaming200JSONResponse NamingExamples
+
+func (response PreviewNaming200JSONResponse) VisitPreviewNamingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewNaming400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PreviewNaming400ApplicationProblemPlusJSONResponse) VisitPreviewNamingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewNamingdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PreviewNamingdefaultApplicationProblemPlusJSONResponse) VisitPreviewNamingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPathMappingsRequestObject struct {
+}
+
+type ListPathMappingsResponseObject interface {
+	VisitListPathMappingsResponse(w http.ResponseWriter) error
+}
+
+type ListPathMappings200JSONResponse PathMappingList
+
+func (response ListPathMappings200JSONResponse) VisitListPathMappingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPathMappingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListPathMappingsdefaultApplicationProblemPlusJSONResponse) VisitListPathMappingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddPathMappingRequestObject struct {
+	Body *AddPathMappingJSONRequestBody
+}
+
+type AddPathMappingResponseObject interface {
+	VisitAddPathMappingResponse(w http.ResponseWriter) error
+}
+
+type AddPathMapping201JSONResponse PathMapping
+
+func (response AddPathMapping201JSONResponse) VisitAddPathMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddPathMapping400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AddPathMapping400ApplicationProblemPlusJSONResponse) VisitAddPathMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddPathMapping404ApplicationProblemPlusJSONResponse Problem
+
+func (response AddPathMapping404ApplicationProblemPlusJSONResponse) VisitAddPathMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddPathMapping409ApplicationProblemPlusJSONResponse Problem
+
+func (response AddPathMapping409ApplicationProblemPlusJSONResponse) VisitAddPathMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddPathMappingdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AddPathMappingdefaultApplicationProblemPlusJSONResponse) VisitAddPathMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemovePathMappingRequestObject struct {
+	PathMappingId int64 `json:"pathMappingId"`
+}
+
+type RemovePathMappingResponseObject interface {
+	VisitRemovePathMappingResponse(w http.ResponseWriter) error
+}
+
+type RemovePathMapping204Response struct {
+}
+
+func (response RemovePathMapping204Response) VisitRemovePathMappingResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemovePathMapping404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RemovePathMapping404ApplicationProblemPlusJSONResponse) VisitRemovePathMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemovePathMappingdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RemovePathMappingdefaultApplicationProblemPlusJSONResponse) VisitRemovePathMappingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetPosterRequestObject struct {
 	File string `json:"file"`
 }
@@ -5427,6 +6229,99 @@ func (response UpdateRootFolderdefaultApplicationProblemPlusJSONResponse) VisitU
 	return err
 }
 
+type GetImportSettingsRequestObject struct {
+}
+
+type GetImportSettingsResponseObject interface {
+	VisitGetImportSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetImportSettings200JSONResponse ImportSettings
+
+func (response GetImportSettings200JSONResponse) VisitGetImportSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImportSettingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetImportSettingsdefaultApplicationProblemPlusJSONResponse) VisitGetImportSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetImportSettingsRequestObject struct {
+	Body *SetImportSettingsJSONRequestBody
+}
+
+type SetImportSettingsResponseObject interface {
+	VisitSetImportSettingsResponse(w http.ResponseWriter) error
+}
+
+type SetImportSettings200JSONResponse ImportSettings
+
+func (response SetImportSettings200JSONResponse) VisitSetImportSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetImportSettings400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetImportSettings400ApplicationProblemPlusJSONResponse) VisitSetImportSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetImportSettingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetImportSettingsdefaultApplicationProblemPlusJSONResponse) VisitSetImportSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SearchTitlesRequestObject struct {
 	Params SearchTitlesParams
 }
@@ -5540,6 +6435,9 @@ type StrictServerInterface interface {
 	// FailGrab Give up on a grab that is still under way
 	// (POST /grabs/{grabId}/fail)
 	FailGrab(ctx context.Context, request FailGrabRequestObject) (FailGrabResponseObject, error)
+	// ImportGrab Bring a completed download into the library
+	// (POST /grabs/{grabId}/import)
+	ImportGrab(ctx context.Context, request ImportGrabRequestObject) (ImportGrabResponseObject, error)
 	// GetHealth Report whether the service is up
 	// (GET /health)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
@@ -5585,6 +6483,21 @@ type StrictServerInterface interface {
 	// SetVersionQualityProfile Give a version of a media a quality profile of its own
 	// (PUT /media/{mediaId}/versions/{versionId}/quality-profile)
 	SetVersionQualityProfile(ctx context.Context, request SetVersionQualityProfileRequestObject) (SetVersionQualityProfileResponseObject, error)
+	// SetVersionRootFolder Keep a version of a media in a root folder
+	// (PUT /media/{mediaId}/versions/{versionId}/root-folder)
+	SetVersionRootFolder(ctx context.Context, request SetVersionRootFolderRequestObject) (SetVersionRootFolderResponseObject, error)
+	// PreviewNaming Show what naming templates give, without saving them
+	// (POST /naming-previews)
+	PreviewNaming(ctx context.Context, request PreviewNamingRequestObject) (PreviewNamingResponseObject, error)
+	// ListPathMappings List the path mappings
+	// (GET /path-mappings)
+	ListPathMappings(ctx context.Context, request ListPathMappingsRequestObject) (ListPathMappingsResponseObject, error)
+	// AddPathMapping Declare a path mapping
+	// (POST /path-mappings)
+	AddPathMapping(ctx context.Context, request AddPathMappingRequestObject) (AddPathMappingResponseObject, error)
+	// RemovePathMapping Forget a path mapping
+	// (DELETE /path-mappings/{pathMappingId})
+	RemovePathMapping(ctx context.Context, request RemovePathMappingRequestObject) (RemovePathMappingResponseObject, error)
 	// GetPoster Get the poster of a title
 	// (GET /posters/{file})
 	GetPoster(ctx context.Context, request GetPosterRequestObject) (GetPosterResponseObject, error)
@@ -5621,6 +6534,12 @@ type StrictServerInterface interface {
 	// UpdateRootFolder Change the kinds of media a root folder is the default for
 	// (PATCH /root-folders/{rootFolderId})
 	UpdateRootFolder(ctx context.Context, request UpdateRootFolderRequestObject) (UpdateRootFolderResponseObject, error)
+	// GetImportSettings How downloads are imported and what their files are called
+	// (GET /settings/import)
+	GetImportSettings(ctx context.Context, request GetImportSettingsRequestObject) (GetImportSettingsResponseObject, error)
+	// SetImportSettings Change how downloads are imported and what their files are called
+	// (PUT /settings/import)
+	SetImportSettings(ctx context.Context, request SetImportSettingsRequestObject) (SetImportSettingsResponseObject, error)
 	// SearchTitles Search the metadata source for titles to add
 	// (GET /titles)
 	SearchTitles(ctx context.Context, request SearchTitlesRequestObject) (SearchTitlesResponseObject, error)
@@ -6047,6 +6966,32 @@ func (sh *strictHandler) FailGrab(w http.ResponseWriter, r *http.Request, grabId
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(FailGrabResponseObject); ok {
 		if err := validResponse.VisitFailGrabResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ImportGrab operation middleware
+func (sh *strictHandler) ImportGrab(w http.ResponseWriter, r *http.Request, grabId int64) {
+	var request ImportGrabRequestObject
+
+	request.GrabId = grabId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ImportGrab(ctx, request.(ImportGrabRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportGrab")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportGrabResponseObject); ok {
+		if err := validResponse.VisitImportGrabResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -6491,6 +7436,152 @@ func (sh *strictHandler) SetVersionQualityProfile(w http.ResponseWriter, r *http
 	}
 }
 
+// SetVersionRootFolder operation middleware
+func (sh *strictHandler) SetVersionRootFolder(w http.ResponseWriter, r *http.Request, mediaId MediaId, versionId int64) {
+	var request SetVersionRootFolderRequestObject
+
+	request.MediaId = mediaId
+	request.VersionId = versionId
+
+	var body SetVersionRootFolderJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetVersionRootFolder(ctx, request.(SetVersionRootFolderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetVersionRootFolder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetVersionRootFolderResponseObject); ok {
+		if err := validResponse.VisitSetVersionRootFolderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewNaming operation middleware
+func (sh *strictHandler) PreviewNaming(w http.ResponseWriter, r *http.Request) {
+	var request PreviewNamingRequestObject
+
+	var body PreviewNamingJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PreviewNaming(ctx, request.(PreviewNamingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewNaming")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewNamingResponseObject); ok {
+		if err := validResponse.VisitPreviewNamingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPathMappings operation middleware
+func (sh *strictHandler) ListPathMappings(w http.ResponseWriter, r *http.Request) {
+	var request ListPathMappingsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListPathMappings(ctx, request.(ListPathMappingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPathMappings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPathMappingsResponseObject); ok {
+		if err := validResponse.VisitListPathMappingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddPathMapping operation middleware
+func (sh *strictHandler) AddPathMapping(w http.ResponseWriter, r *http.Request) {
+	var request AddPathMappingRequestObject
+
+	var body AddPathMappingJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddPathMapping(ctx, request.(AddPathMappingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddPathMapping")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddPathMappingResponseObject); ok {
+		if err := validResponse.VisitAddPathMappingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemovePathMapping operation middleware
+func (sh *strictHandler) RemovePathMapping(w http.ResponseWriter, r *http.Request, pathMappingId int64) {
+	var request RemovePathMappingRequestObject
+
+	request.PathMappingId = pathMappingId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemovePathMapping(ctx, request.(RemovePathMappingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemovePathMapping")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemovePathMappingResponseObject); ok {
+		if err := validResponse.VisitRemovePathMappingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetPoster operation middleware
 func (sh *strictHandler) GetPoster(w http.ResponseWriter, r *http.Request, file string) {
 	var request GetPosterRequestObject
@@ -6826,6 +7917,61 @@ func (sh *strictHandler) UpdateRootFolder(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// GetImportSettings operation middleware
+func (sh *strictHandler) GetImportSettings(w http.ResponseWriter, r *http.Request) {
+	var request GetImportSettingsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetImportSettings(ctx, request.(GetImportSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetImportSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetImportSettingsResponseObject); ok {
+		if err := validResponse.VisitGetImportSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetImportSettings operation middleware
+func (sh *strictHandler) SetImportSettings(w http.ResponseWriter, r *http.Request) {
+	var request SetImportSettingsRequestObject
+
+	var body SetImportSettingsJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetImportSettings(ctx, request.(SetImportSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetImportSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetImportSettingsResponseObject); ok {
+		if err := validResponse.VisitSetImportSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // SearchTitles operation middleware
 func (sh *strictHandler) SearchTitles(w http.ResponseWriter, r *http.Request, params SearchTitlesParams) {
 	var request SearchTitlesRequestObject
@@ -6857,190 +8003,220 @@ func (sh *strictHandler) SearchTitles(w http.ResponseWriter, r *http.Request, pa
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"76Kd4+6Xu/8/AA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

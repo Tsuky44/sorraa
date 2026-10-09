@@ -417,6 +417,26 @@ func (q *Queries) SetVersionQualityProfile(ctx context.Context, arg SetVersionQu
 	return result.RowsAffected()
 }
 
+const setVersionRootFolder = `-- name: SetVersionRootFolder :execrows
+UPDATE versions
+SET root_folder_id = ?
+WHERE id = ? AND media_id = ?
+`
+
+type SetVersionRootFolderParams struct {
+	RootFolderID sql.NullInt64
+	ID           int64
+	MediaID      int64
+}
+
+func (q *Queries) SetVersionRootFolder(ctx context.Context, arg SetVersionRootFolderParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setVersionRootFolder, arg.RootFolderID, arg.ID, arg.MediaID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const updateMediaDetails = `-- name: UpdateMediaDetails :execrows
 UPDATE media
 SET title = ?, original_title = ?, year = ?, overview = ?, poster_path = ?, refreshed_at = ?, original_language = ?

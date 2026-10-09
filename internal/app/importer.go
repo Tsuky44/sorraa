@@ -1,0 +1,498 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"path"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Tsuky44/sorraa/internal/core"
+)
+
+// JobImportGrab brings into the library what the grab whose identifier is
+// the key downloaded (EF-30).
+const JobImportGrab = "grab.import"
+
+// The settings of the import, as they are stored.
+const (
+	settingImportMode   = "import.mode"
+	settingMovieFolder  = "naming.movie_folder"
+	settingMovieFile    = "naming.movie_file"
+	settingSeriesFolder = "naming.series_folder"
+	settingSeasonFolder = "naming.season_folder"
+	settingEpisodeFile  = "naming.episode_file"
+)
+
+// LibraryFiles is the port to the files themselves: the only way into the
+// library (invariant 7).
+type LibraryFiles interface {
+	// List returns an error wrapping fs.ErrNotExist when nothing is at
+	// path.
+	List(path string) ([]core.DownloadedFile, error)
+	Place(ctx context.Context, mode core.ImportMode, source, root, relative string) (core.FileOperationKind, error)
+	Trash(ctx context.Context, root, relative string) (string, error)
+}
+
+// ImportStore is the port to what an import reads and writes.
+type ImportStore interface {
+	Grab(ctx context.Context, id int64) (core.Grab, error)
+	UpdateGrabState(ctx context.Context, grab core.Grab) error
+	RootFolder(ctx context.Context, id int64) (core.RootFolder, error)
+	PathMappings(ctx context.Context) ([]core.PathMapping, error)
+	SaveMediaFile(ctx context.Context, file core.MediaFile) (core.MediaFile, error)
+	// MediaFilesAt counts the units whose file is at a path of a root
+	// folder.
+	MediaFilesAt(ctx context.Context, rootFolderID int64, path string) (int, error)
+}
+
+// SettingStore is the port to the settings there is one value of.
+type SettingStore interface {
+	Setting(ctx context.Context, key string) (value string, found bool, err error)
+	SetSetting(ctx context.Context, key, value string) error
+}
+
+// ImportSettings is how downloads are brought into the library and what
+// their files are called there.
+type ImportSettings struct {
+	Mode   core.ImportMode
+	Naming core.NamingTemplates
+}
+
+// NamingExamples shows what templates give on a film and on episodes.
+type NamingExamples struct {
+	Movie        string
+	Episode      string
+	MultiEpisode string
+}
+
+// ImportedFile is one file an import brought into the library.
+type ImportedFile struct {
+	// Path is where the file is now, from its root folder.
+	Path string
+	// Kind is how it was brought in.
+	Kind core.FileOperationKind
+	// Units are the film or the episodes it holds.
+	Units []core.Unit
+	// Replaced is where the file it replaced went, in the trash of the
+	// root folder; empty when it replaced nothing.
+	Replaced string
+}
+
+// ImportResult is the outcome of an import.
+type ImportResult struct {
+	Grab     core.Grab
+	Imported []ImportedFile
+	Skipped  []core.SkippedFile
+}
+
+// Importer is the use cases around bringing completed downloads into the
+// library (EF-30, ADR 0016).
+type Importer struct {
+	store    ImportStore
+	settings SettingStore
+	media    MediaReader
+	profiles ProfileReader
+	formats  FormatLister
+	files    LibraryFiles
+	now      func() time.Time
+	logger   *slog.Logger
+}
+
+// NewImporter wires the import use cases to their ports.
+func NewImporter(
+	store ImportStore, settings SettingStore, media MediaReader, profiles ProfileReader, formats FormatLister, files LibraryFiles,
+	now func() time.Time, logger *slog.Logger,
+) *Importer {
+	return &Importer{store: store, settings: settings, media: media, profiles: profiles, formats: formats, files: files, now: now, logger: logger}
+}
+
+// Settings returns the settings of the import: what was chosen or, for
+// what never was, the defaults.
+func (i *Importer) Settings(ctx context.Context) (ImportSettings, error) {
+	defaults := core.DefaultNaming()
+	settings := ImportSettings{Mode: core.ImportHardlink, Naming: defaults}
+
+	read := []struct {
+		key  string
+		into *string
+	}{
+		{settingMovieFolder, &settings.Naming.MovieFolder},
+		{settingMovieFile, &settings.Naming.MovieFile},
+		{settingSeriesFolder, &settings.Naming.SeriesFolder},
+		{settingSeasonFolder, &settings.Naming.SeasonFolder},
+		{settingEpisodeFile, &settings.Naming.EpisodeFile},
+	}
+	for _, setting := range read {
+		value, found, err := i.settings.Setting(ctx, setting.key)
+		if err != nil {
+			return ImportSettings{}, fmt.Errorf("import settings: %w", err)
+		}
+		if found {
+			*setting.into = value
+		}
+	}
+	mode, found, err := i.settings.Setting(ctx, settingImportMode)
+	if err != nil {
+		return ImportSettings{}, fmt.Errorf("import settings: %w", err)
+	}
+	if found && core.ImportMode(mode).Valid() {
+		settings.Mode = core.ImportMode(mode)
+	}
+	// Templates stored by a version that accepted more than this one does
+	// are not used to name files.
+	if settings.Naming.Validate() != nil {
+		settings.Naming = defaults
+	}
+
+	return settings, nil
+}
+
+// SetSettings changes the settings of the import. Files already in the
+// library keep their name.
+func (i *Importer) SetSettings(ctx context.Context, settings ImportSettings) (ImportSettings, error) {
+	if !settings.Mode.Valid() {
+		return ImportSettings{}, fmt.Errorf("%w: unknown import mode %q", core.ErrInvalid, settings.Mode)
+	}
+	settings.Naming = trimmed(settings.Naming)
+	if err := settings.Naming.Validate(); err != nil {
+		return ImportSettings{}, fmt.Errorf("import settings: %w", err)
+	}
+
+	values := map[string]string{
+		settingImportMode:   string(settings.Mode),
+		settingMovieFolder:  settings.Naming.MovieFolder,
+		settingMovieFile:    settings.Naming.MovieFile,
+		settingSeriesFolder: settings.Naming.SeriesFolder,
+		settingSeasonFolder: settings.Naming.SeasonFolder,
+		settingEpisodeFile:  settings.Naming.EpisodeFile,
+	}
+	for key, value := range values {
+		if err := i.settings.SetSetting(ctx, key, value); err != nil {
+			return ImportSettings{}, fmt.Errorf("import settings: %w", err)
+		}
+	}
+
+	return settings, nil
+}
+
+func trimmed(naming core.NamingTemplates) core.NamingTemplates {
+	return core.NamingTemplates{
+		MovieFolder:  strings.TrimSpace(naming.MovieFolder),
+		MovieFile:    strings.TrimSpace(naming.MovieFile),
+		SeriesFolder: strings.TrimSpace(naming.SeriesFolder),
+		SeasonFolder: strings.TrimSpace(naming.SeasonFolder),
+		EpisodeFile:  strings.TrimSpace(naming.EpisodeFile),
+	}
+}
+
+// PreviewNaming shows what templates give on a film and on episodes
+// (EF-31). It returns an error wrapping core.ErrInvalid for templates that
+// cannot be used.
+func PreviewNaming(naming core.NamingTemplates) (NamingExamples, error) {
+	naming = trimmed(naming)
+	if err := naming.Validate(); err != nil {
+		return NamingExamples{}, err
+	}
+
+	film := core.Media{Kind: core.MediaKindMovie, Title: "The Matrix", Year: 1999}
+	series := core.Media{Kind: core.MediaKindSeries, Title: "Breaking Bad", Year: 2008}
+	episode := func(number int, title string) core.Unit {
+		return core.Unit{Kind: core.UnitKindEpisode, SeasonNumber: 2, EpisodeNumber: number, Title: title}
+	}
+	filmFacts := core.FileFacts{
+		Quality: core.QualityBluray1080p, Group: "GROUP", Edition: "remastered", ReleaseName: "The.Matrix.1999.REMASTERED.1080p.BluRay.x264-GROUP", Extension: ".mkv",
+	}
+	episodeFacts := core.FileFacts{Quality: core.QualityWebDL1080p, Group: "GROUP", ReleaseName: "Breaking.Bad.S02E12.1080p.WEB-DL.H264-GROUP", Extension: ".mkv"}
+
+	return NamingExamples{
+		Movie:        naming.MoviePath(film, filmFacts),
+		Episode:      naming.EpisodePath(series, []core.Unit{episode(12, "Phoenix")}, episodeFacts),
+		MultiEpisode: naming.EpisodePath(series, []core.Unit{episode(12, "Phoenix"), episode(13, "ABQ")}, episodeFacts),
+	}, nil
+}
+
+// ImportJob is the handler of JobImportGrab. An import that fails for a
+// reason its user has to act on (a missing path mapping, no root folder)
+// is recorded on the grab, not tried again by itself.
+func (i *Importer) ImportJob(ctx context.Context, key string) error {
+	grabID, ok := mediaIDOf(key)
+	if !ok {
+		i.logger.WarnContext(ctx, "import job without a grab", "job_key", key)
+
+		return nil
+	}
+
+	_, err := i.Import(ctx, grabID)
+	if errors.Is(err, core.ErrGrabNotFound) || errors.Is(err, core.ErrGrabNotImportable) {
+		// Gone, or dealt with meanwhile.
+		return nil
+	}
+
+	return err
+}
+
+// Import brings into the library what a grab downloaded: each video of the
+// download that is a film or an episode of the media is placed under its
+// name, in the root folder of the version, in place of the file the
+// version held, which goes to the trash.
+//
+// A download that cannot be imported leaves the grab import_failed with
+// the reason: that is an outcome, returned without error. It returns
+// core.ErrGrabNotImportable for a grab whose download is not complete or
+// was imported already.
+func (i *Importer) Import(ctx context.Context, grabID int64) (ImportResult, error) {
+	grab, err := i.store.Grab(ctx, grabID)
+	if err != nil {
+		return ImportResult{}, fmt.Errorf("import grab %d: %w", grabID, err)
+	}
+	if !grab.Status.Importable() {
+		return ImportResult{}, fmt.Errorf("import grab %d: %w: it is %s", grabID, core.ErrGrabNotImportable, grab.Status)
+	}
+
+	result, reason, err := i.run(ctx, grab)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ImportResult{}, ctx.Err()
+		}
+		// Unexpected: said on the grab, and returned for the job to be
+		// tried again.
+		reason = "the import failed: " + err.Error()
+	}
+
+	grab.UpdatedAt = i.now()
+	if reason != "" {
+		grab.Status, grab.Message = core.GrabImportFailed, reason
+		i.logger.WarnContext(ctx, "import failed", "grab_id", grab.ID, "release", grab.ReleaseName, "reason", reason)
+	} else {
+		grab.Status, grab.Message = core.GrabImported, ""
+		i.logger.InfoContext(ctx, "download imported", "grab_id", grab.ID, "release", grab.ReleaseName, "files", len(result.Imported))
+	}
+	if updateErr := i.store.UpdateGrabState(context.WithoutCancel(ctx), grab); updateErr != nil {
+		return ImportResult{}, errors.Join(err, fmt.Errorf("import grab %d: %w", grabID, updateErr))
+	}
+	result.Grab = grab
+	if err != nil {
+		return result, fmt.Errorf("import grab %d: %w", grabID, err)
+	}
+
+	return result, nil
+}
+
+// run does the import. reason is why it could not be done, for what its
+// user can act on; err is for what went wrong unexpectedly.
+func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult, reason string, err error) {
+	media, err := i.media.Media(ctx, grab.MediaID)
+	if errors.Is(err, core.ErrMediaNotFound) {
+		return result, "the media is no longer in the library", nil
+	}
+	if err != nil {
+		return result, "", err
+	}
+	version, found := versionByID(media, grab.VersionID)
+	if !found {
+		return result, "the version the release was taken for no longer exists", nil
+	}
+	if version.RootFolderID == 0 {
+		return result, "the version has no root folder: give the media one, then import again", nil
+	}
+	root, err := i.store.RootFolder(ctx, version.RootFolderID)
+	if errors.Is(err, core.ErrRootFolderNotFound) {
+		return result, "the root folder of the version no longer exists", nil
+	}
+	if err != nil {
+		return result, "", err
+	}
+
+	mappings, err := i.store.PathMappings(ctx)
+	if err != nil {
+		return result, "", err
+	}
+	if grab.DownloadPath == "" {
+		return result, "the download client did not say where the download is", nil
+	}
+	local := core.MapPath(mappings, grab.DownloadClientID, grab.DownloadPath)
+	downloaded, err := i.files.List(local)
+	if errors.Is(err, fs.ErrNotExist) {
+		return result, fmt.Sprintf("nothing at %q, where the download client says the download is (%q): add a path mapping if sorraa sees that folder under another name",
+			local, grab.DownloadPath), nil
+	}
+	if err != nil {
+		return result, "", err
+	}
+
+	candidates := make([]core.CandidateFile, 0, len(downloaded))
+	for _, file := range downloaded {
+		base := path.Base(file.Path)
+		candidates = append(candidates, core.CandidateFile{
+			Path: file.Path, Source: file.Source, Size: file.Size,
+			Info: ReadReleaseName(strings.TrimSuffix(base, path.Ext(base))),
+		})
+	}
+	release := ReadReleaseName(grab.ReleaseName)
+	matches, skipped := core.MatchFiles(media, grab.UnitID, release, candidates)
+	result.Skipped = skipped
+	if len(matches) == 0 {
+		return result, "no video of the download is a film or an episode of this media", nil
+	}
+
+	settings, err := i.Settings(ctx)
+	if err != nil {
+		return result, "", err
+	}
+	target, err := i.target(ctx, version, media)
+	if err != nil {
+		return result, "", err
+	}
+
+	for _, match := range matches {
+		imported, err := i.place(ctx, grab, media, version, root, settings, target, release, match)
+		if err != nil {
+			return result, "", err
+		}
+		result.Imported = append(result.Imported, imported)
+	}
+
+	return result, "", nil
+}
+
+// target returns what the format score of an imported file is worked out
+// against: the profile of the version and the custom formats.
+func (i *Importer) target(ctx context.Context, version core.Version, media core.Media) (core.Target, error) {
+	target := core.Target{OriginalLanguage: media.OriginalLanguage}
+	if version.EffectiveQualityProfileID == 0 {
+		return target, nil
+	}
+
+	profile, err := i.profiles.QualityProfile(ctx, version.EffectiveQualityProfileID)
+	if errors.Is(err, core.ErrQualityProfileNotFound) {
+		return target, nil
+	}
+	if err != nil {
+		return core.Target{}, err
+	}
+	formats, err := i.formats.CustomFormats(ctx)
+	if err != nil {
+		return core.Target{}, err
+	}
+	target.Profile, target.Formats = profile, formats
+
+	return target, nil
+}
+
+// place brings one matched file into the library and records what the
+// version now holds.
+func (i *Importer) place(
+	ctx context.Context, grab core.Grab, media core.Media, version core.Version, root core.RootFolder,
+	settings ImportSettings, target core.Target, release core.ReleaseInfo, match core.FileMatch,
+) (ImportedFile, error) {
+	// What the file says of itself counts; what it is silent about is
+	// what its release says.
+	info := match.File.Info
+	if info.Quality() == core.QualityUnknown {
+		info.Source, info.Resolution, info.Remux = release.Source, release.Resolution, release.Remux
+	}
+	if len(info.Languages) == 0 {
+		info.Languages = release.Languages
+	}
+	if info.Group == "" {
+		info.Group = release.Group
+	}
+	if info.Edition == "" {
+		info.Edition = release.Edition
+	}
+	info.Revision = max(info.Revision, release.Revision, 1)
+	info.Name = grab.ReleaseName
+
+	facts := core.FileFacts{
+		Quality: info.Quality(), Group: info.Group, Edition: info.Edition, ReleaseName: grab.ReleaseName, Extension: path.Ext(match.File.Path),
+	}
+	destination := settings.Naming.MoviePath(media, facts)
+	if media.Kind == core.MediaKindSeries {
+		destination = settings.Naming.EpisodePath(media, match.Units, facts)
+	}
+	imported := ImportedFile{Path: destination, Units: match.Units}
+
+	// The files this one replaces, by where they are.
+	var replaced []string
+	for _, unit := range match.Units {
+		if held, found := media.FileOf(unit.ID, version.ID); found && held.RootFolderID == root.ID && !slices.Contains(replaced, held.Path) {
+			replaced = append(replaced, held.Path)
+		}
+	}
+	// A lesser file under the very name of the new one makes room first.
+	if slices.Contains(replaced, destination) && match.File.Size != heldSize(media, match.Units, version.ID) {
+		trashed, err := i.files.Trash(ctx, root.Path, destination)
+		if err != nil {
+			return ImportedFile{}, err
+		}
+		imported.Replaced = trashed
+	}
+
+	kind, err := i.files.Place(ctx, settings.Mode, match.File.Source, root.Path, destination)
+	if err != nil {
+		return ImportedFile{}, err
+	}
+	imported.Kind = kind
+
+	score := core.Decide(target, info).FormatScore
+	for _, unit := range match.Units {
+		_, err := i.store.SaveMediaFile(ctx, core.MediaFile{
+			MediaID: media.ID, UnitID: unit.ID, VersionID: version.ID, RootFolderID: root.ID, Path: destination, Size: match.File.Size,
+			Quality: info.Quality(), Revision: info.Revision, Languages: info.Languages, FormatScore: score,
+			ReleaseName: grab.ReleaseName, GrabID: grab.ID, ImportedAt: i.now(),
+		})
+		if err != nil {
+			return ImportedFile{}, err
+		}
+	}
+
+	// The files that no unit holds any more go to the trash: nothing is
+	// deleted (EF-33).
+	for _, old := range replaced {
+		if old == destination {
+			continue
+		}
+		left, err := i.store.MediaFilesAt(ctx, root.ID, old)
+		if err != nil {
+			return ImportedFile{}, err
+		}
+		if left > 0 {
+			// Another episode of the same file is still held.
+			continue
+		}
+		trashed, err := i.files.Trash(ctx, root.Path, old)
+		if err != nil {
+			return ImportedFile{}, err
+		}
+		imported.Replaced = trashed
+	}
+
+	return imported, nil
+}
+
+// heldSize returns the size of the file the version holds for the first of
+// units, or -1.
+func heldSize(media core.Media, units []core.Unit, versionID int64) int64 {
+	for _, unit := range units {
+		if held, found := media.FileOf(unit.ID, versionID); found {
+			return held.Size
+		}
+	}
+
+	return -1
+}
+
+func versionByID(media core.Media, id int64) (core.Version, bool) {
+	for _, version := range media.Versions {
+		if version.ID == id {
+			return version, true
+		}
+	}
+
+	return core.Version{}, false
+}
