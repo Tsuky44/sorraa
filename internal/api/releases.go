@@ -28,6 +28,9 @@ func (s *server) EvaluateRelease(ctx context.Context, request apigen.EvaluateRel
 		if request.Body.HeldLanguages != nil {
 			held.Languages = *request.Body.HeldLanguages
 		}
+		if request.Body.HeldFormatScore != nil {
+			held.FormatScore = *request.Body.HeldFormatScore
+		}
 	}
 
 	evaluated := app.EvaluationRequest{Name: request.Body.Name, ProfileID: request.Body.QualityProfileId, Held: held}
@@ -88,7 +91,12 @@ func toDecision(decision core.Decision) apigen.Decision {
 		Quality:      string(decision.Quality),
 		QualityCount: decision.QualityCount,
 		Revision:     decision.Revision,
+		Formats:      make([]apigen.FormatMatch, 0, len(decision.Formats)),
+		FormatScore:  decision.FormatScore,
 		Rejections:   make([]apigen.Rejection, 0, len(decision.Rejections)),
+	}
+	for _, format := range decision.Formats {
+		out.Formats = append(out.Formats, apigen.FormatMatch{Id: format.ID, Name: format.Name, Score: format.Score})
 	}
 	if decision.QualityRank != 0 {
 		out.QualityRank = &decision.QualityRank
@@ -98,11 +106,15 @@ func toDecision(decision core.Decision) apigen.Decision {
 		out.Language = &language
 	}
 	for _, rejection := range decision.Rejections {
-		out.Rejections = append(out.Rejections, apigen.Rejection{
+		reason := apigen.Rejection{
 			Reason:  apigen.RejectionReason(rejection.Reason),
 			Quality: optional(string(rejection.Quality)),
 			Cutoff:  optional(string(rejection.Cutoff)),
-		})
+		}
+		if rejection.Reason == core.RejectFormatScoreTooLow {
+			reason.Score, reason.Minimum = &rejection.Score, &rejection.Minimum
+		}
+		out.Rejections = append(out.Rejections, reason)
 	}
 
 	return out

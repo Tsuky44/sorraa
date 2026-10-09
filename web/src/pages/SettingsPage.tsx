@@ -11,6 +11,7 @@ import {
 } from '../api/client'
 import { t } from '../i18n'
 import { Page } from '../layout/Layout'
+import { CustomFormatsSection } from './CustomFormatsSection'
 import { problemText } from './problem'
 import { QualityProfilesSection } from './QualityProfilesSection'
 import { ReleaseTester } from './ReleaseTester'
@@ -25,6 +26,7 @@ export function SettingsPage() {
     <Page title={t('settings.title')}>
       <RootFolders />
       <QualityProfilesSection />
+      <CustomFormatsSection />
       <ReleaseTester />
     </Page>
   )

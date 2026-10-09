@@ -8,6 +8,7 @@ import {
   type QualityProfileDraft,
   addQualityProfile,
   listQualities,
+  listCustomFormats,
   listQualityProfiles,
   removeQualityProfile,
   replaceQualityProfile,
@@ -19,6 +20,8 @@ import { problemText } from './problem'
 
 /** The query key of the quality profiles, shared by every screen that lists them. */
 export const QUALITY_PROFILES = ['quality-profiles'] as const
+/** The query key of the custom formats, shared by every screen that lists them. */
+export const CUSTOM_FORMATS = ['custom-formats'] as const
 const QUALITIES = ['qualities'] as const
 
 const KINDS = ['movie', 'series'] as const satisfies readonly MediaKind[]
@@ -168,6 +171,13 @@ function ProfileEditor({
   const [upgradesAllowed, setUpgradesAllowed] = useState(profile?.upgradesAllowed ?? true)
   const [languages, setLanguages] = useState<string[]>(profile?.languages ?? [])
   const [languageRequired, setLanguageRequired] = useState(profile?.languageRequired ?? false)
+  // Scores as typed, by format; an empty one means the format is not counted.
+  const [scores, setScores] = useState<Record<number, string>>(
+    Object.fromEntries((profile?.formatScores ?? []).map(score => [score.formatId, String(score.score)])),
+  )
+  const [minScore, setMinScore] = useState(String(profile?.minFormatScore ?? 0))
+  const minScoreId = useId()
+  const formats = useQuery({ queryKey: CUSTOM_FORMATS, queryFn: listCustomFormats })
   const nameId = useId()
   const cutoffId = useId()
   const listId = useId()
@@ -199,6 +209,12 @@ function ProfileEditor({
       languages,
       // Without a wanted language there is nothing to wait for.
       languageRequired: languageRequired && languages.length > 0,
+      formatScores: (formats.data ?? []).flatMap(format => {
+        const score = Number(scores[format.id])
+
+        return (scores[format.id] ?? '').trim() === '' || !Number.isInteger(score) ? [] : [{ formatId: format.id, score }]
+      }),
+      minFormatScore: Number.isInteger(Number(minScore)) ? Number(minScore) : 0,
       defaultFor: profile?.defaultFor ?? [],
     })
   }
@@ -311,6 +327,41 @@ function ProfileEditor({
             {t('settings.profiles.languages.required')}
           </label>
         </span>
+      </fieldset>
+      <fieldset>
+        <legend>{t('settings.formats.title')}</legend>
+        <p className="meta">{t('settings.profiles.scores.hint')}</p>
+        {formats.data?.length === 0 && <p className="empty">{t('settings.formats.none')}</p>}
+        <ul className="scores">
+          {formats.data?.map(format => (
+            <li key={format.id}>
+              <label>
+                <span>{format.name}</span>
+                <input
+                  type="number"
+                  step={1}
+                  min={-1000000}
+                  max={1000000}
+                  placeholder="—"
+                  value={scores[format.id] ?? ''}
+                  onChange={event => setScores({ ...scores, [format.id]: event.target.value })}
+                />
+              </label>
+            </li>
+          ))}
+        </ul>
+        <div className="field">
+          <label htmlFor={minScoreId}>{t('settings.profiles.scores.minimum')}</label>
+          <input
+            id={minScoreId}
+            type="number"
+            step={1}
+            min={-1000000}
+            max={1000000}
+            value={minScore}
+            onChange={event => setMinScore(event.target.value)}
+          />
+        </div>
       </fieldset>
       <p className="meta">
         {accepted.length} {plural(accepted.length, 'settings.profiles.count')}

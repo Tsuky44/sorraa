@@ -8,6 +8,19 @@ import (
 	"database/sql"
 )
 
+type CustomFormat struct {
+	ID   int64
+	Name string
+}
+
+type CustomFormatCondition struct {
+	FormatID int64
+	Position int64
+	Kind     string
+	Value    string
+	Negate   int64
+}
+
 type Job struct {
 	ID        int64
 	Kind      string
@@ -39,11 +52,18 @@ type QualityProfile struct {
 	UpgradesAllowed  int64
 	Languages        string
 	LanguageRequired int64
+	MinFormatScore   int64
 }
 
 type QualityProfileDefault struct {
 	Kind      string
 	ProfileID int64
+}
+
+type QualityProfileFormatScore struct {
+	ProfileID int64
+	FormatID  int64
+	Score     int64
 }
 
 type QualityProfileQuality struct {

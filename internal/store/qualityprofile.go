@@ -27,6 +27,7 @@ func (s *Store) CreateQualityProfile(ctx context.Context, profile core.QualityPr
 			UpgradesAllowed:  boolToInt(profile.UpgradesAllowed),
 			Languages:        strings.Join(profile.Languages, ","),
 			LanguageRequired: boolToInt(profile.LanguageRequired),
+			MinFormatScore:   int64(profile.MinFormatScore),
 		})
 		if isUniqueViolation(err) {
 			return core.ErrQualityProfileExists
@@ -57,6 +58,7 @@ func (s *Store) UpdateQualityProfile(ctx context.Context, profile core.QualityPr
 			UpgradesAllowed:  boolToInt(profile.UpgradesAllowed),
 			Languages:        strings.Join(profile.Languages, ","),
 			LanguageRequired: boolToInt(profile.LanguageRequired),
+			MinFormatScore:   int64(profile.MinFormatScore),
 			ID:               profile.ID,
 		})
 		if isUniqueViolation(err) {
@@ -70,6 +72,9 @@ func (s *Store) UpdateQualityProfile(ctx context.Context, profile core.QualityPr
 		}
 		if err := q.DeleteQualityProfileQualities(ctx, profile.ID); err != nil {
 			return fmt.Errorf("clear qualities of profile %d: %w", profile.ID, err)
+		}
+		if err := q.DeleteQualityProfileFormatScores(ctx, profile.ID); err != nil {
+			return fmt.Errorf("clear format scores of profile %d: %w", profile.ID, err)
 		}
 
 		return setProfileContent(ctx, q, profile)
@@ -128,8 +133,8 @@ func (s *Store) DeleteQualityProfile(ctx context.Context, id int64) error {
 	})
 }
 
-// setProfileContent stores the qualities of a profile, which has none yet,
-// and makes it the default of exactly its kinds.
+// setProfileContent stores the qualities and the format scores of a profile,
+// which has none yet, and makes it the default of exactly its kinds.
 func setProfileContent(ctx context.Context, q *sqlcgen.Queries, profile core.QualityProfile) error {
 	for position, quality := range profile.Qualities {
 		err := q.InsertQualityProfileQuality(ctx, sqlcgen.InsertQualityProfileQualityParams{
@@ -139,6 +144,20 @@ func setProfileContent(ctx context.Context, q *sqlcgen.Queries, profile core.Qua
 		})
 		if err != nil {
 			return fmt.Errorf("insert quality %s of profile %d: %w", quality, profile.ID, err)
+		}
+	}
+
+	for formatID, score := range profile.FormatScores {
+		err := q.InsertQualityProfileFormatScore(ctx, sqlcgen.InsertQualityProfileFormatScoreParams{
+			ProfileID: profile.ID,
+			FormatID:  formatID,
+			Score:     int64(score),
+		})
+		if isForeignKeyViolation(err) {
+			return fmt.Errorf("%w: custom format %d", core.ErrCustomFormatNotFound, formatID)
+		}
+		if err != nil {
+			return fmt.Errorf("insert score of format %d in profile %d: %w", formatID, profile.ID, err)
 		}
 	}
 
@@ -167,6 +186,11 @@ func withProfileContent(ctx context.Context, q *sqlcgen.Queries, rows []sqlcgen.
 		return nil, fmt.Errorf("select quality profile defaults: %w", err)
 	}
 
+	scores, err := q.ListQualityProfileFormatScores(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("select format scores of profiles: %w", err)
+	}
+
 	profiles := make([]core.QualityProfile, 0, len(rows))
 	for _, row := range rows {
 		profile := core.QualityProfile{
@@ -177,6 +201,8 @@ func withProfileContent(ctx context.Context, q *sqlcgen.Queries, rows []sqlcgen.
 			UpgradesAllowed:  row.UpgradesAllowed != 0,
 			Languages:        []string{},
 			LanguageRequired: row.LanguageRequired != 0,
+			FormatScores:     map[int64]int{},
+			MinFormatScore:   int(row.MinFormatScore),
 			DefaultFor:       []core.MediaKind{},
 		}
 		if row.Languages != "" {
@@ -185,6 +211,11 @@ func withProfileContent(ctx context.Context, q *sqlcgen.Queries, rows []sqlcgen.
 		for _, quality := range qualities {
 			if quality.ProfileID == row.ID {
 				profile.Qualities = append(profile.Qualities, core.Quality(quality.Quality))
+			}
+		}
+		for _, score := range scores {
+			if score.ProfileID == row.ID {
+				profile.FormatScores[score.FormatID] = int(score.Score)
 			}
 		}
 		for _, def := range defaults {

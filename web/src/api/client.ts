@@ -2,6 +2,9 @@ import createClient from 'openapi-fetch'
 
 import type { components, paths } from './schema'
 
+export type Condition = components['schemas']['Condition']
+export type CustomFormat = components['schemas']['CustomFormat']
+export type CustomFormatDraft = components['schemas']['CustomFormatDraft']
 export type Health = components['schemas']['Health']
 export type Media = components['schemas']['Media']
 export type MediaKind = components['schemas']['MediaKind']
@@ -200,4 +203,34 @@ export async function evaluateRelease(request: components['schemas']['ReleaseEva
   if (error) throw new ApiError(error)
 
   return data
+}
+
+export async function listCustomFormats(): Promise<CustomFormat[]> {
+  const { data, error } = await api.GET('/custom-formats')
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+export async function addCustomFormat(draft: CustomFormatDraft): Promise<CustomFormat> {
+  const { data, error } = await api.POST('/custom-formats', { body: draft })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Gives a custom format another name and other conditions; its scores stay. */
+export async function replaceCustomFormat(change: { customFormatId: number; draft: CustomFormatDraft }): Promise<CustomFormat> {
+  const { data, error } = await api.PUT('/custom-formats/{customFormatId}', {
+    params: { path: { customFormatId: change.customFormatId } },
+    body: change.draft,
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function removeCustomFormat(customFormatId: number): Promise<void> {
+  const { error } = await api.DELETE('/custom-formats/{customFormatId}', { params: { path: { customFormatId } } })
+  if (error) throw new ApiError(error)
 }

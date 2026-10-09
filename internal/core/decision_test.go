@@ -110,7 +110,7 @@ func TestDecide(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := core.Decide(tt.profile, tt.release, tt.held, ""); !reflect.DeepEqual(got, tt.want) {
+			if got := core.Decide(core.Target{Profile: tt.profile, Held: tt.held}, tt.release); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("Decide() =\n%+v\nwant\n%+v", got, tt.want)
 			}
 		})
@@ -178,7 +178,7 @@ func TestDecideOnLanguage(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := core.Decide(profile, tt.release, tt.held, "")
+			got := core.Decide(core.Target{Profile: profile, Held: tt.held}, tt.release)
 			var reasons []core.RejectionReason
 			for _, rejection := range got.Rejections {
 				reasons = append(reasons, rejection.Reason)
@@ -191,7 +191,7 @@ func TestDecideOnLanguage(t *testing.T) {
 	}
 
 	// A profile without a wanted language does not look at languages.
-	if got := core.Decide(hd(t), release(1080, "en"), held(core.QualityWebDL720p, "fr"), ""); !got.Accepted || got.Language != "" {
+	if got := core.Decide(core.Target{Profile: hd(t), Held: held(core.QualityWebDL720p, "fr")}, release(1080, "en")); !got.Accepted || got.Language != "" {
 		t.Errorf("without a wanted language, Decide() = %+v", got)
 	}
 }
@@ -248,7 +248,7 @@ func TestDecideWhenTheWantedLanguageIsRequired(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := core.Decide(profile, tt.release, tt.held, "")
+			got := core.Decide(core.Target{Profile: profile, Held: tt.held}, tt.release)
 			var reasons []core.RejectionReason
 			for _, rejection := range got.Rejections {
 				reasons = append(reasons, rejection.Reason)
@@ -298,10 +298,76 @@ func TestDecideAssumesTheOriginalLanguageOfTheTitle(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := core.Decide(profile, tt.release, tt.held, tt.original)
+			got := core.Decide(core.Target{Profile: profile, Held: tt.held, OriginalLanguage: tt.original}, tt.release)
 			if got.Accepted != tt.wantAccept || got.Language != tt.wantMatch {
 				t.Errorf("Decide() accepted = %v, language = %q; want %v, %q (%+v)", got.Accepted, got.Language, tt.wantAccept, tt.wantMatch, got.Rejections)
 			}
 		})
+	}
+}
+
+func TestDecideScoresCustomFormats(t *testing.T) {
+	t.Parallel()
+
+	x265 := format(t, core.Condition{Kind: core.ConditionVideoCodec, Value: "h265"})
+	x265.ID, x265.Name = 1, "x265"
+	flux := format(t, core.Condition{Kind: core.ConditionGroup, Value: "flux"})
+	flux.ID, flux.Name = 2, "FLUX"
+	cam := format(t, core.Condition{Kind: core.ConditionName, Value: `\bhdcam\b`})
+	cam.ID, cam.Name = 3, "Forbidden words"
+	unscored := format(t, core.Condition{Kind: core.ConditionSource, Value: "webdl"})
+	unscored.ID, unscored.Name = 4, "Web"
+	formats := []core.CustomFormat{x265, flux, cam, unscored}
+
+	profile, err := hd(t).WithFormatScores(map[int64]int{1: 50, 2: 100, 3: -1000}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	release := func(name, codec, group string) core.ReleaseInfo {
+		return core.ReleaseInfo{Name: name, Source: core.SourceWebDL, Resolution: 720, VideoCodec: codec, Group: group, Revision: 1}
+	}
+	both := release("Show.S01E01.720p.WEB-DL.H.265-FLUX", "h265", "FLUX")
+	plain := release("Show.S01E01.720p.WEB-DL.H.264-GRP", "h264", "GRP")
+	forbidden := release("Show.S01E01.720p.WEB-DL.HDCAM.H.265-GRP", "h265", "GRP")
+
+	got := core.Decide(core.Target{Profile: profile, Formats: formats}, both)
+	// A format the profile gives no score to is not reported.
+	wantFormats := []core.FormatMatch{{ID: 1, Name: "x265", Score: 50}, {ID: 2, Name: "FLUX", Score: 100}}
+	if !got.Accepted || got.FormatScore != 150 || !reflect.DeepEqual(got.Formats, wantFormats) {
+		t.Errorf("Decide() = %+v, want accepted with a score of 150 from %+v", got, wantFormats)
+	}
+
+	got = core.Decide(core.Target{Profile: profile, Formats: formats}, forbidden)
+	wantRejections := []core.Rejection{{Reason: core.RejectFormatScoreTooLow, Score: -950, Minimum: 0}}
+	if got.Accepted || got.FormatScore != -950 || !reflect.DeepEqual(got.Rejections, wantRejections) {
+		t.Errorf("Decide(forbidden words) = %+v, want rejected for %+v", got, wantRejections)
+	}
+
+	held := func(score int) *core.HeldFile {
+		return &core.HeldFile{Quality: core.QualityWebDL720p, Revision: 1, FormatScore: score}
+	}
+	tests := []struct {
+		name       string
+		release    core.ReleaseInfo
+		held       *core.HeldFile
+		wantAccept bool
+	}{
+		{name: "the same quality with a better score replaces the file", release: both, held: held(0), wantAccept: true},
+		{name: "the same quality with the same score does not", release: both, held: held(150)},
+		{name: "the same quality with a worse score does not", release: plain, held: held(50)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := core.Decide(core.Target{Profile: profile, Formats: formats, Held: tt.held}, tt.release); got.Accepted != tt.wantAccept {
+				t.Errorf("Decide() = %+v, want accepted = %v", got, tt.wantAccept)
+			}
+		})
+	}
+
+	if _, err := hd(t).WithFormatScores(map[int64]int{1: 2_000_000}, 0); err == nil {
+		t.Error("WithFormatScores(huge score) error = nil")
 	}
 }

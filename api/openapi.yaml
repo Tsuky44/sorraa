@@ -215,6 +215,99 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /custom-formats:
+    get:
+      operationId: listCustomFormats
+      summary: List the custom formats
+      description: |
+        A custom format names a set of conditions on a release: its source,
+        codecs, languages, group, or words of its name. Formats are shared
+        by every media; each quality profile gives them a score.
+      tags: [settings]
+      responses:
+        "200":
+          description: The custom formats, by name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomFormatList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: addCustomFormat
+      summary: Create a custom format
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomFormatDraft"
+      responses:
+        "201":
+          description: The custom format was created.
+          headers:
+            Location:
+              description: The URL of the new custom format.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomFormat"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /custom-formats/{customFormatId}:
+    parameters:
+      - name: customFormatId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    put:
+      operationId: replaceCustomFormat
+      summary: Replace the name and the conditions of a custom format
+      description: The scores quality profiles give the format stay.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomFormatDraft"
+      responses:
+        "200":
+          description: The custom format after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomFormat"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: removeCustomFormat
+      summary: Forget a custom format
+      description: The scores quality profiles gave it go with it.
+      tags: [settings]
+      responses:
+        "204":
+          description: The custom format was forgotten.
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /media/{mediaId}/versions/{versionId}/quality-profile:
     parameters:
       - $ref: "#/components/parameters/MediaId"
@@ -865,6 +958,94 @@ components:
           maxItems: 100
           items:
             $ref: "#/components/schemas/Quality"
+    ConditionKind:
+      type: string
+      description: |
+        The fact of a release a condition looks at. `source`: one of cam,
+        telesync, telecine, screener, dvd, tv, webrip, webdl, bluray, or
+        `remux` for an untouched copy of a disc. `resolution`: a number of
+        lines. `video_codec`, `audio_codec`, `edition`, `group`: the value
+        read in the name. `hdr`, `language`: one of the values the name
+        states. `name`: a regular expression matched against the name of the
+        release, whatever the case.
+      enum: [source, resolution, video_codec, audio_codec, hdr, language, group, edition, name]
+    Condition:
+      type: object
+      required: [kind, value]
+      properties:
+        kind:
+          $ref: "#/components/schemas/ConditionKind"
+        value:
+          type: string
+          minLength: 1
+          maxLength: 200
+        negate:
+          type: boolean
+          description: The release must not have the value. False when absent.
+    CustomFormatDraft:
+      type: object
+      required: [name, conditions]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        conditions:
+          type: array
+          description: |
+            A release has the format when, for each kind of condition, one
+            of the plain conditions holds, if there is any, and none of the
+            negated ones does.
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/Condition"
+    CustomFormat:
+      type: object
+      required: [id, name, conditions]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        conditions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Condition"
+    CustomFormatList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/CustomFormat"
+    FormatScore:
+      type: object
+      required: [formatId, score]
+      properties:
+        formatId:
+          type: integer
+          format: int64
+          minimum: 1
+        score:
+          type: integer
+          minimum: -1000000
+          maximum: 1000000
+    FormatMatch:
+      type: object
+      description: A custom format a release has, with the score the profile gives it.
+      required: [id, name, score]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        score:
+          type: integer
     QualityProfileDraft:
       type: object
       required: [name, qualities]
@@ -905,6 +1086,20 @@ components:
             Wait for a wanted language: a release in none of them is not
             taken at all, even when nothing is held. False when absent;
             refused without a wanted language.
+        formatScores:
+          type: array
+          description: |
+            The score of each custom format the profile counts; a format
+            without a score is ignored. Between two releases of the same
+            quality, the higher sum wins.
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/FormatScore"
+        minFormatScore:
+          type: integer
+          minimum: -1000000
+          maximum: 1000000
+          description: The least the custom formats of a release must add up to for it to be taken; 0 when absent.
         defaultFor:
           type: array
           description: Exactly the kinds of media that use this profile when they are given none.
@@ -912,7 +1107,8 @@ components:
             $ref: "#/components/schemas/MediaKind"
     QualityProfile:
       type: object
-      required: [id, name, qualities, cutoff, upgradesAllowed, languages, languageRequired, defaultFor]
+      required:
+        [id, name, qualities, cutoff, upgradesAllowed, languages, languageRequired, formatScores, minFormatScore, defaultFor]
       properties:
         id:
           type: integer
@@ -936,6 +1132,13 @@ components:
         languageRequired:
           type: boolean
           description: Whether the profile takes nothing in another language while waiting for a wanted one.
+        formatScores:
+          type: array
+          description: The score of each custom format the profile counts, by format.
+          items:
+            $ref: "#/components/schemas/FormatScore"
+        minFormatScore:
+          type: integer
         defaultFor:
           type: array
           items:
@@ -975,6 +1178,9 @@ components:
             The ISO 639-1 code of the language the title was made in. A
             release or a held file that states no language is taken to be in
             it; without it, such a release counts as another language.
+        heldFormatScore:
+          type: integer
+          description: The score the custom formats of what is held add up to; 0 when absent.
         heldLanguages:
           type: array
           description: The audio languages of what is held, as ISO 639-1 codes, and `multi`.
@@ -1055,7 +1261,16 @@ components:
         (`quality`). `language_not_wanted`: what is held (`quality`) is in a
         wanted language and the release is not. `language_required`: the
         profile waits for a wanted language and the release is in none.
-      enum: [quality_not_accepted, upgrades_not_allowed, cutoff_met, not_an_upgrade, language_not_wanted, language_required]
+        `format_score_too_low`: the custom formats of the release add up to
+        `score`, less than the `minimum` of the profile.
+      enum:
+        - quality_not_accepted
+        - upgrades_not_allowed
+        - cutoff_met
+        - not_an_upgrade
+        - language_not_wanted
+        - language_required
+        - format_score_too_low
     LanguageMatch:
       type: string
       description: |
@@ -1075,10 +1290,16 @@ components:
         cutoff:
           type: string
           description: The identifier of the cutoff quality of the profile, for `cutoff_met`.
+        score:
+          type: integer
+          description: The score of the release, for `format_score_too_low`.
+        minimum:
+          type: integer
+          description: The least score the profile takes, for `format_score_too_low`.
     Decision:
       type: object
       description: What the engine concludes about a release, with everything it weighed.
-      required: [accepted, upgrade, quality, qualityCount, revision, rejections]
+      required: [accepted, upgrade, quality, qualityCount, revision, formats, formatScore, rejections]
       properties:
         accepted:
           type: boolean
@@ -1100,6 +1321,14 @@ components:
           allOf:
             - $ref: "#/components/schemas/LanguageMatch"
           description: Absent when the profile does not look at languages. The wanted language comes before the quality.
+        formats:
+          type: array
+          description: The custom formats the release has and the profile scores.
+          items:
+            $ref: "#/components/schemas/FormatMatch"
+        formatScore:
+          type: integer
+          description: The sum of the scores; settles between two releases of the same quality, before the revision.
         rejections:
           type: array
           description: Every reason not to take the release; empty when it is accepted.
@@ -1190,6 +1419,8 @@ components:
             - quality_profile_not_found
             - quality_profile_exists
             - quality_profile_in_use
+            - custom_format_not_found
+            - custom_format_exists
             - version_not_found
             - media_exists
             - title_not_found

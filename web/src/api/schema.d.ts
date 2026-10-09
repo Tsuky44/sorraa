@@ -109,6 +109,55 @@ export interface paths {
         patch: operations["updateUnit"];
         trace?: never;
     };
+    "/custom-formats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the custom formats
+         * @description A custom format names a set of conditions on a release: its source,
+         *     codecs, languages, group, or words of its name. Formats are shared
+         *     by every media; each quality profile gives them a score.
+         */
+        get: operations["listCustomFormats"];
+        put?: never;
+        /** Create a custom format */
+        post: operations["addCustomFormat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/custom-formats/{customFormatId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customFormatId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the name and the conditions of a custom format
+         * @description The scores quality profiles give the format stay.
+         */
+        put: operations["replaceCustomFormat"];
+        post?: never;
+        /**
+         * Forget a custom format
+         * @description The scores quality profiles gave it go with it.
+         */
+        delete: operations["removeCustomFormat"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/media/{mediaId}/versions/{versionId}/quality-profile": {
         parameters: {
             query?: never;
@@ -498,6 +547,53 @@ export interface components {
         QualityList: {
             items: components["schemas"]["Quality"][];
         };
+        /**
+         * @description The fact of a release a condition looks at. `source`: one of cam,
+         *     telesync, telecine, screener, dvd, tv, webrip, webdl, bluray, or
+         *     `remux` for an untouched copy of a disc. `resolution`: a number of
+         *     lines. `video_codec`, `audio_codec`, `edition`, `group`: the value
+         *     read in the name. `hdr`, `language`: one of the values the name
+         *     states. `name`: a regular expression matched against the name of the
+         *     release, whatever the case.
+         * @enum {string}
+         */
+        ConditionKind: "source" | "resolution" | "video_codec" | "audio_codec" | "hdr" | "language" | "group" | "edition" | "name";
+        Condition: {
+            kind: components["schemas"]["ConditionKind"];
+            value: string;
+            /** @description The release must not have the value. False when absent. */
+            negate?: boolean;
+        };
+        CustomFormatDraft: {
+            name: string;
+            /**
+             * @description A release has the format when, for each kind of condition, one
+             *     of the plain conditions holds, if there is any, and none of the
+             *     negated ones does.
+             */
+            conditions: components["schemas"]["Condition"][];
+        };
+        CustomFormat: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            conditions: components["schemas"]["Condition"][];
+        };
+        CustomFormatList: {
+            items: components["schemas"]["CustomFormat"][];
+        };
+        FormatScore: {
+            /** Format: int64 */
+            formatId: number;
+            score: number;
+        };
+        /** @description A custom format a release has, with the score the profile gives it. */
+        FormatMatch: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            score: number;
+        };
         QualityProfileDraft: {
             name: string;
             /** @description The identifiers of the accepted qualities, the most wanted first. */
@@ -526,6 +622,14 @@ export interface components {
              *     refused without a wanted language.
              */
             languageRequired?: boolean;
+            /**
+             * @description The score of each custom format the profile counts; a format
+             *     without a score is ignored. Between two releases of the same
+             *     quality, the higher sum wins.
+             */
+            formatScores?: components["schemas"]["FormatScore"][];
+            /** @description The least the custom formats of a release must add up to for it to be taken; 0 when absent. */
+            minFormatScore?: number;
             /** @description Exactly the kinds of media that use this profile when they are given none. */
             defaultFor?: components["schemas"]["MediaKind"][];
         };
@@ -541,6 +645,9 @@ export interface components {
             languages: string[];
             /** @description Whether the profile takes nothing in another language while waiting for a wanted one. */
             languageRequired: boolean;
+            /** @description The score of each custom format the profile counts, by format. */
+            formatScores: components["schemas"]["FormatScore"][];
+            minFormatScore: number;
             defaultFor: components["schemas"]["MediaKind"][];
         };
         QualityProfileList: {
@@ -561,6 +668,8 @@ export interface components {
              *     it; without it, such a release counts as another language.
              */
             originalLanguage?: string;
+            /** @description The score the custom formats of what is held add up to; 0 when absent. */
+            heldFormatScore?: number;
             /** @description The audio languages of what is held, as ISO 639-1 codes, and `multi`. */
             heldLanguages?: string[];
         };
@@ -605,9 +714,11 @@ export interface components {
          *     (`quality`). `language_not_wanted`: what is held (`quality`) is in a
          *     wanted language and the release is not. `language_required`: the
          *     profile waits for a wanted language and the release is in none.
+         *     `format_score_too_low`: the custom formats of the release add up to
+         *     `score`, less than the `minimum` of the profile.
          * @enum {string}
          */
-        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "language_required";
+        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "language_required" | "format_score_too_low";
         /**
          * @description `wanted`: the release is in a language the profile wants, or has
          *     several audio tracks. `other`: it is in another language, or states
@@ -621,6 +732,10 @@ export interface components {
             quality?: string;
             /** @description The identifier of the cutoff quality of the profile, for `cutoff_met`. */
             cutoff?: string;
+            /** @description The score of the release, for `format_score_too_low`. */
+            score?: number;
+            /** @description The least score the profile takes, for `format_score_too_low`. */
+            minimum?: number;
         };
         /** @description What the engine concludes about a release, with everything it weighed. */
         Decision: {
@@ -636,6 +751,10 @@ export interface components {
             revision: number;
             /** @description Absent when the profile does not look at languages. The wanted language comes before the quality. */
             language?: components["schemas"]["LanguageMatch"];
+            /** @description The custom formats the release has and the profile scores. */
+            formats: components["schemas"]["FormatMatch"][];
+            /** @description The sum of the scores; settles between two releases of the same quality, before the revision. */
+            formatScore: number;
             /** @description Every reason not to take the release; empty when it is accepted. */
             rejections: components["schemas"]["Rejection"][];
         };
@@ -677,7 +796,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "version_not_found" | "media_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "version_not_found" | "media_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
         };
     };
     responses: {
@@ -884,6 +1003,108 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listCustomFormats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The custom formats, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFormatList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    addCustomFormat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomFormatDraft"];
+            };
+        };
+        responses: {
+            /** @description The custom format was created. */
+            201: {
+                headers: {
+                    /** @description The URL of the new custom format. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFormat"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    replaceCustomFormat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customFormatId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomFormatDraft"];
+            };
+        };
+        responses: {
+            /** @description The custom format after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFormat"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeCustomFormat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customFormatId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The custom format was forgotten. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };

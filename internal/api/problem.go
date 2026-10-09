@@ -26,6 +26,8 @@ var problems = []struct {
 	{core.ErrFolderNotFound, http.StatusBadRequest, apigen.FolderNotFound, "Folder not found on disk"},
 	{core.ErrQualityProfileNotFound, http.StatusNotFound, apigen.QualityProfileNotFound, "Quality profile not found"},
 	{core.ErrQualityProfileInUse, http.StatusConflict, apigen.QualityProfileInUse, "Quality profile in use"},
+	{core.ErrCustomFormatNotFound, http.StatusNotFound, apigen.CustomFormatNotFound, "Custom format not found"},
+	{core.ErrCustomFormatExists, http.StatusConflict, apigen.CustomFormatExists, "Custom format name already used"},
 	{core.ErrVersionNotFound, http.StatusNotFound, apigen.VersionNotFound, "Version not found"},
 	{core.ErrQualityProfileExists, http.StatusConflict, apigen.QualityProfileExists, "Quality profile name already used"},
 	{core.ErrUnitNotFound, http.StatusNotFound, apigen.UnitNotFound, "Unit not found"},

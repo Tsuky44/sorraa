@@ -23,6 +23,10 @@ var (
 	// ErrQualityProfileInUse reports a quality profile that a version of a
 	// media still uses.
 	ErrQualityProfileInUse = errors.New("quality profile in use")
+	// ErrCustomFormatNotFound reports a custom format that does not exist.
+	ErrCustomFormatNotFound = errors.New("custom format not found")
+	// ErrCustomFormatExists reports a name another custom format has.
+	ErrCustomFormatExists = errors.New("custom format name already used")
 	// ErrVersionNotFound reports a version that its media does not have.
 	ErrVersionNotFound = errors.New("version not found")
 	// ErrQualityProfileExists reports a name another quality profile has.

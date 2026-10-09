@@ -27,7 +27,7 @@ func TestEvaluateAReleaseName(t *testing.T) {
 	}
 	wantDecision := map[string]any{
 		"accepted": true, "upgrade": false, "quality": "webdl-1080p", "qualityRank": 2.0, "qualityCount": 8.0,
-		"revision": 1.0, "rejections": []any{},
+		"revision": 1.0, "formats": []any{}, "formatScore": 0.0, "rejections": []any{},
 	}
 	if !reflect.DeepEqual(got["decision"], wantDecision) {
 		t.Errorf("decision = %v\nwant %v", got["decision"], wantDecision)

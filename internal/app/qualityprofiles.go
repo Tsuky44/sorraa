@@ -32,7 +32,12 @@ type QualityProfileDraft struct {
 	Languages []string
 	// LanguageRequired tells to take nothing in another language.
 	LanguageRequired bool
-	DefaultFor       []core.MediaKind
+	// FormatScores gives the score of each custom format the profile
+	// counts, by identifier.
+	FormatScores map[int64]int
+	// MinFormatScore is the least the formats of a release must add up to.
+	MinFormatScore int
+	DefaultFor     []core.MediaKind
 }
 
 // profile checks a draft and builds the profile it describes.
@@ -42,7 +47,11 @@ func (d QualityProfileDraft) profile() (core.QualityProfile, error) {
 		return core.QualityProfile{}, err
 	}
 
-	return profile.WithLanguages(d.Languages, d.LanguageRequired)
+	if profile, err = profile.WithLanguages(d.Languages, d.LanguageRequired); err != nil {
+		return core.QualityProfile{}, err
+	}
+
+	return profile.WithFormatScores(d.FormatScores, d.MinFormatScore)
 }
 
 // QualityProfiles is the use cases around quality profiles (EF-11): one set

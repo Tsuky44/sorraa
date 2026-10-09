@@ -27,15 +27,21 @@ type ReleaseEvaluation struct {
 	Decision core.Decision
 }
 
+// FormatLister is the port to the custom formats a profile may score.
+type FormatLister interface {
+	CustomFormats(ctx context.Context) ([]core.CustomFormat, error)
+}
+
 // Releases is the use cases around releases: reading their names and
 // deciding which to take.
 type Releases struct {
 	profiles ProfileReader
+	formats  FormatLister
 }
 
-// NewReleases wires the release use cases to their port.
-func NewReleases(profiles ProfileReader) *Releases {
-	return &Releases{profiles: profiles}
+// NewReleases wires the release use cases to their ports.
+func NewReleases(profiles ProfileReader, formats FormatLister) *Releases {
+	return &Releases{profiles: profiles, formats: formats}
 }
 
 // EvaluationRequest is a release name to weigh against a quality profile.
@@ -69,9 +75,15 @@ func (r *Releases) Evaluate(ctx context.Context, request EvaluationRequest) (Rel
 		return ReleaseEvaluation{}, fmt.Errorf("evaluate release: quality profile %d: %w", profileID, err)
 	}
 
-	release := ReadReleaseName(name)
+	formats, err := r.formats.CustomFormats(ctx)
+	if err != nil {
+		return ReleaseEvaluation{}, fmt.Errorf("evaluate release: custom formats: %w", err)
+	}
 
-	return ReleaseEvaluation{Release: release, Decision: core.Decide(profile, release, held, original)}, nil
+	release := ReadReleaseName(name)
+	target := core.Target{Profile: profile, Formats: formats, Held: held, OriginalLanguage: original}
+
+	return ReleaseEvaluation{Release: release, Decision: core.Decide(target, release)}, nil
 }
 
 // ReadReleaseName reads what the name of a release says, in the terms of the
@@ -89,6 +101,7 @@ func ReadReleaseName(name string) core.ReleaseInfo {
 	}
 
 	return core.ReleaseInfo{
+		Name:          name,
 		Title:         parsed.Title,
 		Year:          parsed.Year,
 		Seasons:       parsed.Seasons,

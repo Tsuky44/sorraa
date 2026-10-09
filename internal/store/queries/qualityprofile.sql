@@ -1,20 +1,20 @@
 -- name: InsertQualityProfile :one
-INSERT INTO quality_profiles (name, cutoff, upgrades_allowed, languages, language_required)
-VALUES (?, ?, ?, ?, ?)
+INSERT INTO quality_profiles (name, cutoff, upgrades_allowed, languages, language_required, min_format_score)
+VALUES (?, ?, ?, ?, ?, ?)
 RETURNING id;
 
 -- name: UpdateQualityProfile :execrows
 UPDATE quality_profiles
-SET name = ?, cutoff = ?, upgrades_allowed = ?, languages = ?, language_required = ?
+SET name = ?, cutoff = ?, upgrades_allowed = ?, languages = ?, language_required = ?, min_format_score = ?
 WHERE id = ?;
 
 -- name: GetQualityProfile :one
-SELECT id, name, cutoff, upgrades_allowed, languages, language_required
+SELECT id, name, cutoff, upgrades_allowed, languages, language_required, min_format_score
 FROM quality_profiles
 WHERE id = ?;
 
 -- name: ListQualityProfiles :many
-SELECT id, name, cutoff, upgrades_allowed, languages, language_required
+SELECT id, name, cutoff, upgrades_allowed, languages, language_required, min_format_score
 FROM quality_profiles
 ORDER BY name, id
 LIMIT sqlc.arg(page_size);

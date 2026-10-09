@@ -8,6 +8,11 @@ import { LANGUAGES, MULTI, languageName } from '../languages'
 import { problemText } from './problem'
 import { QUALITY_PROFILES } from './QualityProfilesSection'
 
+/** A score with its sign: +50, -1000, 0. */
+function signed(score: number): string {
+  return score > 0 ? `+${score}` : String(score)
+}
+
 /** Shows what a release name says and what a quality profile decides of it. */
 export function ReleaseTester() {
   const [name, setName] = useState('')
@@ -40,7 +45,12 @@ export function ReleaseTester() {
   }
 
   const reasonText = (rejection: Rejection) =>
-    fill(t(`reject.${rejection.reason}`), { quality: nameOf(rejection.quality), cutoff: nameOf(rejection.cutoff) })
+    fill(t(`reject.${rejection.reason}`), {
+      quality: nameOf(rejection.quality),
+      cutoff: nameOf(rejection.cutoff),
+      score: String(rejection.score ?? ''),
+      minimum: String(rejection.minimum ?? ''),
+    })
 
   return (
     <section aria-labelledby="release-tester-title">
@@ -138,6 +148,13 @@ export function ReleaseTester() {
               )}
               {evaluate.data.decision.upgrade && <span className="meta"> · {t('tester.upgrade')}</span>}
             </p>
+            {evaluate.data.decision.formats.length > 0 && (
+              <p className="meta">
+                {t('tester.formats')}{' '}
+                {evaluate.data.decision.formats.map(format => `${format.name} (${signed(format.score)})`).join(', ')} ={' '}
+                <strong>{signed(evaluate.data.decision.formatScore)}</strong>
+              </p>
+            )}
             {evaluate.data.decision.language !== undefined && (
               <p className="meta">{t(`tester.language.${evaluate.data.decision.language}`)}</p>
             )}

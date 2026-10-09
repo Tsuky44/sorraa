@@ -177,6 +177,12 @@ type QualityProfile struct {
 	// none of them is not taken at all, even when nothing is held. It is
 	// false for a profile without a wanted language.
 	LanguageRequired bool
+	// FormatScores gives, by identifier, the score of each custom format
+	// the profile counts (EF-12); a format without a score is ignored.
+	FormatScores map[int64]int
+	// MinFormatScore is the least the custom formats of a release must
+	// add up to for it to be taken.
+	MinFormatScore int
 	// DefaultFor lists, sorted, the kinds of media that use this profile
 	// when they are given none.
 	DefaultFor []MediaKind
@@ -211,6 +217,30 @@ func (p QualityProfile) WithLanguages(languages []string, required bool) (Qualit
 	}
 	p.Languages = wanted
 	p.LanguageRequired = required
+
+	return p, nil
+}
+
+// MaxFormatScore bounds, in absolute value, the score of a custom format
+// and the least score of a profile.
+const MaxFormatScore = 1_000_000
+
+// WithFormatScores returns the profile scoring the given custom formats, by
+// identifier, and taking only releases whose formats add up to minimum or
+// more. Whether the formats exist is for the caller to check.
+func (p QualityProfile) WithFormatScores(scores map[int64]int, minimum int) (QualityProfile, error) {
+	if minimum < -MaxFormatScore || minimum > MaxFormatScore {
+		return QualityProfile{}, fmt.Errorf("%w: a minimum format score is between -%d and %d", ErrInvalid, MaxFormatScore, MaxFormatScore)
+	}
+	kept := make(map[int64]int, len(scores))
+	for id, score := range scores {
+		if id <= 0 || score < -MaxFormatScore || score > MaxFormatScore {
+			return QualityProfile{}, fmt.Errorf("%w: score %d of custom format %d", ErrInvalid, score, id)
+		}
+		kept[id] = score
+	}
+	p.FormatScores = kept
+	p.MinFormatScore = minimum
 
 	return p, nil
 }
@@ -261,6 +291,7 @@ func NewQualityProfile(name string, qualities []Quality, cutoff Quality, upgrade
 		Cutoff:          cutoff,
 		UpgradesAllowed: upgradesAllowed,
 		Languages:       []string{},
+		FormatScores:    map[int64]int{},
 		DefaultFor:      kinds,
 	}, nil
 }

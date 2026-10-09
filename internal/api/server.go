@@ -58,6 +58,7 @@ type Services struct {
 	// QualityProfiles is the profiles and the qualities they accept.
 	QualityProfiles QualityProfiles
 	Releases        Releases
+	CustomFormats   CustomFormats
 }
 
 type server struct {

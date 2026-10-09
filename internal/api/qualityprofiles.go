@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 
 	"github.com/Tsuky44/sorraa/internal/api/apigen"
@@ -120,6 +122,15 @@ func toProfileDraft(body apigen.QualityProfileDraft) app.QualityProfileDraft {
 	if body.LanguageRequired != nil {
 		draft.LanguageRequired = *body.LanguageRequired
 	}
+	if body.FormatScores != nil {
+		draft.FormatScores = make(map[int64]int, len(*body.FormatScores))
+		for _, score := range *body.FormatScores {
+			draft.FormatScores[score.FormatId] = score.Score
+		}
+	}
+	if body.MinFormatScore != nil {
+		draft.MinFormatScore = *body.MinFormatScore
+	}
 
 	return draft
 }
@@ -134,6 +145,8 @@ func toQualityProfile(profile core.QualityProfile) apigen.QualityProfile {
 		Languages:       profile.Languages,
 
 		LanguageRequired: profile.LanguageRequired,
+		FormatScores:     make([]apigen.FormatScore, 0, len(profile.FormatScores)),
+		MinFormatScore:   profile.MinFormatScore,
 		DefaultFor:       make([]apigen.MediaKind, 0, len(profile.DefaultFor)),
 	}
 	for _, quality := range profile.Qualities {
@@ -141,6 +154,10 @@ func toQualityProfile(profile core.QualityProfile) apigen.QualityProfile {
 	}
 	for _, kind := range profile.DefaultFor {
 		out.DefaultFor = append(out.DefaultFor, apigen.MediaKind(kind))
+	}
+	// By format, for an answer that does not change from a call to the next.
+	for _, formatID := range slices.Sorted(maps.Keys(profile.FormatScores)) {
+		out.FormatScores = append(out.FormatScores, apigen.FormatScore{FormatId: formatID, Score: profile.FormatScores[formatID]})
 	}
 
 	return out

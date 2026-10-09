@@ -3,6 +3,8 @@ package core
 // ReleaseInfo is what is known of a release from its name: the facts the
 // decision is made on.
 type ReleaseInfo struct {
+	// Name is the name of the release, as given.
+	Name  string
 	Title string
 	// Year is 0 when the name gives none.
 	Year int
@@ -44,6 +46,32 @@ type HeldFile struct {
 	// Languages lists the audio languages of the file, as ISO 639-1 codes
 	// and LanguageMulti; empty when unknown.
 	Languages []string
+	// FormatScore is the score the custom formats of the file add up to.
+	FormatScore int
+}
+
+// Target is what a release is weighed against: the profile of a version,
+// the custom formats it scores, and what the version already holds.
+type Target struct {
+	Profile QualityProfile
+	// Formats lists the custom formats that exist; the profile says which
+	// of them count.
+	Formats []CustomFormat
+	// Held is what the version holds for the unit the release is for, or
+	// nil when it holds nothing.
+	Held *HeldFile
+	// OriginalLanguage is the ISO 639-1 code of the language the title was
+	// made in, or empty when unknown: a release or a file that states no
+	// language is taken to be in it.
+	OriginalLanguage string
+}
+
+// FormatMatch is a custom format a release has, with the score the profile
+// gives it.
+type FormatMatch struct {
+	ID    int64
+	Name  string
+	Score int
 }
 
 // LanguageMatch says how the audio of a release stands against the languages
@@ -85,6 +113,10 @@ const (
 	// RejectLanguageRequired: the profile waits for a wanted language and
 	// the release is in none of them.
 	RejectLanguageRequired RejectionReason = "language_required"
+	// RejectFormatScoreTooLow: the custom formats of the release add up to
+	// less than the profile asks for. Rejection.Score and Minimum say how
+	// much.
+	RejectFormatScoreTooLow RejectionReason = "format_score_too_low"
 )
 
 // Rejection is one reason a release is not taken, with the facts behind it.
@@ -94,6 +126,10 @@ type Rejection struct {
 	Quality Quality
 	// Cutoff is the cutoff of the profile, for RejectCutoffMet.
 	Cutoff Quality
+	// Score and Minimum are the score of the release and the least the
+	// profile takes, for RejectFormatScoreTooLow.
+	Score   int
+	Minimum int
 }
 
 // Decision is what the engine concludes about one release, with everything
@@ -115,24 +151,28 @@ type Decision struct {
 	// Language says how the release stands against the languages the
 	// profile wants; empty when it wants none.
 	Language LanguageMatch
+	// Formats lists the custom formats the release has and the profile
+	// scores, in the order of the formats; FormatScore is their sum. It
+	// settles between two releases of the same quality, before the
+	// revision.
+	Formats     []FormatMatch
+	FormatScore int
 	// Rejections lists every reason not to take the release; empty when
 	// it is accepted.
 	Rejections []Rejection
 }
 
-// Decide weighs a release against a quality profile and what the version
-// already holds for the same unit; held is nil when it holds nothing. Every
-// reason for a rejection is reported, not only the first one.
+// Decide weighs a release against a target: a quality profile and what the
+// version already holds for the same unit. Every reason for a rejection is
+// reported, not only the first one.
 //
 // The wanted language comes before the quality: a release in a wanted
 // language replaces a file that is not, whatever their qualities, and a file
 // in a wanted language is never replaced by a release that is not. Between
-// two that stand the same, the quality decides.
-//
-// originalLanguage is the ISO 639-1 code of the language the title was made
-// in, or empty when unknown: a release or a file that states no language is
-// taken to be in it.
-func Decide(profile QualityProfile, release ReleaseInfo, held *HeldFile, originalLanguage string) Decision {
+// two that stand the same, the quality decides; between two of the same
+// quality, the score of their custom formats, then their revision.
+func Decide(target Target, release ReleaseInfo) Decision {
+	profile, held, originalLanguage := target.Profile, target.Held, target.OriginalLanguage
 	// spoken returns the languages to go by: those stated or, when none
 	// is, the original one.
 	spoken := func(stated []string) []string {
@@ -160,6 +200,16 @@ func Decide(profile QualityProfile, release ReleaseInfo, held *HeldFile, origina
 		reject(Rejection{Reason: RejectQualityNotAccepted, Quality: quality})
 	}
 
+	for _, format := range target.Formats {
+		if score, scored := profile.FormatScores[format.ID]; scored && format.Matches(release) {
+			decision.Formats = append(decision.Formats, FormatMatch{ID: format.ID, Name: format.Name, Score: score})
+			decision.FormatScore += score
+		}
+	}
+	if decision.FormatScore < profile.MinFormatScore {
+		reject(Rejection{Reason: RejectFormatScoreTooLow, Score: decision.FormatScore, Minimum: profile.MinFormatScore})
+	}
+
 	wanted := profile.wantsLanguages(spoken(release.Languages))
 	if len(profile.Languages) > 0 {
 		decision.Language = LanguageOther
@@ -177,8 +227,10 @@ func Decide(profile QualityProfile, release ReleaseInfo, held *HeldFile, origina
 
 	replaces := held != nil
 	if held != nil {
-		// A proper or a repack of the quality held replaces it.
-		revised := quality == held.Quality && release.Revision > held.Revision
+		// Of the quality held, a better score replaces the file; at the
+		// same score, a proper or a repack does.
+		revised := quality == held.Quality && (decision.FormatScore > held.FormatScore ||
+			decision.FormatScore == held.FormatScore && release.Revision > held.Revision)
 		heldWanted := profile.wantsLanguages(spoken(held.Languages))
 		switch {
 		case !profile.UpgradesAllowed:
