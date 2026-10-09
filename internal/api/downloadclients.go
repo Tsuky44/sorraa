@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/Tsuky44/sorraa/internal/api/apigen"
 	"github.com/Tsuky44/sorraa/internal/app"
@@ -22,7 +23,7 @@ type DownloadClients interface {
 // Grabs is the port to the grab use cases.
 type Grabs interface {
 	Grab(ctx context.Context, releaseID string) (core.Grab, error)
-	List(ctx context.Context, mediaID, beforeID int64, limit int) (app.GrabPage, error)
+	List(ctx context.Context, query app.GrabQuery) (app.GrabPage, error)
 }
 
 func (s *server) ListDownloadClients(ctx context.Context, _ apigen.ListDownloadClientsRequestObject) (apigen.ListDownloadClientsResponseObject, error) {
@@ -113,24 +114,21 @@ func (s *server) ListGrabs(ctx context.Context, request apigen.ListGrabsRequestO
 	if err != nil {
 		return nil, err
 	}
-	var (
-		mediaID int64
-		limit   int
-	)
+	query := app.GrabQuery{BeforeID: beforeID, ActiveOnly: request.Params.Active != nil && *request.Params.Active}
 	if request.Params.MediaId != nil {
-		mediaID = *request.Params.MediaId
-		if mediaID <= 0 {
+		query.MediaID = *request.Params.MediaId
+		if query.MediaID <= 0 {
 			return nil, fmt.Errorf("%w: mediaId must be at least 1", core.ErrInvalid)
 		}
 	}
 	if request.Params.Limit != nil {
-		limit = *request.Params.Limit
-		if limit == 0 {
+		query.Limit = *request.Params.Limit
+		if query.Limit == 0 {
 			return nil, fmt.Errorf("%w: limit must be at least 1", core.ErrInvalid)
 		}
 	}
 
-	page, err := s.Grabs.List(ctx, mediaID, beforeID, limit)
+	page, err := s.Grabs.List(ctx, query)
 	if err != nil {
 		return nil, err
 	}
@@ -208,9 +206,21 @@ func toGrab(grab core.Grab) apigen.Grab {
 		DownloadId:       grab.DownloadID,
 		Status:           apigen.GrabStatus(grab.Status),
 		GrabbedAt:        grab.GrabbedAt,
+		Progress:         grab.Progress,
+		SizeLeft:         grab.Left,
+		Speed:            grab.Speed,
+		MediaTitle:       optional(grab.MediaTitle),
+		Message:          optional(grab.Message),
 	}
 	if grab.UnitID != 0 {
 		out.UnitId = &grab.UnitID
+	}
+	if grab.ETA > 0 {
+		eta := int(grab.ETA / time.Second)
+		out.EtaSeconds = &eta
+	}
+	if !grab.UpdatedAt.IsZero() {
+		out.UpdatedAt = &grab.UpdatedAt
 	}
 
 	return out

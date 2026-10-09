@@ -172,96 +172,68 @@ func (q *Queries) ListDownloadClients(ctx context.Context, pageSize int64) ([]Do
 }
 
 const listGrabs = `-- name: ListGrabs :many
-SELECT id, media_id, unit_id, version_id, indexer_id, indexer_name, download_client_id, download_client_name, release_name, guid, protocol, size, download_id, status, grabbed_at
+SELECT grabs.id, grabs.media_id, grabs.unit_id, grabs.version_id, grabs.indexer_id, grabs.indexer_name, grabs.download_client_id, grabs.download_client_name, grabs.release_name, grabs.guid, grabs.protocol, grabs.size, grabs.download_id, grabs.status, grabs.grabbed_at, grabs.progress, grabs.left_bytes, grabs.speed, grabs.eta_seconds, grabs.download_path, grabs.message, grabs.updated_at, media.title AS media_title
 FROM grabs
-WHERE id < ?1
-ORDER BY id DESC
-LIMIT ?2
+JOIN media ON media.id = grabs.media_id
+WHERE grabs.id < ?1
+  AND (CAST(?2 AS INTEGER) = 0 OR grabs.media_id = CAST(?2 AS INTEGER))
+  AND (CAST(?3 AS INTEGER) = 0 OR grabs.status IN ('sent', 'queued', 'downloading', 'paused', 'stalled'))
+ORDER BY grabs.id DESC
+LIMIT ?4
 `
 
 type ListGrabsParams struct {
-	BeforeID int64
-	PageSize int64
+	BeforeID   int64
+	MediaID    int64
+	ActiveOnly int64
+	PageSize   int64
 }
 
-func (q *Queries) ListGrabs(ctx context.Context, arg ListGrabsParams) ([]Grab, error) {
-	rows, err := q.db.QueryContext(ctx, listGrabs, arg.BeforeID, arg.PageSize)
+type ListGrabsRow struct {
+	Grab       Grab
+	MediaTitle string
+}
+
+// media_id 0 lists the grabs of every media; active_only 1 keeps those
+// still followed in their download client.
+func (q *Queries) ListGrabs(ctx context.Context, arg ListGrabsParams) ([]ListGrabsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGrabs,
+		arg.BeforeID,
+		arg.MediaID,
+		arg.ActiveOnly,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Grab{}
+	items := []ListGrabsRow{}
 	for rows.Next() {
-		var i Grab
+		var i ListGrabsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.MediaID,
-			&i.UnitID,
-			&i.VersionID,
-			&i.IndexerID,
-			&i.IndexerName,
-			&i.DownloadClientID,
-			&i.DownloadClientName,
-			&i.ReleaseName,
-			&i.Guid,
-			&i.Protocol,
-			&i.Size,
-			&i.DownloadID,
-			&i.Status,
-			&i.GrabbedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listGrabsByMedia = `-- name: ListGrabsByMedia :many
-SELECT id, media_id, unit_id, version_id, indexer_id, indexer_name, download_client_id, download_client_name, release_name, guid, protocol, size, download_id, status, grabbed_at
-FROM grabs
-WHERE media_id = ?1 AND id < ?2
-ORDER BY id DESC
-LIMIT ?3
-`
-
-type ListGrabsByMediaParams struct {
-	MediaID  int64
-	BeforeID int64
-	PageSize int64
-}
-
-func (q *Queries) ListGrabsByMedia(ctx context.Context, arg ListGrabsByMediaParams) ([]Grab, error) {
-	rows, err := q.db.QueryContext(ctx, listGrabsByMedia, arg.MediaID, arg.BeforeID, arg.PageSize)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Grab{}
-	for rows.Next() {
-		var i Grab
-		if err := rows.Scan(
-			&i.ID,
-			&i.MediaID,
-			&i.UnitID,
-			&i.VersionID,
-			&i.IndexerID,
-			&i.IndexerName,
-			&i.DownloadClientID,
-			&i.DownloadClientName,
-			&i.ReleaseName,
-			&i.Guid,
-			&i.Protocol,
-			&i.Size,
-			&i.DownloadID,
-			&i.Status,
-			&i.GrabbedAt,
+			&i.Grab.ID,
+			&i.Grab.MediaID,
+			&i.Grab.UnitID,
+			&i.Grab.VersionID,
+			&i.Grab.IndexerID,
+			&i.Grab.IndexerName,
+			&i.Grab.DownloadClientID,
+			&i.Grab.DownloadClientName,
+			&i.Grab.ReleaseName,
+			&i.Grab.Guid,
+			&i.Grab.Protocol,
+			&i.Grab.Size,
+			&i.Grab.DownloadID,
+			&i.Grab.Status,
+			&i.Grab.GrabbedAt,
+			&i.Grab.Progress,
+			&i.Grab.LeftBytes,
+			&i.Grab.Speed,
+			&i.Grab.EtaSeconds,
+			&i.Grab.DownloadPath,
+			&i.Grab.Message,
+			&i.Grab.UpdatedAt,
+			&i.MediaTitle,
 		); err != nil {
 			return nil, err
 		}
@@ -306,6 +278,42 @@ func (q *Queries) UpdateDownloadClient(ctx context.Context, arg UpdateDownloadCl
 		arg.Priority,
 		arg.MovieCategory,
 		arg.SeriesCategory,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updateGrabState = `-- name: UpdateGrabState :execrows
+UPDATE grabs
+SET status = ?, progress = ?, left_bytes = ?, speed = ?, eta_seconds = ?, download_path = ?, message = ?, updated_at = ?
+WHERE id = ?
+`
+
+type UpdateGrabStateParams struct {
+	Status       string
+	Progress     float64
+	LeftBytes    int64
+	Speed        int64
+	EtaSeconds   int64
+	DownloadPath string
+	Message      string
+	UpdatedAt    int64
+	ID           int64
+}
+
+func (q *Queries) UpdateGrabState(ctx context.Context, arg UpdateGrabStateParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateGrabState,
+		arg.Status,
+		arg.Progress,
+		arg.LeftBytes,
+		arg.Speed,
+		arg.EtaSeconds,
+		arg.DownloadPath,
+		arg.Message,
+		arg.UpdatedAt,
 		arg.ID,
 	)
 	if err != nil {

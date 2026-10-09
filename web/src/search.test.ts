@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Unit } from './api/client'
-import { formatSize, searchChoices, unitCode } from './search'
+import { formatDuration, formatSize, percent, searchChoices, unitCode } from './search'
 
 const unit = (id: number, kind: Unit['kind'], seasonNumber: number, episodeNumber?: number): Unit => ({
   id,
@@ -47,5 +47,23 @@ describe('searchChoices', () => {
       { unitId: 3, label: 'S01E02 · Episode 2' },
       { unitId: 4, label: 'S02 · Season 2' },
     ])
+  })
+})
+
+describe('percent', () => {
+  it('rounds down, so that 100 % means done', () => {
+    expect(percent(0)).toBe('0 %')
+    expect(percent(0.256)).toBe('25 %')
+    expect(percent(0.999)).toBe('99 %')
+    expect(percent(1)).toBe('100 %')
+    expect(percent(1.4)).toBe('100 %')
+  })
+})
+
+describe('formatDuration', () => {
+  it('writes a time left in the unit that reads best', () => {
+    expect(formatDuration(45)).toBe('45 s')
+    expect(formatDuration(720)).toBe('12 min')
+    expect(formatDuration(11100)).toBe('3 h 05')
   })
 })

@@ -6,9 +6,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Tsuky44/sorraa/internal/connector/downloader/qbittorrent"
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -70,6 +72,19 @@ func newFake(t *testing.T) *fake {
 	}
 	mux.HandleFunc("GET /api/v2/app/version", authorized(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("v4.6.5"))
+	}))
+	mux.HandleFunc("GET /api/v2/torrents/info", authorized(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.URL.Query().Get("hashes"); got != "aaaa|bbbb|cccc|dddd|eeee|ffff|9999" {
+			t.Errorf("torrents/info asked for %q", got)
+		}
+		_, _ = w.Write([]byte(`[
+			{"hash":"AAAA","state":"downloading","progress":0.25,"amount_left":750,"dlspeed":100,"eta":8,"content_path":"/downloads/a/file.mkv","save_path":"/downloads/a"},
+			{"hash":"bbbb","state":"stalledUP","progress":1,"amount_left":0,"dlspeed":0,"eta":8640000,"content_path":"/downloads/b","save_path":"/downloads"},
+			{"hash":"cccc","state":"stoppedDL","progress":0.5,"amount_left":10,"dlspeed":0,"eta":8640000,"save_path":"/downloads"},
+			{"hash":"dddd","state":"missingFiles","progress":1},
+			{"hash":"eeee","state":"stalledDL","progress":0.1},
+			{"hash":"ffff","state":"aStateOfTheFuture","progress":1}
+		]`))
 	}))
 	mux.HandleFunc("POST /api/v2/torrents/add", authorized(func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseMultipartForm(1 << 20); err != nil {
@@ -209,5 +224,37 @@ func TestAClientWithoutCredentialsIsNotLoggedInto(t *testing.T) {
 	open := core.DownloadClient{Name: "Open", Kind: core.DownloadClientQBittorrent, URL: srv.URL}
 	if version, err := qbittorrent.New(nil).Test(context.Background(), open); err != nil || version != "v5.0.1" {
 		t.Errorf("Test() = %q, %v; want the version", version, err)
+	}
+}
+
+func TestStates(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+
+	got, err := qbittorrent.New(nil).States(context.Background(), f.client(), []string{"aaaa", "bbbb", "cccc", "dddd", "eeee", "ffff", "9999"})
+	if err != nil {
+		t.Fatalf("States() error = %v", err)
+	}
+	// The torrent qBittorrent does not have is simply not there.
+	want := map[string]core.DownloadState{
+		"aaaa": {ID: "aaaa", Status: core.GrabDownloading, Progress: 0.25, Left: 750, Speed: 100, ETA: 8 * time.Second, Path: "/downloads/a/file.mkv"},
+		"bbbb": {ID: "bbbb", Status: core.GrabCompleted, Progress: 1, Path: "/downloads/b"},
+		"cccc": {ID: "cccc", Status: core.GrabPaused, Progress: 0.5, Left: 10, Path: "/downloads"},
+		"dddd": {ID: "dddd", Status: core.GrabFailed, Progress: 1, Message: `qBittorrent reports the state "missingFiles"`},
+		"eeee": {ID: "eeee", Status: core.GrabStalled, Progress: 0.1},
+		"ffff": {ID: "ffff", Status: core.GrabCompleted, Progress: 1},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("States() = %+v\nwant %+v", got, want)
+	}
+
+	// Nothing to ask about: the client is not called.
+	gone := f.client()
+	gone.URL = "http://127.0.0.1:1"
+	if none, err := qbittorrent.New(nil).States(context.Background(), gone, nil); err != nil || len(none) != 0 {
+		t.Errorf("States(no id) = %v, %v; want nothing, without a call", none, err)
+	}
+	if _, err := qbittorrent.New(nil).States(context.Background(), gone, []string{"aaaa"}); !errors.Is(err, core.ErrDownloadClientUnreachable) {
+		t.Errorf("States() of a client that is not there error = %v, want %v", err, core.ErrDownloadClientUnreachable)
 	}
 }

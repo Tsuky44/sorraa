@@ -126,7 +126,7 @@ func newAPIWithSource(t *testing.T) (*httptest.Server, metadata) {
 		CustomFormats:   app.NewCustomFormats(db),
 		Indexers:        indexers,
 		DownloadClients: downloadClients,
-		Grabs:           app.NewGrabs(releases, newznab.New(nil), downloadClients, db, clock),
+		Grabs:           app.NewGrabs(releases, newznab.New(nil), downloadClients, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 	}
 
 	srv := httptest.NewServer(api.NewHandler(services, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))

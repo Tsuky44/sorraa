@@ -104,6 +104,8 @@ func TestGrabsAreListedLatestFirst(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CreateGrab(%s) error = %v", name, err)
 		}
+		// Listed grabs come with the title of their media.
+		made.MediaTitle = media.Title
 
 		return made
 	}
@@ -115,17 +117,35 @@ func TestGrabsAreListedLatestFirst(t *testing.T) {
 		t.Errorf("CreateGrab() = %+v, want an id and the time to the second", whole)
 	}
 
-	all, err := s.Grabs(ctx, 0, 0, 10)
+	all, err := s.Grabs(ctx, 0, 0, false, 10)
 	if err != nil || !reflect.DeepEqual(all, []core.Grab{again, episode, whole}) {
 		t.Errorf("Grabs() = %+v, %v\nwant the three, latest first", all, err)
 	}
-	ofFilm, err := s.Grabs(ctx, film.ID, 0, 10)
+	ofFilm, err := s.Grabs(ctx, film.ID, 0, false, 10)
 	if err != nil || !reflect.DeepEqual(ofFilm, []core.Grab{again, whole}) {
 		t.Errorf("Grabs(film) = %+v, %v; want its two grabs", ofFilm, err)
 	}
-	page, err := s.Grabs(ctx, 0, again.ID, 1)
+	page, err := s.Grabs(ctx, 0, again.ID, false, 1)
 	if err != nil || !reflect.DeepEqual(page, []core.Grab{episode}) {
 		t.Errorf("Grabs(before the latest, 1) = %+v, %v; want the one before", page, err)
+	}
+
+	// What the client says of a grab is kept; one that ended is no longer
+	// among the active ones.
+	episode.Status, episode.Progress, episode.Left, episode.Speed = core.GrabDownloading, 0.25, 3<<28, 1<<20
+	episode.ETA, episode.DownloadPath, episode.UpdatedAt = 90*time.Second, "/downloads/Breaking.Bad.S00E01", at.Truncate(time.Second)
+	again.Status, again.Progress, again.Message, again.UpdatedAt = core.GrabFailed, 0.5, "error", at.Truncate(time.Second)
+	for _, changed := range []core.Grab{episode, again} {
+		if err := s.UpdateGrabState(ctx, changed); err != nil {
+			t.Fatalf("UpdateGrabState() error = %v", err)
+		}
+	}
+	active, err := s.Grabs(ctx, 0, 0, true, 10)
+	if err != nil || !reflect.DeepEqual(active, []core.Grab{episode, whole}) {
+		t.Errorf("Grabs(active) = %+v, %v\nwant the downloading one and the one just sent", active, err)
+	}
+	if all, err := s.Grabs(ctx, 0, 0, false, 10); err != nil || !reflect.DeepEqual(all, []core.Grab{again, episode, whole}) {
+		t.Errorf("Grabs() after updates = %+v, %v; want the three with their state", all, err)
 	}
 
 	orphan := core.Grab{MediaID: 4242, VersionID: 1, ReleaseName: "x", Protocol: core.DownloadTorrent, Status: core.GrabSent, GrabbedAt: at}

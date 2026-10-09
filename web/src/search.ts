@@ -39,3 +39,17 @@ export function searchChoices(seasons: readonly Season[]): SearchChoice[] {
     ...season.episodes.map(episode => ({ unitId: episode.id, label: `${unitCode(episode)} · ${episode.title}` })),
   ])
 }
+
+/** A share between 0 and 1 as a whole percentage. */
+export function percent(share: number): string {
+  return `${Math.floor(Math.min(Math.max(share, 0), 1) * 100)} %`
+}
+
+/** A number of seconds as people read it: 45 s, 12 min, 3 h 05. */
+export function formatDuration(seconds: number): string {
+  if (seconds < 60) return `${Math.max(Math.round(seconds), 0)} s`
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) return `${minutes} min`
+
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`
+}

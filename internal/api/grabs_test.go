@@ -189,7 +189,7 @@ func TestGrabARelease(t *testing.T) {
 	wantGrab := map[string]any{
 		"id": 1.0, "mediaId": 1.0, "versionId": 1.0, "indexerId": 1.0, "indexer": "Tracker", "downloadClientId": 1.0, "downloadClient": "qBit",
 		"releaseName": "The.Matrix.1999.1080p.BluRay.x264-FILE", "protocol": "torrent", "size": 1073741824.0,
-		"status": "sent", "grabbedAt": "2026-10-09T10:00:00Z",
+		"status": "sent", "grabbedAt": "2026-10-09T10:00:00Z", "progress": 0.0, "sizeLeft": 0.0, "speed": 0.0,
 	}
 	// The info hash is not worked out here: any 40 hexadecimal digits.
 	hash, _ := grab["downloadId"].(string)
@@ -233,8 +233,17 @@ func TestGrabARelease(t *testing.T) {
 		t.Fatalf("GET grabs = %v, want the latest grab and a cursor", list)
 	}
 	_, next := call(t, srv, http.MethodGet, "/api/v1/grabs?limit=1&cursor="+cursor, "")
-	if items, _ := next["items"].([]any); len(items) != 1 || !reflect.DeepEqual(items[0], grab) || next["nextCursor"] != nil {
+	// A listed grab also says which media it is for.
+	listed := map[string]any{"mediaTitle": "The Matrix"}
+	for key, value := range grab {
+		listed[key] = value
+	}
+	if items, _ := next["items"].([]any); len(items) != 1 || !reflect.DeepEqual(items[0], listed) || next["nextCursor"] != nil {
 		t.Errorf("GET next grabs = %v, want the first grab and no cursor", next)
+	}
+	// Both were just handed over: they are the queue.
+	if _, queue := call(t, srv, http.MethodGet, "/api/v1/grabs?active=true", ""); len(queue["items"].([]any)) != 2 {
+		t.Errorf("GET active grabs = %v, want the two grabs", queue)
 	}
 	if _, none := call(t, srv, http.MethodGet, "/api/v1/grabs?mediaId=42", ""); len(none["items"].([]any)) != 0 {
 		t.Errorf("GET grabs of another media = %v, want none", none)

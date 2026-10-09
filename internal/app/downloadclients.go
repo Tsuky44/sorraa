@@ -25,6 +25,9 @@ type Downloader interface {
 	// Test returns the version the client says it is.
 	Test(ctx context.Context, client core.DownloadClient) (string, error)
 	Add(ctx context.Context, client core.DownloadClient, download core.Download) error
+	// States returns what the client says of the downloads it knows among
+	// ids, by id.
+	States(ctx context.Context, client core.DownloadClient, ids []string) (map[string]core.DownloadState, error)
 }
 
 // DownloadClientSettings is what an administrator states of a download
@@ -167,6 +170,26 @@ func (d *DownloadClients) Send(ctx context.Context, client core.DownloadClient, 
 	}
 
 	return d.downloader.Add(ctx, opened, download)
+}
+
+// Client returns one download client, or core.ErrDownloadClientNotFound.
+func (d *DownloadClients) Client(ctx context.Context, id int64) (core.DownloadClient, error) {
+	client, err := d.store.DownloadClient(ctx, id)
+	if err != nil {
+		return core.DownloadClient{}, fmt.Errorf("download client %d: %w", id, err)
+	}
+
+	return client, nil
+}
+
+// States returns what a client says of the downloads it knows among ids.
+func (d *DownloadClients) States(ctx context.Context, client core.DownloadClient, ids []string) (map[string]core.DownloadState, error) {
+	opened, err := d.opened(client)
+	if err != nil {
+		return nil, err
+	}
+
+	return d.downloader.States(ctx, opened, ids)
 }
 
 // build validates settings and seals the password they state; without one

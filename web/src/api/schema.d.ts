@@ -238,7 +238,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the releases that were grabbed */
+        /**
+         * List the releases that were grabbed
+         * @description With `active`, the queue: the grabs still followed in their download
+         *     client. What a client says of a grab (progress, speed, completion,
+         *     failure) is read every few seconds.
+         */
         get: operations["listGrabs"];
         put?: never;
         /**
@@ -817,15 +822,45 @@ export interface components {
             releaseId: string;
         };
         /**
-         * @description `sent`: the release was handed to the download client.
+         * @description Where a grab stands. Still followed in the download client: `sent`
+         *     (handed over, not heard about yet), `queued`, `downloading`,
+         *     `paused`, `stalled` (nothing arrives). Ended: `completed`, `failed`
+         *     (the client reports an error), `missing` (the client no longer
+         *     lists it, or was removed).
          * @enum {string}
          */
-        GrabStatus: "sent";
+        GrabStatus: "sent" | "queued" | "downloading" | "paused" | "stalled" | "completed" | "failed" | "missing";
         Grab: {
             /** Format: int64 */
             id: number;
             /** Format: int64 */
             mediaId: number;
+            /** @description The title of the media; in listings only. */
+            mediaTitle?: string;
+            /**
+             * Format: double
+             * @description How much of the release the client has downloaded.
+             */
+            progress: number;
+            /**
+             * Format: int64
+             * @description The bytes still to download.
+             */
+            sizeLeft: number;
+            /**
+             * Format: int64
+             * @description In bytes per second.
+             */
+            speed: number;
+            /** @description How long the client thinks is left; absent when it cannot say. */
+            etaSeconds?: number;
+            /** @description Why the grab failed or went missing. */
+            message?: string;
+            /**
+             * Format: date-time
+             * @description When the client was last heard about the grab.
+             */
+            updatedAt?: string;
             /**
              * Format: int64
              * @description The film, season or episode the release was searched for; absent for the whole media.
@@ -1685,6 +1720,8 @@ export interface operations {
     listGrabs: {
         parameters: {
             query?: {
+                /** @description Only the grabs still followed in their download client. */
+                active?: boolean;
                 /** @description Only the grabs of this media. */
                 mediaId?: number;
                 /** @description The `nextCursor` of the previous page. */

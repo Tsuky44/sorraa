@@ -211,17 +211,100 @@ func DownloadClientFailureOf(err error) DownloadClientFailure {
 // GrabStatus says where a grabbed release stands.
 type GrabStatus string
 
-// The statuses of a grab.
+// The statuses of a grab. The first five are followed in the download
+// client; the last three are where a grab ends.
 const (
-	// GrabSent: the release was handed to the download client.
+	// GrabSent: the release was handed to the download client, which has
+	// not been heard about it yet.
 	GrabSent GrabStatus = "sent"
+	// GrabQueued: the client has it and waits before downloading it.
+	GrabQueued GrabStatus = "queued"
+	// GrabDownloading: the client is downloading it.
+	GrabDownloading GrabStatus = "downloading"
+	// GrabPaused: the download was paused in the client.
+	GrabPaused GrabStatus = "paused"
+	// GrabStalled: the download is under way but nothing arrives.
+	GrabStalled GrabStatus = "stalled"
+	// GrabCompleted: the client has downloaded all of it.
+	GrabCompleted GrabStatus = "completed"
+	// GrabFailed: the client reports an error on it.
+	GrabFailed GrabStatus = "failed"
+	// GrabMissing: the client no longer knows it, or is gone itself.
+	GrabMissing GrabStatus = "missing"
 )
+
+// Active tells whether the grab is still followed in its download client.
+func (s GrabStatus) Active() bool {
+	switch s {
+	case GrabSent, GrabQueued, GrabDownloading, GrabPaused, GrabStalled:
+		return true
+	default:
+		return false
+	}
+}
+
+// DownloadState is what a download client says of one download.
+type DownloadState struct {
+	// ID is what the client knows the download by: see Grab.DownloadID.
+	ID string
+	// Status is one of the statuses a client can report: never GrabSent
+	// nor GrabMissing.
+	Status GrabStatus
+	// Progress goes from 0 to 1.
+	Progress float64
+	// Left is the bytes still to download; Speed the bytes per second.
+	Left  int64
+	Speed int64
+	// ETA is how long the client thinks is left; 0 when it cannot say.
+	ETA time.Duration
+	// Path is where the client put the download, as the client sees it.
+	Path string
+	// Message explains a failure.
+	Message string
+}
+
+// missingGrace is how long a grab the client does not list yet is still
+// taken to be on its way.
+const missingGrace = 2 * time.Minute
+
+// Followed returns the grab as the client reports it at now. known is
+// false when the client does not list it: the grab then goes missing, once
+// it is old enough for the client to have listed it.
+func (g Grab) Followed(state DownloadState, known bool, now time.Time) Grab {
+	if !known {
+		if now.Sub(g.GrabbedAt) < missingGrace {
+			return g
+		}
+		g.Status = GrabMissing
+		g.Message = "the download client no longer lists this download"
+		g.Speed, g.ETA = 0, 0
+		g.UpdatedAt = now
+
+		return g
+	}
+
+	g.Status = state.Status
+	g.Progress = min(max(state.Progress, 0), 1)
+	g.Left = max(state.Left, 0)
+	g.Speed = max(state.Speed, 0)
+	g.ETA = max(state.ETA, 0)
+	g.DownloadPath = state.Path
+	g.Message = state.Message
+	if !g.Status.Active() {
+		g.Speed, g.ETA = 0, 0
+	}
+	g.UpdatedAt = now
+
+	return g
+}
 
 // Grab is a release that was taken: handed to a download client for a
 // media, one of its units and one of its versions.
 type Grab struct {
 	ID      int64
 	MediaID int64
+	// MediaTitle is the title of the media, for whoever lists grabs.
+	MediaTitle string
 	// UnitID is the film, the season or the episode the release was
 	// searched for; 0 when it was the whole media.
 	UnitID    int64
@@ -243,4 +326,17 @@ type Grab struct {
 	DownloadID string
 	Status     GrabStatus
 	GrabbedAt  time.Time
+
+	// What the download client last said of the grab (EF-23): Progress
+	// from 0 to 1, Left in bytes, Speed in bytes per second, ETA 0 when
+	// unknown, DownloadPath as the client sees it, Message for a failure.
+	Progress     float64
+	Left         int64
+	Speed        int64
+	ETA          time.Duration
+	DownloadPath string
+	Message      string
+	// UpdatedAt is when the client was last heard about the grab; zero
+	// when it never was.
+	UpdatedAt time.Time
 }

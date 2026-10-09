@@ -1,6 +1,7 @@
 import { BrowserRouter, Route, Routes } from 'react-router'
 
 import { Layout } from './layout/Layout'
+import { ActivityPage } from './pages/ActivityPage'
 import { AddPage } from './pages/AddPage'
 import { LibraryPage } from './pages/LibraryPage'
 import { MediaPage } from './pages/MediaPage'
@@ -15,6 +16,7 @@ export function App() {
           <Route index element={<LibraryPage />} />
           <Route path="add" element={<AddPage />} />
           <Route path="media/:mediaId" element={<MediaPage />} />
+          <Route path="activity" element={<ActivityPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="system" element={<SystemPage />} />
           <Route path="*" element={<NotFoundPage />} />

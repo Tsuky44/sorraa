@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
 )
@@ -93,6 +94,51 @@ func TestDownloadClientFailureOf(t *testing.T) {
 	} {
 		if got := core.DownloadClientFailureOf(err); got != want {
 			t.Errorf("DownloadClientFailureOf(%v) = %q, want %q", err, got, want)
+		}
+	}
+}
+
+func TestAGrabFollowsWhatItsClientSays(t *testing.T) {
+	t.Parallel()
+	noon := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
+	sent := core.Grab{ID: 1, Status: core.GrabSent, GrabbedAt: noon}
+
+	downloading := sent.Followed(core.DownloadState{
+		Status: core.GrabDownloading, Progress: 0.4, Left: 600, Speed: 50, ETA: 12 * time.Second, Path: "/downloads/x",
+	}, true, noon.Add(time.Minute))
+	want := sent
+	want.Status, want.Progress, want.Left, want.Speed, want.ETA = core.GrabDownloading, 0.4, 600, 50, 12*time.Second
+	want.DownloadPath, want.UpdatedAt = "/downloads/x", noon.Add(time.Minute)
+	if downloading != want {
+		t.Errorf("Followed(downloading) = %+v\nwant %+v", downloading, want)
+	}
+
+	// Once it ended, there is no speed nor time left to speak of; values
+	// out of range are brought back in.
+	completed := downloading.Followed(core.DownloadState{Status: core.GrabCompleted, Progress: 1.2, Left: -5, Speed: 999, ETA: time.Hour, Path: "/downloads/x"}, true, noon.Add(time.Hour))
+	if completed.Status != core.GrabCompleted || completed.Progress != 1 || completed.Left != 0 || completed.Speed != 0 || completed.ETA != 0 {
+		t.Errorf("Followed(completed) = %+v, want it whole and at rest", completed)
+	}
+	failed := downloading.Followed(core.DownloadState{Status: core.GrabFailed, Progress: 0.4, Message: "error"}, true, noon.Add(time.Hour))
+	if failed.Status != core.GrabFailed || failed.Message != "error" || failed.Status.Active() {
+		t.Errorf("Followed(failed) = %+v, want it failed with the reason", failed)
+	}
+
+	// A grab the client does not list is given two minutes to appear.
+	if early := sent.Followed(core.DownloadState{}, false, noon.Add(time.Minute)); early != sent {
+		t.Errorf("Followed(not listed, a minute later) = %+v, want it unchanged", early)
+	}
+	missing := downloading.Followed(core.DownloadState{}, false, noon.Add(2*time.Minute))
+	if missing.Status != core.GrabMissing || missing.Message == "" || missing.Progress != 0.4 || missing.Speed != 0 || !missing.UpdatedAt.Equal(noon.Add(2*time.Minute)) {
+		t.Errorf("Followed(not listed, two minutes later) = %+v, want it missing, its progress kept", missing)
+	}
+
+	for status, active := range map[core.GrabStatus]bool{
+		core.GrabSent: true, core.GrabQueued: true, core.GrabDownloading: true, core.GrabPaused: true, core.GrabStalled: true,
+		core.GrabCompleted: false, core.GrabFailed: false, core.GrabMissing: false,
+	} {
+		if status.Active() != active {
+			t.Errorf("%s.Active() = %v, want %v", status, status.Active(), active)
 		}
 	}
 }

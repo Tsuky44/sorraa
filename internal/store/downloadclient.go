@@ -176,45 +176,75 @@ func (s *Store) CreateGrab(ctx context.Context, grab core.Grab) (core.Grab, erro
 }
 
 // Grabs returns at most limit grabs, the latest first, older than the grab
-// beforeID (0: from the latest); mediaID 0 means of every media.
-func (s *Store) Grabs(ctx context.Context, mediaID, beforeID int64, limit int) ([]core.Grab, error) {
+// beforeID (0: from the latest). mediaID 0 means of every media; activeOnly
+// keeps those still followed in their download client.
+func (s *Store) Grabs(ctx context.Context, mediaID, beforeID int64, activeOnly bool, limit int) ([]core.Grab, error) {
 	if beforeID <= 0 {
 		beforeID = math.MaxInt64
 	}
 
-	var (
-		rows []sqlcgen.Grab
-		err  error
-	)
-	if mediaID == 0 {
-		rows, err = s.reader().ListGrabs(ctx, sqlcgen.ListGrabsParams{BeforeID: beforeID, PageSize: int64(limit)})
-	} else {
-		rows, err = s.reader().ListGrabsByMedia(ctx, sqlcgen.ListGrabsByMediaParams{MediaID: mediaID, BeforeID: beforeID, PageSize: int64(limit)})
-	}
+	rows, err := s.reader().ListGrabs(ctx, sqlcgen.ListGrabsParams{
+		BeforeID:   beforeID,
+		MediaID:    mediaID,
+		ActiveOnly: boolToInt(activeOnly),
+		PageSize:   int64(limit),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("select grabs: %w", err)
 	}
 
 	grabs := make([]core.Grab, 0, len(rows))
 	for _, row := range rows {
+		grab := row.Grab
 		grabs = append(grabs, core.Grab{
-			ID:               row.ID,
-			MediaID:          row.MediaID,
-			UnitID:           row.UnitID.Int64,
-			VersionID:        row.VersionID,
-			IndexerID:        row.IndexerID,
-			Indexer:          row.IndexerName,
-			DownloadClientID: row.DownloadClientID,
-			DownloadClient:   row.DownloadClientName,
-			ReleaseName:      row.ReleaseName,
-			GUID:             row.Guid,
-			Protocol:         core.DownloadProtocol(row.Protocol),
-			Size:             row.Size,
-			DownloadID:       row.DownloadID,
-			Status:           core.GrabStatus(row.Status),
-			GrabbedAt:        time.Unix(row.GrabbedAt, 0).UTC(),
+			ID:               grab.ID,
+			MediaID:          grab.MediaID,
+			MediaTitle:       row.MediaTitle,
+			UnitID:           grab.UnitID.Int64,
+			VersionID:        grab.VersionID,
+			IndexerID:        grab.IndexerID,
+			Indexer:          grab.IndexerName,
+			DownloadClientID: grab.DownloadClientID,
+			DownloadClient:   grab.DownloadClientName,
+			ReleaseName:      grab.ReleaseName,
+			GUID:             grab.Guid,
+			Protocol:         core.DownloadProtocol(grab.Protocol),
+			Size:             grab.Size,
+			DownloadID:       grab.DownloadID,
+			Status:           core.GrabStatus(grab.Status),
+			GrabbedAt:        time.Unix(grab.GrabbedAt, 0).UTC(),
+			Progress:         grab.Progress,
+			Left:             grab.LeftBytes,
+			Speed:            grab.Speed,
+			ETA:              time.Duration(grab.EtaSeconds) * time.Second,
+			DownloadPath:     grab.DownloadPath,
+			Message:          grab.Message,
+			UpdatedAt:        timeOrZero(grab.UpdatedAt),
 		})
 	}
 
 	return grabs, nil
+}
+
+// UpdateGrabState records what the download client says of a grab. A grab
+// that is gone meanwhile is left gone.
+func (s *Store) UpdateGrabState(ctx context.Context, grab core.Grab) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		_, err := sqlcgen.New(tx).UpdateGrabState(ctx, sqlcgen.UpdateGrabStateParams{
+			Status:       string(grab.Status),
+			Progress:     grab.Progress,
+			LeftBytes:    grab.Left,
+			Speed:        grab.Speed,
+			EtaSeconds:   int64(grab.ETA / time.Second),
+			DownloadPath: grab.DownloadPath,
+			Message:      grab.Message,
+			UpdatedAt:    unixOrZero(grab.UpdatedAt),
+			ID:           grab.ID,
+		})
+		if err != nil {
+			return fmt.Errorf("update grab %d: %w", grab.ID, err)
+		}
+
+		return nil
+	})
 }

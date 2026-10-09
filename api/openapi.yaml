@@ -421,8 +421,17 @@ paths:
     get:
       operationId: listGrabs
       summary: List the releases that were grabbed
+      description: |
+        With `active`, the queue: the grabs still followed in their download
+        client. What a client says of a grab (progress, speed, completion,
+        failure) is read every few seconds.
       tags: [releases]
       parameters:
+        - name: active
+          in: query
+          description: Only the grabs still followed in their download client.
+          schema:
+            type: boolean
         - name: mediaId
           in: query
           description: Only the grabs of this media.
@@ -1422,8 +1431,13 @@ components:
           description: The `id` of a release found by a search.
     GrabStatus:
       type: string
-      description: "`sent`: the release was handed to the download client."
-      enum: [sent]
+      description: |
+        Where a grab stands. Still followed in the download client: `sent`
+        (handed over, not heard about yet), `queued`, `downloading`,
+        `paused`, `stalled` (nothing arrives). Ended: `completed`, `failed`
+        (the client reports an error), `missing` (the client no longer
+        lists it, or was removed).
+      enum: [sent, queued, downloading, paused, stalled, completed, failed, missing]
     Grab:
       type: object
       required:
@@ -1440,6 +1454,9 @@ components:
         - downloadId
         - status
         - grabbedAt
+        - progress
+        - sizeLeft
+        - speed
       properties:
         id:
           type: integer
@@ -1447,6 +1464,33 @@ components:
         mediaId:
           type: integer
           format: int64
+        mediaTitle:
+          type: string
+          description: The title of the media; in listings only.
+        progress:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          description: How much of the release the client has downloaded.
+        sizeLeft:
+          type: integer
+          format: int64
+          description: The bytes still to download.
+        speed:
+          type: integer
+          format: int64
+          description: In bytes per second.
+        etaSeconds:
+          type: integer
+          description: How long the client thinks is left; absent when it cannot say.
+        message:
+          type: string
+          description: Why the grab failed or went missing.
+        updatedAt:
+          type: string
+          format: date-time
+          description: When the client was last heard about the grab.
         unitId:
           type: integer
           format: int64

@@ -9,7 +9,6 @@ import { Icon, type IconName } from './Icon'
 // its shape, but not reachable.
 const SOON = [
   { key: 'nav.calendar', icon: 'calendar' },
-  { key: 'nav.activity', icon: 'activity' },
   { key: 'nav.wanted', icon: 'wanted' },
 ] as const satisfies readonly { key: string; icon: IconName }[]
 
@@ -79,6 +78,12 @@ export function Layout() {
               </span>
             </li>
           ))}
+          <li>
+            <NavLink to="/activity" className="nav-item" onClick={close}>
+              <Icon name="activity" />
+              {t('nav.activity')}
+            </NavLink>
+          </li>
           <li>
             <NavLink to="/settings" className="nav-item" onClick={close}>
               <Icon name="settings" />

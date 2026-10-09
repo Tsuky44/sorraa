@@ -8,14 +8,15 @@ import {
   type Media,
   type Rejection,
   grabRelease,
-  listMediaGrabs,
+  listGrabs,
   listQualities,
   searchReleases,
 } from '../api/client'
 import { fill } from '../decision'
 import { formatDateTime, plural, t } from '../i18n'
 import { seasonsOf } from '../library'
-import { formatSize, searchChoices } from '../search'
+import { formatSize, percent, searchChoices } from '../search'
+import { GrabStatus } from './ActivityPage'
 import { problemText } from './problem'
 
 /** What one indexer answered, in a few words. */
@@ -141,9 +142,12 @@ export function ReleaseSearchPanel({ media }: { media: Media }) {
 
 const grabsKey = (mediaId: number) => ['grabs', mediaId] as const
 
+/** The statuses whose progress is worth showing. */
+const ACTIVE_WITH_PROGRESS: ReadonlySet<Grab['status']> = new Set(['queued', 'downloading', 'paused', 'stalled'])
+
 /** The releases already grabbed for a media, the latest first. */
 function MediaGrabs({ mediaId }: { mediaId: number }) {
-  const grabs = useQuery({ queryKey: grabsKey(mediaId), queryFn: () => listMediaGrabs(mediaId) })
+  const grabs = useQuery({ queryKey: grabsKey(mediaId), queryFn: () => listGrabs({ mediaId }), refetchInterval: 15000 })
 
   if (grabs.data === undefined || grabs.data.length === 0) return null
 
@@ -170,7 +174,10 @@ function MediaGrabs({ mediaId }: { mediaId: number }) {
                 <td>{made.indexer}</td>
                 <td>{made.downloadClient}</td>
                 <td>{formatDateTime(made.grabbedAt)}</td>
-                <td>{t(`grab.status.${made.status}`)}</td>
+                <td>
+                  <GrabStatus grab={made} />
+                  {ACTIVE_WITH_PROGRESS.has(made.status) && <span className="meta"> {percent(made.progress)}</span>}
+                </td>
               </tr>
             ))}
           </tbody>

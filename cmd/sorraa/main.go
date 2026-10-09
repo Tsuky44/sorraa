@@ -117,6 +117,8 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	indexers := app.NewIndexers(db, indexerClient, secrets, time.Now, logger)
 	releases := app.NewReleases(db, db, library, indexers, time.Now)
 	downloadClients := app.NewDownloadClients(db, qbittorrent.New(nil), secrets)
+	grabs := app.NewGrabs(releases, indexerClient, downloadClients, db, time.Now, logger)
+	runner.Every(app.JobTrackDownloads, app.TrackInterval, grabs.TrackJob)
 	services := api.Services{
 		Library:     library,
 		Refresher:   refresher,
@@ -128,7 +130,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		CustomFormats:   app.NewCustomFormats(db),
 		Indexers:        indexers,
 		DownloadClients: downloadClients,
-		Grabs:           app.NewGrabs(releases, indexerClient, downloadClients, db, time.Now),
+		Grabs:           grabs,
 	}
 
 	mux := http.NewServeMux()

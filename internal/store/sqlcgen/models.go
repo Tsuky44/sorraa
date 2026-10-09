@@ -50,6 +50,13 @@ type Grab struct {
 	DownloadID         string
 	Status             string
 	GrabbedAt          int64
+	Progress           float64
+	LeftBytes          int64
+	Speed              int64
+	EtaSeconds         int64
+	DownloadPath       string
+	Message            string
+	UpdatedAt          int64
 }
 
 type Indexer struct {

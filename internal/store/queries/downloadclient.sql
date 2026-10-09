@@ -32,15 +32,18 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id;
 
 -- name: ListGrabs :many
-SELECT *
+-- media_id 0 lists the grabs of every media; active_only 1 keeps those
+-- still followed in their download client.
+SELECT sqlc.embed(grabs), media.title AS media_title
 FROM grabs
-WHERE id < sqlc.arg(before_id)
-ORDER BY id DESC
+JOIN media ON media.id = grabs.media_id
+WHERE grabs.id < sqlc.arg(before_id)
+  AND (CAST(sqlc.arg(media_id) AS INTEGER) = 0 OR grabs.media_id = CAST(sqlc.arg(media_id) AS INTEGER))
+  AND (CAST(sqlc.arg(active_only) AS INTEGER) = 0 OR grabs.status IN ('sent', 'queued', 'downloading', 'paused', 'stalled'))
+ORDER BY grabs.id DESC
 LIMIT sqlc.arg(page_size);
 
--- name: ListGrabsByMedia :many
-SELECT *
-FROM grabs
-WHERE media_id = sqlc.arg(media_id) AND id < sqlc.arg(before_id)
-ORDER BY id DESC
-LIMIT sqlc.arg(page_size);
+-- name: UpdateGrabState :execrows
+UPDATE grabs
+SET status = ?, progress = ?, left_bytes = ?, speed = ?, eta_seconds = ?, download_path = ?, message = ?, updated_at = ?
+WHERE id = ?;

@@ -342,9 +342,9 @@ export async function grabRelease(releaseId: string): Promise<Grab> {
   return data
 }
 
-/** The latest releases grabbed for a media. */
-export async function listMediaGrabs(mediaId: number): Promise<Grab[]> {
-  const { data, error } = await api.GET('/grabs', { params: { query: { mediaId, limit: 50 } } })
+/** The latest grabs: of one media, or only those still followed in their download client. */
+export async function listGrabs(filter: { mediaId?: number; active?: boolean }): Promise<Grab[]> {
+  const { data, error } = await api.GET('/grabs', { params: { query: { ...filter, limit: 100 } } })
   if (error) throw new ApiError(error)
 
   return data.items

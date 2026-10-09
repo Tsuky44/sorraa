@@ -6,12 +6,15 @@ package qbittorrent
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -104,6 +107,91 @@ func (c *Client) Add(ctx context.Context, client core.DownloadClient, download c
 	}
 
 	return nil
+}
+
+// torrent is what qBittorrent says of one torrent.
+type torrent struct {
+	Hash     string  `json:"hash"`
+	State    string  `json:"state"`
+	Progress float64 `json:"progress"`
+	Left     int64   `json:"amount_left"`
+	Speed    int64   `json:"dlspeed"`
+	ETA      int64   `json:"eta"`
+	// ContentPath is the file of a single-file torrent, the folder of the
+	// others; SavePath is the folder they are in.
+	ContentPath string `json:"content_path"`
+	SavePath    string `json:"save_path"`
+}
+
+// unknownETA is what qBittorrent answers when it cannot estimate.
+const unknownETA = 8640000
+
+// States returns what qBittorrent says of the torrents it has among the
+// info hashes given, by info hash.
+func (c *Client) States(ctx context.Context, client core.DownloadClient, ids []string) (map[string]core.DownloadState, error) {
+	states := make(map[string]core.DownloadState, len(ids))
+	if len(ids) == 0 {
+		return states, nil
+	}
+
+	session, err := c.login(ctx, client)
+	if err != nil {
+		return nil, fmt.Errorf("ask download client %q: %w", client.Name, err)
+	}
+	query := url.Values{"hashes": {strings.Join(ids, "|")}}
+	answer, err := c.call(ctx, client, session, http.MethodGet, "torrents/info?"+query.Encode(), "", nil)
+	if err != nil {
+		return nil, fmt.Errorf("ask download client %q: %w", client.Name, err)
+	}
+	var torrents []torrent
+	if err := json.Unmarshal([]byte(answer), &torrents); err != nil {
+		return nil, fmt.Errorf("ask download client %q: %w: not a list of torrents", client.Name, core.ErrDownloadClientInvalidResponse)
+	}
+
+	for _, t := range torrents {
+		state := core.DownloadState{
+			ID:       strings.ToLower(t.Hash),
+			Status:   statusOf(t),
+			Progress: t.Progress,
+			Left:     t.Left,
+			Speed:    t.Speed,
+			Path:     cmp.Or(t.ContentPath, t.SavePath),
+		}
+		if t.ETA > 0 && t.ETA < unknownETA {
+			state.ETA = time.Duration(t.ETA) * time.Second
+		}
+		if state.Status == core.GrabFailed {
+			state.Message = "qBittorrent reports the state " + strconv.Quote(t.State)
+		}
+		states[state.ID] = state
+	}
+
+	return states, nil
+}
+
+// statusOf names where a torrent stands, from the states qBittorrent
+// documents. Version 5 renamed "paused" to "stopped".
+func statusOf(t torrent) core.GrabStatus {
+	switch t.State {
+	case "error", "missingFiles":
+		return core.GrabFailed
+	case "uploading", "stalledUP", "queuedUP", "forcedUP", "checkingUP", "pausedUP", "stoppedUP":
+		return core.GrabCompleted
+	case "pausedDL", "stoppedDL":
+		return core.GrabPaused
+	case "queuedDL", "allocating", "checkingDL", "checkingResumeData", "moving":
+		return core.GrabQueued
+	case "stalledDL":
+		return core.GrabStalled
+	case "downloading", "forcedDL", "metaDL", "forcedMetaDL":
+		return core.GrabDownloading
+	}
+	// A state this code does not know: the progress tells the essential.
+	if t.Progress >= 1 {
+		return core.GrabCompleted
+	}
+
+	return core.GrabDownloading
 }
 
 // login opens a session and returns its cookie, as the Cookie header to
