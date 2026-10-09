@@ -84,18 +84,20 @@ func (e MetadataChangeKind) Valid() bool {
 
 // Defines values for ProblemCode.
 const (
-	FolderNotFound      ProblemCode = "folder_not_found"
-	InternalError       ProblemCode = "internal_error"
-	InvalidRequest      ProblemCode = "invalid_request"
-	MediaExists         ProblemCode = "media_exists"
-	MediaNotFound       ProblemCode = "media_not_found"
-	MetadataUnavailable ProblemCode = "metadata_unavailable"
-	PosterNotFound      ProblemCode = "poster_not_found"
-	RootFolderExists    ProblemCode = "root_folder_exists"
-	RootFolderInUse     ProblemCode = "root_folder_in_use"
-	RootFolderNotFound  ProblemCode = "root_folder_not_found"
-	TitleNotFound       ProblemCode = "title_not_found"
-	UnitNotFound        ProblemCode = "unit_not_found"
+	FolderNotFound         ProblemCode = "folder_not_found"
+	InternalError          ProblemCode = "internal_error"
+	InvalidRequest         ProblemCode = "invalid_request"
+	MediaExists            ProblemCode = "media_exists"
+	MediaNotFound          ProblemCode = "media_not_found"
+	MetadataUnavailable    ProblemCode = "metadata_unavailable"
+	PosterNotFound         ProblemCode = "poster_not_found"
+	QualityProfileExists   ProblemCode = "quality_profile_exists"
+	QualityProfileNotFound ProblemCode = "quality_profile_not_found"
+	RootFolderExists       ProblemCode = "root_folder_exists"
+	RootFolderInUse        ProblemCode = "root_folder_in_use"
+	RootFolderNotFound     ProblemCode = "root_folder_not_found"
+	TitleNotFound          ProblemCode = "title_not_found"
+	UnitNotFound           ProblemCode = "unit_not_found"
 )
 
 // Valid indicates whether the value is a known member of the ProblemCode enum.
@@ -114,6 +116,10 @@ func (e ProblemCode) Valid() bool {
 	case MetadataUnavailable:
 		return true
 	case PosterNotFound:
+		return true
+	case QualityProfileExists:
+		return true
+	case QualityProfileNotFound:
 		return true
 	case RootFolderExists:
 		return true
@@ -305,6 +311,58 @@ type Problem struct {
 // ProblemCode A stable, machine-readable identifier of the problem.
 type ProblemCode string
 
+// Quality How good a video is: its source and its resolution together.
+type Quality struct {
+	// Id The stable identifier of the quality, `webdl-1080p` for instance.
+	Id string `json:"id"`
+
+	// Name The quality as written for people.
+	Name string `json:"name"`
+
+	// Resolution The number of lines the quality stands for; absent when it does not say.
+	Resolution *int `json:"resolution,omitempty"`
+}
+
+// QualityList defines model for QualityList.
+type QualityList struct {
+	Items []Quality `json:"items"`
+}
+
+// QualityProfile defines model for QualityProfile.
+type QualityProfile struct {
+	Cutoff     string      `json:"cutoff"`
+	DefaultFor []MediaKind `json:"defaultFor"`
+	Id         int64       `json:"id"`
+	Name       string      `json:"name"`
+
+	// Qualities The identifiers of the accepted qualities, the most wanted first.
+	Qualities       []string `json:"qualities"`
+	UpgradesAllowed bool     `json:"upgradesAllowed"`
+}
+
+// QualityProfileDraft defines model for QualityProfileDraft.
+type QualityProfileDraft struct {
+	// Cutoff The quality to reach: once a version holds it, or one more wanted,
+	// nothing better is looked for. One of `qualities`; the most wanted
+	// when absent.
+	Cutoff *string `json:"cutoff,omitempty"`
+
+	// DefaultFor Exactly the kinds of media that use this profile when they are given none.
+	DefaultFor *[]MediaKind `json:"defaultFor,omitempty"`
+	Name       string       `json:"name"`
+
+	// Qualities The identifiers of the accepted qualities, the most wanted first.
+	Qualities []string `json:"qualities"`
+
+	// UpgradesAllowed Whether a held file may be replaced by a more wanted quality while the cutoff is not reached.
+	UpgradesAllowed *bool `json:"upgradesAllowed,omitempty"`
+}
+
+// QualityProfileList defines model for QualityProfileList.
+type QualityProfileList struct {
+	Items []QualityProfile `json:"items"`
+}
+
 // RootFolder defines model for RootFolder.
 type RootFolder struct {
 	// DefaultFor The kinds of media added under this folder when none is asked for.
@@ -418,6 +476,12 @@ type UpdateMediaJSONRequestBody = MonitoringUpdate
 // UpdateUnitJSONRequestBody defines body for UpdateUnit for application/json ContentType.
 type UpdateUnitJSONRequestBody = MonitoringUpdate
 
+// AddQualityProfileJSONRequestBody defines body for AddQualityProfile for application/json ContentType.
+type AddQualityProfileJSONRequestBody = QualityProfileDraft
+
+// ReplaceQualityProfileJSONRequestBody defines body for ReplaceQualityProfile for application/json ContentType.
+type ReplaceQualityProfileJSONRequestBody = QualityProfileDraft
+
 // AddRootFolderJSONRequestBody defines body for AddRootFolder for application/json ContentType.
 type AddRootFolderJSONRequestBody = AddRootFolderRequest
 
@@ -450,6 +514,24 @@ type ServerInterface interface {
 	// GetPoster Get the poster of a title
 	// (GET /posters/{file})
 	GetPoster(w http.ResponseWriter, r *http.Request, file string)
+	// ListQualities List the qualities a profile can accept
+	// (GET /qualities)
+	ListQualities(w http.ResponseWriter, r *http.Request)
+	// ListQualityProfiles List the quality profiles
+	// (GET /quality-profiles)
+	ListQualityProfiles(w http.ResponseWriter, r *http.Request)
+	// AddQualityProfile Create a quality profile
+	// (POST /quality-profiles)
+	AddQualityProfile(w http.ResponseWriter, r *http.Request)
+	// RemoveQualityProfile Forget a quality profile
+	// (DELETE /quality-profiles/{qualityProfileId})
+	RemoveQualityProfile(w http.ResponseWriter, r *http.Request, qualityProfileId int64)
+	// GetQualityProfile Get one quality profile
+	// (GET /quality-profiles/{qualityProfileId})
+	GetQualityProfile(w http.ResponseWriter, r *http.Request, qualityProfileId int64)
+	// ReplaceQualityProfile Replace everything a quality profile says
+	// (PUT /quality-profiles/{qualityProfileId})
+	ReplaceQualityProfile(w http.ResponseWriter, r *http.Request, qualityProfileId int64)
 	// ListRootFolders List the root folders
 	// (GET /root-folders)
 	ListRootFolders(w http.ResponseWriter, r *http.Request)
@@ -693,6 +775,126 @@ func (siw *ServerInterfaceWrapper) GetPoster(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetPoster(w, r, file)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListQualities operation middleware
+func (siw *ServerInterfaceWrapper) ListQualities(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListQualities(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListQualityProfiles operation middleware
+func (siw *ServerInterfaceWrapper) ListQualityProfiles(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListQualityProfiles(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddQualityProfile operation middleware
+func (siw *ServerInterfaceWrapper) AddQualityProfile(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddQualityProfile(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveQualityProfile operation middleware
+func (siw *ServerInterfaceWrapper) RemoveQualityProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "qualityProfileId" -------------
+	var qualityProfileId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "qualityProfileId", r.PathValue("qualityProfileId"), &qualityProfileId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "qualityProfileId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveQualityProfile(w, r, qualityProfileId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetQualityProfile operation middleware
+func (siw *ServerInterfaceWrapper) GetQualityProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "qualityProfileId" -------------
+	var qualityProfileId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "qualityProfileId", r.PathValue("qualityProfileId"), &qualityProfileId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "qualityProfileId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetQualityProfile(w, r, qualityProfileId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReplaceQualityProfile operation middleware
+func (siw *ServerInterfaceWrapper) ReplaceQualityProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "qualityProfileId" -------------
+	var qualityProfileId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "qualityProfileId", r.PathValue("qualityProfileId"), &qualityProfileId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "qualityProfileId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReplaceQualityProfile(w, r, qualityProfileId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -955,6 +1157,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/media/{mediaId}", wrapper.UpdateMedia)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/media/{mediaId}/refresh", wrapper.RefreshMedia)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/media/{mediaId}/units/{unitId}", wrapper.UpdateUnit)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/qualities", wrapper.ListQualities)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/quality-profiles", wrapper.ListQualityProfiles)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/quality-profiles", wrapper.AddQualityProfile)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/quality-profiles/{qualityProfileId}", wrapper.RemoveQualityProfile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/quality-profiles/{qualityProfileId}", wrapper.GetQualityProfile)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/quality-profiles/{qualityProfileId}", wrapper.ReplaceQualityProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/root-folders", wrapper.ListRootFolders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/root-folders", wrapper.AddRootFolder)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/root-folders/{rootFolderId}", wrapper.RemoveRootFolder)
@@ -1513,6 +1721,349 @@ func (response GetPosterdefaultApplicationProblemPlusJSONResponse) VisitGetPoste
 	return err
 }
 
+type ListQualitiesRequestObject struct {
+}
+
+type ListQualitiesResponseObject interface {
+	VisitListQualitiesResponse(w http.ResponseWriter) error
+}
+
+type ListQualities200JSONResponse QualityList
+
+func (response ListQualities200JSONResponse) VisitListQualitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListQualitiesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListQualitiesdefaultApplicationProblemPlusJSONResponse) VisitListQualitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListQualityProfilesRequestObject struct {
+}
+
+type ListQualityProfilesResponseObject interface {
+	VisitListQualityProfilesResponse(w http.ResponseWriter) error
+}
+
+type ListQualityProfiles200JSONResponse QualityProfileList
+
+func (response ListQualityProfiles200JSONResponse) VisitListQualityProfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListQualityProfilesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListQualityProfilesdefaultApplicationProblemPlusJSONResponse) VisitListQualityProfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddQualityProfileRequestObject struct {
+	Body *AddQualityProfileJSONRequestBody
+}
+
+type AddQualityProfileResponseObject interface {
+	VisitAddQualityProfileResponse(w http.ResponseWriter) error
+}
+
+type AddQualityProfile201ResponseHeaders struct {
+	Location *string
+}
+
+type AddQualityProfile201JSONResponse struct {
+	Body    QualityProfile
+	Headers AddQualityProfile201ResponseHeaders
+}
+
+func (response AddQualityProfile201JSONResponse) VisitAddQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.Location != nil {
+		w.Header().Set("Location", fmt.Sprint(*response.Headers.Location))
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddQualityProfile400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AddQualityProfile400ApplicationProblemPlusJSONResponse) VisitAddQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddQualityProfile409ApplicationProblemPlusJSONResponse Problem
+
+func (response AddQualityProfile409ApplicationProblemPlusJSONResponse) VisitAddQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddQualityProfiledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AddQualityProfiledefaultApplicationProblemPlusJSONResponse) VisitAddQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveQualityProfileRequestObject struct {
+	QualityProfileId int64 `json:"qualityProfileId"`
+}
+
+type RemoveQualityProfileResponseObject interface {
+	VisitRemoveQualityProfileResponse(w http.ResponseWriter) error
+}
+
+type RemoveQualityProfile204Response struct {
+}
+
+func (response RemoveQualityProfile204Response) VisitRemoveQualityProfileResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveQualityProfile404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RemoveQualityProfile404ApplicationProblemPlusJSONResponse) VisitRemoveQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveQualityProfiledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RemoveQualityProfiledefaultApplicationProblemPlusJSONResponse) VisitRemoveQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetQualityProfileRequestObject struct {
+	QualityProfileId int64 `json:"qualityProfileId"`
+}
+
+type GetQualityProfileResponseObject interface {
+	VisitGetQualityProfileResponse(w http.ResponseWriter) error
+}
+
+type GetQualityProfile200JSONResponse QualityProfile
+
+func (response GetQualityProfile200JSONResponse) VisitGetQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetQualityProfile404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetQualityProfile404ApplicationProblemPlusJSONResponse) VisitGetQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetQualityProfiledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetQualityProfiledefaultApplicationProblemPlusJSONResponse) VisitGetQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceQualityProfileRequestObject struct {
+	QualityProfileId int64 `json:"qualityProfileId"`
+	Body             *ReplaceQualityProfileJSONRequestBody
+}
+
+type ReplaceQualityProfileResponseObject interface {
+	VisitReplaceQualityProfileResponse(w http.ResponseWriter) error
+}
+
+type ReplaceQualityProfile200JSONResponse QualityProfile
+
+func (response ReplaceQualityProfile200JSONResponse) VisitReplaceQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceQualityProfile400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ReplaceQualityProfile400ApplicationProblemPlusJSONResponse) VisitReplaceQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceQualityProfile404ApplicationProblemPlusJSONResponse Problem
+
+func (response ReplaceQualityProfile404ApplicationProblemPlusJSONResponse) VisitReplaceQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceQualityProfile409ApplicationProblemPlusJSONResponse Problem
+
+func (response ReplaceQualityProfile409ApplicationProblemPlusJSONResponse) VisitReplaceQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceQualityProfiledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReplaceQualityProfiledefaultApplicationProblemPlusJSONResponse) VisitReplaceQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRootFoldersRequestObject struct {
 }
 
@@ -1858,6 +2409,24 @@ type StrictServerInterface interface {
 	// GetPoster Get the poster of a title
 	// (GET /posters/{file})
 	GetPoster(ctx context.Context, request GetPosterRequestObject) (GetPosterResponseObject, error)
+	// ListQualities List the qualities a profile can accept
+	// (GET /qualities)
+	ListQualities(ctx context.Context, request ListQualitiesRequestObject) (ListQualitiesResponseObject, error)
+	// ListQualityProfiles List the quality profiles
+	// (GET /quality-profiles)
+	ListQualityProfiles(ctx context.Context, request ListQualityProfilesRequestObject) (ListQualityProfilesResponseObject, error)
+	// AddQualityProfile Create a quality profile
+	// (POST /quality-profiles)
+	AddQualityProfile(ctx context.Context, request AddQualityProfileRequestObject) (AddQualityProfileResponseObject, error)
+	// RemoveQualityProfile Forget a quality profile
+	// (DELETE /quality-profiles/{qualityProfileId})
+	RemoveQualityProfile(ctx context.Context, request RemoveQualityProfileRequestObject) (RemoveQualityProfileResponseObject, error)
+	// GetQualityProfile Get one quality profile
+	// (GET /quality-profiles/{qualityProfileId})
+	GetQualityProfile(ctx context.Context, request GetQualityProfileRequestObject) (GetQualityProfileResponseObject, error)
+	// ReplaceQualityProfile Replace everything a quality profile says
+	// (PUT /quality-profiles/{qualityProfileId})
+	ReplaceQualityProfile(ctx context.Context, request ReplaceQualityProfileRequestObject) (ReplaceQualityProfileResponseObject, error)
 	// ListRootFolders List the root folders
 	// (GET /root-folders)
 	ListRootFolders(ctx context.Context, request ListRootFoldersRequestObject) (ListRootFoldersResponseObject, error)
@@ -2140,6 +2709,170 @@ func (sh *strictHandler) GetPoster(w http.ResponseWriter, r *http.Request, file 
 	}
 }
 
+// ListQualities operation middleware
+func (sh *strictHandler) ListQualities(w http.ResponseWriter, r *http.Request) {
+	var request ListQualitiesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListQualities(ctx, request.(ListQualitiesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListQualities")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListQualitiesResponseObject); ok {
+		if err := validResponse.VisitListQualitiesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListQualityProfiles operation middleware
+func (sh *strictHandler) ListQualityProfiles(w http.ResponseWriter, r *http.Request) {
+	var request ListQualityProfilesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListQualityProfiles(ctx, request.(ListQualityProfilesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListQualityProfiles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListQualityProfilesResponseObject); ok {
+		if err := validResponse.VisitListQualityProfilesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddQualityProfile operation middleware
+func (sh *strictHandler) AddQualityProfile(w http.ResponseWriter, r *http.Request) {
+	var request AddQualityProfileRequestObject
+
+	var body AddQualityProfileJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddQualityProfile(ctx, request.(AddQualityProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddQualityProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddQualityProfileResponseObject); ok {
+		if err := validResponse.VisitAddQualityProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveQualityProfile operation middleware
+func (sh *strictHandler) RemoveQualityProfile(w http.ResponseWriter, r *http.Request, qualityProfileId int64) {
+	var request RemoveQualityProfileRequestObject
+
+	request.QualityProfileId = qualityProfileId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveQualityProfile(ctx, request.(RemoveQualityProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveQualityProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveQualityProfileResponseObject); ok {
+		if err := validResponse.VisitRemoveQualityProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetQualityProfile operation middleware
+func (sh *strictHandler) GetQualityProfile(w http.ResponseWriter, r *http.Request, qualityProfileId int64) {
+	var request GetQualityProfileRequestObject
+
+	request.QualityProfileId = qualityProfileId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetQualityProfile(ctx, request.(GetQualityProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetQualityProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetQualityProfileResponseObject); ok {
+		if err := validResponse.VisitGetQualityProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReplaceQualityProfile operation middleware
+func (sh *strictHandler) ReplaceQualityProfile(w http.ResponseWriter, r *http.Request, qualityProfileId int64) {
+	var request ReplaceQualityProfileRequestObject
+
+	request.QualityProfileId = qualityProfileId
+
+	var body ReplaceQualityProfileJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReplaceQualityProfile(ctx, request.(ReplaceQualityProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReplaceQualityProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReplaceQualityProfileResponseObject); ok {
+		if err := validResponse.VisitReplaceQualityProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListRootFolders operation middleware
 func (sh *strictHandler) ListRootFolders(w http.ResponseWriter, r *http.Request) {
 	var request ListRootFoldersRequestObject
@@ -2285,68 +3018,80 @@ func (sh *strictHandler) SearchTitles(w http.ResponseWriter, r *http.Request, pa
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

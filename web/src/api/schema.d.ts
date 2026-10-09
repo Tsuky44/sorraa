@@ -109,6 +109,75 @@ export interface paths {
         patch: operations["updateUnit"];
         trace?: never;
     };
+    "/qualities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the qualities a profile can accept
+         * @description Every quality the service tells apart, the best first.
+         */
+        get: operations["listQualities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the quality profiles
+         * @description The profiles are shared by every media, films and series alike. A
+         *     new library starts with a few of them.
+         */
+        get: operations["listQualityProfiles"];
+        put?: never;
+        /** Create a quality profile */
+        post: operations["addQualityProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality-profiles/{qualityProfileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                qualityProfileId: number;
+            };
+            cookie?: never;
+        };
+        /** Get one quality profile */
+        get: operations["getQualityProfile"];
+        /**
+         * Replace everything a quality profile says
+         * @description The change applies at once to every media that uses the profile.
+         */
+        put: operations["replaceQualityProfile"];
+        post?: never;
+        /**
+         * Forget a quality profile
+         * @description The kinds of media it was the default of are left without a default profile.
+         */
+        delete: operations["removeQualityProfile"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/root-folders": {
         parameters: {
             query?: never;
@@ -349,6 +418,49 @@ export interface components {
              */
             rootFolderId?: number;
         };
+        /** @description How good a video is: its source and its resolution together. */
+        Quality: {
+            /** @description The stable identifier of the quality, `webdl-1080p` for instance. */
+            id: string;
+            /** @description The quality as written for people. */
+            name: string;
+            /** @description The number of lines the quality stands for; absent when it does not say. */
+            resolution?: number;
+        };
+        QualityList: {
+            items: components["schemas"]["Quality"][];
+        };
+        QualityProfileDraft: {
+            name: string;
+            /** @description The identifiers of the accepted qualities, the most wanted first. */
+            qualities: string[];
+            /**
+             * @description The quality to reach: once a version holds it, or one more wanted,
+             *     nothing better is looked for. One of `qualities`; the most wanted
+             *     when absent.
+             */
+            cutoff?: string;
+            /**
+             * @description Whether a held file may be replaced by a more wanted quality while the cutoff is not reached.
+             * @default true
+             */
+            upgradesAllowed: boolean;
+            /** @description Exactly the kinds of media that use this profile when they are given none. */
+            defaultFor?: components["schemas"]["MediaKind"][];
+        };
+        QualityProfile: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** @description The identifiers of the accepted qualities, the most wanted first. */
+            qualities: string[];
+            cutoff: string;
+            upgradesAllowed: boolean;
+            defaultFor: components["schemas"]["MediaKind"][];
+        };
+        QualityProfileList: {
+            items: components["schemas"]["QualityProfile"][];
+        };
         RootFolder: {
             /** Format: int64 */
             id: number;
@@ -387,7 +499,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "media_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "media_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
         };
     };
     responses: {
@@ -594,6 +706,153 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listQualities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The qualities. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listQualityProfiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The quality profiles, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityProfileList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    addQualityProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QualityProfileDraft"];
+            };
+        };
+        responses: {
+            /** @description The quality profile was created. */
+            201: {
+                headers: {
+                    /** @description The URL of the new quality profile. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityProfile"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getQualityProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                qualityProfileId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The quality profile. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityProfile"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    replaceQualityProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                qualityProfileId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QualityProfileDraft"];
+            };
+        };
+        responses: {
+            /** @description The quality profile after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityProfile"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeQualityProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                qualityProfileId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The quality profile was forgotten. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };

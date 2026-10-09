@@ -753,3 +753,89 @@ dd {
     transition: none;
   }
 }
+
+/* Settings: sections and the profile editor. */
+
+.page-body > section + section {
+  margin-top: 2.5rem;
+}
+
+.actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.editor {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  max-width: 40rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.editor .field {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.editor fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.editor legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.editor p {
+  margin: 0;
+}
+
+.qualities {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+}
+
+.qualities li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2.4rem;
+  padding: 0.15rem 0.6rem;
+}
+
+.qualities li + li {
+  border-top: 1px solid var(--border);
+}
+
+.qualities li[data-accepted='false'] {
+  color: var(--muted);
+}
+
+.qualities label {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.qualities input {
+  width: 1rem;
+  height: 1rem;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+.qualities button {
+  padding: 0.1rem 0.5rem;
+}

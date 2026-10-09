@@ -54,6 +54,8 @@ type Services struct {
 	Refresher   Refresher
 	RootFolders RootFolders
 	Posters     Posters
+	// QualityProfiles is the profiles and the qualities they accept.
+	QualityProfiles QualityProfiles
 }
 
 type server struct {

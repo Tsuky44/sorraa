@@ -214,6 +214,128 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /qualities:
+    get:
+      operationId: listQualities
+      summary: List the qualities a profile can accept
+      description: Every quality the service tells apart, the best first.
+      tags: [settings]
+      responses:
+        "200":
+          description: The qualities.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QualityList"
+        default:
+          $ref: "#/components/responses/Problem"
+  /quality-profiles:
+    get:
+      operationId: listQualityProfiles
+      summary: List the quality profiles
+      description: |
+        The profiles are shared by every media, films and series alike. A
+        new library starts with a few of them.
+      tags: [settings]
+      responses:
+        "200":
+          description: The quality profiles, by name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QualityProfileList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: addQualityProfile
+      summary: Create a quality profile
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QualityProfileDraft"
+      responses:
+        "201":
+          description: The quality profile was created.
+          headers:
+            Location:
+              description: The URL of the new quality profile.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QualityProfile"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /quality-profiles/{qualityProfileId}:
+    parameters:
+      - name: qualityProfileId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    get:
+      operationId: getQualityProfile
+      summary: Get one quality profile
+      tags: [settings]
+      responses:
+        "200":
+          description: The quality profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QualityProfile"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: replaceQualityProfile
+      summary: Replace everything a quality profile says
+      description: The change applies at once to every media that uses the profile.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QualityProfileDraft"
+      responses:
+        "200":
+          description: The quality profile after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QualityProfile"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: removeQualityProfile
+      summary: Forget a quality profile
+      description: The kinds of media it was the default of are left without a default profile.
+      tags: [settings]
+      responses:
+        "204":
+          description: The quality profile was forgotten.
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /root-folders:
     get:
       operationId: listRootFolders
@@ -611,6 +733,89 @@ components:
           type: integer
           format: int64
           description: The root folder the version is kept under; absent while it has none.
+    Quality:
+      type: object
+      description: "How good a video is: its source and its resolution together."
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          description: The stable identifier of the quality, `webdl-1080p` for instance.
+        name:
+          type: string
+          description: The quality as written for people.
+        resolution:
+          type: integer
+          description: The number of lines the quality stands for; absent when it does not say.
+    QualityList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Quality"
+    QualityProfileDraft:
+      type: object
+      required: [name, qualities]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        qualities:
+          type: array
+          description: The identifiers of the accepted qualities, the most wanted first.
+          maxItems: 100
+          items:
+            type: string
+        cutoff:
+          type: string
+          description: |
+            The quality to reach: once a version holds it, or one more wanted,
+            nothing better is looked for. One of `qualities`; the most wanted
+            when absent.
+        upgradesAllowed:
+          type: boolean
+          default: true
+          description: Whether a held file may be replaced by a more wanted quality while the cutoff is not reached.
+        defaultFor:
+          type: array
+          description: Exactly the kinds of media that use this profile when they are given none.
+          items:
+            $ref: "#/components/schemas/MediaKind"
+    QualityProfile:
+      type: object
+      required: [id, name, qualities, cutoff, upgradesAllowed, defaultFor]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        qualities:
+          type: array
+          description: The identifiers of the accepted qualities, the most wanted first.
+          items:
+            type: string
+        cutoff:
+          type: string
+        upgradesAllowed:
+          type: boolean
+        defaultFor:
+          type: array
+          items:
+            $ref: "#/components/schemas/MediaKind"
+    QualityProfileList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/QualityProfile"
     RootFolder:
       type: object
       required: [id, path, defaultFor]
@@ -693,6 +898,8 @@ components:
             - root_folder_exists
             - root_folder_in_use
             - folder_not_found
+            - quality_profile_not_found
+            - quality_profile_exists
             - media_exists
             - title_not_found
             - poster_not_found

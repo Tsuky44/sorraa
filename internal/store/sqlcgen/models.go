@@ -31,6 +31,24 @@ type Media struct {
 	RefreshedAt   int64
 }
 
+type QualityProfile struct {
+	ID              int64
+	Name            string
+	Cutoff          string
+	UpgradesAllowed int64
+}
+
+type QualityProfileDefault struct {
+	Kind      string
+	ProfileID int64
+}
+
+type QualityProfileQuality struct {
+	ProfileID int64
+	Position  int64
+	Quality   string
+}
+
 type RootFolder struct {
 	ID   int64
 	Path string

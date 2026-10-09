@@ -1,0 +1,138 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+
+	"github.com/Tsuky44/sorraa/internal/api/apigen"
+	"github.com/Tsuky44/sorraa/internal/app"
+	"github.com/Tsuky44/sorraa/internal/core"
+)
+
+// QualityProfiles is the port to the quality profile use cases.
+type QualityProfiles interface {
+	Qualities() []core.QualityDefinition
+	List(ctx context.Context) ([]core.QualityProfile, error)
+	Get(ctx context.Context, id int64) (core.QualityProfile, error)
+	Add(ctx context.Context, draft app.QualityProfileDraft) (core.QualityProfile, error)
+	Replace(ctx context.Context, id int64, draft app.QualityProfileDraft) (core.QualityProfile, error)
+	Remove(ctx context.Context, id int64) error
+}
+
+func (s *server) ListQualities(context.Context, apigen.ListQualitiesRequestObject) (apigen.ListQualitiesResponseObject, error) {
+	definitions := s.QualityProfiles.Qualities()
+
+	response := apigen.ListQualities200JSONResponse{Items: make([]apigen.Quality, 0, len(definitions))}
+	for _, definition := range definitions {
+		quality := apigen.Quality{Id: string(definition.Quality), Name: definition.Name}
+		if definition.Resolution != 0 {
+			quality.Resolution = &definition.Resolution
+		}
+		response.Items = append(response.Items, quality)
+	}
+
+	return response, nil
+}
+
+func (s *server) ListQualityProfiles(ctx context.Context, _ apigen.ListQualityProfilesRequestObject) (apigen.ListQualityProfilesResponseObject, error) {
+	profiles, err := s.QualityProfiles.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	response := apigen.ListQualityProfiles200JSONResponse{Items: make([]apigen.QualityProfile, 0, len(profiles))}
+	for _, profile := range profiles {
+		response.Items = append(response.Items, toQualityProfile(profile))
+	}
+
+	return response, nil
+}
+
+func (s *server) AddQualityProfile(ctx context.Context, request apigen.AddQualityProfileRequestObject) (apigen.AddQualityProfileResponseObject, error) {
+	if request.Body == nil {
+		return nil, fmt.Errorf("%w: no body", core.ErrInvalid)
+	}
+
+	profile, err := s.QualityProfiles.Add(ctx, toProfileDraft(*request.Body))
+	if err != nil {
+		return nil, err
+	}
+	location := BasePath + "/quality-profiles/" + strconv.FormatInt(profile.ID, 10)
+
+	return apigen.AddQualityProfile201JSONResponse{
+		Body:    toQualityProfile(profile),
+		Headers: apigen.AddQualityProfile201ResponseHeaders{Location: &location},
+	}, nil
+}
+
+func (s *server) GetQualityProfile(ctx context.Context, request apigen.GetQualityProfileRequestObject) (apigen.GetQualityProfileResponseObject, error) {
+	profile, err := s.QualityProfiles.Get(ctx, request.QualityProfileId)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.GetQualityProfile200JSONResponse(toQualityProfile(profile)), nil
+}
+
+func (s *server) ReplaceQualityProfile(ctx context.Context, request apigen.ReplaceQualityProfileRequestObject) (apigen.ReplaceQualityProfileResponseObject, error) {
+	if request.Body == nil {
+		return nil, fmt.Errorf("%w: no body", core.ErrInvalid)
+	}
+
+	profile, err := s.QualityProfiles.Replace(ctx, request.QualityProfileId, toProfileDraft(*request.Body))
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.ReplaceQualityProfile200JSONResponse(toQualityProfile(profile)), nil
+}
+
+func (s *server) RemoveQualityProfile(ctx context.Context, request apigen.RemoveQualityProfileRequestObject) (apigen.RemoveQualityProfileResponseObject, error) {
+	if err := s.QualityProfiles.Remove(ctx, request.QualityProfileId); err != nil {
+		return nil, err
+	}
+
+	return apigen.RemoveQualityProfile204Response{}, nil
+}
+
+func toProfileDraft(body apigen.QualityProfileDraft) app.QualityProfileDraft {
+	draft := app.QualityProfileDraft{
+		Name:            body.Name,
+		Qualities:       make([]core.Quality, 0, len(body.Qualities)),
+		UpgradesAllowed: true,
+	}
+	for _, quality := range body.Qualities {
+		draft.Qualities = append(draft.Qualities, core.Quality(quality))
+	}
+	if body.Cutoff != nil {
+		draft.Cutoff = core.Quality(*body.Cutoff)
+	}
+	if body.UpgradesAllowed != nil {
+		draft.UpgradesAllowed = *body.UpgradesAllowed
+	}
+	if body.DefaultFor != nil {
+		draft.DefaultFor = toKinds(*body.DefaultFor)
+	}
+
+	return draft
+}
+
+func toQualityProfile(profile core.QualityProfile) apigen.QualityProfile {
+	out := apigen.QualityProfile{
+		Id:              profile.ID,
+		Name:            profile.Name,
+		Qualities:       make([]string, 0, len(profile.Qualities)),
+		Cutoff:          string(profile.Cutoff),
+		UpgradesAllowed: profile.UpgradesAllowed,
+		DefaultFor:      make([]apigen.MediaKind, 0, len(profile.DefaultFor)),
+	}
+	for _, quality := range profile.Qualities {
+		out.Qualities = append(out.Qualities, string(quality))
+	}
+	for _, kind := range profile.DefaultFor {
+		out.DefaultFor = append(out.DefaultFor, apigen.MediaKind(kind))
+	}
+
+	return out
+}

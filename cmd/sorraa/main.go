@@ -106,6 +106,8 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Refresher:   refresher,
 		RootFolders: rootFolders,
 		Posters:     app.NewPosters(metadata, posterCache, logger),
+
+		QualityProfiles: app.NewQualityProfiles(db),
 	}
 
 	mux := http.NewServeMux()

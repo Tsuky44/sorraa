@@ -24,6 +24,8 @@ var problems = []struct {
 	{core.ErrRootFolderExists, http.StatusConflict, apigen.RootFolderExists, "Root folder already declared"},
 	{core.ErrRootFolderInUse, http.StatusConflict, apigen.RootFolderInUse, "Root folder in use"},
 	{core.ErrFolderNotFound, http.StatusBadRequest, apigen.FolderNotFound, "Folder not found on disk"},
+	{core.ErrQualityProfileNotFound, http.StatusNotFound, apigen.QualityProfileNotFound, "Quality profile not found"},
+	{core.ErrQualityProfileExists, http.StatusConflict, apigen.QualityProfileExists, "Quality profile name already used"},
 	{core.ErrUnitNotFound, http.StatusNotFound, apigen.UnitNotFound, "Unit not found"},
 	{core.ErrPosterNotFound, http.StatusNotFound, apigen.PosterNotFound, "Poster not found"},
 	{core.ErrTitleNotFound, http.StatusNotFound, apigen.TitleNotFound, "Title not found in the metadata source"},

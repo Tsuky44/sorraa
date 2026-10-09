@@ -1,0 +1,239 @@
+package core
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
+// Source is where the video of a release or of a file was taken from.
+type Source string
+
+// The sources of a video.
+const (
+	SourceCam      Source = "cam"
+	SourceTelesync Source = "telesync"
+	SourceTelecine Source = "telecine"
+	SourceScreener Source = "screener"
+	SourceDVD      Source = "dvd"
+	SourceTV       Source = "tv"
+	SourceWebRip   Source = "webrip"
+	SourceWebDL    Source = "webdl"
+	SourceBluray   Source = "bluray"
+)
+
+// Quality names how good a video is: its source and its resolution together.
+// Profiles order and accept qualities (EF-11).
+type Quality string
+
+// The qualities.
+const (
+	QualityUnknown     Quality = "unknown"
+	QualityCam         Quality = "cam"
+	QualityTelesync    Quality = "telesync"
+	QualityTelecine    Quality = "telecine"
+	QualityScreener    Quality = "screener"
+	QualitySDTV        Quality = "sdtv"
+	QualityDVD         Quality = "dvd"
+	QualityWebRip480p  Quality = "webrip-480p"
+	QualityWebDL480p   Quality = "webdl-480p"
+	QualityBluray480p  Quality = "bluray-480p"
+	QualityHDTV720p    Quality = "hdtv-720p"
+	QualityWebRip720p  Quality = "webrip-720p"
+	QualityWebDL720p   Quality = "webdl-720p"
+	QualityBluray720p  Quality = "bluray-720p"
+	QualityHDTV1080p   Quality = "hdtv-1080p"
+	QualityWebRip1080p Quality = "webrip-1080p"
+	QualityWebDL1080p  Quality = "webdl-1080p"
+	QualityBluray1080p Quality = "bluray-1080p"
+	QualityRemux1080p  Quality = "remux-1080p"
+	QualityHDTV2160p   Quality = "hdtv-2160p"
+	QualityWebRip2160p Quality = "webrip-2160p"
+	QualityWebDL2160p  Quality = "webdl-2160p"
+	QualityBluray2160p Quality = "bluray-2160p"
+	QualityRemux2160p  Quality = "remux-2160p"
+)
+
+// maxProfileNameRunes bounds the name of a profile.
+const maxProfileNameRunes = 100
+
+// QualityDefinition describes one quality.
+type QualityDefinition struct {
+	Quality Quality
+	// Name is how the quality is written for people.
+	Name string
+	// Resolution is the number of lines the quality stands for, or 0 when
+	// it does not say.
+	Resolution int
+}
+
+// qualityDefinitions lists every quality, the best first: the order a
+// profile is offered in before the user changes it.
+var qualityDefinitions = []QualityDefinition{
+	{QualityRemux2160p, "Remux 2160p", 2160},
+	{QualityBluray2160p, "Bluray 2160p", 2160},
+	{QualityWebDL2160p, "WEB-DL 2160p", 2160},
+	{QualityWebRip2160p, "WEBRip 2160p", 2160},
+	{QualityHDTV2160p, "HDTV 2160p", 2160},
+	{QualityRemux1080p, "Remux 1080p", 1080},
+	{QualityBluray1080p, "Bluray 1080p", 1080},
+	{QualityWebDL1080p, "WEB-DL 1080p", 1080},
+	{QualityWebRip1080p, "WEBRip 1080p", 1080},
+	{QualityHDTV1080p, "HDTV 1080p", 1080},
+	{QualityBluray720p, "Bluray 720p", 720},
+	{QualityWebDL720p, "WEB-DL 720p", 720},
+	{QualityWebRip720p, "WEBRip 720p", 720},
+	{QualityHDTV720p, "HDTV 720p", 720},
+	{QualityBluray480p, "Bluray 480p", 480},
+	{QualityWebDL480p, "WEB-DL 480p", 480},
+	{QualityWebRip480p, "WEBRip 480p", 480},
+	{QualityDVD, "DVD", 480},
+	{QualitySDTV, "SDTV", 480},
+	{QualityScreener, "Screener", 0},
+	{QualityTelecine, "Telecine", 0},
+	{QualityTelesync, "Telesync", 0},
+	{QualityCam, "Cam", 0},
+	{QualityUnknown, "Unknown", 0},
+}
+
+// QualityDefinitions returns every quality, the best first.
+func QualityDefinitions() []QualityDefinition {
+	return slices.Clone(qualityDefinitions)
+}
+
+// Valid reports whether q is a quality the library knows.
+func (q Quality) Valid() bool {
+	return slices.ContainsFunc(qualityDefinitions, func(definition QualityDefinition) bool { return definition.Quality == q })
+}
+
+// QualityOf names the quality of a video from its source, its number of
+// lines (0 when unknown) and whether it is an untouched copy of a disc. A
+// source that states no resolution counts as standard definition; without a
+// source the quality is unknown.
+func QualityOf(source Source, resolution int, remux bool) Quality {
+	// tier picks among the standard, 720p, 1080p and 2160p qualities.
+	tier := func(sd, hd, fullHD, ultraHD Quality) Quality {
+		switch {
+		case resolution >= 2160:
+			return ultraHD
+		case resolution >= 1080:
+			return fullHD
+		case resolution >= 720:
+			return hd
+		default:
+			return sd
+		}
+	}
+
+	switch source {
+	case SourceCam:
+		return QualityCam
+	case SourceTelesync:
+		return QualityTelesync
+	case SourceTelecine:
+		return QualityTelecine
+	case SourceScreener:
+		return QualityScreener
+	case SourceDVD:
+		return QualityDVD
+	case SourceTV:
+		return tier(QualitySDTV, QualityHDTV720p, QualityHDTV1080p, QualityHDTV2160p)
+	case SourceWebRip:
+		return tier(QualityWebRip480p, QualityWebRip720p, QualityWebRip1080p, QualityWebRip2160p)
+	case SourceWebDL:
+		return tier(QualityWebDL480p, QualityWebDL720p, QualityWebDL1080p, QualityWebDL2160p)
+	case SourceBluray:
+		if remux {
+			// A disc is at least 1080p.
+			return tier(QualityRemux1080p, QualityRemux1080p, QualityRemux1080p, QualityRemux2160p)
+		}
+
+		return tier(QualityBluray480p, QualityBluray720p, QualityBluray1080p, QualityBluray2160p)
+	default:
+		return QualityUnknown
+	}
+}
+
+// QualityProfile says which qualities are accepted for a version of a media
+// and how far to go (EF-11). Profiles are shared by every media (EA-01).
+type QualityProfile struct {
+	ID   int64
+	Name string
+	// Qualities lists the accepted qualities, the most wanted first.
+	Qualities []Quality
+	// Cutoff is the quality to reach: once a version holds it, or one more
+	// wanted, nothing better is looked for. It is one of Qualities.
+	Cutoff Quality
+	// UpgradesAllowed tells whether a held file may be replaced by a more
+	// wanted quality while the cutoff is not reached.
+	UpgradesAllowed bool
+	// DefaultFor lists, sorted, the kinds of media that use this profile
+	// when they are given none.
+	DefaultFor []MediaKind
+}
+
+// NewQualityProfile builds a profile from its accepted qualities, the most
+// wanted first. An empty cutoff means the most wanted quality.
+func NewQualityProfile(name string, qualities []Quality, cutoff Quality, upgradesAllowed bool, defaultFor []MediaKind) (QualityProfile, error) {
+	name = strings.TrimSpace(name)
+	if length := utf8.RuneCountInString(name); length == 0 || length > maxProfileNameRunes {
+		return QualityProfile{}, fmt.Errorf("%w: a quality profile name is 1 to %d characters long", ErrInvalid, maxProfileNameRunes)
+	}
+	if len(qualities) == 0 {
+		return QualityProfile{}, fmt.Errorf("%w: quality profile %q accepts no quality", ErrInvalid, name)
+	}
+	for i, quality := range qualities {
+		if !quality.Valid() {
+			return QualityProfile{}, fmt.Errorf("%w: unknown quality %q", ErrInvalid, quality)
+		}
+		if slices.Contains(qualities[:i], quality) {
+			return QualityProfile{}, fmt.Errorf("%w: quality %q is listed twice", ErrInvalid, quality)
+		}
+	}
+	if cutoff == "" {
+		cutoff = qualities[0]
+	}
+	if !slices.Contains(qualities, cutoff) {
+		return QualityProfile{}, fmt.Errorf("%w: cutoff %q is not an accepted quality", ErrInvalid, cutoff)
+	}
+	kinds, err := NormalizeKinds(defaultFor)
+	if err != nil {
+		return QualityProfile{}, err
+	}
+
+	return QualityProfile{
+		Name:            name,
+		Qualities:       slices.Clone(qualities),
+		Cutoff:          cutoff,
+		UpgradesAllowed: upgradesAllowed,
+		DefaultFor:      kinds,
+	}, nil
+}
+
+// Accepts reports whether the profile accepts a quality.
+func (p QualityProfile) Accepts(quality Quality) bool {
+	return slices.Contains(p.Qualities, quality)
+}
+
+// rank is the place of a quality in the profile, 0 for the most wanted; a
+// quality that is not accepted comes after all the others.
+func (p QualityProfile) rank(quality Quality) int {
+	if i := slices.Index(p.Qualities, quality); i >= 0 {
+		return i
+	}
+
+	return len(p.Qualities)
+}
+
+// CutoffMet reports whether a held quality is the cutoff or more wanted.
+func (p QualityProfile) CutoffMet(held Quality) bool {
+	return p.rank(held) <= p.rank(p.Cutoff)
+}
+
+// WantsUpgrade reports whether a candidate quality should replace the held
+// one: it is accepted and more wanted, upgrades are allowed and the cutoff
+// is not reached yet.
+func (p QualityProfile) WantsUpgrade(held, candidate Quality) bool {
+	return p.UpgradesAllowed && p.Accepts(candidate) && !p.CutoffMet(held) && p.rank(candidate) < p.rank(held)
+}

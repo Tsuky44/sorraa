@@ -100,6 +100,8 @@ func newAPIWithSource(t *testing.T) (*httptest.Server, metadata) {
 		Refresher:   app.NewRefresher(source, db, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		RootFolders: folders,
 		Posters:     posters{},
+
+		QualityProfiles: app.NewQualityProfiles(db),
 	}
 
 	srv := httptest.NewServer(api.NewHandler(services, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))

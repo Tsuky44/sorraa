@@ -9,6 +9,9 @@ export type MediaPage = components['schemas']['MediaPage']
 export type MediaRefresh = components['schemas']['MediaRefresh']
 export type MetadataChange = components['schemas']['MetadataChange']
 export type Problem = components['schemas']['Problem']
+export type Quality = components['schemas']['Quality']
+export type QualityProfile = components['schemas']['QualityProfile']
+export type QualityProfileDraft = components['schemas']['QualityProfileDraft']
 export type RootFolder = components['schemas']['RootFolder']
 export type Title = components['schemas']['Title']
 export type Unit = components['schemas']['Unit']
@@ -121,5 +124,46 @@ export async function updateRootFolder(change: { rootFolderId: number; defaultFo
 
 export async function removeRootFolder(rootFolderId: number): Promise<void> {
   const { error } = await api.DELETE('/root-folders/{rootFolderId}', { params: { path: { rootFolderId } } })
+  if (error) throw new ApiError(error)
+}
+
+/** Every quality a profile can accept, the best first. */
+export async function listQualities(): Promise<Quality[]> {
+  const { data, error } = await api.GET('/qualities')
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+export async function listQualityProfiles(): Promise<QualityProfile[]> {
+  const { data, error } = await api.GET('/quality-profiles')
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+export async function addQualityProfile(draft: QualityProfileDraft): Promise<QualityProfile> {
+  const { data, error } = await api.POST('/quality-profiles', { body: draft })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Makes a quality profile say exactly what the draft says. */
+export async function replaceQualityProfile(change: {
+  qualityProfileId: number
+  draft: QualityProfileDraft
+}): Promise<QualityProfile> {
+  const { data, error } = await api.PUT('/quality-profiles/{qualityProfileId}', {
+    params: { path: { qualityProfileId: change.qualityProfileId } },
+    body: change.draft,
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function removeQualityProfile(qualityProfileId: number): Promise<void> {
+  const { error } = await api.DELETE('/quality-profiles/{qualityProfileId}', { params: { path: { qualityProfileId } } })
   if (error) throw new ApiError(error)
 }

@@ -18,6 +18,10 @@ var (
 	// ErrRootFolderInUse reports a root folder that still holds a version of
 	// a media.
 	ErrRootFolderInUse = errors.New("root folder in use")
+	// ErrQualityProfileNotFound reports a quality profile that does not exist.
+	ErrQualityProfileNotFound = errors.New("quality profile not found")
+	// ErrQualityProfileExists reports a name another quality profile has.
+	ErrQualityProfileExists = errors.New("quality profile name already used")
 	// ErrFolderNotFound reports a path that is not a directory on disk.
 	ErrFolderNotFound = errors.New("folder not found on disk")
 	// ErrMediaExists reports a title that is already in the library.
