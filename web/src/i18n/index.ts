@@ -36,3 +36,12 @@ const pluralRules = new Intl.PluralRules(language)
 export function plural(n: number, base: PluralBase): string {
   return t(`${base}.${pluralRules.select(n) === 'one' ? 'one' : 'other'}`)
 }
+
+const dateFormat = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' })
+
+/** A date of the API (`2008-01-20`, or a full timestamp) as the language writes it. */
+export function formatDate(value: string): string {
+  const date = new Date(value)
+
+  return Number.isNaN(date.getTime()) ? value : dateFormat.format(date)
+}
