@@ -29,8 +29,10 @@ type QualityProfileDraft struct {
 	Cutoff          core.Quality
 	UpgradesAllowed bool
 	// Languages lists the wanted audio languages, as ISO 639-1 codes.
-	Languages  []string
-	DefaultFor []core.MediaKind
+	Languages []string
+	// LanguageRequired tells to take nothing in another language.
+	LanguageRequired bool
+	DefaultFor       []core.MediaKind
 }
 
 // profile checks a draft and builds the profile it describes.
@@ -40,7 +42,7 @@ func (d QualityProfileDraft) profile() (core.QualityProfile, error) {
 		return core.QualityProfile{}, err
 	}
 
-	return profile.WithLanguages(d.Languages)
+	return profile.WithLanguages(d.Languages, d.LanguageRequired)
 }
 
 // QualityProfiles is the use cases around quality profiles (EF-11): one set

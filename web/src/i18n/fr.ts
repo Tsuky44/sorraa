@@ -185,4 +185,7 @@ export const fr: Messages = {
   'tester.language.other': 'Langue : pas celle visée par le profil.',
   'reject.language_not_wanted':
     'Le fichier détenu ({quality}) est dans la langue visée et cette release ne l’est pas.',
+  'settings.profiles.languages.required': 'Attendre la langue visée : ne rien prendre dans une autre langue',
+  'settings.profiles.languages.required.short': 'attendue',
+  'reject.language_required': 'Le profil attend la langue visée et cette release n’est pas dans cette langue.',
 }

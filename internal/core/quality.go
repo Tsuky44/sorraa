@@ -173,6 +173,10 @@ type QualityProfile struct {
 	// is replaced as soon as a release in one of them, or with several
 	// audio tracks, comes out.
 	Languages []string
+	// LanguageRequired tells to wait for a wanted language: a release in
+	// none of them is not taken at all, even when nothing is held. It is
+	// false for a profile without a wanted language.
+	LanguageRequired bool
 	// DefaultFor lists, sorted, the kinds of media that use this profile
 	// when they are given none.
 	DefaultFor []MediaKind
@@ -186,8 +190,9 @@ const maxProfileLanguages = 10
 const LanguageMulti = "multi"
 
 // WithLanguages returns the profile wanting the given audio languages, ISO
-// 639-1 codes, each kept once, in the order given.
-func (p QualityProfile) WithLanguages(languages []string) (QualityProfile, error) {
+// 639-1 codes, each kept once, in the order given. With required, a release
+// in none of them is never taken.
+func (p QualityProfile) WithLanguages(languages []string, required bool) (QualityProfile, error) {
 	wanted := []string{}
 	for _, language := range languages {
 		language = strings.ToLower(strings.TrimSpace(language))
@@ -201,7 +206,11 @@ func (p QualityProfile) WithLanguages(languages []string) (QualityProfile, error
 	if len(wanted) > maxProfileLanguages {
 		return QualityProfile{}, fmt.Errorf("%w: a quality profile wants at most %d languages", ErrInvalid, maxProfileLanguages)
 	}
+	if required && len(wanted) == 0 {
+		return QualityProfile{}, fmt.Errorf("%w: a language can only be required once one is wanted", ErrInvalid)
+	}
 	p.Languages = wanted
+	p.LanguageRequired = required
 
 	return p, nil
 }

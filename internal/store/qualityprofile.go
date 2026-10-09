@@ -22,10 +22,11 @@ func (s *Store) CreateQualityProfile(ctx context.Context, profile core.QualityPr
 		q := sqlcgen.New(tx)
 
 		id, err := q.InsertQualityProfile(ctx, sqlcgen.InsertQualityProfileParams{
-			Name:            profile.Name,
-			Cutoff:          string(profile.Cutoff),
-			UpgradesAllowed: boolToInt(profile.UpgradesAllowed),
-			Languages:       strings.Join(profile.Languages, ","),
+			Name:             profile.Name,
+			Cutoff:           string(profile.Cutoff),
+			UpgradesAllowed:  boolToInt(profile.UpgradesAllowed),
+			Languages:        strings.Join(profile.Languages, ","),
+			LanguageRequired: boolToInt(profile.LanguageRequired),
 		})
 		if isUniqueViolation(err) {
 			return core.ErrQualityProfileExists
@@ -51,11 +52,12 @@ func (s *Store) UpdateQualityProfile(ctx context.Context, profile core.QualityPr
 		q := sqlcgen.New(tx)
 
 		changed, err := q.UpdateQualityProfile(ctx, sqlcgen.UpdateQualityProfileParams{
-			Name:            profile.Name,
-			Cutoff:          string(profile.Cutoff),
-			UpgradesAllowed: boolToInt(profile.UpgradesAllowed),
-			Languages:       strings.Join(profile.Languages, ","),
-			ID:              profile.ID,
+			Name:             profile.Name,
+			Cutoff:           string(profile.Cutoff),
+			UpgradesAllowed:  boolToInt(profile.UpgradesAllowed),
+			Languages:        strings.Join(profile.Languages, ","),
+			LanguageRequired: boolToInt(profile.LanguageRequired),
+			ID:               profile.ID,
 		})
 		if isUniqueViolation(err) {
 			return core.ErrQualityProfileExists
@@ -168,13 +170,14 @@ func withProfileContent(ctx context.Context, q *sqlcgen.Queries, rows []sqlcgen.
 	profiles := make([]core.QualityProfile, 0, len(rows))
 	for _, row := range rows {
 		profile := core.QualityProfile{
-			ID:              row.ID,
-			Name:            row.Name,
-			Qualities:       []core.Quality{},
-			Cutoff:          core.Quality(row.Cutoff),
-			UpgradesAllowed: row.UpgradesAllowed != 0,
-			Languages:       []string{},
-			DefaultFor:      []core.MediaKind{},
+			ID:               row.ID,
+			Name:             row.Name,
+			Qualities:        []core.Quality{},
+			Cutoff:           core.Quality(row.Cutoff),
+			UpgradesAllowed:  row.UpgradesAllowed != 0,
+			Languages:        []string{},
+			LanguageRequired: row.LanguageRequired != 0,
+			DefaultFor:       []core.MediaKind{},
 		}
 		if row.Languages != "" {
 			profile.Languages = strings.Split(row.Languages, ",")

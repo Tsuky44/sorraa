@@ -516,6 +516,12 @@ export interface components {
              *     quality among the accepted ones.
              */
             languages?: string[];
+            /**
+             * @description Wait for a wanted language: a release in none of them is not
+             *     taken at all, even when nothing is held. False when absent;
+             *     refused without a wanted language.
+             */
+            languageRequired?: boolean;
             /** @description Exactly the kinds of media that use this profile when they are given none. */
             defaultFor?: components["schemas"]["MediaKind"][];
         };
@@ -529,6 +535,8 @@ export interface components {
             upgradesAllowed: boolean;
             /** @description The wanted audio languages, as ISO 639-1 codes; empty when the profile does not look at languages. */
             languages: string[];
+            /** @description Whether the profile takes nothing in another language while waiting for a wanted one. */
+            languageRequired: boolean;
             defaultFor: components["schemas"]["MediaKind"][];
         };
         QualityProfileList: {
@@ -585,10 +593,11 @@ export interface components {
          *     is held (`quality`) already reaches the `cutoff` of the profile.
          *     `not_an_upgrade`: the release is not better than what is held
          *     (`quality`). `language_not_wanted`: what is held (`quality`) is in a
-         *     wanted language and the release is not.
+         *     wanted language and the release is not. `language_required`: the
+         *     profile waits for a wanted language and the release is in none.
          * @enum {string}
          */
-        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted";
+        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "language_required";
         /**
          * @description `wanted`: the release is in a language the profile wants, or has
          *     several audio tracks. `other`: it is in another language, or states

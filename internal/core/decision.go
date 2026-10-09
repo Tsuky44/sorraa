@@ -82,6 +82,9 @@ const (
 	// release is not: taking it would lose that language.
 	// Rejection.Quality is the quality held.
 	RejectLanguageNotWanted RejectionReason = "language_not_wanted"
+	// RejectLanguageRequired: the profile waits for a wanted language and
+	// the release is in none of them.
+	RejectLanguageRequired RejectionReason = "language_required"
 )
 
 // Rejection is one reason a release is not taken, with the facts behind it.
@@ -151,6 +154,14 @@ func Decide(profile QualityProfile, release ReleaseInfo, held *HeldFile) Decisio
 		}
 	}
 
+	// A profile that waits for its language takes nothing else, whatever is
+	// held: that reason says it all.
+	if !wanted && profile.LanguageRequired {
+		reject(Rejection{Reason: RejectLanguageRequired})
+		held = nil
+	}
+
+	replaces := held != nil
 	if held != nil {
 		// A proper or a repack of the quality held replaces it.
 		revised := quality == held.Quality && release.Revision > held.Revision
@@ -171,7 +182,7 @@ func Decide(profile QualityProfile, release ReleaseInfo, held *HeldFile) Decisio
 	}
 
 	decision.Accepted = len(decision.Rejections) == 0
-	decision.Upgrade = decision.Accepted && held != nil
+	decision.Upgrade = decision.Accepted && replaces
 
 	return decision
 }

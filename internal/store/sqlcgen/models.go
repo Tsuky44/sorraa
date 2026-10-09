@@ -32,11 +32,12 @@ type Media struct {
 }
 
 type QualityProfile struct {
-	ID              int64
-	Name            string
-	Cutoff          string
-	UpgradesAllowed int64
-	Languages       string
+	ID               int64
+	Name             string
+	Cutoff           string
+	UpgradesAllowed  int64
+	Languages        string
+	LanguageRequired int64
 }
 
 type QualityProfileDefault struct {

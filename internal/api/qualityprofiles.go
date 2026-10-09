@@ -117,6 +117,9 @@ func toProfileDraft(body apigen.QualityProfileDraft) app.QualityProfileDraft {
 	if body.Languages != nil {
 		draft.Languages = *body.Languages
 	}
+	if body.LanguageRequired != nil {
+		draft.LanguageRequired = *body.LanguageRequired
+	}
 
 	return draft
 }
@@ -129,7 +132,9 @@ func toQualityProfile(profile core.QualityProfile) apigen.QualityProfile {
 		Cutoff:          string(profile.Cutoff),
 		UpgradesAllowed: profile.UpgradesAllowed,
 		Languages:       profile.Languages,
-		DefaultFor:      make([]apigen.MediaKind, 0, len(profile.DefaultFor)),
+
+		LanguageRequired: profile.LanguageRequired,
+		DefaultFor:       make([]apigen.MediaKind, 0, len(profile.DefaultFor)),
 	}
 	for _, quality := range profile.Qualities {
 		out.Qualities = append(out.Qualities, string(quality))

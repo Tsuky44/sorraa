@@ -37,7 +37,7 @@ func TestQualityProfilesLifeCycle(t *testing.T) {
 		`{"name":"Mine","qualities":["webdl-1080p","hdtv-720p"],"defaultFor":["movie"]}`)
 	want := map[string]any{
 		"id": float64(4), "name": "Mine", "qualities": []any{"webdl-1080p", "hdtv-720p"},
-		"cutoff": "webdl-1080p", "upgradesAllowed": true, "languages": []any{}, "defaultFor": []any{"movie"},
+		"cutoff": "webdl-1080p", "upgradesAllowed": true, "languages": []any{}, "languageRequired": false, "defaultFor": []any{"movie"},
 	}
 	if resp.StatusCode != http.StatusCreated || !reflect.DeepEqual(created, want) {
 		t.Fatalf("POST: status %d, body %v\nwant %v", resp.StatusCode, created, want)
@@ -47,10 +47,10 @@ func TestQualityProfilesLifeCycle(t *testing.T) {
 	}
 
 	resp, replaced := call(t, srv, http.MethodPut, "/api/v1/quality-profiles/4",
-		`{"name":"Mine","qualities":["bluray-1080p","webdl-1080p","dvd"],"cutoff":"webdl-1080p","upgradesAllowed":false,"languages":["fr"],"defaultFor":[]}`)
+		`{"name":"Mine","qualities":["bluray-1080p","webdl-1080p","dvd"],"cutoff":"webdl-1080p","upgradesAllowed":false,"languages":["fr"],"languageRequired":true,"defaultFor":[]}`)
 	want = map[string]any{
 		"id": float64(4), "name": "Mine", "qualities": []any{"bluray-1080p", "webdl-1080p", "dvd"},
-		"cutoff": "webdl-1080p", "upgradesAllowed": false, "languages": []any{"fr"}, "defaultFor": []any{},
+		"cutoff": "webdl-1080p", "upgradesAllowed": false, "languages": []any{"fr"}, "languageRequired": true, "defaultFor": []any{},
 	}
 	if resp.StatusCode != http.StatusOK || !reflect.DeepEqual(replaced, want) {
 		t.Errorf("PUT: status %d, body %v\nwant %v", resp.StatusCode, replaced, want)
@@ -91,6 +91,7 @@ func TestQualityProfileProblems(t *testing.T) {
 		{"a name already used", http.MethodPost, "/quality-profiles", `{"name":"any","qualities":["dvd"]}`, http.StatusConflict, "quality_profile_exists"},
 		{"no quality", http.MethodPost, "/quality-profiles", `{"name":"Empty","qualities":[]}`, http.StatusBadRequest, "invalid_request"},
 		{"a language that is not a code", http.MethodPost, "/quality-profiles", `{"name":"Lang","qualities":["dvd"],"languages":["french"]}`, http.StatusBadRequest, "invalid_request"},
+		{"a required language without a wanted one", http.MethodPost, "/quality-profiles", `{"name":"Req","qualities":["dvd"],"languageRequired":true}`, http.StatusBadRequest, "invalid_request"},
 		{"an unknown quality", http.MethodPost, "/quality-profiles", `{"name":"VHS","qualities":["vhs"]}`, http.StatusBadRequest, "invalid_request"},
 		{"a cutoff that is not accepted", http.MethodPost, "/quality-profiles", `{"name":"Cut","qualities":["dvd"],"cutoff":"sdtv"}`, http.StatusBadRequest, "invalid_request"},
 		{"an unknown profile to read", http.MethodGet, "/quality-profiles/42", "", http.StatusNotFound, "quality_profile_not_found"},

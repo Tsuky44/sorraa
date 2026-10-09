@@ -103,3 +103,25 @@ func TestEvaluateAReleaseNameAgainstAWantedLanguage(t *testing.T) {
 		t.Errorf("a release without the wanted language over a French file: %v\nwant rejected for %v", decision, wantRejections)
 	}
 }
+
+func TestEvaluateAReleaseNameWhenTheLanguageIsRequired(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	if resp, body := call(t, srv, http.MethodPut, "/api/v1/quality-profiles/1",
+		`{"name":"HD 1080p","qualities":["bluray-1080p","webdl-1080p"],"languages":["fr"],"languageRequired":true}`); resp.StatusCode != http.StatusOK {
+		t.Fatalf("PUT profile: status %d, body %v", resp.StatusCode, body)
+	}
+
+	_, got := call(t, srv, http.MethodPost, "/api/v1/release-evaluations", `{"name":"Show.S01E01.1080p.WEB-DL.H.264-GRP","qualityProfileId":1}`)
+	decision, _ := got["decision"].(map[string]any)
+	wantRejections := []any{map[string]any{"reason": "language_required"}}
+	if decision["accepted"] != false || !reflect.DeepEqual(decision["rejections"], wantRejections) {
+		t.Errorf("a release without the required language: %v\nwant rejected for %v", decision, wantRejections)
+	}
+
+	_, got = call(t, srv, http.MethodPost, "/api/v1/release-evaluations", `{"name":"Show.S01E01.MULTi.1080p.WEB-DL.H.264-GRP","qualityProfileId":1}`)
+	if decision, _ := got["decision"].(map[string]any); decision["accepted"] != true {
+		t.Errorf("a release with several audio tracks: %v, want it accepted", decision)
+	}
+}

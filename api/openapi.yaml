@@ -893,6 +893,12 @@ components:
           maxItems: 10
           items:
             type: string
+        languageRequired:
+          type: boolean
+          description: |
+            Wait for a wanted language: a release in none of them is not
+            taken at all, even when nothing is held. False when absent;
+            refused without a wanted language.
         defaultFor:
           type: array
           description: Exactly the kinds of media that use this profile when they are given none.
@@ -900,7 +906,7 @@ components:
             $ref: "#/components/schemas/MediaKind"
     QualityProfile:
       type: object
-      required: [id, name, qualities, cutoff, upgradesAllowed, languages, defaultFor]
+      required: [id, name, qualities, cutoff, upgradesAllowed, languages, languageRequired, defaultFor]
       properties:
         id:
           type: integer
@@ -921,6 +927,9 @@ components:
           description: The wanted audio languages, as ISO 639-1 codes; empty when the profile does not look at languages.
           items:
             type: string
+        languageRequired:
+          type: boolean
+          description: Whether the profile takes nothing in another language while waiting for a wanted one.
         defaultFor:
           type: array
           items:
@@ -1032,8 +1041,9 @@ components:
         is held (`quality`) already reaches the `cutoff` of the profile.
         `not_an_upgrade`: the release is not better than what is held
         (`quality`). `language_not_wanted`: what is held (`quality`) is in a
-        wanted language and the release is not.
-      enum: [quality_not_accepted, upgrades_not_allowed, cutoff_met, not_an_upgrade, language_not_wanted]
+        wanted language and the release is not. `language_required`: the
+        profile waits for a wanted language and the release is in none.
+      enum: [quality_not_accepted, upgrades_not_allowed, cutoff_met, not_an_upgrade, language_not_wanted, language_required]
     LanguageMatch:
       type: string
       description: |

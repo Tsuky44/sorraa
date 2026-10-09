@@ -82,7 +82,7 @@ func TestQualityProfilesRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if changed, err = changed.WithLanguages([]string{"fr", "en"}); err != nil {
+	if changed, err = changed.WithLanguages([]string{"fr", "en"}, true); err != nil {
 		t.Fatal(err)
 	}
 	changed.ID = created.ID

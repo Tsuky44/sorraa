@@ -86,6 +86,7 @@ export function QualityProfilesSection() {
                     {profile.languages.length === 0
                       ? t('settings.profiles.languages.any')
                       : profile.languages.map(languageName).join(', ')}
+                    {profile.languageRequired && <span className="meta"> · {t('settings.profiles.languages.required.short')}</span>}
                   </td>
                   <td className="meta">{profile.qualities.map(nameOf).join(', ')}</td>
                   <td>
@@ -166,6 +167,7 @@ function ProfileEditor({
   const [cutoff, setCutoff] = useState(profile?.cutoff ?? '')
   const [upgradesAllowed, setUpgradesAllowed] = useState(profile?.upgradesAllowed ?? true)
   const [languages, setLanguages] = useState<string[]>(profile?.languages ?? [])
+  const [languageRequired, setLanguageRequired] = useState(profile?.languageRequired ?? false)
   const nameId = useId()
   const cutoffId = useId()
   const listId = useId()
@@ -195,6 +197,8 @@ function ProfileEditor({
       cutoff: target,
       upgradesAllowed,
       languages,
+      // Without a wanted language there is nothing to wait for.
+      languageRequired: languageRequired && languages.length > 0,
       defaultFor: profile?.defaultFor ?? [],
     })
   }
@@ -295,6 +299,17 @@ function ProfileEditor({
               {languageName(code)}
             </label>
           ))}
+        </span>
+        <span className="checks languages">
+          <label>
+            <input
+              type="checkbox"
+              checked={languageRequired && languages.length > 0}
+              disabled={languages.length === 0}
+              onChange={event => setLanguageRequired(event.target.checked)}
+            />
+            {t('settings.profiles.languages.required')}
+          </label>
         </span>
       </fieldset>
       <p className="meta">

@@ -200,16 +200,67 @@ func TestQualityProfileLanguages(t *testing.T) {
 	t.Parallel()
 
 	profile := hd(t)
-	got, err := profile.WithLanguages([]string{" FR ", "en", "fr"})
+	got, err := profile.WithLanguages([]string{" FR ", "en", "fr"}, false)
 	if err != nil || !reflect.DeepEqual(got.Languages, []string{"fr", "en"}) {
 		t.Errorf("WithLanguages() = %v, %v; want [fr en]", got.Languages, err)
 	}
-	if none, err := profile.WithLanguages(nil); err != nil || none.Languages == nil || len(none.Languages) != 0 {
+	if none, err := profile.WithLanguages(nil, false); err != nil || none.Languages == nil || len(none.Languages) != 0 {
 		t.Errorf("WithLanguages(nil) = %v, %v; want an empty list", none.Languages, err)
 	}
 	for _, bad := range [][]string{{"french"}, {"f1"}, {""}, {"multi"}} {
-		if _, err := profile.WithLanguages(bad); err == nil {
+		if _, err := profile.WithLanguages(bad, false); err == nil {
 			t.Errorf("WithLanguages(%v) error = nil", bad)
 		}
+	}
+}
+
+func TestDecideWhenTheWantedLanguageIsRequired(t *testing.T) {
+	t.Parallel()
+
+	// HD wants French and takes nothing else while waiting for it.
+	profile, err := hd(t).WithLanguages([]string{"fr"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	english := core.ReleaseInfo{Source: core.SourceWebDL, Resolution: 1080, Revision: 1, Languages: []string{"en"}}
+	silent := core.ReleaseInfo{Source: core.SourceWebDL, Resolution: 1080, Revision: 1}
+	french := core.ReleaseInfo{Source: core.SourceWebDL, Resolution: 720, Revision: 1, Languages: []string{"fr"}}
+	multi := core.ReleaseInfo{Source: core.SourceWebDL, Resolution: 720, Revision: 1, Languages: []string{"multi"}}
+
+	tests := []struct {
+		name       string
+		release    core.ReleaseInfo
+		held       *core.HeldFile
+		wantAccept bool
+		wantReason []core.RejectionReason
+	}{
+		{name: "another language is not taken, even when nothing is held", release: english, wantReason: []core.RejectionReason{core.RejectLanguageRequired}},
+		{name: "a release that states no language is not taken either", release: silent, wantReason: []core.RejectionReason{core.RejectLanguageRequired}},
+		{name: "the wanted language is taken", release: french, wantAccept: true},
+		{name: "several audio tracks are taken", release: multi, wantAccept: true},
+		{
+			name:    "over a file in the wanted language, only the requirement is reported",
+			release: english, held: &core.HeldFile{Quality: core.QualityWebDL720p, Revision: 1, Languages: []string{"fr"}},
+			wantReason: []core.RejectionReason{core.RejectLanguageRequired},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := core.Decide(profile, tt.release, tt.held)
+			var reasons []core.RejectionReason
+			for _, rejection := range got.Rejections {
+				reasons = append(reasons, rejection.Reason)
+			}
+			if got.Accepted != tt.wantAccept || !reflect.DeepEqual(reasons, tt.wantReason) {
+				t.Errorf("Decide() accepted = %v, reasons = %v; want %v, %v", got.Accepted, reasons, tt.wantAccept, tt.wantReason)
+			}
+		})
+	}
+
+	// Requiring a language without naming one means nothing.
+	if _, err := hd(t).WithLanguages(nil, true); err == nil {
+		t.Error("WithLanguages(nil, true) error = nil")
 	}
 }

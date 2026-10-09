@@ -181,4 +181,7 @@ export const en = {
   'tester.language.wanted': 'Language: wanted by the profile, or several audio tracks.',
   'tester.language.other': 'Language: not the one the profile wants.',
   'reject.language_not_wanted': 'The held file ({quality}) is in the wanted language and this release is not.',
+  'settings.profiles.languages.required': 'Wait for the wanted language: take nothing in another language',
+  'settings.profiles.languages.required.short': 'required',
+  'reject.language_required': 'The profile waits for the wanted language and this release is not in it.',
 } as const
