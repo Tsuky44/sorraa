@@ -338,6 +338,7 @@ func TestImportSettings(t *testing.T) {
 
 	changed := app.ImportSettings{Mode: core.ImportCopy, Naming: core.DefaultNaming()}
 	changed.Naming.MovieFile = "  {title} [{quality}]  "
+	changed.Naming.SpecialsFolder = "Season {season:00}"
 	saved, err := f.importer.SetSettings(ctx, changed)
 	if err != nil || saved.Naming.MovieFile != "{title} [{quality}]" {
 		t.Fatalf("SetSettings() = %+v, %v; want the template trimmed", saved, err)
@@ -362,9 +363,20 @@ func TestImportSettings(t *testing.T) {
 		Movie:        "The Matrix (1999)/The Matrix [Bluray-1080p].mkv",
 		Episode:      "Breaking Bad (2008)/Season 02/Breaking Bad - S02E12 - Phoenix WEB-DL-1080p.mkv",
 		MultiEpisode: "Breaking Bad (2008)/Season 02/Breaking Bad - S02E12-E13 - Phoenix + ABQ WEB-DL-1080p.mkv",
+		Special:      "Breaking Bad (2008)/Season 00/Breaking Bad - S00E01 - Good Cop - Bad Cop WEB-DL-1080p.mkv",
 	}
 	if err != nil || examples != want {
 		t.Errorf("PreviewNaming() = %+v, %v\nwant %+v", examples, err, want)
+	}
+
+	// The examples say enough for every token to show something.
+	technical := saved.Naming
+	technical.MovieFile = "{title} [{source} {resolution}][{video_codec} {audio_codec} {audio_channels}] {tmdb_id}"
+	technical.EpisodeFile = "{title} S{season:00}E{episode:00} {air_date} [{languages}]"
+	examples, err = app.PreviewNaming(technical)
+	if err != nil || examples.Movie != "The Matrix (1999)/The Matrix [Bluray 1080p][H264 DTS-HD 5.1] 603.mkv" ||
+		examples.Episode != "Breaking Bad (2008)/Season 02/Breaking Bad S02E12 2009-05-24 [MULTI].mkv" {
+		t.Errorf("PreviewNaming(technical tokens) = %+v, %v", examples, err)
 	}
 	if _, err := app.PreviewNaming(bad.Naming); !errors.Is(err, core.ErrInvalid) {
 		t.Errorf("PreviewNaming(invalid) error = %v, want %v", err, core.ErrInvalid)

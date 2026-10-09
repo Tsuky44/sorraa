@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
 )
@@ -86,11 +87,12 @@ func TestNamingTemplatesOfTheUser(t *testing.T) {
 	t.Parallel()
 
 	naming := core.NamingTemplates{
-		MovieFolder:  "{title}",
-		MovieFile:    "{title}.{year}.{quality}-{group} [{edition}]",
-		SeriesFolder: "{title}",
-		SeasonFolder: "S{season}",
-		EpisodeFile:  "{title} {season}x{episode:000} {release}",
+		MovieFolder:    "{title}",
+		MovieFile:      "{title}.{year}.{quality}-{group} [{edition}]",
+		SeriesFolder:   "{title}",
+		SeasonFolder:   "S{season}",
+		SpecialsFolder: "Specials",
+		EpisodeFile:    "{title} {season}x{episode:000} {release}",
 	}
 	if err := naming.Validate(); err != nil {
 		t.Fatalf("Validate() error = %v", err)
@@ -111,10 +113,11 @@ func TestNamingTemplatesOfTheUser(t *testing.T) {
 	}
 
 	invalid := map[string]func(*core.NamingTemplates){
-		"an unknown token":                   func(n *core.NamingTemplates) { n.MovieFile = "{title} {resolution}" },
+		"an unknown token":                   func(n *core.NamingTemplates) { n.MovieFile = "{title} {nope}" },
 		"a film file without its title":      func(n *core.NamingTemplates) { n.MovieFile = "{quality}" },
 		"an episode file without its number": func(n *core.NamingTemplates) { n.EpisodeFile = "{title} S{season}" },
 		"an episode file without its season": func(n *core.NamingTemplates) { n.EpisodeFile = "{title} E{episode}" },
+		"a specials folder with a path":      func(n *core.NamingTemplates) { n.SpecialsFolder = "Season 00/Specials" },
 		"an empty folder":                    func(n *core.NamingTemplates) { n.SeriesFolder = "  " },
 		"a path in a template":               func(n *core.NamingTemplates) { n.MovieFolder = "films/{title}" },
 		"a brace never closed":               func(n *core.NamingTemplates) { n.SeasonFolder = "Season {season" },
@@ -149,5 +152,47 @@ func TestANameNeverLeavesItsFolder(t *testing.T) {
 		if len(part) > 255 {
 			t.Errorf("a part of the path is %d bytes long, want at most 255", len(part))
 		}
+	}
+}
+
+func TestNamingTokensOfWhatAFileIs(t *testing.T) {
+	t.Parallel()
+
+	naming := core.DefaultNaming()
+	naming.MovieFolder = "{title} ({year}) [tmdb-{tmdb_id}]"
+	naming.MovieFile = "{title} - {original_title} [{source} {resolution}][{hdr}][{video_codec} {audio_codec} {audio_channels}][{languages}]-{group}"
+	naming.SpecialsFolder = "Season {season:00} (specials)"
+	naming.EpisodeFile = "{title} S{season:00}E{episode:00} {air_date} {resolution} {video_codec}"
+	if err := naming.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
+	for _, name := range core.NamingTokens() {
+		check := core.DefaultNaming()
+		check.MovieFolder = "{title} {" + name + "}"
+		if err := check.Validate(); err != nil {
+			t.Errorf("Validate() with the listed token {%s}: %v", name, err)
+		}
+	}
+
+	film := core.Media{Kind: core.MediaKindMovie, Title: "Amélie", OriginalTitle: "Le Fabuleux Destin d'Amélie Poulain", Year: 2001, TMDBID: 194}
+	facts := core.FileFacts{
+		Quality: core.QualityBluray2160p, Source: core.SourceBluray, Resolution: 2160, HDR: []string{"dv", "hdr10"},
+		VideoCodec: "h265", AudioCodec: "truehd", AudioChannels: "7.1", Languages: []string{"fr", "en"}, Group: "GRP", Extension: ".mkv",
+	}
+	want := "Amélie (2001) [tmdb-194]/Amélie - Le Fabuleux Destin d'Amélie Poulain [Bluray 2160p][DV HDR10][H265 TrueHD 7.1][FR+EN]-GRP.mkv"
+	if got := naming.MoviePath(film, facts); got != want {
+		t.Errorf("MoviePath() = %q, want %q", got, want)
+	}
+	// What the file does not say leaves nothing behind.
+	if got, want := naming.MoviePath(core.Media{Kind: core.MediaKindMovie, Title: "Amélie", TMDBID: 194}, core.FileFacts{Extension: ".mkv"}), "Amélie [tmdb-194]/Amélie.mkv"; got != want {
+		t.Errorf("MoviePath() of a file that says nothing = %q, want %q", got, want)
+	}
+
+	series := core.Media{Kind: core.MediaKindSeries, Title: "Dark", Year: 2017}
+	aired := time.Date(2019, time.June, 21, 0, 0, 0, 0, time.UTC)
+	special := []core.Unit{{Kind: core.UnitKindEpisode, SeasonNumber: 0, EpisodeNumber: 3, Title: "Extra", ReleaseDate: aired}}
+	episodeFacts := core.FileFacts{Resolution: 1080, VideoCodec: "h264", Extension: ".mkv"}
+	if got, want := naming.EpisodePath(series, special, episodeFacts), "Dark (2017)/Season 00 (specials)/Dark S00E03 2019-06-21 1080p H264.mkv"; got != want {
+		t.Errorf("EpisodePath(special) = %q, want %q", got, want)
 	}
 }

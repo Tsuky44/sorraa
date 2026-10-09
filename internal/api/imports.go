@@ -257,17 +257,25 @@ func toPathMapping(mapping core.PathMapping) apigen.PathMapping {
 }
 
 func toNaming(naming apigen.NamingTemplates) core.NamingTemplates {
-	return core.NamingTemplates{
-		MovieFolder:  naming.MovieFolder,
-		MovieFile:    naming.MovieFile,
-		SeriesFolder: naming.SeriesFolder,
-		SeasonFolder: naming.SeasonFolder,
-		EpisodeFile:  naming.EpisodeFile,
+	out := core.NamingTemplates{
+		MovieFolder:    naming.MovieFolder,
+		MovieFile:      naming.MovieFile,
+		SeriesFolder:   naming.SeriesFolder,
+		SeasonFolder:   naming.SeasonFolder,
+		SpecialsFolder: core.DefaultSpecialsFolder,
+		EpisodeFile:    naming.EpisodeFile,
 	}
+	// A client written before the folder of the specials could be chosen
+	// does not send it.
+	if naming.SpecialsFolder != nil {
+		out.SpecialsFolder = *naming.SpecialsFolder
+	}
+
+	return out
 }
 
 func toExamples(examples app.NamingExamples) apigen.NamingExamples {
-	return apigen.NamingExamples{Movie: examples.Movie, Episode: examples.Episode, MultiEpisode: examples.MultiEpisode}
+	return apigen.NamingExamples{Movie: examples.Movie, Episode: examples.Episode, MultiEpisode: examples.MultiEpisode, Special: &examples.Special}
 }
 
 func toImportSettings(settings app.ImportSettings) (apigen.ImportSettings, error) {
@@ -276,15 +284,23 @@ func toImportSettings(settings app.ImportSettings) (apigen.ImportSettings, error
 		return apigen.ImportSettings{}, err
 	}
 
+	names := core.NamingTokens()
+	tokens := make([]apigen.NamingToken, 0, len(names))
+	for _, name := range names {
+		tokens = append(tokens, apigen.NamingToken(name))
+	}
+
 	return apigen.ImportSettings{
 		Mode: apigen.ImportMode(settings.Mode),
 		Naming: apigen.NamingTemplates{
-			MovieFolder:  settings.Naming.MovieFolder,
-			MovieFile:    settings.Naming.MovieFile,
-			SeriesFolder: settings.Naming.SeriesFolder,
-			SeasonFolder: settings.Naming.SeasonFolder,
-			EpisodeFile:  settings.Naming.EpisodeFile,
+			MovieFolder:    settings.Naming.MovieFolder,
+			MovieFile:      settings.Naming.MovieFile,
+			SeriesFolder:   settings.Naming.SeriesFolder,
+			SeasonFolder:   settings.Naming.SeasonFolder,
+			SpecialsFolder: &settings.Naming.SpecialsFolder,
+			EpisodeFile:    settings.Naming.EpisodeFile,
 		},
 		Examples: toExamples(examples),
+		Tokens:   &tokens,
 	}, nil
 }

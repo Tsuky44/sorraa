@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
 
 import {
@@ -26,6 +26,7 @@ import { Poster } from '../layout/Poster'
 import { type Season, countChanges, seasonsOf } from '../library'
 import { formatSize } from '../search'
 import { HistorySection } from './HistorySection'
+import { InteractiveSearch } from './InteractiveSearch'
 import { LIBRARY } from './LibraryPage'
 import { problemText } from './problem'
 import { QUALITY_PROFILES } from './QualityProfilesSection'
@@ -40,6 +41,9 @@ type SetFolder = (version: Version, rootFolderId: number) => void
 
 /** Asks for a unit of the media on screen to be monitored or not. */
 type MonitorUnit = (unit: Unit, monitored: boolean) => void
+
+/** Opens the interactive search of a unit of the media on screen. */
+type SearchUnit = (unit: Unit) => void
 
 export function MediaPage() {
   const mediaId = Number(useParams().mediaId)
@@ -57,6 +61,8 @@ export function MediaPage() {
   const refresh = useMutation({ mutationFn: refreshMedia, onSuccess: refreshed => onSuccess(refreshed.media) })
   const setProfile = useMutation({ mutationFn: setVersionQualityProfile, onSuccess })
   const setFolder = useMutation({ mutationFn: setVersionRootFolder, onSuccess })
+  // The unit whose interactive search is open, if any.
+  const [searched, setSearched] = useState<Unit>()
   const failure = monitorMedia.error ?? monitorUnit.error ?? refresh.error ?? setProfile.error ?? setFolder.error
 
   const back = (
@@ -106,10 +112,14 @@ export function MediaPage() {
         media={media.data}
         onMonitor={monitored => monitorMedia.mutate({ mediaId, monitored })}
         onMonitorUnit={onMonitorUnit}
+        onSearch={setSearched}
         onProfile={(version, qualityProfileId) => setProfile.mutate({ mediaId, versionId: version.id, qualityProfileId })}
         onFolder={(version, rootFolderId) => setFolder.mutate({ mediaId, versionId: version.id, rootFolderId })}
       />
-      {media.data.kind === 'series' && <Seasons seasons={seasonsOf(media.data.units)} onMonitorUnit={onMonitorUnit} />}
+      {media.data.kind === 'series' && <Seasons seasons={seasonsOf(media.data.units)} onMonitorUnit={onMonitorUnit} onSearch={setSearched} />}
+      {searched !== undefined && (
+        <InteractiveSearch key={searched.id} media={media.data} unit={searched} onClose={() => setSearched(undefined)} />
+      )}
       <ReleaseSearchPanel key={media.data.id} media={media.data} />
       <HistorySection mediaId={media.data.id} />
     </Page>
@@ -120,12 +130,14 @@ function Summary({
   media,
   onMonitor,
   onMonitorUnit,
+  onSearch,
   onProfile,
   onFolder,
 }: {
   media: Media
   onMonitor: (monitored: boolean) => void
   onMonitorUnit: MonitorUnit
+  onSearch: SearchUnit
   onProfile: SetProfile
   onFolder: SetFolder
 }) {
@@ -155,6 +167,7 @@ function Summary({
                   onToggle={monitored => onMonitorUnit(film, monitored)}
                 />
                 <Status unit={film} />
+                <SearchButton name={media.title} onSearch={() => onSearch(film)} labelled />
               </dd>
               {media.files
                 ?.filter(file => file.unitId === film.id)
@@ -282,7 +295,23 @@ function Status({ unit }: { unit: Unit }) {
   )
 }
 
-function Seasons({ seasons, onMonitorUnit }: { seasons: Season[]; onMonitorUnit: MonitorUnit }) {
+/** Opens the interactive search of what name names: an icon in a table, a button with its label elsewhere. */
+function SearchButton({ name, onSearch, labelled = false }: { name: string; onSearch: () => void; labelled?: boolean }) {
+  return (
+    <button
+      type="button"
+      className={labelled ? 'quiet with-icon' : 'icon-button'}
+      aria-label={`${t('search.interactive')} : ${name}`}
+      title={t('search.interactive')}
+      onClick={onSearch}
+    >
+      <Icon name="search" />
+      {labelled && t('search.interactive')}
+    </button>
+  )
+}
+
+function Seasons({ seasons, onMonitorUnit, onSearch }: { seasons: Season[]; onMonitorUnit: MonitorUnit; onSearch: SearchUnit }) {
   // The latest season first, the specials last: what is being watched now
   // sits on top.
   const ordered = [...seasons].sort((a, b) => order(b.unit) - order(a.unit))
@@ -303,6 +332,7 @@ function Seasons({ seasons, onMonitorUnit }: { seasons: Season[]; onMonitorUnit:
             <span className="meta">
               {season.episodes.length} {plural(season.episodes.length, 'library.episodes')}
             </span>
+            <SearchButton name={season.unit.title} onSearch={() => onSearch(season.unit)} />
           </summary>
           {season.episodes.length === 0 ? (
             <p className="empty">{t('media.episodes.none')}</p>
@@ -319,6 +349,9 @@ function Seasons({ seasons, onMonitorUnit }: { seasons: Season[]; onMonitorUnit:
                   <th scope="col">{t('media.column.title')}</th>
                   <th scope="col">{t('media.column.date')}</th>
                   <th scope="col">{t('media.column.status')}</th>
+                  <th scope="col" className="narrow">
+                    <span className="visually-hidden">{t('search.interactive')}</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -336,6 +369,12 @@ function Seasons({ seasons, onMonitorUnit }: { seasons: Season[]; onMonitorUnit:
                     <td>{episode.releaseDate === undefined ? t('media.date.unknown') : formatDate(episode.releaseDate)}</td>
                     <td>
                       <Status unit={episode} />
+                    </td>
+                    <td className="narrow">
+                      <SearchButton
+                        name={`${season.unit.title}, ${episode.episodeNumber}. ${episode.title}`}
+                        onSearch={() => onSearch(episode)}
+                      />
                     </td>
                   </tr>
                 ))}

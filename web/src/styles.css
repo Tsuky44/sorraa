@@ -997,3 +997,134 @@ progress {
   display: grid;
   gap: 0.35rem;
 }
+
+/* The releases of a search: their filter, and the columns that order them. */
+
+.search.filter {
+  margin: 0.75rem 0;
+}
+
+.search.filter input[type='search'] {
+  flex: 0 1 18rem;
+}
+
+.search.filter .checks label {
+  white-space: nowrap;
+}
+
+button.sort {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0.2rem;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+button.sort:hover {
+  color: var(--accent);
+}
+
+th[aria-sort] button.sort {
+  color: var(--accent);
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  vertical-align: middle;
+}
+
+.icon-button:hover {
+  border-color: var(--border);
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* The interactive search, in a window over the page. */
+
+.search-dialog {
+  width: min(78rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  padding: 0;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.search-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.search-dialog::backdrop {
+  background: #000000a6;
+}
+
+.search-dialog header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.search-dialog h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+}
+
+.dialog-body {
+  padding: 0.75rem 1rem 1rem;
+  overflow: auto;
+}
+
+.dialog-body > p {
+  margin: 0 0 0.5rem;
+}
+
+.dialog-body > p:empty {
+  display: none;
+}
+
+/* The variables of a naming template. */
+
+.tokens {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: 0.35rem 1rem;
+  margin: 0.4rem 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.tokens li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.tokens button {
+  padding: 0.1rem 0.4rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.tokens .meta {
+  font-size: 0.85rem;
+}

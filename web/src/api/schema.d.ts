@@ -1160,23 +1160,39 @@ export interface components {
         ImportMode: "hardlink" | "copy" | "move";
         /**
          * @description What the files of the library are called. A template is text with
-         *     tokens: `{title}`, `{year}`, `{season}`, `{episode}`,
-         *     `{episode_title}`, `{quality}`, `{group}`, `{edition}`, `{release}`.
-         *     A number can be padded: `{season:00}`. The file of a film needs
-         *     `{title}`; the file of an episode `{season}` and `{episode}`.
+         *     tokens between braces, those of `NamingToken`: `{title}`, `{year}`,
+         *     `{season}`, `{episode}`, `{quality}`... A number can be padded:
+         *     `{season:00}`. A token whose value is unknown leaves nothing. The
+         *     file of a film needs `{title}`; the file of an episode `{season}`
+         *     and `{episode}`.
          */
         NamingTemplates: {
             movieFolder: string;
             movieFile: string;
             seriesFolder: string;
-            /** @description Season 0 is always the folder `Specials`. */
             seasonFolder: string;
+            /** @description The folder of season 0; `Specials` when absent. */
+            specialsFolder?: string;
             episodeFile: string;
         };
+        /**
+         * @description A token of a naming template. Of the media: `title`,
+         *     `original_title`, `year`, `tmdb_id`. Of an episode: `season`,
+         *     `episode`, `episode_title`, `air_date` (`2008-01-20`). Of the file,
+         *     as its name or the name of its release states it: `quality`
+         *     (`WEB-DL-1080p`), `source` (`WEB-DL`), `resolution` (`1080p`), `hdr`,
+         *     `video_codec`, `audio_codec`, `audio_channels`, `languages`
+         *     (`FR+EN`), `group`, `edition`, and `release`, the whole name of the
+         *     release.
+         * @enum {string}
+         */
+        NamingToken: "title" | "original_title" | "year" | "tmdb_id" | "season" | "episode" | "episode_title" | "air_date" | "quality" | "source" | "resolution" | "hdr" | "video_codec" | "audio_codec" | "audio_channels" | "languages" | "group" | "edition" | "release";
         NamingExamples: {
             movie: string;
             episode: string;
             multiEpisode: string;
+            /** @description An episode of season 0. */
+            special?: string;
         };
         ImportSettingsDraft: {
             mode: components["schemas"]["ImportMode"];
@@ -1186,6 +1202,8 @@ export interface components {
             mode: components["schemas"]["ImportMode"];
             naming: components["schemas"]["NamingTemplates"];
             examples: components["schemas"]["NamingExamples"];
+            /** @description The tokens a template may use, in the order to show them. */
+            tokens?: components["schemas"]["NamingToken"][];
         };
         PathMappingDraft: {
             /** Format: int64 */

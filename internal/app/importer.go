@@ -25,6 +25,7 @@ const (
 	settingMovieFile    = "naming.movie_file"
 	settingSeriesFolder = "naming.series_folder"
 	settingSeasonFolder = "naming.season_folder"
+	settingSpecials     = "naming.specials_folder"
 	settingEpisodeFile  = "naming.episode_file"
 )
 
@@ -70,6 +71,7 @@ type NamingExamples struct {
 	Movie        string
 	Episode      string
 	MultiEpisode string
+	Special      string
 }
 
 // ImportedFile is one file an import brought into the library.
@@ -129,6 +131,7 @@ func (i *Importer) Settings(ctx context.Context) (ImportSettings, error) {
 		{settingMovieFile, &settings.Naming.MovieFile},
 		{settingSeriesFolder, &settings.Naming.SeriesFolder},
 		{settingSeasonFolder, &settings.Naming.SeasonFolder},
+		{settingSpecials, &settings.Naming.SpecialsFolder},
 		{settingEpisodeFile, &settings.Naming.EpisodeFile},
 	}
 	for _, setting := range read {
@@ -173,6 +176,7 @@ func (i *Importer) SetSettings(ctx context.Context, settings ImportSettings) (Im
 		settingMovieFile:    settings.Naming.MovieFile,
 		settingSeriesFolder: settings.Naming.SeriesFolder,
 		settingSeasonFolder: settings.Naming.SeasonFolder,
+		settingSpecials:     settings.Naming.SpecialsFolder,
 		settingEpisodeFile:  settings.Naming.EpisodeFile,
 	}
 	for key, value := range values {
@@ -186,11 +190,12 @@ func (i *Importer) SetSettings(ctx context.Context, settings ImportSettings) (Im
 
 func trimmed(naming core.NamingTemplates) core.NamingTemplates {
 	return core.NamingTemplates{
-		MovieFolder:  strings.TrimSpace(naming.MovieFolder),
-		MovieFile:    strings.TrimSpace(naming.MovieFile),
-		SeriesFolder: strings.TrimSpace(naming.SeriesFolder),
-		SeasonFolder: strings.TrimSpace(naming.SeasonFolder),
-		EpisodeFile:  strings.TrimSpace(naming.EpisodeFile),
+		MovieFolder:    strings.TrimSpace(naming.MovieFolder),
+		MovieFile:      strings.TrimSpace(naming.MovieFile),
+		SeriesFolder:   strings.TrimSpace(naming.SeriesFolder),
+		SeasonFolder:   strings.TrimSpace(naming.SeasonFolder),
+		SpecialsFolder: strings.TrimSpace(naming.SpecialsFolder),
+		EpisodeFile:    strings.TrimSpace(naming.EpisodeFile),
 	}
 }
 
@@ -203,21 +208,34 @@ func PreviewNaming(naming core.NamingTemplates) (NamingExamples, error) {
 		return NamingExamples{}, err
 	}
 
-	film := core.Media{Kind: core.MediaKindMovie, Title: "The Matrix", Year: 1999}
-	series := core.Media{Kind: core.MediaKindSeries, Title: "Breaking Bad", Year: 2008}
-	episode := func(number int, title string) core.Unit {
-		return core.Unit{Kind: core.UnitKindEpisode, SeasonNumber: 2, EpisodeNumber: number, Title: title}
+	film := core.Media{Kind: core.MediaKindMovie, Title: "The Matrix", OriginalTitle: "The Matrix", Year: 1999, TMDBID: 603}
+	series := core.Media{Kind: core.MediaKindSeries, Title: "Breaking Bad", OriginalTitle: "Breaking Bad", Year: 2008, TMDBID: 1396}
+	episode := func(season, number int, title string, aired time.Time) core.Unit {
+		return core.Unit{Kind: core.UnitKindEpisode, SeasonNumber: season, EpisodeNumber: number, Title: title, ReleaseDate: aired}
 	}
-	filmFacts := core.FileFacts{
-		Quality: core.QualityBluray1080p, Group: "GROUP", Edition: "remastered", ReleaseName: "The.Matrix.1999.REMASTERED.1080p.BluRay.x264-GROUP", Extension: ".mkv",
-	}
-	episodeFacts := core.FileFacts{Quality: core.QualityWebDL1080p, Group: "GROUP", ReleaseName: "Breaking.Bad.S02E12.1080p.WEB-DL.H264-GROUP", Extension: ".mkv"}
+	phoenix := episode(2, 12, "Phoenix", time.Date(2009, time.May, 24, 0, 0, 0, 0, time.UTC))
+	abq := episode(2, 13, "ABQ", time.Date(2009, time.May, 31, 0, 0, 0, 0, time.UTC))
+	special := episode(0, 1, "Good Cop / Bad Cop", time.Date(2009, time.February, 17, 0, 0, 0, 0, time.UTC))
+	filmFacts := factsOf(ReadReleaseName("The.Matrix.1999.REMASTERED.1080p.BluRay.DTS-HD.5.1.x264-GROUP"), ".mkv")
+	episodeFacts := factsOf(ReadReleaseName("Breaking.Bad.S02E12.MULTI.1080p.WEB-DL.DDP5.1.H264-GROUP"), ".mkv")
 
 	return NamingExamples{
 		Movie:        naming.MoviePath(film, filmFacts),
-		Episode:      naming.EpisodePath(series, []core.Unit{episode(12, "Phoenix")}, episodeFacts),
-		MultiEpisode: naming.EpisodePath(series, []core.Unit{episode(12, "Phoenix"), episode(13, "ABQ")}, episodeFacts),
+		Episode:      naming.EpisodePath(series, []core.Unit{phoenix}, episodeFacts),
+		MultiEpisode: naming.EpisodePath(series, []core.Unit{phoenix, abq}, episodeFacts),
+		Special:      naming.EpisodePath(series, []core.Unit{special}, episodeFacts),
 	}, nil
+}
+
+// factsOf returns what a release name says that takes part in the name of
+// a file.
+func factsOf(info core.ReleaseInfo, extension string) core.FileFacts {
+	return core.FileFacts{
+		Quality: info.Quality(), Group: info.Group, Edition: info.Edition,
+		Source: info.Source, Resolution: info.Resolution, VideoCodec: info.VideoCodec, AudioCodec: info.AudioCodec,
+		AudioChannels: info.AudioChannels, HDR: info.HDR, Languages: info.Languages,
+		ReleaseName: info.Name, Extension: extension,
+	}
 }
 
 // ImportJob is the handler of JobImportGrab. An import that fails for a
@@ -421,6 +439,15 @@ func (i *Importer) place(
 	if info.Quality() == core.QualityUnknown {
 		info.Source, info.Resolution, info.Remux = release.Source, release.Resolution, release.Remux
 	}
+	if info.VideoCodec == "" {
+		info.VideoCodec = release.VideoCodec
+	}
+	if info.AudioCodec == "" {
+		info.AudioCodec, info.AudioChannels = release.AudioCodec, release.AudioChannels
+	}
+	if len(info.HDR) == 0 {
+		info.HDR = release.HDR
+	}
 	if len(info.Languages) == 0 {
 		info.Languages = release.Languages
 	}
@@ -433,9 +460,7 @@ func (i *Importer) place(
 	info.Revision = max(info.Revision, release.Revision, 1)
 	info.Name = grab.ReleaseName
 
-	facts := core.FileFacts{
-		Quality: info.Quality(), Group: info.Group, Edition: info.Edition, ReleaseName: grab.ReleaseName, Extension: path.Ext(match.File.Path),
-	}
+	facts := factsOf(info, path.Ext(match.File.Path))
 	destination := settings.Naming.MoviePath(media, facts)
 	if media.Kind == core.MediaKindSeries {
 		destination = settings.Naming.EpisodePath(media, match.Units, facts)

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useId, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 
 import {
   type FoundRelease,
@@ -7,6 +7,7 @@ import {
   type IndexerAnswer,
   type Media,
   type Rejection,
+  type ReleaseSearch,
   grabRelease,
   listGrabs,
   listQualities,
@@ -16,7 +17,7 @@ import {
 import { fill } from '../decision'
 import { formatDateTime, plural, t } from '../i18n'
 import { seasonsOf } from '../library'
-import { formatSize, percent, searchChoices } from '../search'
+import { type ReleaseSort, BEST_FIRST, ageOf, filterReleases, formatSize, nextOrder, percent, searchChoices, sortReleases } from '../search'
 import { GrabStatus } from './ActivityPage'
 import { problemText } from './problem'
 
@@ -32,30 +33,9 @@ function answerText(answer: IndexerAnswer): string {
 export function ReleaseSearchPanel({ media }: { media: Media }) {
   const [unitId, setUnitId] = useState<number>()
   const choiceId = useId()
-  const qualities = useQuery({ queryKey: ['qualities'], queryFn: listQualities, staleTime: Infinity })
-  const queryClient = useQueryClient()
-  // A new search forgets what was grabbed from the previous one.
-  const [grabbed, setGrabbed] = useState<Readonly<Record<string, Grab>>>({})
-  const search = useMutation({ mutationFn: searchReleases, onMutate: () => setGrabbed({}) })
+  const search = useMutation({ mutationFn: searchReleases })
   const automatic = useMutation({ mutationFn: searchMedia })
-  const grab = useMutation({
-    mutationFn: grabRelease,
-    onSuccess: (made, releaseId) => {
-      setGrabbed(current => ({ ...current, [releaseId]: made }))
-
-      return queryClient.invalidateQueries({ queryKey: grabsKey(media.id) })
-    },
-  })
   const choices = media.kind === 'series' ? searchChoices(seasonsOf(media.units)) : []
-
-  const nameOf = (id: string | undefined) => qualities.data?.find(quality => quality.id === id)?.name ?? id ?? ''
-  const reasonText = (rejection: Rejection) =>
-    fill(t(`reject.${rejection.reason}`), {
-      quality: nameOf(rejection.quality),
-      cutoff: nameOf(rejection.cutoff),
-      score: String(rejection.score ?? ''),
-      minimum: String(rejection.minimum ?? ''),
-    })
 
   return (
     <section aria-labelledby="release-search-title">
@@ -91,65 +71,156 @@ export function ReleaseSearchPanel({ media }: { media: Media }) {
       </p>
       <p role="alert" className="error">
         {search.isError ? problemText(search.error) : ''}
-        {grab.isError ? problemText(grab.error) : ''}
         {automatic.isError ? problemText(automatic.error) : ''}
       </p>
-      <div role="status">
-        {search.isSuccess && (
-          <>
-            {search.data.indexers.length === 0 ? (
-              <p className="empty">{t('search.indexers.none')}</p>
-            ) : (
-              <p className="meta">
-                {fill(t('search.asked'), { text: search.data.query.text })} {search.data.indexers.map(answerText).join(' · ')}
-              </p>
-            )}
-            {search.data.indexers.length > 0 && search.data.releases.length === 0 && (
-              <p className="empty">{t('search.none')}</p>
-            )}
-          </>
-        )}
-      </div>
-      {search.isSuccess && search.data.releases.length > 0 && (
-        <div className="table-wrap">
-          <table className="releases">
-            <thead>
-              <tr>
-                <th scope="col">{t('search.column.verdict')}</th>
-                <th scope="col">{t('search.column.release')}</th>
-                <th scope="col">{t('search.column.quality')}</th>
-                <th scope="col">{t('search.column.size')}</th>
-                <th scope="col">{t('search.column.peers')}</th>
-                <th scope="col">{t('search.column.indexer')}</th>
-                <th scope="col" className="narrow">
-                  {t('search.column.grab')}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {search.data.releases.map((found, index) => (
-                // An indexer may offer the same release twice: the place is the key.
-                <ReleaseRow
-                  key={index}
-                  found={found}
-                  quality={nameOf(found.decision.quality)}
-                  reasonText={reasonText}
-                  grabbed={grabbed[found.id]}
-                  grabbing={grab.isPending && grab.variables === found.id}
-                  busy={grab.isPending}
-                  onGrab={() => grab.mutate(found.id)}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {/* A new search forgets how the previous one was ordered, filtered and grabbed from. */}
+      {search.isSuccess && <ReleaseResults key={search.submittedAt} mediaId={media.id} result={search.data} />}
       <MediaGrabs mediaId={media.id} />
     </section>
   )
 }
 
 const grabsKey = (mediaId: number) => ['grabs', mediaId] as const
+
+/** The columns of the releases a search found; those with `sort` can order them. */
+const COLUMNS = [
+  { key: 'verdict', sort: 'best' },
+  { key: 'release', sort: 'name' },
+  { key: 'quality', sort: 'quality' },
+  { key: 'score', sort: 'score' },
+  { key: 'size', sort: 'size' },
+  { key: 'peers', sort: 'peers' },
+  { key: 'age', sort: 'age' },
+  { key: 'indexer', sort: 'indexer' },
+] as const satisfies readonly { key: string; sort: ReleaseSort }[]
+
+/**
+ * What a search found: what each indexer answered, then every release with its
+ * decision, to order by any column, to filter, and to grab.
+ */
+export function ReleaseResults({ mediaId, result }: { mediaId: number; result: ReleaseSearch }) {
+  const qualities = useQuery({ queryKey: ['qualities'], queryFn: listQualities, staleTime: Infinity })
+  const queryClient = useQueryClient()
+  const id = useId()
+  const [order, setOrder] = useState(BEST_FIRST)
+  const [text, setText] = useState('')
+  const [acceptedOnly, setAcceptedOnly] = useState(false)
+  const [grabbed, setGrabbed] = useState<Readonly<Record<string, Grab>>>({})
+  const grab = useMutation({
+    mutationFn: grabRelease,
+    onSuccess: (made, releaseId) => {
+      setGrabbed(current => ({ ...current, [releaseId]: made }))
+
+      return queryClient.invalidateQueries({ queryKey: grabsKey(mediaId) })
+    },
+  })
+  // The age of a release is counted from when its search was shown.
+  const [now] = useState(() => new Date())
+  const shown = useMemo(() => {
+    const best = qualities.data?.map(quality => quality.id) ?? []
+
+    return sortReleases(filterReleases(result.releases, text, acceptedOnly), order, best)
+  }, [result.releases, text, acceptedOnly, order, qualities.data])
+
+  const nameOf = (qualityId: string | undefined) => qualities.data?.find(quality => quality.id === qualityId)?.name ?? qualityId ?? ''
+  const reasonText = (rejection: Rejection) =>
+    fill(t(`reject.${rejection.reason}`), {
+      quality: nameOf(rejection.quality),
+      cutoff: nameOf(rejection.cutoff),
+      score: String(rejection.score ?? ''),
+      minimum: String(rejection.minimum ?? ''),
+    })
+  const accepted = result.releases.filter(found => found.decision.accepted).length
+  const places = useMemo(() => new Map(result.releases.map((found, place) => [found, place])), [result.releases])
+
+  return (
+    <>
+      <p role="alert" className="error">
+        {grab.isError ? problemText(grab.error) : ''}
+      </p>
+      <div role="status">
+        {result.indexers.length === 0 ? (
+          <p className="empty">{t('search.indexers.none')}</p>
+        ) : (
+          <p className="meta">
+            {fill(t('search.asked'), { text: result.query.text })} {result.indexers.map(answerText).join(' · ')}
+          </p>
+        )}
+        {result.indexers.length > 0 && result.releases.length === 0 && <p className="empty">{t('search.none')}</p>}
+      </div>
+      {result.releases.length > 0 && (
+        <>
+          <div className="search filter">
+            <label htmlFor={`${id}-filter`}>{t('search.filter')}</label>
+            <input
+              id={`${id}-filter`}
+              type="search"
+              value={text}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder={t('search.filter.placeholder')}
+              onChange={event => setText(event.target.value)}
+            />
+            <span className="checks">
+              <label>
+                <input type="checkbox" checked={acceptedOnly} onChange={event => setAcceptedOnly(event.target.checked)} />
+                {t('search.filter.accepted')}
+              </label>
+            </span>
+            <span role="status" className="meta">
+              {fill(t('search.shown'), { shown: String(shown.length), total: String(result.releases.length), accepted: String(accepted) })}
+            </span>
+          </div>
+          <div className="table-wrap">
+            <table className="releases">
+              <thead>
+                <tr>
+                  {COLUMNS.map(column => (
+                    <th
+                      key={column.key}
+                      scope="col"
+                      aria-sort={order.by !== column.sort ? undefined : order.descending ? 'descending' : 'ascending'}
+                    >
+                      <button
+                        type="button"
+                        className="sort"
+                        title={t('search.sort')}
+                        onClick={() => setOrder(current => nextOrder(current, column.sort))}
+                      >
+                        {t(`search.column.${column.key}`)}
+                        <span aria-hidden="true">{order.by !== column.sort ? '' : order.descending ? ' ▼' : ' ▲'}</span>
+                      </button>
+                    </th>
+                  ))}
+                  <th scope="col" className="narrow">
+                    {t('search.column.grab')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map(found => (
+                  // An indexer may offer the same release twice: its place in the answer is the key.
+                  <ReleaseRow
+                    key={places.get(found)}
+                    found={found}
+                    quality={nameOf(found.decision.quality)}
+                    age={ageOf(found.publishedAt, now)}
+                    reasonText={reasonText}
+                    grabbed={grabbed[found.id]}
+                    grabbing={grab.isPending && grab.variables === found.id}
+                    busy={grab.isPending}
+                    onGrab={() => grab.mutate(found.id)}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {shown.length === 0 && <p className="empty">{t('search.filter.none')}</p>}
+        </>
+      )}
+    </>
+  )
+}
 
 /** The statuses whose progress is worth showing. */
 const ACTIVE_WITH_PROGRESS: ReadonlySet<Grab['status']> = new Set(['queued', 'downloading', 'paused', 'stalled'])
@@ -199,6 +270,7 @@ function MediaGrabs({ mediaId }: { mediaId: number }) {
 function ReleaseRow({
   found,
   quality,
+  age,
   reasonText,
   grabbed,
   grabbing,
@@ -207,6 +279,8 @@ function ReleaseRow({
 }: {
   found: FoundRelease
   quality: string
+  /** How long ago the release was published, when its indexer says. */
+  age: ReturnType<typeof ageOf>
   reasonText: (rejection: Rejection) => string
   /** The grab made of this release since the search, if any. */
   grabbed: Grab | undefined
@@ -254,17 +328,13 @@ function ReleaseRow({
           </>
         )}
       </td>
+      <td>{decision.formatScore}</td>
       <td>{formatSize(found.size)}</td>
       <td>{found.seeders === undefined ? '' : `${found.seeders} / ${found.leechers ?? 0}`}</td>
-      <td>
-        {found.indexer}
-        {found.publishedAt !== undefined && (
-          <>
-            <br />
-            <span className="meta">{formatDateTime(found.publishedAt)}</span>
-          </>
-        )}
+      <td title={found.publishedAt === undefined ? undefined : formatDateTime(found.publishedAt)}>
+        {age === undefined ? '' : fill(t(`search.age.${age.unit}`), { count: String(age.count) })}
       </td>
+      <td>{found.indexer}</td>
       <td className="narrow">
         {grabbed === undefined ? (
           <button

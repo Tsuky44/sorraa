@@ -8,6 +8,7 @@ const PATHS = {
   system: 'M3 5h18v11H3zM9 20h6M12 16v4',
   menu: 'M4 7h16M4 12h16M4 17h16',
   back: 'M15 5l-7 7 7 7',
+  search: 'M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM20 20l-4.9-4.9',
   refresh: 'M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5',
 } as const
 

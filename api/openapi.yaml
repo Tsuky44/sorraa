@@ -1901,10 +1901,11 @@ components:
       required: [movieFolder, movieFile, seriesFolder, seasonFolder, episodeFile]
       description: |
         What the files of the library are called. A template is text with
-        tokens: `{title}`, `{year}`, `{season}`, `{episode}`,
-        `{episode_title}`, `{quality}`, `{group}`, `{edition}`, `{release}`.
-        A number can be padded: `{season:00}`. The file of a film needs
-        `{title}`; the file of an episode `{season}` and `{episode}`.
+        tokens between braces, those of `NamingToken`: `{title}`, `{year}`,
+        `{season}`, `{episode}`, `{quality}`... A number can be padded:
+        `{season:00}`. A token whose value is unknown leaves nothing. The
+        file of a film needs `{title}`; the file of an episode `{season}`
+        and `{episode}`.
       properties:
         movieFolder:
           type: string
@@ -1918,10 +1919,44 @@ components:
         seasonFolder:
           type: string
           maxLength: 255
-          description: Season 0 is always the folder `Specials`.
+        specialsFolder:
+          type: string
+          maxLength: 255
+          description: The folder of season 0; `Specials` when absent.
         episodeFile:
           type: string
           maxLength: 255
+    NamingToken:
+      type: string
+      description: |
+        A token of a naming template. Of the media: `title`,
+        `original_title`, `year`, `tmdb_id`. Of an episode: `season`,
+        `episode`, `episode_title`, `air_date` (`2008-01-20`). Of the file,
+        as its name or the name of its release states it: `quality`
+        (`WEB-DL-1080p`), `source` (`WEB-DL`), `resolution` (`1080p`), `hdr`,
+        `video_codec`, `audio_codec`, `audio_channels`, `languages`
+        (`FR+EN`), `group`, `edition`, and `release`, the whole name of the
+        release.
+      enum:
+        - title
+        - original_title
+        - year
+        - tmdb_id
+        - season
+        - episode
+        - episode_title
+        - air_date
+        - quality
+        - source
+        - resolution
+        - hdr
+        - video_codec
+        - audio_codec
+        - audio_channels
+        - languages
+        - group
+        - edition
+        - release
     NamingExamples:
       type: object
       required: [movie, episode, multiEpisode]
@@ -1932,6 +1967,9 @@ components:
           type: string
         multiEpisode:
           type: string
+        special:
+          type: string
+          description: An episode of season 0.
     ImportSettingsDraft:
       type: object
       required: [mode, naming]
@@ -1950,6 +1988,11 @@ components:
           $ref: "#/components/schemas/NamingTemplates"
         examples:
           $ref: "#/components/schemas/NamingExamples"
+        tokens:
+          type: array
+          description: The tokens a template may use, in the order to show them.
+          items:
+            $ref: "#/components/schemas/NamingToken"
     PathMappingDraft:
       type: object
       required: [downloadClientId, remotePath, localPath]

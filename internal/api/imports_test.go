@@ -218,12 +218,17 @@ func TestImportSettings(t *testing.T) {
 	_, defaults := call(t, srv, http.MethodGet, "/api/v1/settings/import", "")
 	wantNaming := map[string]any{
 		"movieFolder": "{title} ({year})", "movieFile": "{title} ({year}) {quality}", "seriesFolder": "{title} ({year})",
-		"seasonFolder": "Season {season:00}", "episodeFile": "{title} - S{season:00}E{episode:00} - {episode_title} {quality}",
+		"seasonFolder": "Season {season:00}", "specialsFolder": "Specials",
+		"episodeFile": "{title} - S{season:00}E{episode:00} - {episode_title} {quality}",
 	}
 	wantExamples := map[string]any{
 		"movie":        "The Matrix (1999)/The Matrix (1999) Bluray-1080p.mkv",
 		"episode":      "Breaking Bad (2008)/Season 02/Breaking Bad - S02E12 - Phoenix WEB-DL-1080p.mkv",
 		"multiEpisode": "Breaking Bad (2008)/Season 02/Breaking Bad - S02E12-E13 - Phoenix + ABQ WEB-DL-1080p.mkv",
+		"special":      "Breaking Bad (2008)/Specials/Breaking Bad - S00E01 - Good Cop - Bad Cop WEB-DL-1080p.mkv",
+	}
+	if tokens, _ := defaults["tokens"].([]any); len(tokens) != 19 || tokens[0] != "title" || tokens[18] != "release" {
+		t.Errorf("GET: tokens = %v, want the tokens a template may use", defaults["tokens"])
 	}
 	if defaults["mode"] != "hardlink" || !reflect.DeepEqual(defaults["naming"], wantNaming) || !reflect.DeepEqual(defaults["examples"], wantExamples) {
 		t.Fatalf("GET = %v\nwant hard links, %v and %v", defaults, wantNaming, wantExamples)
@@ -240,6 +245,17 @@ func TestImportSettings(t *testing.T) {
 		t.Errorf("GET after the change = %v, want %v", read, changed)
 	}
 
+	// The folder of the specials is a template like the others; a client
+	// that does not send it gets the default one.
+	if changed["naming"].(map[string]any)["specialsFolder"] != "Specials" {
+		t.Errorf("PUT without specialsFolder: naming = %v, want the default folder", changed["naming"])
+	}
+	specials := strings.Replace(templates, `"seasonFolder"`, `"specialsFolder":"S{season:00} extras [{resolution}]","seasonFolder"`, 1)
+	if resp, shown := call(t, srv, http.MethodPost, "/api/v1/naming-previews", specials); resp.StatusCode != http.StatusOK ||
+		shown["special"] != "Breaking Bad/S00 extras [1080p]/Breaking Bad.S00E01.mkv" {
+		t.Errorf("preview of a specials folder: status %d, body %v", resp.StatusCode, shown)
+	}
+
 	// A preview saves nothing.
 	resp, preview := call(t, srv, http.MethodPost, "/api/v1/naming-previews", strings.Replace(templates, `"{title}.{year}.{quality}-{group}"`, `"{title} [{edition}]"`, 1))
 	if resp.StatusCode != http.StatusOK || preview["movie"] != "The Matrix/The Matrix [remastered].mkv" {
@@ -251,7 +267,7 @@ func TestImportSettings(t *testing.T) {
 
 	for name, body := range map[string]string{
 		"an unknown mode":               `{"mode":"symlink","naming":` + templates + `}`,
-		"an unknown token":              `{"mode":"copy","naming":` + strings.Replace(templates, "{group}", "{resolution}", 1) + `}`,
+		"an unknown token":              `{"mode":"copy","naming":` + strings.Replace(templates, "{group}", "{nope}", 1) + `}`,
 		"an episode without number":     `{"mode":"copy","naming":` + strings.Replace(templates, "E{episode:00}", "", 1) + `}`,
 		"a folder that leaves its root": `{"mode":"copy","naming":` + strings.Replace(templates, `"movieFolder":"{title}"`, `"movieFolder":"../{title}"`, 1) + `}`,
 	} {

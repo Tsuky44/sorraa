@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, useId, useState } from 'react'
+import { type FormEvent, useId, useRef, useState } from 'react'
 
 import {
   type ImportSettings,
   type NamingTemplates,
+  type NamingToken,
   type PathMapping,
   addPathMapping,
   getImportSettings,
@@ -13,7 +14,9 @@ import {
   removePathMapping,
   setImportSettings,
 } from '../api/client'
+import { fill } from '../decision'
 import { t } from '../i18n'
+import { insertToken } from '../naming'
 import { DOWNLOAD_CLIENTS } from './DownloadClientsSection'
 import { problemText } from './problem'
 
@@ -22,7 +25,19 @@ const PATH_MAPPINGS = ['path-mappings'] as const
 
 const MODES = ['hardlink', 'copy', 'move'] as const satisfies readonly ImportSettings['mode'][]
 
-const TEMPLATES = ['movieFolder', 'movieFile', 'seriesFolder', 'seasonFolder', 'episodeFile'] as const satisfies readonly (keyof NamingTemplates)[]
+const TEMPLATES = [
+  'movieFolder',
+  'movieFile',
+  'seriesFolder',
+  'seasonFolder',
+  'specialsFolder',
+  'episodeFile',
+] as const satisfies readonly (keyof NamingTemplates)[]
+
+type TemplateName = (typeof TEMPLATES)[number]
+
+/** The longest template the API accepts. */
+const TEMPLATE_LENGTH = 255
 
 /** How downloads are imported, what their files are called, and where the download clients keep them. */
 export function ImportSection() {
@@ -46,6 +61,9 @@ export function ImportSection() {
 function ImportForm({ settings }: { settings: ImportSettings }) {
   const [mode, setMode] = useState(settings.mode)
   const [naming, setNaming] = useState(settings.naming)
+  // The template a token goes to: the last one the caret was in.
+  const [active, setActive] = useState<TemplateName>('episodeFile')
+  const inputs = useRef<Partial<Record<TemplateName, HTMLInputElement | null>>>({})
   const id = useId()
   const queryClient = useQueryClient()
   // What the templates being typed give; the last good examples stay while they are not valid.
@@ -64,6 +82,19 @@ function ImportForm({ settings }: { settings: ImportSettings }) {
   function submit(event: FormEvent) {
     event.preventDefault()
     save.mutate({ mode, naming })
+  }
+
+  /** Puts a token in the active template, where its caret is, and gives the caret back. */
+  function insert(token: NamingToken) {
+    const input = inputs.current[active]
+    const text = naming[active] ?? ''
+    const placed = insertToken(text, token, input?.selectionStart ?? text.length, input?.selectionEnd ?? text.length, TEMPLATE_LENGTH)
+    setNaming({ ...naming, [active]: placed.text })
+    // Once the new text is in the field.
+    requestAnimationFrame(() => {
+      input?.focus()
+      input?.setSelectionRange(placed.caret, placed.caret)
+    })
   }
 
   return (
@@ -89,14 +120,31 @@ function ImportForm({ settings }: { settings: ImportSettings }) {
               id={`${id}-${template}`}
               type="text"
               required
-              maxLength={255}
+              maxLength={TEMPLATE_LENGTH}
               spellCheck={false}
               autoComplete="off"
-              value={naming[template]}
+              ref={input => {
+                inputs.current[template] = input
+              }}
+              value={naming[template] ?? ''}
+              onFocus={() => setActive(template)}
               onChange={event => setNaming({ ...naming, [template]: event.target.value })}
             />
           </div>
         ))}
+        <div role="group" aria-labelledby={`${id}-tokens`}>
+          <p id={`${id}-tokens`} className="meta">
+            {fill(t('settings.naming.tokens'), { field: t(`settings.naming.${active}`) })}
+          </p>
+          <ul className="tokens">
+            {(settings.tokens ?? []).map(token => (
+              <li key={token}>
+                <button type="button" className="quiet" onClick={() => insert(token)}>{`{${token}}`}</button>
+                <span className="meta">{t(`settings.naming.token.${token}`)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
         <p role="alert" className="error">
           {preview.isError ? t('settings.naming.invalid') : ''}
         </p>
@@ -107,6 +155,8 @@ function ImportForm({ settings }: { settings: ImportSettings }) {
           <dd className="path">{examples.episode}</dd>
           <dt>{t('settings.naming.example.multi')}</dt>
           <dd className="path">{examples.multiEpisode}</dd>
+          <dt>{t('settings.naming.example.special')}</dt>
+          <dd className="path">{examples.special}</dd>
         </dl>
       </fieldset>
       <p role="alert" className="error">

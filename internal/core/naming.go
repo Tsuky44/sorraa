@@ -11,30 +11,33 @@ import (
 )
 
 // NamingTemplates says what the files of the library are called (EF-31).
-// A template is text with tokens between braces: {title}, {year},
-// {season}, {episode}, {episode_title}, {quality}, {group}, {edition} and
-// {release}. A number can be padded: {season:00}.
+// A template is text with tokens between braces, those of NamingTokens:
+// {title}, {year}, {season}, {episode}, {quality}... A number can be
+// padded: {season:00}. A token whose value is unknown leaves nothing.
 type NamingTemplates struct {
 	// MovieFolder is the folder of a film in its root folder; MovieFile
 	// the name of its file, without extension.
 	MovieFolder string
 	MovieFile   string
 	// SeriesFolder is the folder of a series in its root folder,
-	// SeasonFolder the folder of a season in it, EpisodeFile the name of
-	// the file of an episode, without extension.
-	SeriesFolder string
-	SeasonFolder string
-	EpisodeFile  string
+	// SeasonFolder the folder of a season in it, SpecialsFolder the folder
+	// of season 0, EpisodeFile the name of the file of an episode, without
+	// extension.
+	SeriesFolder   string
+	SeasonFolder   string
+	SpecialsFolder string
+	EpisodeFile    string
 }
 
 // DefaultNaming returns the templates of a new installation.
 func DefaultNaming() NamingTemplates {
 	return NamingTemplates{
-		MovieFolder:  "{title} ({year})",
-		MovieFile:    "{title} ({year}) {quality}",
-		SeriesFolder: "{title} ({year})",
-		SeasonFolder: "Season {season:00}",
-		EpisodeFile:  "{title} - S{season:00}E{episode:00} - {episode_title} {quality}",
+		MovieFolder:    "{title} ({year})",
+		MovieFile:      "{title} ({year}) {quality}",
+		SeriesFolder:   "{title} ({year})",
+		SeasonFolder:   "Season {season:00}",
+		SpecialsFolder: DefaultSpecialsFolder,
+		EpisodeFile:    "{title} - S{season:00}E{episode:00} - {episode_title} {quality}",
 	}
 }
 
@@ -43,6 +46,16 @@ type FileFacts struct {
 	Quality Quality
 	Group   string
 	Edition string
+	// Source, Resolution, VideoCodec, AudioCodec, AudioChannels, HDR and
+	// Languages are what the name of the file or of its release states, as
+	// in ReleaseInfo; each is empty when it does not.
+	Source        Source
+	Resolution    int
+	VideoCodec    string
+	AudioCodec    string
+	AudioChannels string
+	HDR           []string
+	Languages     []string
 	// ReleaseName is the name of the release the file came from.
 	ReleaseName string
 	// Extension is the extension of the file, with or without its dot.
@@ -54,12 +67,24 @@ const (
 	// maxNameBytes bounds a folder or file name, under the 255 bytes most
 	// file systems allow.
 	maxNameBytes = 200
-	// specialsFolder is the folder of season 0, whatever the template.
-	specialsFolder = "Specials"
+	// DefaultSpecialsFolder is the folder of season 0 of a new
+	// installation.
+	DefaultSpecialsFolder = "Specials"
 )
 
 // namingTokens lists the tokens a template may use.
-var namingTokens = []string{"title", "year", "season", "episode", "episode_title", "quality", "group", "edition", "release"}
+var namingTokens = []string{
+	"title", "original_title", "year", "tmdb_id",
+	"season", "episode", "episode_title", "air_date",
+	"quality", "source", "resolution", "hdr", "video_codec", "audio_codec", "audio_channels", "languages",
+	"group", "edition", "release",
+}
+
+// NamingTokens lists the tokens a template may use, in the order they are
+// shown: the media, the episode, then the file.
+func NamingTokens() []string {
+	return slices.Clone(namingTokens)
+}
 
 // token is one {name} or {name:000} of a template.
 var token = regexp.MustCompile(`\{([a-z_]+)(?::(0+))?\}`)
@@ -74,6 +99,7 @@ func (n NamingTemplates) Validate() error {
 		{"the file of a film", n.MovieFile, []string{"title"}},
 		{"the folder of a series", n.SeriesFolder, nil},
 		{"the folder of a season", n.SeasonFolder, nil},
+		{"the folder of the specials", n.SpecialsFolder, nil},
 		{"the file of an episode", n.EpisodeFile, []string{"season", "episode"}},
 	}
 	for _, template := range templates {
@@ -137,9 +163,13 @@ func (n NamingTemplates) EpisodePath(media Media, episodes []Unit, facts FileFac
 	}
 	values.texts["episode_title"] = strings.Join(titles, " + ")
 
-	season := specialsFolder
-	if episodes[0].SeasonNumber != 0 {
-		season = name(n.SeasonFolder, values, "")
+	if aired := episodes[0].ReleaseDate; !aired.IsZero() {
+		values.texts["air_date"] = aired.Format("2006-01-02")
+	}
+
+	season := name(n.SeasonFolder, values, "")
+	if episodes[0].SeasonNumber == 0 {
+		season = name(n.SpecialsFolder, values, "")
 	}
 
 	return name(n.SeriesFolder, values, "") + "/" + season + "/" + name(n.EpisodeFile, values, facts.Extension)
@@ -156,15 +186,28 @@ type namingValues struct {
 func (f FileFacts) values(media Media) namingValues {
 	values := namingValues{
 		texts: map[string]string{
-			"title":   media.Title,
-			"group":   f.Group,
-			"edition": f.Edition,
-			"release": f.ReleaseName,
+			"title":          media.Title,
+			"original_title": media.OriginalTitle,
+			"group":          f.Group,
+			"edition":        f.Edition,
+			"release":        f.ReleaseName,
+			"source":         sourceNames[f.Source],
+			"video_codec":    codecName(f.VideoCodec),
+			"audio_codec":    codecName(f.AudioCodec),
+			"audio_channels": f.AudioChannels,
+			"hdr":            strings.ToUpper(strings.Join(f.HDR, " ")),
+			"languages":      strings.ToUpper(strings.Join(f.Languages, "+")),
 		},
 		numbers: map[string][]int{},
 	}
 	if media.Year != 0 {
 		values.numbers["year"] = []int{media.Year}
+	}
+	if media.TMDBID != 0 {
+		values.numbers["tmdb_id"] = []int{int(media.TMDBID)}
+	}
+	if f.Resolution > 0 {
+		values.texts["resolution"] = strconv.Itoa(f.Resolution) + "p"
 	}
 	for _, definition := range qualityDefinitions {
 		if definition.Quality == f.Quality && f.Quality != QualityUnknown {
@@ -173,6 +216,26 @@ func (f FileFacts) values(media Media) namingValues {
 	}
 
 	return values
+}
+
+// sourceNames is how a source is written in a name.
+var sourceNames = map[Source]string{
+	SourceCam: "CAM", SourceTelesync: "TS", SourceTelecine: "TC", SourceScreener: "SCR", SourceDVD: "DVD",
+	SourceTV: "HDTV", SourceWebRip: "WEBRip", SourceWebDL: "WEB-DL", SourceBluray: "Bluray",
+}
+
+// codecNames is how the codecs that are not plain capitals are written.
+var codecNames = map[string]string{
+	"truehd": "TrueHD", "dts-x": "DTS-X", "dts-hd": "DTS-HD", "xvid": "XviD", "opus": "Opus",
+}
+
+// codecName writes a codec the way release names do: H265, TrueHD.
+func codecName(codec string) string {
+	if written, found := codecNames[codec]; found {
+		return written
+	}
+
+	return strings.ToUpper(codec)
 }
 
 // name renders a template into one folder or file name a file system
