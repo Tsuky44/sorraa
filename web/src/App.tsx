@@ -4,6 +4,7 @@ import { Layout } from './layout/Layout'
 import { AddPage } from './pages/AddPage'
 import { LibraryPage } from './pages/LibraryPage'
 import { MediaPage } from './pages/MediaPage'
+import { SettingsPage } from './pages/SettingsPage'
 import { NotFoundPage, SystemPage } from './pages/SystemPage'
 
 export function App() {
@@ -14,6 +15,7 @@ export function App() {
           <Route index element={<LibraryPage />} />
           <Route path="add" element={<AddPage />} />
           <Route path="media/:mediaId" element={<MediaPage />} />
+          <Route path="settings" element={<SettingsPage />} />
           <Route path="system" element={<SystemPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

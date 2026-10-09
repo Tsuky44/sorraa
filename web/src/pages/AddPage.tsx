@@ -2,12 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useId, useState } from 'react'
 import { Link } from 'react-router'
 
-import { ApiError, type Media, type MediaKind, type Title, addMedia, searchTitles } from '../api/client'
+import { ApiError, type Media, type MediaKind, type Title, addMedia, listRootFolders, searchTitles } from '../api/client'
 import { t } from '../i18n'
 import { Page } from '../layout/Layout'
 import { Poster } from '../layout/Poster'
 import { LIBRARY } from './LibraryPage'
 import { problemText } from './problem'
+import { ROOT_FOLDERS } from './SettingsPage'
 
 const KINDS = ['movie', 'series'] as const satisfies readonly MediaKind[]
 
@@ -16,8 +17,12 @@ export function AddPage() {
   const [query, setQuery] = useState('')
   // What was last submitted: results stay on screen while the form is edited.
   const [asked, setAsked] = useState<{ kind: MediaKind; query: string } | null>(null)
+  // The root folder new titles go to; undefined leaves it to the default of the kind.
+  const [rootFolderId, setRootFolderId] = useState<number>()
   const kindId = useId()
   const queryId = useId()
+  const folderId = useId()
+  const folders = useQuery({ queryKey: ROOT_FOLDERS, queryFn: listRootFolders })
   const search = useQuery({
     queryKey: ['titles', asked],
     queryFn: () => searchTitles(asked ?? { kind, query }),
@@ -53,6 +58,23 @@ export function AddPage() {
         <button type="submit" disabled={query.trim() === '' || search.isFetching}>
           {search.isFetching ? t('add.searching') : t('add.search')}
         </button>
+        {folders.data !== undefined && folders.data.length > 0 && (
+          <span className="field">
+            <label htmlFor={folderId}>{t('add.folder')}</label>
+            <select
+              id={folderId}
+              value={rootFolderId ?? ''}
+              onChange={event => setRootFolderId(event.target.value === '' ? undefined : Number(event.target.value))}
+            >
+              <option value="">{t('add.folder.default')}</option>
+              {folders.data.map(folder => (
+                <option key={folder.id} value={folder.id}>
+                  {folder.path}
+                </option>
+              ))}
+            </select>
+          </span>
+        )}
       </form>
       <p role="alert" className="error">
         {search.isError ? problemText(search.error) : ''}
@@ -61,7 +83,7 @@ export function AddPage() {
         {search.data?.length === 0 && <p className="empty">{t('add.none')}</p>}
         <ul className="results">
           {search.data?.map(title => (
-            <Result key={`${title.kind}-${title.tmdbId}`} title={title} />
+            <Result key={`${title.kind}-${title.tmdbId}`} title={title} rootFolderId={rootFolderId} />
           ))}
         </ul>
       </div>
@@ -69,9 +91,9 @@ export function AddPage() {
   )
 }
 
-function Result({ title }: { title: Title }) {
+function Result({ title, rootFolderId }: { title: Title; rootFolderId: number | undefined }) {
   const queryClient = useQueryClient()
-  const add = useMutation<Media, Error, { kind: MediaKind; tmdbId: number }>({
+  const add = useMutation<Media, Error, { kind: MediaKind; tmdbId: number; rootFolderId?: number }>({
     mutationFn: addMedia,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: LIBRARY }),
   })
@@ -96,7 +118,7 @@ function Result({ title }: { title: Title }) {
           type="button"
           disabled={add.isPending || inLibrary}
           aria-label={`${t('add.submit')} : ${title.title}`}
-          onClick={() => add.mutate({ kind: title.kind, tmdbId: title.tmdbId })}
+          onClick={() => add.mutate({ kind: title.kind, tmdbId: title.tmdbId, rootFolderId })}
         >
           {inLibrary ? t('add.done') : add.isPending ? t('add.pending') : t('add.submit')}
         </button>

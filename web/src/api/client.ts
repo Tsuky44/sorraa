@@ -7,6 +7,7 @@ export type Media = components['schemas']['Media']
 export type MediaKind = components['schemas']['MediaKind']
 export type MediaPage = components['schemas']['MediaPage']
 export type Problem = components['schemas']['Problem']
+export type RootFolder = components['schemas']['RootFolder']
 export type Title = components['schemas']['Title']
 export type Unit = components['schemas']['Unit']
 
@@ -68,7 +69,8 @@ export async function setUnitMonitored(change: { mediaId: number; unitId: number
   return data
 }
 
-export async function addMedia(title: { kind: MediaKind; tmdbId: number }): Promise<Media> {
+/** Adds a title, under the given root folder or the default one of its kind. */
+export async function addMedia(title: { kind: MediaKind; tmdbId: number; rootFolderId?: number }): Promise<Media> {
   const { data, error } = await api.POST('/media', { body: title })
   if (error) throw new ApiError(error)
 
@@ -80,4 +82,34 @@ export async function searchTitles(search: { kind: MediaKind; query: string }): 
   if (error) throw new ApiError(error)
 
   return data.items
+}
+
+export async function listRootFolders(): Promise<RootFolder[]> {
+  const { data, error } = await api.GET('/root-folders')
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+export async function addRootFolder(folder: { path: string; defaultFor?: MediaKind[] }): Promise<RootFolder> {
+  const { data, error } = await api.POST('/root-folders', { body: folder })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Makes a root folder the default of exactly these kinds of media. */
+export async function updateRootFolder(change: { rootFolderId: number; defaultFor: MediaKind[] }): Promise<RootFolder> {
+  const { data, error } = await api.PATCH('/root-folders/{rootFolderId}', {
+    params: { path: { rootFolderId: change.rootFolderId } },
+    body: { defaultFor: change.defaultFor },
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function removeRootFolder(rootFolderId: number): Promise<void> {
+  const { error } = await api.DELETE('/root-folders/{rootFolderId}', { params: { path: { rootFolderId } } })
+  if (error) throw new ApiError(error)
 }

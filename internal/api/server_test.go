@@ -16,6 +16,7 @@ import (
 	"github.com/Tsuky44/sorraa/internal/api"
 	"github.com/Tsuky44/sorraa/internal/app"
 	"github.com/Tsuky44/sorraa/internal/core"
+	"github.com/Tsuky44/sorraa/internal/fileops"
 	"github.com/Tsuky44/sorraa/internal/store"
 )
 
@@ -83,9 +84,14 @@ func newAPI(t *testing.T) *httptest.Server {
 		},
 	}
 	clock := func() time.Time { return time.Date(2026, 10, 9, 10, 0, 0, 0, time.UTC) }
-	library := app.NewLibrary(source, db, clock)
+	folders := app.NewRootFolders(db, fileops.Dirs{})
+	services := api.Services{
+		Library:     app.NewLibrary(source, db, folders, clock),
+		RootFolders: folders,
+		Posters:     posters{},
+	}
 
-	srv := httptest.NewServer(api.NewHandler(library, posters{}, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))
+	srv := httptest.NewServer(api.NewHandler(services, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))
 	t.Cleanup(func() {
 		srv.Close()
 		if err := db.Close(); err != nil {

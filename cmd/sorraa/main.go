@@ -85,16 +85,21 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		logger.Warn("SORRAA_TMDB_TOKEN is not set: titles cannot be added until it is")
 	}
 	metadata := tmdb.New(tmdb.Config{Token: cfg.tmdbToken}, nil)
-	library := app.NewLibrary(metadata, db, time.Now)
+	rootFolders := app.NewRootFolders(db, fileops.Dirs{})
+	library := app.NewLibrary(metadata, db, rootFolders, time.Now)
 
 	posterCache, err := fileops.NewCache(filepath.Join(cfg.dataDir, "cache", "posters"))
 	if err != nil {
 		return err
 	}
-	posters := app.NewPosters(metadata, posterCache, logger)
+	services := api.Services{
+		Library:     library,
+		RootFolders: rootFolders,
+		Posters:     app.NewPosters(metadata, posterCache, logger),
+	}
 
 	mux := http.NewServeMux()
-	mux.Handle(api.BasePath+"/", api.NewHandler(library, posters, version, logger))
+	mux.Handle(api.BasePath+"/", api.NewHandler(services, version, logger))
 	mux.Handle("/", webui.Handler())
 
 	srv := &http.Server{

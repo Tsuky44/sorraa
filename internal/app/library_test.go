@@ -121,10 +121,26 @@ func (f *fakeStore) SetUnitsMonitored(_ context.Context, mediaID int64, unitIDs 
 	return core.ErrMediaNotFound
 }
 
+// fakeFolders sends films to folder 7 by default and knows no folder 42.
+type fakeFolders struct{}
+
+func (fakeFolders) Choose(_ context.Context, kind core.MediaKind, requested int64) (int64, error) {
+	switch {
+	case requested == 42:
+		return 0, core.ErrRootFolderNotFound
+	case requested != 0:
+		return requested, nil
+	case kind == core.MediaKindMovie:
+		return 7, nil
+	default:
+		return 0, nil
+	}
+}
+
 func newLibrary(metadata fakeMetadata) (*app.Library, *fakeStore) {
 	store := &fakeStore{}
 
-	return app.NewLibrary(metadata, store, func() time.Time { return now }), store
+	return app.NewLibrary(metadata, store, fakeFolders{}, func() time.Time { return now }), store
 }
 
 var matrix = fakeMetadata{titles: map[titleKey]core.TitleMetadata{
@@ -143,7 +159,7 @@ func TestAddMedia(t *testing.T) {
 	t.Parallel()
 	library, store := newLibrary(matrix)
 
-	got, err := library.AddMedia(context.Background(), core.MediaKindMovie, 603)
+	got, err := library.AddMedia(context.Background(), core.MediaKindMovie, 603, 0)
 	if err != nil {
 		t.Fatalf("AddMedia() error = %v", err)
 	}
@@ -163,13 +179,32 @@ func TestAddMediaTakesASeriesWithItsSeasonsAndEpisodes(t *testing.T) {
 	// series are numbered apart.
 	store.media = []core.Media{{ID: 1, Kind: core.MediaKindMovie, TMDBID: 603}}
 
-	got, err := library.AddMedia(context.Background(), core.MediaKindSeries, 603)
+	got, err := library.AddMedia(context.Background(), core.MediaKindSeries, 603, 0)
 	if err != nil {
 		t.Fatalf("AddMedia() error = %v", err)
 	}
 
 	if got.Kind != core.MediaKindSeries || len(got.Units) != 3 {
 		t.Errorf("AddMedia() = %+v, want a series of one season and two episodes", got)
+	}
+}
+
+func TestAddMediaKeepsTheTitleUnderARootFolder(t *testing.T) {
+	t.Parallel()
+	library, _ := newLibrary(matrix)
+	ctx := context.Background()
+
+	film, err := library.AddMedia(ctx, core.MediaKindMovie, 603, 0)
+	if err != nil || film.Versions[0].RootFolderID != 7 {
+		t.Errorf("a film without a folder asked: version %+v, %v; want the default folder 7", film.Versions, err)
+	}
+	sequel, err := library.AddMedia(ctx, core.MediaKindMovie, 604, 3)
+	if err != nil || sequel.Versions[0].RootFolderID != 3 {
+		t.Errorf("a film with folder 3 asked: version %+v, %v", sequel.Versions, err)
+	}
+	show, err := library.AddMedia(ctx, core.MediaKindSeries, 603, 0)
+	if err != nil || show.Versions[0].RootFolderID != 0 {
+		t.Errorf("a series without default folder: version %+v, %v; want no folder", show.Versions, err)
 	}
 }
 
@@ -181,8 +216,10 @@ func TestAddMediaErrors(t *testing.T) {
 		metadata fakeMetadata
 		kind     core.MediaKind
 		id       int64
+		folder   int64
 		wantErr  error
 	}{
+		{name: "a root folder that is not declared is refused", metadata: matrix, kind: core.MediaKindMovie, id: 604, folder: 42, wantErr: core.ErrRootFolderNotFound},
 		{name: "a film already in the library is refused", metadata: matrix, kind: core.MediaKindMovie, id: 603, wantErr: core.ErrMediaExists},
 		{name: "a film the source does not know is not found", metadata: matrix, kind: core.MediaKindMovie, id: 999, wantErr: core.ErrTitleNotFound},
 		{name: "a series the source does not know is not found", metadata: matrix, kind: core.MediaKindSeries, id: 604, wantErr: core.ErrTitleNotFound},
@@ -203,7 +240,7 @@ func TestAddMediaErrors(t *testing.T) {
 			library, store := newLibrary(tt.metadata)
 			store.media = []core.Media{{ID: 1, Kind: core.MediaKindMovie, TMDBID: 603}}
 
-			_, err := library.AddMedia(context.Background(), tt.kind, tt.id)
+			_, err := library.AddMedia(context.Background(), tt.kind, tt.id, tt.folder)
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("AddMedia() error = %v, want %v", err, tt.wantErr)
 			}
@@ -266,7 +303,7 @@ func TestMonitoring(t *testing.T) {
 	t.Parallel()
 	library, _ := newLibrary(matrix)
 	ctx := context.Background()
-	show, err := library.AddMedia(ctx, core.MediaKindSeries, 603)
+	show, err := library.AddMedia(ctx, core.MediaKindSeries, 603, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +345,7 @@ func TestMediaCarriesTheStatusOfItsUnits(t *testing.T) {
 	library, _ := newLibrary(matrix)
 	ctx := context.Background()
 
-	added, err := library.AddMedia(ctx, core.MediaKindMovie, 603)
+	added, err := library.AddMedia(ctx, core.MediaKindMovie, 603, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,7 +370,7 @@ func TestListMediaPaginates(t *testing.T) {
 	t.Parallel()
 	library, _ := newLibrary(matrix)
 	for _, id := range []int64{603, 604, 605} {
-		if _, err := library.AddMedia(context.Background(), core.MediaKindMovie, id); err != nil {
+		if _, err := library.AddMedia(context.Background(), core.MediaKindMovie, id, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -360,7 +397,7 @@ func TestListMediaFiltersByKind(t *testing.T) {
 	library, _ := newLibrary(matrix)
 	ctx := context.Background()
 	for _, kind := range []core.MediaKind{core.MediaKindMovie, core.MediaKindSeries} {
-		if _, err := library.AddMedia(ctx, kind, 603); err != nil {
+		if _, err := library.AddMedia(ctx, kind, 603, 0); err != nil {
 			t.Fatal(err)
 		}
 	}

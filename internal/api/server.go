@@ -27,7 +27,7 @@ const BasePath = "/api/v1"
 // Library is the port to the library use cases.
 type Library interface {
 	SearchTitles(ctx context.Context, kind core.MediaKind, query string) ([]core.TitleMetadata, error)
-	AddMedia(ctx context.Context, kind core.MediaKind, tmdbID int64) (core.Media, error)
+	AddMedia(ctx context.Context, kind core.MediaKind, tmdbID, rootFolderID int64) (core.Media, error)
 	Media(ctx context.Context, id int64) (core.Media, error)
 	SetMediaMonitored(ctx context.Context, id int64, monitored bool) (core.Media, error)
 	SetUnitMonitored(ctx context.Context, mediaID, unitID int64, monitored bool) (core.Media, error)
@@ -43,15 +43,23 @@ type Posters interface {
 // source never changes an image under the same name.
 const posterCacheControl = "public, max-age=31536000, immutable"
 
+// Services is the use cases the API exposes.
+type Services struct {
+	Library     Library
+	RootFolders RootFolders
+	Posters     Posters
+}
+
 type server struct {
-	library Library
-	posters Posters
-	version string
+	library     Library
+	rootFolders RootFolders
+	posters     Posters
+	version     string
 }
 
 // NewHandler returns the handler of the API, to be mounted at the root of
 // the service: its routes all start with BasePath.
-func NewHandler(library Library, posters Posters, version string, logger *slog.Logger) http.Handler {
+func NewHandler(services Services, version string, logger *slog.Logger) http.Handler {
 	onError := func(w http.ResponseWriter, r *http.Request, err error) {
 		writeProblem(logger, w, r, err)
 	}
@@ -60,7 +68,7 @@ func NewHandler(library Library, posters Posters, version string, logger *slog.L
 	}
 
 	strict := apigen.NewStrictHandlerWithOptions(
-		&server{library: library, posters: posters, version: version},
+		&server{library: services.Library, rootFolders: services.RootFolders, posters: services.Posters, version: version},
 		nil,
 		apigen.StrictHTTPServerOptions{RequestErrorHandlerFunc: onBadRequest, ResponseErrorHandlerFunc: onError},
 	)
@@ -109,7 +117,12 @@ func (s *server) AddMedia(ctx context.Context, request apigen.AddMediaRequestObj
 		return nil, fmt.Errorf("%w: no body", core.ErrInvalid)
 	}
 
-	media, err := s.library.AddMedia(ctx, core.MediaKind(request.Body.Kind), request.Body.TmdbId)
+	var rootFolderID int64
+	if request.Body.RootFolderId != nil {
+		rootFolderID = *request.Body.RootFolderId
+	}
+
+	media, err := s.library.AddMedia(ctx, core.MediaKind(request.Body.Kind), request.Body.TmdbId, rootFolderID)
 	if err != nil {
 		return nil, err
 	}
@@ -254,7 +267,16 @@ func toMedia(media core.Media) apigen.Media {
 		out.Units = append(out.Units, toUnit(unit))
 	}
 	for _, version := range media.Versions {
-		out.Versions = append(out.Versions, apigen.Version{Id: version.ID, Name: version.Name})
+		out.Versions = append(out.Versions, toVersion(version))
+	}
+
+	return out
+}
+
+func toVersion(version core.Version) apigen.Version {
+	out := apigen.Version{Id: version.ID, Name: version.Name}
+	if version.RootFolderID != 0 {
+		out.RootFolderId = &version.RootFolderID
 	}
 
 	return out

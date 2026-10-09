@@ -21,6 +21,16 @@ type Media struct {
 	AddedAt       int64
 }
 
+type RootFolder struct {
+	ID   int64
+	Path string
+}
+
+type RootFolderDefault struct {
+	Kind         string
+	RootFolderID int64
+}
+
 type Unit struct {
 	ID            int64
 	MediaID       int64
@@ -34,7 +44,8 @@ type Unit struct {
 }
 
 type Version struct {
-	ID      int64
-	MediaID int64
-	Name    string
+	ID           int64
+	MediaID      int64
+	Name         string
+	RootFolderID sql.NullInt64
 }

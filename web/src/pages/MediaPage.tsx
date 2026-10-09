@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 
-import { type Media, type Unit, getMedia, setMediaMonitored, setUnitMonitored } from '../api/client'
+import { type Media, type Unit, getMedia, listRootFolders, setMediaMonitored, setUnitMonitored } from '../api/client'
 import { formatDate, plural, t } from '../i18n'
 import { Icon } from '../layout/Icon'
 import { Page } from '../layout/Layout'
@@ -10,6 +10,7 @@ import { Poster } from '../layout/Poster'
 import { type Season, seasonsOf } from '../library'
 import { LIBRARY } from './LibraryPage'
 import { problemText } from './problem'
+import { ROOT_FOLDERS } from './SettingsPage'
 
 /** Asks for a unit of the media on screen to be monitored or not. */
 type MonitorUnit = (unit: Unit, monitored: boolean) => void
@@ -80,6 +81,9 @@ function Summary({
   onMonitorUnit: MonitorUnit
 }) {
   const film = media.units.find(unit => unit.kind === 'movie')
+  const folders = useQuery({ queryKey: ROOT_FOLDERS, queryFn: listRootFolders })
+  const folderOf = (rootFolderId: number | undefined) =>
+    folders.data?.find(folder => folder.id === rootFolderId)?.path ?? t('media.folder.none')
   const facts = [t(`library.kind.${media.kind}`), String(media.year ?? t('library.year.unknown'))]
   if (media.originalTitle !== '' && media.originalTitle !== media.title) facts.push(media.originalTitle)
 
@@ -108,7 +112,13 @@ function Summary({
             </>
           )}
           <dt>{t('media.versions')}</dt>
-          <dd>{media.versions.map(version => version.name).join(', ')}</dd>
+          <dd>
+            {media.versions.map(version => (
+              <span key={version.id} className="version">
+                {version.name} <span className="meta path">{folderOf(version.rootFolderId)}</span>
+              </span>
+            ))}
+          </dd>
           <dt>{t('library.column.added')}</dt>
           <dd>{formatDate(media.addedAt)}</dd>
         </dl>

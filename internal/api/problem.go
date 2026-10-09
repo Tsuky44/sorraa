@@ -20,6 +20,10 @@ var problems = []struct {
 }{
 	{core.ErrInvalid, http.StatusBadRequest, apigen.InvalidRequest, "Invalid request"},
 	{core.ErrMediaNotFound, http.StatusNotFound, apigen.MediaNotFound, "Media not found"},
+	{core.ErrRootFolderNotFound, http.StatusNotFound, apigen.RootFolderNotFound, "Root folder not found"},
+	{core.ErrRootFolderExists, http.StatusConflict, apigen.RootFolderExists, "Root folder already declared"},
+	{core.ErrRootFolderInUse, http.StatusConflict, apigen.RootFolderInUse, "Root folder in use"},
+	{core.ErrFolderNotFound, http.StatusBadRequest, apigen.FolderNotFound, "Folder not found on disk"},
 	{core.ErrUnitNotFound, http.StatusNotFound, apigen.UnitNotFound, "Unit not found"},
 	{core.ErrPosterNotFound, http.StatusNotFound, apigen.PosterNotFound, "Poster not found"},
 	{core.ErrTitleNotFound, http.StatusNotFound, apigen.TitleNotFound, "Title not found in the metadata source"},

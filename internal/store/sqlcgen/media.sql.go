@@ -103,18 +103,19 @@ func (q *Queries) InsertUnit(ctx context.Context, arg InsertUnitParams) (int64, 
 }
 
 const insertVersion = `-- name: InsertVersion :one
-INSERT INTO versions (media_id, name)
-VALUES (?, ?)
+INSERT INTO versions (media_id, name, root_folder_id)
+VALUES (?, ?, ?)
 RETURNING id
 `
 
 type InsertVersionParams struct {
-	MediaID int64
-	Name    string
+	MediaID      int64
+	Name         string
+	RootFolderID sql.NullInt64
 }
 
 func (q *Queries) InsertVersion(ctx context.Context, arg InsertVersionParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, insertVersion, arg.MediaID, arg.Name)
+	row := q.db.QueryRowContext(ctx, insertVersion, arg.MediaID, arg.Name, arg.RootFolderID)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
@@ -256,7 +257,7 @@ func (q *Queries) ListUnitsByMedia(ctx context.Context, mediaID int64) ([]Unit, 
 }
 
 const listVersionsByMedia = `-- name: ListVersionsByMedia :many
-SELECT id, media_id, name
+SELECT id, media_id, name, root_folder_id
 FROM versions
 WHERE media_id = ?
 ORDER BY id
@@ -271,7 +272,12 @@ func (q *Queries) ListVersionsByMedia(ctx context.Context, mediaID int64) ([]Ver
 	items := []Version{}
 	for rows.Next() {
 		var i Version
-		if err := rows.Scan(&i.ID, &i.MediaID, &i.Name); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.MediaID,
+			&i.Name,
+			&i.RootFolderID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

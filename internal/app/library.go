@@ -61,25 +61,41 @@ type LibraryStore interface {
 	MonitoringStore
 }
 
+// RootFolderChooser is the port to where a new media is kept.
+type RootFolderChooser interface {
+	// Choose returns the root folder asked for, the default of the kind
+	// when requested is 0, or 0 when the kind has no default. It returns
+	// core.ErrRootFolderNotFound for a requested folder that is not declared.
+	Choose(ctx context.Context, kind core.MediaKind, requested int64) (int64, error)
+}
+
 // Library is the use cases around the library's content.
 type Library struct {
 	metadata MetadataProvider
 	store    LibraryStore
+	folders  RootFolderChooser
 	now      func() time.Time
 }
 
 // NewLibrary wires the library use cases to their ports. now is the clock.
-func NewLibrary(metadata MetadataProvider, store LibraryStore, now func() time.Time) *Library {
-	return &Library{metadata: metadata, store: store, now: now}
+func NewLibrary(metadata MetadataProvider, store LibraryStore, folders RootFolderChooser, now func() time.Time) *Library {
+	return &Library{metadata: metadata, store: store, folders: folders, now: now}
 }
 
-// AddMedia adds the film or series with the given TMDb id to the library.
-func (l *Library) AddMedia(ctx context.Context, kind core.MediaKind, tmdbID int64) (core.Media, error) {
+// AddMedia adds the film or series with the given TMDb id to the library,
+// under the root folder asked for or, when rootFolderID is 0, under the
+// default one of its kind.
+func (l *Library) AddMedia(ctx context.Context, kind core.MediaKind, tmdbID, rootFolderID int64) (core.Media, error) {
 	if !kind.Valid() {
 		return core.Media{}, fmt.Errorf("%w: unknown kind %q", core.ErrInvalid, kind)
 	}
 	if tmdbID <= 0 {
 		return core.Media{}, fmt.Errorf("%w: TMDb id must be positive, got %d", core.ErrInvalid, tmdbID)
+	}
+	// A wrong folder is refused before the metadata source is asked anything.
+	rootFolderID, err := l.folders.Choose(ctx, kind, rootFolderID)
+	if err != nil {
+		return core.Media{}, fmt.Errorf("add %s %d: %w", kind, tmdbID, err)
 	}
 	// The metadata lookup is network I/O: it runs before, never inside, the
 	// write transaction.
@@ -90,6 +106,9 @@ func (l *Library) AddMedia(ctx context.Context, kind core.MediaKind, tmdbID int6
 	media, err := core.NewMedia(meta, l.now())
 	if err != nil {
 		return core.Media{}, fmt.Errorf("add %s %d: %w", kind, tmdbID, err)
+	}
+	for i := range media.Versions {
+		media.Versions[i].RootFolderID = rootFolderID
 	}
 	created, err := l.store.CreateMedia(ctx, media)
 	if err != nil {

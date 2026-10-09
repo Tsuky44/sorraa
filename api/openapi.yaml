@@ -18,6 +18,7 @@ tags:
   - name: system
   - name: media
   - name: titles
+  - name: settings
 paths:
   /health:
     get:
@@ -187,6 +188,100 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /root-folders:
+    get:
+      operationId: listRootFolders
+      summary: List the root folders
+      description: The directories the library keeps media under, by path.
+      tags: [settings]
+      responses:
+        "200":
+          description: The root folders.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RootFolderList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: addRootFolder
+      summary: Declare a directory as a root folder
+      description: |
+        The directory must exist. Making the folder the default of a kind
+        takes that kind over from the folder that had it.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddRootFolderRequest"
+      responses:
+        "201":
+          description: The root folder was declared.
+          headers:
+            Location:
+              description: The URL of the new root folder.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RootFolder"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /root-folders/{rootFolderId}:
+    parameters:
+      - name: rootFolderId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    patch:
+      operationId: updateRootFolder
+      summary: Change the kinds of media a root folder is the default for
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RootFolderUpdate"
+      responses:
+        "200":
+          description: The root folder after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RootFolder"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: removeRootFolder
+      summary: Forget a root folder
+      description: |
+        Refused while a media is kept under the folder. Nothing on disk is
+        touched: the directory and its content stay.
+      tags: [settings]
+      responses:
+        "204":
+          description: The root folder was forgotten.
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /titles:
     get:
       operationId: searchTitles
@@ -320,6 +415,13 @@ components:
           description: |
             The identifier of the title at TMDb. Films and series are numbered
             apart there: the same number names a film and an unrelated series.
+        rootFolderId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: |
+            The root folder to keep the title under. When absent, the default
+            folder of its kind, or none while the kind has no default.
     Title:
       type: object
       description: A film or a series as the metadata source describes it.
@@ -429,6 +531,54 @@ components:
           format: int64
         name:
           type: string
+        rootFolderId:
+          type: integer
+          format: int64
+          description: The root folder the version is kept under; absent while it has none.
+    RootFolder:
+      type: object
+      required: [id, path, defaultFor]
+      properties:
+        id:
+          type: integer
+          format: int64
+        path:
+          type: string
+          description: The absolute path of the directory, as the server sees it.
+        defaultFor:
+          type: array
+          description: The kinds of media added under this folder when none is asked for.
+          items:
+            $ref: "#/components/schemas/MediaKind"
+    RootFolderList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/RootFolder"
+    AddRootFolderRequest:
+      type: object
+      required: [path]
+      properties:
+        path:
+          type: string
+          minLength: 1
+          description: The absolute path of an existing directory.
+        defaultFor:
+          type: array
+          items:
+            $ref: "#/components/schemas/MediaKind"
+    RootFolderUpdate:
+      type: object
+      properties:
+        defaultFor:
+          type: array
+          description: Exactly the kinds the folder becomes the default for.
+          items:
+            $ref: "#/components/schemas/MediaKind"
     MediaPage:
       type: object
       required: [items]
@@ -463,6 +613,10 @@ components:
             - invalid_request
             - media_not_found
             - unit_not_found
+            - root_folder_not_found
+            - root_folder_exists
+            - root_folder_in_use
+            - folder_not_found
             - media_exists
             - title_not_found
             - poster_not_found

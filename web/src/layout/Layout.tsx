@@ -11,7 +11,6 @@ const SOON = [
   { key: 'nav.calendar', icon: 'calendar' },
   { key: 'nav.activity', icon: 'activity' },
   { key: 'nav.wanted', icon: 'wanted' },
-  { key: 'nav.settings', icon: 'settings' },
 ] as const satisfies readonly { key: string; icon: IconName }[]
 
 /** The frame of every screen: the side menu and the page beside it. */
@@ -80,6 +79,12 @@ export function Layout() {
               </span>
             </li>
           ))}
+          <li>
+            <NavLink to="/settings" className="nav-item" onClick={close}>
+              <Icon name="settings" />
+              {t('nav.settings')}
+            </NavLink>
+          </li>
           <li>
             <NavLink to="/system" className="nav-item" onClick={close}>
               <Icon name="system" />

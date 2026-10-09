@@ -60,12 +60,16 @@ func (e MediaKind) Valid() bool {
 
 // Defines values for ProblemCode.
 const (
+	FolderNotFound      ProblemCode = "folder_not_found"
 	InternalError       ProblemCode = "internal_error"
 	InvalidRequest      ProblemCode = "invalid_request"
 	MediaExists         ProblemCode = "media_exists"
 	MediaNotFound       ProblemCode = "media_not_found"
 	MetadataUnavailable ProblemCode = "metadata_unavailable"
 	PosterNotFound      ProblemCode = "poster_not_found"
+	RootFolderExists    ProblemCode = "root_folder_exists"
+	RootFolderInUse     ProblemCode = "root_folder_in_use"
+	RootFolderNotFound  ProblemCode = "root_folder_not_found"
 	TitleNotFound       ProblemCode = "title_not_found"
 	UnitNotFound        ProblemCode = "unit_not_found"
 )
@@ -73,6 +77,8 @@ const (
 // Valid indicates whether the value is a known member of the ProblemCode enum.
 func (e ProblemCode) Valid() bool {
 	switch e {
+	case FolderNotFound:
+		return true
 	case InternalError:
 		return true
 	case InvalidRequest:
@@ -84,6 +90,12 @@ func (e ProblemCode) Valid() bool {
 	case MetadataUnavailable:
 		return true
 	case PosterNotFound:
+		return true
+	case RootFolderExists:
+		return true
+	case RootFolderInUse:
+		return true
+	case RootFolderNotFound:
 		return true
 	case TitleNotFound:
 		return true
@@ -143,9 +155,21 @@ func (e UnitStatus) Valid() bool {
 type AddMediaRequest struct {
 	Kind MediaKind `json:"kind"`
 
+	// RootFolderId The root folder to keep the title under. When absent, the default
+	// folder of its kind, or none while the kind has no default.
+	RootFolderId *int64 `json:"rootFolderId,omitempty"`
+
 	// TmdbId The identifier of the title at TMDb. Films and series are numbered
 	// apart there: the same number names a film and an unrelated series.
 	TmdbId int64 `json:"tmdbId"`
+}
+
+// AddRootFolderRequest defines model for AddRootFolderRequest.
+type AddRootFolderRequest struct {
+	DefaultFor *[]MediaKind `json:"defaultFor,omitempty"`
+
+	// Path The absolute path of an existing directory.
+	Path string `json:"path"`
 }
 
 // Health defines model for Health.
@@ -214,6 +238,27 @@ type Problem struct {
 // ProblemCode A stable, machine-readable identifier of the problem.
 type ProblemCode string
 
+// RootFolder defines model for RootFolder.
+type RootFolder struct {
+	// DefaultFor The kinds of media added under this folder when none is asked for.
+	DefaultFor []MediaKind `json:"defaultFor"`
+	Id         int64       `json:"id"`
+
+	// Path The absolute path of the directory, as the server sees it.
+	Path string `json:"path"`
+}
+
+// RootFolderList defines model for RootFolderList.
+type RootFolderList struct {
+	Items []RootFolder `json:"items"`
+}
+
+// RootFolderUpdate defines model for RootFolderUpdate.
+type RootFolderUpdate struct {
+	// DefaultFor Exactly the kinds the folder becomes the default for.
+	DefaultFor *[]MediaKind `json:"defaultFor,omitempty"`
+}
+
 // Title A film or a series as the metadata source describes it.
 type Title struct {
 	Kind          MediaKind `json:"kind"`
@@ -269,6 +314,9 @@ type UnitStatus string
 type Version struct {
 	Id   int64  `json:"id"`
 	Name string `json:"name"`
+
+	// RootFolderId The root folder the version is kept under; absent while it has none.
+	RootFolderId *int64 `json:"rootFolderId,omitempty"`
 }
 
 // MediaId defines model for MediaId.
@@ -303,6 +351,12 @@ type UpdateMediaJSONRequestBody = MonitoringUpdate
 // UpdateUnitJSONRequestBody defines body for UpdateUnit for application/json ContentType.
 type UpdateUnitJSONRequestBody = MonitoringUpdate
 
+// AddRootFolderJSONRequestBody defines body for AddRootFolder for application/json ContentType.
+type AddRootFolderJSONRequestBody = AddRootFolderRequest
+
+// UpdateRootFolderJSONRequestBody defines body for UpdateRootFolder for application/json ContentType.
+type UpdateRootFolderJSONRequestBody = RootFolderUpdate
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetHealth Report whether the service is up
@@ -326,6 +380,18 @@ type ServerInterface interface {
 	// GetPoster Get the poster of a title
 	// (GET /posters/{file})
 	GetPoster(w http.ResponseWriter, r *http.Request, file string)
+	// ListRootFolders List the root folders
+	// (GET /root-folders)
+	ListRootFolders(w http.ResponseWriter, r *http.Request)
+	// AddRootFolder Declare a directory as a root folder
+	// (POST /root-folders)
+	AddRootFolder(w http.ResponseWriter, r *http.Request)
+	// RemoveRootFolder Forget a root folder
+	// (DELETE /root-folders/{rootFolderId})
+	RemoveRootFolder(w http.ResponseWriter, r *http.Request, rootFolderId int64)
+	// UpdateRootFolder Change the kinds of media a root folder is the default for
+	// (PATCH /root-folders/{rootFolderId})
+	UpdateRootFolder(w http.ResponseWriter, r *http.Request, rootFolderId int64)
 	// SearchTitles Search the metadata source for titles to add
 	// (GET /titles)
 	SearchTitles(w http.ResponseWriter, r *http.Request, params SearchTitlesParams)
@@ -540,6 +606,86 @@ func (siw *ServerInterfaceWrapper) GetPoster(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// ListRootFolders operation middleware
+func (siw *ServerInterfaceWrapper) ListRootFolders(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRootFolders(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddRootFolder operation middleware
+func (siw *ServerInterfaceWrapper) AddRootFolder(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddRootFolder(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveRootFolder operation middleware
+func (siw *ServerInterfaceWrapper) RemoveRootFolder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "rootFolderId" -------------
+	var rootFolderId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rootFolderId", r.PathValue("rootFolderId"), &rootFolderId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rootFolderId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveRootFolder(w, r, rootFolderId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateRootFolder operation middleware
+func (siw *ServerInterfaceWrapper) UpdateRootFolder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "rootFolderId" -------------
+	var rootFolderId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rootFolderId", r.PathValue("rootFolderId"), &rootFolderId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rootFolderId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateRootFolder(w, r, rootFolderId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SearchTitles operation middleware
 func (siw *ServerInterfaceWrapper) SearchTitles(w http.ResponseWriter, r *http.Request) {
 
@@ -712,6 +858,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/media/{mediaId}", wrapper.GetMedia)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/media/{mediaId}", wrapper.UpdateMedia)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/media/{mediaId}/units/{unitId}", wrapper.UpdateUnit)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/root-folders", wrapper.ListRootFolders)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/root-folders", wrapper.AddRootFolder)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/root-folders/{rootFolderId}", wrapper.RemoveRootFolder)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/root-folders/{rootFolderId}", wrapper.UpdateRootFolder)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/titles", wrapper.SearchTitles)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/posters/{file}", wrapper.GetPoster)
 
@@ -1197,6 +1347,256 @@ func (response GetPosterdefaultApplicationProblemPlusJSONResponse) VisitGetPoste
 	return err
 }
 
+type ListRootFoldersRequestObject struct {
+}
+
+type ListRootFoldersResponseObject interface {
+	VisitListRootFoldersResponse(w http.ResponseWriter) error
+}
+
+type ListRootFolders200JSONResponse RootFolderList
+
+func (response ListRootFolders200JSONResponse) VisitListRootFoldersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRootFoldersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListRootFoldersdefaultApplicationProblemPlusJSONResponse) VisitListRootFoldersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRootFolderRequestObject struct {
+	Body *AddRootFolderJSONRequestBody
+}
+
+type AddRootFolderResponseObject interface {
+	VisitAddRootFolderResponse(w http.ResponseWriter) error
+}
+
+type AddRootFolder201ResponseHeaders struct {
+	Location *string
+}
+
+type AddRootFolder201JSONResponse struct {
+	Body    RootFolder
+	Headers AddRootFolder201ResponseHeaders
+}
+
+func (response AddRootFolder201JSONResponse) VisitAddRootFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.Location != nil {
+		w.Header().Set("Location", fmt.Sprint(*response.Headers.Location))
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRootFolder400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AddRootFolder400ApplicationProblemPlusJSONResponse) VisitAddRootFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRootFolder409ApplicationProblemPlusJSONResponse Problem
+
+func (response AddRootFolder409ApplicationProblemPlusJSONResponse) VisitAddRootFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddRootFolderdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AddRootFolderdefaultApplicationProblemPlusJSONResponse) VisitAddRootFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveRootFolderRequestObject struct {
+	RootFolderId int64 `json:"rootFolderId"`
+}
+
+type RemoveRootFolderResponseObject interface {
+	VisitRemoveRootFolderResponse(w http.ResponseWriter) error
+}
+
+type RemoveRootFolder204Response struct {
+}
+
+func (response RemoveRootFolder204Response) VisitRemoveRootFolderResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveRootFolder404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RemoveRootFolder404ApplicationProblemPlusJSONResponse) VisitRemoveRootFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveRootFolder409ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveRootFolder409ApplicationProblemPlusJSONResponse) VisitRemoveRootFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveRootFolderdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RemoveRootFolderdefaultApplicationProblemPlusJSONResponse) VisitRemoveRootFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRootFolderRequestObject struct {
+	RootFolderId int64 `json:"rootFolderId"`
+	Body         *UpdateRootFolderJSONRequestBody
+}
+
+type UpdateRootFolderResponseObject interface {
+	VisitUpdateRootFolderResponse(w http.ResponseWriter) error
+}
+
+type UpdateRootFolder200JSONResponse RootFolder
+
+func (response UpdateRootFolder200JSONResponse) VisitUpdateRootFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRootFolder400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateRootFolder400ApplicationProblemPlusJSONResponse) VisitUpdateRootFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRootFolder404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateRootFolder404ApplicationProblemPlusJSONResponse) VisitUpdateRootFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRootFolderdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateRootFolderdefaultApplicationProblemPlusJSONResponse) VisitUpdateRootFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SearchTitlesRequestObject struct {
 	Params SearchTitlesParams
 }
@@ -1289,6 +1689,18 @@ type StrictServerInterface interface {
 	// GetPoster Get the poster of a title
 	// (GET /posters/{file})
 	GetPoster(ctx context.Context, request GetPosterRequestObject) (GetPosterResponseObject, error)
+	// ListRootFolders List the root folders
+	// (GET /root-folders)
+	ListRootFolders(ctx context.Context, request ListRootFoldersRequestObject) (ListRootFoldersResponseObject, error)
+	// AddRootFolder Declare a directory as a root folder
+	// (POST /root-folders)
+	AddRootFolder(ctx context.Context, request AddRootFolderRequestObject) (AddRootFolderResponseObject, error)
+	// RemoveRootFolder Forget a root folder
+	// (DELETE /root-folders/{rootFolderId})
+	RemoveRootFolder(ctx context.Context, request RemoveRootFolderRequestObject) (RemoveRootFolderResponseObject, error)
+	// UpdateRootFolder Change the kinds of media a root folder is the default for
+	// (PATCH /root-folders/{rootFolderId})
+	UpdateRootFolder(ctx context.Context, request UpdateRootFolderRequestObject) (UpdateRootFolderResponseObject, error)
 	// SearchTitles Search the metadata source for titles to add
 	// (GET /titles)
 	SearchTitles(ctx context.Context, request SearchTitlesRequestObject) (SearchTitlesResponseObject, error)
@@ -1533,6 +1945,120 @@ func (sh *strictHandler) GetPoster(w http.ResponseWriter, r *http.Request, file 
 	}
 }
 
+// ListRootFolders operation middleware
+func (sh *strictHandler) ListRootFolders(w http.ResponseWriter, r *http.Request) {
+	var request ListRootFoldersRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListRootFolders(ctx, request.(ListRootFoldersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRootFolders")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRootFoldersResponseObject); ok {
+		if err := validResponse.VisitListRootFoldersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddRootFolder operation middleware
+func (sh *strictHandler) AddRootFolder(w http.ResponseWriter, r *http.Request) {
+	var request AddRootFolderRequestObject
+
+	var body AddRootFolderJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddRootFolder(ctx, request.(AddRootFolderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddRootFolder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddRootFolderResponseObject); ok {
+		if err := validResponse.VisitAddRootFolderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveRootFolder operation middleware
+func (sh *strictHandler) RemoveRootFolder(w http.ResponseWriter, r *http.Request, rootFolderId int64) {
+	var request RemoveRootFolderRequestObject
+
+	request.RootFolderId = rootFolderId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveRootFolder(ctx, request.(RemoveRootFolderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveRootFolder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveRootFolderResponseObject); ok {
+		if err := validResponse.VisitRemoveRootFolderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateRootFolder operation middleware
+func (sh *strictHandler) UpdateRootFolder(w http.ResponseWriter, r *http.Request, rootFolderId int64) {
+	var request UpdateRootFolderRequestObject
+
+	request.RootFolderId = rootFolderId
+
+	var body UpdateRootFolderJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateRootFolder(ctx, request.(UpdateRootFolderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateRootFolder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateRootFolderResponseObject); ok {
+		if err := validResponse.VisitUpdateRootFolderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // SearchTitles operation middleware
 func (sh *strictHandler) SearchTitles(w http.ResponseWriter, r *http.Request, params SearchTitlesParams) {
 	var request SearchTitlesRequestObject
@@ -1564,50 +2090,60 @@ func (sh *strictHandler) SearchTitles(w http.ResponseWriter, r *http.Request, pa
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"a9p1k7TfFPUPf9ovaumby82/BwA=",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

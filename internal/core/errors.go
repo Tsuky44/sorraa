@@ -11,6 +11,15 @@ var (
 	ErrMediaNotFound = errors.New("media not found")
 	// ErrUnitNotFound reports a unit that its media does not have.
 	ErrUnitNotFound = errors.New("unit not found")
+	// ErrRootFolderNotFound reports a root folder that is not declared.
+	ErrRootFolderNotFound = errors.New("root folder not found")
+	// ErrRootFolderExists reports a path that is already a root folder.
+	ErrRootFolderExists = errors.New("root folder already declared")
+	// ErrRootFolderInUse reports a root folder that still holds a version of
+	// a media.
+	ErrRootFolderInUse = errors.New("root folder in use")
+	// ErrFolderNotFound reports a path that is not a directory on disk.
+	ErrFolderNotFound = errors.New("folder not found on disk")
 	// ErrMediaExists reports a title that is already in the library.
 	ErrMediaExists = errors.New("media already in library")
 	// ErrTitleNotFound reports a title the metadata source does not know.

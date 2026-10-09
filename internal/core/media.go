@@ -129,6 +129,9 @@ func (m Media) MonitoringScope(unitID int64) ([]int64, error) {
 type Version struct {
 	ID   int64
 	Name string
+	// RootFolderID is the root folder the version is kept under, or 0 while
+	// it has none.
+	RootFolderID int64
 }
 
 // TitleMetadata is what a metadata source knows about a film or a series.

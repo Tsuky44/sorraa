@@ -9,8 +9,8 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id;
 
 -- name: InsertVersion :one
-INSERT INTO versions (media_id, name)
-VALUES (?, ?)
+INSERT INTO versions (media_id, name, root_folder_id)
+VALUES (?, ?, ?)
 RETURNING id;
 
 -- name: GetMedia :one
@@ -39,7 +39,7 @@ WHERE media_id = ?
 ORDER BY season_number, episode_number, id;
 
 -- name: ListVersionsByMedia :many
-SELECT id, media_id, name
+SELECT id, media_id, name, root_folder_id
 FROM versions
 WHERE media_id = ?
 ORDER BY id;

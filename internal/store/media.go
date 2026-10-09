@@ -68,7 +68,14 @@ func (s *Store) CreateMedia(ctx context.Context, media core.Media) (core.Media, 
 		}
 
 		for i, version := range media.Versions {
-			versionID, err := q.InsertVersion(ctx, sqlcgen.InsertVersionParams{MediaID: id, Name: version.Name})
+			versionID, err := q.InsertVersion(ctx, sqlcgen.InsertVersionParams{
+				MediaID:      id,
+				Name:         version.Name,
+				RootFolderID: sql.NullInt64{Int64: version.RootFolderID, Valid: version.RootFolderID != 0},
+			})
+			if isForeignKeyViolation(err) {
+				return fmt.Errorf("version %q: %w", version.Name, core.ErrRootFolderNotFound)
+			}
 			if err != nil {
 				return fmt.Errorf("insert version %q: %w", version.Name, err)
 			}
@@ -214,7 +221,8 @@ func withChildren(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Media) (c
 	}
 	media.Versions = make([]core.Version, 0, len(versions))
 	for _, version := range versions {
-		media.Versions = append(media.Versions, core.Version{ID: version.ID, Name: version.Name})
+		// A NULL root folder reads as 0: no folder.
+		media.Versions = append(media.Versions, core.Version{ID: version.ID, Name: version.Name, RootFolderID: version.RootFolderID.Int64})
 	}
 
 	return media, nil

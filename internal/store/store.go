@@ -160,6 +160,12 @@ func (s *Store) reader() *sqlcgen.Queries {
 	return sqlcgen.New(s.read)
 }
 
+func isForeignKeyViolation(err error) bool {
+	var sqliteErr *sqlite.Error
+
+	return errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY
+}
+
 func isUniqueViolation(err error) bool {
 	var sqliteErr *sqlite.Error
 

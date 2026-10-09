@@ -85,6 +85,55 @@ export interface paths {
         patch: operations["updateUnit"];
         trace?: never;
     };
+    "/root-folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the root folders
+         * @description The directories the library keeps media under, by path.
+         */
+        get: operations["listRootFolders"];
+        put?: never;
+        /**
+         * Declare a directory as a root folder
+         * @description The directory must exist. Making the folder the default of a kind
+         *     takes that kind over from the folder that had it.
+         */
+        post: operations["addRootFolder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/root-folders/{rootFolderId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rootFolderId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Forget a root folder
+         * @description Refused while a media is kept under the folder. Nothing on disk is
+         *     touched: the directory and its content stay.
+         */
+        delete: operations["removeRootFolder"];
+        options?: never;
+        head?: never;
+        /** Change the kinds of media a root folder is the default for */
+        patch: operations["updateRootFolder"];
+        trace?: never;
+    };
     "/titles": {
         parameters: {
             query?: never;
@@ -162,6 +211,12 @@ export interface components {
              *     apart there: the same number names a film and an unrelated series.
              */
             tmdbId: number;
+            /**
+             * Format: int64
+             * @description The root folder to keep the title under. When absent, the default
+             *     folder of its kind, or none while the kind has no default.
+             */
+            rootFolderId?: number;
         };
         /** @description A film or a series as the metadata source describes it. */
         Title: {
@@ -225,6 +280,31 @@ export interface components {
             /** Format: int64 */
             id: number;
             name: string;
+            /**
+             * Format: int64
+             * @description The root folder the version is kept under; absent while it has none.
+             */
+            rootFolderId?: number;
+        };
+        RootFolder: {
+            /** Format: int64 */
+            id: number;
+            /** @description The absolute path of the directory, as the server sees it. */
+            path: string;
+            /** @description The kinds of media added under this folder when none is asked for. */
+            defaultFor: components["schemas"]["MediaKind"][];
+        };
+        RootFolderList: {
+            items: components["schemas"]["RootFolder"][];
+        };
+        AddRootFolderRequest: {
+            /** @description The absolute path of an existing directory. */
+            path: string;
+            defaultFor?: components["schemas"]["MediaKind"][];
+        };
+        RootFolderUpdate: {
+            /** @description Exactly the kinds the folder becomes the default for. */
+            defaultFor?: components["schemas"]["MediaKind"][];
         };
         MediaPage: {
             items: components["schemas"]["Media"][];
@@ -244,7 +324,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "media_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "media_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
         };
     };
     responses: {
@@ -423,6 +503,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Media"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listRootFolders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The root folders. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootFolderList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    addRootFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddRootFolderRequest"];
+            };
+        };
+        responses: {
+            /** @description The root folder was declared. */
+            201: {
+                headers: {
+                    /** @description The URL of the new root folder. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootFolder"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeRootFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rootFolderId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The root folder was forgotten. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateRootFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rootFolderId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RootFolderUpdate"];
+            };
+        };
+        responses: {
+            /** @description The root folder after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootFolder"];
                 };
             };
             400: components["responses"]["Problem"];

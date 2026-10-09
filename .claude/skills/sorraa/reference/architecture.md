@@ -1,6 +1,6 @@
 # Architecture et invariants
 
-Référence de l'étape **Placer**. Les règles d'import entre couches sont appliquées par `depguard` (`.golangci.yml`) ; le `doc.go` de chaque paquet dit son rôle. Les paquets `parser`, `jobs` et `arrimport` existent mais sont encore vides ; `fileops` ne contient que le cache de fichiers (ADR 0012).
+Référence de l'étape **Placer**. Les règles d'import entre couches sont appliquées par `depguard` (`.golangci.yml`) ; le `doc.go` de chaque paquet dit son rôle. Les paquets `parser`, `jobs` et `arrimport` existent mais sont encore vides ; `fileops` ne contient que le cache de fichiers (ADR 0012) et la vérification d'un dossier.
 
 ## Couches
 
