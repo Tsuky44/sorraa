@@ -19,6 +19,7 @@ export function AddPage() {
   const [asked, setAsked] = useState<{ kind: MediaKind; query: string } | null>(null)
   // The root folder new titles go to; undefined leaves it to the default of the kind.
   const [rootFolderId, setRootFolderId] = useState<number>()
+  const [searchNow, setSearchNow] = useState(false)
   const kindId = useId()
   const queryId = useId()
   const folderId = useId()
@@ -75,6 +76,12 @@ export function AddPage() {
             </select>
           </span>
         )}
+        <span className="checks">
+          <label>
+            <input type="checkbox" checked={searchNow} onChange={event => setSearchNow(event.target.checked)} />
+            {t('add.search.now')}
+          </label>
+        </span>
       </form>
       <p role="alert" className="error">
         {search.isError ? problemText(search.error) : ''}
@@ -83,7 +90,7 @@ export function AddPage() {
         {search.data?.length === 0 && <p className="empty">{t('add.none')}</p>}
         <ul className="results">
           {search.data?.map(title => (
-            <Result key={`${title.kind}-${title.tmdbId}`} title={title} rootFolderId={rootFolderId} />
+            <Result key={`${title.kind}-${title.tmdbId}`} title={title} rootFolderId={rootFolderId} searchNow={searchNow} />
           ))}
         </ul>
       </div>
@@ -91,9 +98,9 @@ export function AddPage() {
   )
 }
 
-function Result({ title, rootFolderId }: { title: Title; rootFolderId: number | undefined }) {
+function Result({ title, rootFolderId, searchNow }: { title: Title; rootFolderId: number | undefined; searchNow: boolean }) {
   const queryClient = useQueryClient()
-  const add = useMutation<Media, Error, { kind: MediaKind; tmdbId: number; rootFolderId?: number }>({
+  const add = useMutation<Media, Error, { kind: MediaKind; tmdbId: number; rootFolderId?: number; search?: boolean }>({
     mutationFn: addMedia,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: LIBRARY }),
   })
@@ -118,7 +125,7 @@ function Result({ title, rootFolderId }: { title: Title; rootFolderId: number | 
           type="button"
           disabled={add.isPending || inLibrary}
           aria-label={`${t('add.submit')} : ${title.title}`}
-          onClick={() => add.mutate({ kind: title.kind, tmdbId: title.tmdbId, rootFolderId })}
+          onClick={() => add.mutate({ kind: title.kind, tmdbId: title.tmdbId, rootFolderId, search: searchNow })}
         >
           {inLibrary ? t('add.done') : add.isPending ? t('add.pending') : t('add.submit')}
         </button>

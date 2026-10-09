@@ -10,6 +10,7 @@ import {
   grabRelease,
   listGrabs,
   listQualities,
+  searchMedia,
   searchReleases,
 } from '../api/client'
 import { fill } from '../decision'
@@ -36,6 +37,7 @@ export function ReleaseSearchPanel({ media }: { media: Media }) {
   // A new search forgets what was grabbed from the previous one.
   const [grabbed, setGrabbed] = useState<Readonly<Record<string, Grab>>>({})
   const search = useMutation({ mutationFn: searchReleases, onMutate: () => setGrabbed({}) })
+  const automatic = useMutation({ mutationFn: searchMedia })
   const grab = useMutation({
     mutationFn: grabRelease,
     onSuccess: (made, releaseId) => {
@@ -80,10 +82,17 @@ export function ReleaseSearchPanel({ media }: { media: Media }) {
         <button type="button" disabled={search.isPending} onClick={() => search.mutate({ mediaId: media.id, unitId })}>
           {search.isPending ? t('search.pending') : t('search.submit')}
         </button>
+        <button type="button" className="quiet" disabled={automatic.isPending} title={t('search.automatic.hint')} onClick={() => automatic.mutate(media.id)}>
+          {t('search.automatic')}
+        </button>
       </div>
+      <p role="status" className="notice">
+        {automatic.isSuccess ? t('search.automatic.queued') : ''}
+      </p>
       <p role="alert" className="error">
         {search.isError ? problemText(search.error) : ''}
         {grab.isError ? problemText(grab.error) : ''}
+        {automatic.isError ? problemText(automatic.error) : ''}
       </p>
       <div role="status">
         {search.isSuccess && (

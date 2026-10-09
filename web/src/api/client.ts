@@ -106,7 +106,7 @@ export async function setUnitMonitored(change: { mediaId: number; unitId: number
 }
 
 /** Adds a title, under the given root folder or the default one of its kind. */
-export async function addMedia(title: { kind: MediaKind; tmdbId: number; rootFolderId?: number }): Promise<Media> {
+export async function addMedia(title: { kind: MediaKind; tmdbId: number; rootFolderId?: number; search?: boolean }): Promise<Media> {
   const { data, error } = await api.POST('/media', { body: title })
   if (error) throw new ApiError(error)
 
@@ -434,5 +434,11 @@ export async function addPathMapping(draft: components['schemas']['PathMappingDr
 
 export async function removePathMapping(pathMappingId: number): Promise<void> {
   const { error } = await api.DELETE('/path-mappings/{pathMappingId}', { params: { path: { pathMappingId } } })
+  if (error) throw new ApiError(error)
+}
+
+/** Asks for what a media is missing to be looked for and taken, in the background. */
+export async function searchMedia(mediaId: number): Promise<void> {
+  const { error } = await api.POST('/media/{mediaId}/searches', { params: { path: { mediaId } } })
   if (error) throw new ApiError(error)
 }

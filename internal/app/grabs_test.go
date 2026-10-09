@@ -43,6 +43,8 @@ func (f *fakeClients) Send(_ context.Context, _ core.DownloadClient, download co
 // fakeFinder answers every search with what the test set.
 type fakeFinder struct {
 	search app.ReleaseSearch
+	// byUnit, when set, is what a search for each unit finds.
+	byUnit map[int64]app.ReleaseSearch
 	asked  []app.ReleaseSearchRequest
 }
 
@@ -52,6 +54,9 @@ func (f *fakeFinder) Found(string) (app.FoundRelease, error) {
 
 func (f *fakeFinder) Search(_ context.Context, request app.ReleaseSearchRequest) (app.ReleaseSearch, error) {
 	f.asked = append(f.asked, request)
+	if f.byUnit != nil {
+		return f.byUnit[request.UnitID], nil
+	}
 
 	return f.search, nil
 }
@@ -132,7 +137,7 @@ func TestTrackFollowsActiveGrabsInTheirClients(t *testing.T) {
 	}
 	now := &clock{at: noon.Add(10 * time.Minute)}
 	finder := &fakeFinder{}
-	grabs := app.NewGrabs(finder, nil, clients, db, db, now.now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	grabs := app.NewGrabs(finder, nil, clients, db, db, storedLibrary{db}, now.now, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	statuses := func() map[string]core.GrabStatus {
 		t.Helper()
@@ -235,7 +240,7 @@ func TestAFailedGrabIsBlockedAndTriedAgain(t *testing.T) {
 		states:  map[string]core.DownloadState{"cccc": {ID: "cccc", Status: core.GrabFailed, Message: "the client reports an error"}},
 	}
 	now := &clock{at: noon.Add(10 * time.Minute)}
-	grabs := app.NewGrabs(finder, magnets{}, clients, db, db, now.now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	grabs := app.NewGrabs(finder, magnets{}, clients, db, db, storedLibrary{db}, now.now, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	if err := grabs.Track(ctx); err != nil {
 		t.Fatalf("Track() error = %v", err)
@@ -270,7 +275,7 @@ func TestAFailedGrabIsBlockedAndTriedAgain(t *testing.T) {
 
 	// Nothing accepted: nothing is taken, and it is no failure.
 	finder.search = app.ReleaseSearch{Releases: []app.FoundRelease{rejected}}
-	if taken, err := grabs.TakeBest(ctx, app.ReleaseSearchRequest{MediaID: media.ID}); err != nil || taken != nil {
+	if taken, err := grabs.TakeBest(ctx, app.ReleaseSearchRequest{MediaID: media.ID}, false); err != nil || taken != nil {
 		t.Errorf("TakeBest() with nothing accepted = %+v, %v; want nothing", taken, err)
 	}
 	// A retry for a grab that is gone, or a key that names none, is dropped.
@@ -294,4 +299,128 @@ func TestAFailedGrabIsBlockedAndTriedAgain(t *testing.T) {
 	if _, err := grabs.Fail(ctx, 4242); !errors.Is(err, core.ErrGrabNotFound) {
 		t.Errorf("Fail(unknown) error = %v, want %v", err, core.ErrGrabNotFound)
 	}
+}
+
+func TestSearchMediaTakesWhatIsMissing(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "sorraa.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	})
+	noon := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
+	aired := noon.AddDate(-1, 0, 0)
+	show, err := core.NewMedia(core.TitleMetadata{
+		Kind: core.MediaKindSeries, TMDBID: 1396, Title: "Breaking Bad", ReleaseDate: aired,
+		Seasons: []core.SeasonMetadata{
+			{Number: 0, Title: "Specials", Episodes: []core.EpisodeMetadata{{Number: 1, Title: "Special", ReleaseDate: aired}}},
+			{Number: 1, Title: "Season 1", Episodes: []core.EpisodeMetadata{
+				{Number: 1, Title: "Pilot", ReleaseDate: aired},
+				{Number: 2, Title: "Second", ReleaseDate: aired},
+				{Number: 3, Title: "Later", ReleaseDate: noon.AddDate(0, 1, 0)},
+			}},
+		},
+	}, noon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	media, err := db.CreateMedia(ctx, show)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Units: specials, its episode, season 1, its three episodes.
+	special, season := media.Units[1], media.Units[2]
+	// Specials are not monitored when a series is added: this one is asked
+	// for.
+	if err := db.SetUnitsMonitored(ctx, media.ID, []int64{special.ID}, true); err != nil {
+		t.Fatal(err)
+	}
+	version := media.Versions[0].ID
+
+	found := func(name, hash string, unitID int64, episodes []int) app.FoundRelease {
+		return app.FoundRelease{
+			ID: name, MediaID: media.ID, MediaKind: core.MediaKindSeries, UnitID: unitID, VersionID: version, Indexer: "Tracker",
+			Release:  core.Release{IndexerID: 1, Protocol: core.DownloadTorrent, Name: name, DownloadURL: "magnet:?xt=urn:btih:" + hash},
+			Info:     core.ReleaseInfo{Name: name, Seasons: []int{1}, Episodes: episodes},
+			Decision: core.Decision{Accepted: true},
+		}
+	}
+	const packHash, specialHash = "1111111111111111111111111111111111111111", "2222222222222222222222222222222222222222"
+	finder := &fakeFinder{byUnit: map[int64]app.ReleaseSearch{
+		// The engine ranks an episode first; a search for a season still
+		// takes the release that holds all of it.
+		season.ID: {Releases: []app.FoundRelease{
+			found("Breaking.Bad.S01E01", "3333333333333333333333333333333333333333", season.ID, []int{1}),
+			found("Breaking.Bad.S01.PACK", packHash, season.ID, nil),
+		}},
+		special.ID: {Releases: []app.FoundRelease{found("Breaking.Bad.S00E01", specialHash, special.ID, []int{1})}},
+	}}
+	clients := &fakeClients{clients: map[int64]core.DownloadClient{1: {ID: 1, Name: "qBit", SeriesCategory: "series"}}}
+	now := &clock{at: noon}
+	grabs := app.NewGrabs(finder, magnets{}, clients, db, db, storedLibrary{db}, now.now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	taken, err := grabs.SearchMedia(ctx, media.ID)
+	if err != nil {
+		t.Fatalf("SearchMedia() error = %v", err)
+	}
+	// The special by itself, then the season as a whole: the episode not
+	// aired yet is not waited for.
+	if len(taken) != 2 || taken[0].DownloadID != specialHash || taken[0].UnitID != special.ID || taken[1].DownloadID != packHash || taken[1].UnitID != season.ID {
+		t.Fatalf("SearchMedia() took %+v; want the special, then the pack of season 1", taken)
+	}
+	want := []app.ReleaseSearchRequest{{MediaID: media.ID, UnitID: special.ID, VersionID: version}, {MediaID: media.ID, UnitID: season.ID, VersionID: version}}
+	if len(finder.asked) != 2 || finder.asked[0] != want[0] || finder.asked[1] != want[1] {
+		t.Errorf("SearchMedia() searched %+v, want %+v", finder.asked, want)
+	}
+
+	// What is being downloaded is not searched again.
+	finder.asked = nil
+	if again, err := grabs.SearchMedia(ctx, media.ID); err != nil || len(again) != 0 || len(finder.asked) != 0 {
+		t.Errorf("SearchMedia() again took %+v after %d searches, %v; want nothing: both are under way", again, len(finder.asked), err)
+	}
+
+	// Asked for in the background: a job, which does the same.
+	if err := grabs.QueueSearch(ctx, media.ID); err != nil {
+		t.Fatalf("QueueSearch() error = %v", err)
+	}
+	job, err := db.NextDueJob(ctx, now.at)
+	if err != nil || job.Kind != app.JobSearchMedia || job.Key != "1" {
+		t.Fatalf("queued job = %+v, %v; want the search of media 1", job, err)
+	}
+	for _, key := range []string{job.Key, "4242", "x"} {
+		if err := grabs.SearchJob(ctx, key); err != nil {
+			t.Errorf("SearchJob(%q) error = %v", key, err)
+		}
+	}
+	if err := grabs.QueueSearch(ctx, 4242); !errors.Is(err, core.ErrMediaNotFound) {
+		t.Errorf("QueueSearch(unknown) error = %v, want %v", err, core.ErrMediaNotFound)
+	}
+
+	// Without a download client the search stops at once.
+	clients.clients = map[int64]core.DownloadClient{}
+	other, err := db.CreateMedia(ctx, mustMedia(t, core.TitleMetadata{Kind: core.MediaKindMovie, TMDBID: 603, Title: "The Matrix", ReleaseDate: aired}, noon))
+	if err != nil {
+		t.Fatal(err)
+	}
+	finder.byUnit[other.Units[0].ID] = app.ReleaseSearch{Releases: []app.FoundRelease{found("The.Matrix", packHash, other.Units[0].ID, nil)}}
+	if none, err := grabs.SearchMedia(ctx, other.ID); err != nil || len(none) != 0 {
+		t.Errorf("SearchMedia() without a download client took %+v, %v; want nothing and no error", none, err)
+	}
+}
+
+func mustMedia(t *testing.T, meta core.TitleMetadata, at time.Time) core.Media {
+	t.Helper()
+
+	media, err := core.NewMedia(meta, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return media
 }

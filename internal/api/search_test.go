@@ -210,3 +210,19 @@ func TestSearchReleasesWithoutIndexer(t *testing.T) {
 		t.Errorf("search: status %d, body %v; want two empty lists", resp.StatusCode, search)
 	}
 }
+
+func TestAnAutomaticSearchIsQueued(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	// Asked for when the title is added, or afterwards.
+	if resp, added := call(t, srv, http.MethodPost, "/api/v1/media", `{"kind":"movie","tmdbId":603,"search":true}`); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("POST media with a search: status %d, body %v", resp.StatusCode, added)
+	}
+	if code := status(t, srv, http.MethodPost, "/api/v1/media/1/searches"); code != http.StatusAccepted {
+		t.Errorf("POST searches: status %d, want 202", code)
+	}
+	if resp, problem := call(t, srv, http.MethodPost, "/api/v1/media/42/searches", ""); resp.StatusCode != http.StatusNotFound || problem["code"] != "media_not_found" {
+		t.Errorf("POST searches of an unknown media: status %d, body %v; want 404 media_not_found", resp.StatusCode, problem)
+	}
+}

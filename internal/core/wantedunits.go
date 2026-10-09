@@ -1,0 +1,81 @@
+package core
+
+import (
+	"slices"
+	"time"
+)
+
+// SearchTarget is something to look for by itself: a film, an episode, or
+// a whole season.
+type SearchTarget struct {
+	UnitID int64
+	// Season tells a whole season: a release that holds all of it is
+	// preferred to its episodes one by one.
+	Season bool
+}
+
+// SearchTargets returns what to look for so that a version of the media
+// comes to hold what it is missing (EF-10): the units that are monitored,
+// released and not held, at most limit of them.
+//
+// busy lists the units a download is already under way for (0 for a
+// download of the whole media): they are left alone. A season none of
+// whose released episodes is held is one target; otherwise each missing
+// episode is its own. Specials are always looked for one by one.
+func (m Media) SearchTargets(versionID int64, busy []int64, now time.Time, limit int) []SearchTarget {
+	if !m.Monitored || slices.Contains(busy, 0) {
+		return nil
+	}
+	released := func(unit Unit) bool {
+		return !unit.ReleaseDate.IsZero() && !unit.ReleaseDate.After(now)
+	}
+	wanted := func(unit Unit) bool {
+		if !unit.Monitored || !released(unit) || slices.Contains(busy, unit.ID) {
+			return false
+		}
+		_, held := m.FileOf(unit.ID, versionID)
+
+		return !held
+	}
+
+	var targets []SearchTarget
+	for _, unit := range m.Units {
+		switch unit.Kind {
+		case UnitKindMovie:
+			if wanted(unit) {
+				targets = append(targets, SearchTarget{UnitID: unit.ID})
+			}
+		case UnitKindSeason:
+			if slices.Contains(busy, unit.ID) {
+				continue
+			}
+			var missing []Unit
+			out := 0
+			for _, episode := range m.Units {
+				if episode.Kind != UnitKindEpisode || episode.SeasonNumber != unit.SeasonNumber || !released(episode) {
+					continue
+				}
+				out++
+				if wanted(episode) {
+					missing = append(missing, episode)
+				}
+			}
+			if unit.SeasonNumber != 0 && len(missing) >= 2 && len(missing) == out {
+				targets = append(targets, SearchTarget{UnitID: unit.ID, Season: true})
+
+				continue
+			}
+			for _, episode := range missing {
+				targets = append(targets, SearchTarget{UnitID: episode.ID})
+			}
+		case UnitKindEpisode:
+			// Looked at with its season.
+		}
+	}
+
+	if len(targets) > limit {
+		targets = targets[:limit]
+	}
+
+	return targets
+}

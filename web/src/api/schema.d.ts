@@ -64,6 +64,30 @@ export interface paths {
         patch: operations["updateMedia"];
         trace?: never;
     };
+    "/media/{mediaId}/searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look for what a media is missing, in the background
+         * @description Queues an automatic search: for each film, season or episode that is
+         *     monitored, released and not held, the indexers are asked and the
+         *     best release the engine accepts is handed to a download client.
+         *     What a download is already under way for is left alone. Follow the
+         *     outcome in the grabs.
+         */
+        post: operations["searchMedia"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/media/{mediaId}/refresh": {
         parameters: {
             query?: never;
@@ -806,6 +830,11 @@ export interface components {
              *     folder of its kind, or none while the kind has no default.
              */
             rootFolderId?: number;
+            /**
+             * @description Look at once, in the background, for what the title is missing.
+             *     False when absent.
+             */
+            search?: boolean;
         };
         /** @description A film or a series as the metadata source describes it. */
         Title: {
@@ -1756,6 +1785,28 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    searchMedia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The search is queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };

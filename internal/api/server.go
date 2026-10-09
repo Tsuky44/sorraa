@@ -72,6 +72,7 @@ type server struct {
 	Services
 
 	version string
+	logger  *slog.Logger
 }
 
 // NewHandler returns the handler of the API, to be mounted at the root of
@@ -85,7 +86,7 @@ func NewHandler(services Services, version string, logger *slog.Logger) http.Han
 	}
 
 	strict := apigen.NewStrictHandlerWithOptions(
-		&server{Services: services, version: version},
+		&server{Services: services, version: version, logger: logger},
 		nil,
 		apigen.StrictHTTPServerOptions{RequestErrorHandlerFunc: onBadRequest, ResponseErrorHandlerFunc: onError},
 	)
@@ -142,6 +143,12 @@ func (s *server) AddMedia(ctx context.Context, request apigen.AddMediaRequestObj
 	media, err := s.Library.AddMedia(ctx, core.MediaKind(request.Body.Kind), request.Body.TmdbId, rootFolderID)
 	if err != nil {
 		return nil, err
+	}
+	if request.Body.Search != nil && *request.Body.Search {
+		// The title is added whatever becomes of the search.
+		if err := s.Grabs.QueueSearch(ctx, media.ID); err != nil {
+			s.logger.WarnContext(ctx, "search not queued", "media_id", media.ID, "error", err)
+		}
 	}
 	location := BasePath + "/media/" + strconv.FormatInt(media.ID, 10)
 

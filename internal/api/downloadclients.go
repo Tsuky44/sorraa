@@ -25,12 +25,21 @@ type Grabs interface {
 	Grab(ctx context.Context, releaseID string) (core.Grab, error)
 	List(ctx context.Context, query app.GrabQuery) (app.GrabPage, error)
 	Fail(ctx context.Context, id int64) (core.Grab, error)
+	QueueSearch(ctx context.Context, mediaID int64) error
 }
 
 // Blocklist is the port to the blocklist use cases.
 type Blocklist interface {
 	List(ctx context.Context, mediaID, beforeID int64, limit int) (app.BlocklistPage, error)
 	Remove(ctx context.Context, id int64) error
+}
+
+func (s *server) SearchMedia(ctx context.Context, request apigen.SearchMediaRequestObject) (apigen.SearchMediaResponseObject, error) {
+	if err := s.Grabs.QueueSearch(ctx, request.MediaId); err != nil {
+		return nil, err
+	}
+
+	return apigen.SearchMedia202Response{}, nil
 }
 
 func (s *server) FailGrab(ctx context.Context, request apigen.FailGrabRequestObject) (apigen.FailGrabResponseObject, error) {

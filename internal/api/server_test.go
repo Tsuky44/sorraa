@@ -136,7 +136,7 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 		CustomFormats:   app.NewCustomFormats(db),
 		Indexers:        indexers,
 		DownloadClients: downloadClients,
-		Grabs:           app.NewGrabs(releases, newznab.New(nil), downloadClients, db, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
+		Grabs:           app.NewGrabs(releases, newznab.New(nil), downloadClients, db, db, library, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		Blocklist:       app.NewBlocklist(db),
 		Importer:        app.NewImporter(db, db, library, db, db, fileops.New(db, clock), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		PathMappings:    app.NewPathMappings(db),

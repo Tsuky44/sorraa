@@ -329,6 +329,11 @@ export const en = {
   'grabs.column.date': 'Grabbed on',
   'grabs.column.status': 'State',
   'grab.status.sent': 'Handed to the client',
+  'add.search.now': 'Search and download as soon as it is added',
+  'search.automatic': 'Automatic search',
+  'search.automatic.hint':
+    'Looks for everything this title is missing (monitored, released, not held yet) and hands the best accepted release to the client.',
+  'search.automatic.queued': 'Search started: follow it in Activity.',
   'settings.import.title': 'Import and naming',
   'settings.import.hint':
     'When a download is complete, its file is put in the root folder of the title, under the name given here. A file that is replaced goes to the trash of the root folder (.sorraa-trash): nothing is deleted.',

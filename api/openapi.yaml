@@ -153,6 +153,26 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /media/{mediaId}/searches:
+    post:
+      operationId: searchMedia
+      summary: Look for what a media is missing, in the background
+      description: |
+        Queues an automatic search: for each film, season or episode that is
+        monitored, released and not held, the indexers are asked and the
+        best release the engine accepts is handed to a download client.
+        What a download is already under way for is left alone. Follow the
+        outcome in the grabs.
+      tags: [media]
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+      responses:
+        "202":
+          description: The search is queued.
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /media/{mediaId}/refresh:
     post:
       operationId: refreshMedia
@@ -1373,6 +1393,11 @@ components:
           description: |
             The root folder to keep the title under. When absent, the default
             folder of its kind, or none while the kind has no default.
+        search:
+          type: boolean
+          description: |
+            Look at once, in the background, for what the title is missing.
+            False when absent.
     Title:
       type: object
       description: A film or a series as the metadata source describes it.

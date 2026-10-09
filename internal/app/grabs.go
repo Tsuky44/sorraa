@@ -104,16 +104,17 @@ type Grabs struct {
 	clients DownloadSender
 	store   GrabStore
 	queue   JobQueue
+	media   MediaReader
 	now     func() time.Time
 	logger  *slog.Logger
 }
 
 // NewGrabs wires the grab use cases to their ports.
 func NewGrabs(
-	found FoundReleases, fetcher TorrentFetcher, clients DownloadSender, store GrabStore, queue JobQueue,
+	found FoundReleases, fetcher TorrentFetcher, clients DownloadSender, store GrabStore, queue JobQueue, media MediaReader,
 	now func() time.Time, logger *slog.Logger,
 ) *Grabs {
-	return &Grabs{found: found, fetcher: fetcher, clients: clients, store: store, queue: queue, now: now, logger: logger}
+	return &Grabs{found: found, fetcher: fetcher, clients: clients, store: store, queue: queue, media: media, now: now, logger: logger}
 }
 
 // Grab takes a release a search found: downloads what it is fetched from,
@@ -357,7 +358,7 @@ func (g *Grabs) RetryJob(ctx context.Context, key string) error {
 		return fmt.Errorf("retry grab %d: %w", grabID, err)
 	}
 
-	taken, err := g.TakeBest(ctx, ReleaseSearchRequest{MediaID: failed.MediaID, UnitID: failed.UnitID, VersionID: failed.VersionID})
+	taken, err := g.TakeBest(ctx, ReleaseSearchRequest{MediaID: failed.MediaID, UnitID: failed.UnitID, VersionID: failed.VersionID}, false)
 	switch {
 	case errors.Is(err, core.ErrMediaNotFound), errors.Is(err, core.ErrUnitNotFound),
 		errors.Is(err, core.ErrVersionNotFound), errors.Is(err, core.ErrQualityProfileNotFound):
@@ -379,22 +380,130 @@ func (g *Grabs) RetryJob(ctx context.Context, key string) error {
 }
 
 // TakeBest searches the indexers and takes the release the engine prefers
-// among those it accepts; nil when it accepts none.
-func (g *Grabs) TakeBest(ctx context.Context, request ReleaseSearchRequest) (*core.Grab, error) {
+// among those it accepts; nil when it accepts none. With preferPacks, a
+// release that holds whole seasons comes before one that holds episodes:
+// what a search for a season is after.
+func (g *Grabs) TakeBest(ctx context.Context, request ReleaseSearchRequest, preferPacks bool) (*core.Grab, error) {
 	search, err := g.found.Search(ctx, request)
 	if err != nil {
 		return nil, err
 	}
+
 	// The releases come the one to prefer first, the accepted ones before
 	// the others.
-	if len(search.Releases) == 0 || !search.Releases[0].Decision.Accepted {
+	var best *FoundRelease
+	for i := range search.Releases {
+		found := &search.Releases[i]
+		if !found.Decision.Accepted {
+			break
+		}
+		if best == nil {
+			best = found
+		}
+		if !preferPacks {
+			break
+		}
+		if len(found.Info.Episodes) == 0 {
+			best = found
+
+			break
+		}
+	}
+	if best == nil {
 		return nil, nil //nolint:nilnil // no release and no error: nothing is accepted
 	}
 
-	grab, err := g.take(ctx, search.Releases[0])
+	grab, err := g.take(ctx, *best)
 	if err != nil {
 		return nil, err
 	}
 
 	return &grab, nil
+}
+
+// JobSearchMedia looks for what the media whose identifier is the key is
+// missing (EF-10).
+const JobSearchMedia = "media.search"
+
+// maxSearchTargets bounds what one automatic search of a media looks for:
+// every target is a call to each indexer.
+const maxSearchTargets = 10
+
+// QueueSearch asks for what a media is missing to be looked for, in the
+// background. It returns core.ErrMediaNotFound for an unknown media.
+func (g *Grabs) QueueSearch(ctx context.Context, mediaID int64) error {
+	if _, err := g.media.Media(ctx, mediaID); err != nil {
+		return fmt.Errorf("queue the search of media %d: %w", mediaID, err)
+	}
+	if err := g.queue.EnqueueJob(ctx, JobSearchMedia, strconv.FormatInt(mediaID, 10), g.now()); err != nil {
+		return fmt.Errorf("queue the search of media %d: %w", mediaID, err)
+	}
+
+	return nil
+}
+
+// SearchJob is the handler of JobSearchMedia.
+func (g *Grabs) SearchJob(ctx context.Context, key string) error {
+	mediaID, ok := mediaIDOf(key)
+	if !ok {
+		g.logger.WarnContext(ctx, "search job without a media", "job_key", key)
+
+		return nil
+	}
+
+	_, err := g.SearchMedia(ctx, mediaID)
+	if errors.Is(err, core.ErrMediaNotFound) {
+		// Removed from the library since the job was queued.
+		return nil
+	}
+
+	return err
+}
+
+// SearchMedia looks for what the first version of a media is missing and
+// takes, for each film, season or episode, the best release the engine
+// accepts. What a download is already under way for, or waits to be
+// imported, is left alone. It returns the grabs it made.
+func (g *Grabs) SearchMedia(ctx context.Context, mediaID int64) ([]core.Grab, error) {
+	media, err := g.media.Media(ctx, mediaID)
+	if err != nil {
+		return nil, fmt.Errorf("search media %d: %w", mediaID, err)
+	}
+	if len(media.Versions) == 0 {
+		return nil, nil
+	}
+	version := media.Versions[0]
+
+	grabs, err := g.store.Grabs(ctx, mediaID, 0, false, maxTracked)
+	if err != nil {
+		return nil, fmt.Errorf("search media %d: %w", mediaID, err)
+	}
+	var busy []int64
+	for _, grab := range grabs {
+		if grab.VersionID == version.ID && (grab.Status.Active() || grab.Status.Importable()) {
+			busy = append(busy, grab.UnitID)
+		}
+	}
+
+	var taken []core.Grab
+	for _, target := range media.SearchTargets(version.ID, busy, g.now(), maxSearchTargets) {
+		grab, err := g.TakeBest(ctx, ReleaseSearchRequest{MediaID: mediaID, UnitID: target.UnitID, VersionID: version.ID}, target.Season)
+		switch {
+		case errors.Is(err, core.ErrNoDownloadClient), errors.Is(err, core.ErrQualityProfileNotFound):
+			// Nothing can be taken for this media until that is settled.
+			g.logger.WarnContext(ctx, "automatic search given up", "media_id", mediaID, "error", err)
+
+			return taken, nil
+		case ctx.Err() != nil:
+			return taken, ctx.Err()
+		case err != nil:
+			// One release that cannot be taken does not stop the others.
+			g.logger.WarnContext(ctx, "release not taken", "media_id", mediaID, "unit_id", target.UnitID, "error", err)
+		case grab != nil:
+			g.logger.InfoContext(ctx, "release taken", "media_id", mediaID, "unit_id", target.UnitID, "release", grab.ReleaseName)
+			taken = append(taken, *grab)
+		}
+	}
+
+	return taken, nil
 }

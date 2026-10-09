@@ -332,6 +332,11 @@ export const fr: Messages = {
   'grabs.column.date': 'Prise le',
   'grabs.column.status': 'État',
   'grab.status.sent': 'Confiée au client',
+  'add.search.now': 'Chercher et télécharger dès l’ajout',
+  'search.automatic': 'Recherche automatique',
+  'search.automatic.hint':
+    'Cherche tout ce qui manque à ce titre (suivi, sorti, pas encore détenu) et confie au client la meilleure release acceptée.',
+  'search.automatic.queued': 'Recherche lancée : suivez-la dans Activité.',
   'settings.import.title': 'Import et nommage',
   'settings.import.hint':
     'Quand un téléchargement est terminé, son fichier est rangé dans le dossier racine du titre, sous le nom donné ici. Un fichier remplacé part dans la corbeille du dossier racine (.sorraa-trash), rien n’est supprimé.',
