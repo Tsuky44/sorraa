@@ -494,6 +494,94 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /grabs/{grabId}/fail:
+    parameters:
+      - name: grabId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    post:
+      operationId: failGrab
+      summary: Give up on a grab that is still under way
+      description: |
+        Does what happens when the download client reports a failure: the
+        release goes on the blocklist of its media and another one is
+        looked for. The download itself stays in the client.
+      tags: [releases]
+      responses:
+        "200":
+          description: The grab, now failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Grab"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /blocked-releases:
+    get:
+      operationId: listBlockedReleases
+      summary: List the blocklist
+      description: |
+        The releases that failed for a media and are not taken for it again.
+        A release gets there when its download fails or is given up on.
+      tags: [releases]
+      parameters:
+        - name: mediaId
+          in: query
+          description: Only the blocked releases of this media.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: cursor
+          in: query
+          description: The `nextCursor` of the previous page.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: A page of the blocklist, the latest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BlockedReleasePage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /blocked-releases/{blockedReleaseId}:
+    parameters:
+      - name: blockedReleaseId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    delete:
+      operationId: unblockRelease
+      summary: Take a release off the blocklist
+      tags: [releases]
+      responses:
+        "204":
+          description: The release may be taken again.
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /indexers:
     get:
       operationId: listIndexers
@@ -1420,6 +1508,41 @@ components:
         version:
           type: string
           description: The version the client says it is.
+    BlockedRelease:
+      type: object
+      required: [id, mediaId, mediaTitle, releaseName, blockedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        mediaId:
+          type: integer
+          format: int64
+        mediaTitle:
+          type: string
+        releaseName:
+          type: string
+        indexer:
+          type: string
+          description: The name of the indexer the release came from.
+        reason:
+          type: string
+          description: Why the release was blocked.
+        blockedAt:
+          type: string
+          format: date-time
+    BlockedReleasePage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/BlockedRelease"
+        nextCursor:
+          type: string
+          description: Pass it as `cursor` to get the next page; absent on the last one.
     GrabRequest:
       type: object
       required: [releaseId]
@@ -2058,7 +2181,8 @@ components:
         `wrong_title`: the release is for another title, or its title could
         not be read. `wrong_year`: it is a film of that title from another
         year. `wrong_unit`: it does not hold the wanted film, season or
-        episode.
+        episode. `blocklisted`: it failed for this media before and is on
+        its blocklist.
       enum:
         - quality_not_accepted
         - upgrades_not_allowed
@@ -2070,6 +2194,7 @@ components:
         - wrong_title
         - wrong_year
         - wrong_unit
+        - blocklisted
     LanguageMatch:
       type: string
       description: |
@@ -2228,6 +2353,9 @@ components:
             - download_client_unavailable
             - no_download_client
             - release_expired
+            - grab_not_found
+            - grab_not_active
+            - blocked_release_not_found
             - version_not_found
             - media_exists
             - title_not_found

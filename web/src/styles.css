@@ -941,3 +941,16 @@ dd {
   vertical-align: top;
   white-space: nowrap;
 }
+
+/* The queue of downloads. */
+
+.nowrap {
+  white-space: nowrap;
+}
+
+progress {
+  width: 8rem;
+  max-width: 100%;
+  vertical-align: middle;
+  accent-color: var(--accent);
+}

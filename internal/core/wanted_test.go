@@ -124,3 +124,25 @@ func TestCompareDecisionsOrdersTheBestFirst(t *testing.T) {
 		t.Errorf("sorted = %+v\nwant %+v", got, want)
 	}
 }
+
+func TestDecideRejectsABlockedRelease(t *testing.T) {
+	t.Parallel()
+
+	target := core.Target{Profile: hd(t), Blocked: []string{"The.Matrix.1999.1080p.BluRay.x264-BAD", " Another.Release-GRP "}}
+	release := func(name string) core.ReleaseInfo {
+		return core.ReleaseInfo{Name: name, Source: core.SourceBluray, Resolution: 1080, Revision: 1}
+	}
+
+	// The same name, however it is cased: it failed once, it is not taken
+	// again.
+	blocked := core.Decide(target, release("the.matrix.1999.1080p.bluray.x264-bad"))
+	if want := []core.Rejection{{Reason: core.RejectBlocklisted}}; blocked.Accepted || !reflect.DeepEqual(blocked.Rejections, want) {
+		t.Errorf("Decide(blocked) = %+v, want it rejected as blocklisted", blocked)
+	}
+	if other := core.Decide(target, release("The.Matrix.1999.1080p.BluRay.x264-GOOD")); !other.Accepted {
+		t.Errorf("Decide(another release) = %+v, want it accepted", other)
+	}
+	if unnamed := core.Decide(target, release("")); !unnamed.Accepted {
+		t.Errorf("Decide(a release without name) = %+v, want it accepted: nothing names it in the blocklist", unnamed)
+	}
+}

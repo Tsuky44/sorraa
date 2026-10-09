@@ -41,6 +41,7 @@ type Releases struct {
 	formats  FormatLister
 	media    MediaReader
 	indexers ReleaseSearcher
+	blocked  BlockedNames
 	now      func() time.Time
 
 	// found remembers for a while what searches found (ADR 0015).
@@ -49,8 +50,13 @@ type Releases struct {
 }
 
 // NewReleases wires the release use cases to their ports.
-func NewReleases(profiles ProfileReader, formats FormatLister, media MediaReader, indexers ReleaseSearcher, now func() time.Time) *Releases {
-	return &Releases{profiles: profiles, formats: formats, media: media, indexers: indexers, now: now, found: map[string]foundEntry{}}
+func NewReleases(
+	profiles ProfileReader, formats FormatLister, media MediaReader, indexers ReleaseSearcher, blocked BlockedNames, now func() time.Time,
+) *Releases {
+	return &Releases{
+		profiles: profiles, formats: formats, media: media, indexers: indexers, blocked: blocked, now: now,
+		found: map[string]foundEntry{},
+	}
 }
 
 // EvaluationRequest is a release name to weigh against a quality profile.

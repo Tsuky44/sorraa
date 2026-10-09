@@ -33,6 +33,9 @@ var problems = []struct {
 	{core.ErrDownloadClientNotFound, http.StatusNotFound, apigen.DownloadClientNotFound, "Download client not found"},
 	{core.ErrDownloadClientExists, http.StatusConflict, apigen.DownloadClientExists, "Download client name already used"},
 	{core.ErrNoDownloadClient, http.StatusConflict, apigen.NoDownloadClient, "No download client for this protocol"},
+	{core.ErrGrabNotFound, http.StatusNotFound, apigen.GrabNotFound, "Grab not found"},
+	{core.ErrGrabNotActive, http.StatusConflict, apigen.GrabNotActive, "Grab already ended"},
+	{core.ErrBlockedReleaseNotFound, http.StatusNotFound, apigen.BlockedReleaseNotFound, "Blocked release not found"},
 	{core.ErrReleaseExpired, http.StatusGone, apigen.ReleaseExpired, "Release no longer known"},
 	// What a service sorraa calls did wrong is a bad gateway, said in the
 	// detail; the errors of the connectors carry no address and no secret.

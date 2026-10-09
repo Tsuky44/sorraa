@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -16,11 +17,14 @@ const (
 	MaxGrabPageSize     = 200
 )
 
-// FoundReleases is the port to the releases a search found a while ago.
+// FoundReleases is the port to the releases searches find.
 type FoundReleases interface {
 	// Found returns core.ErrReleaseExpired for a release that is not, or
 	// no longer, known.
 	Found(id string) (FoundRelease, error)
+	// Search asks the indexers and decides on each release, the one to
+	// prefer first.
+	Search(ctx context.Context, request ReleaseSearchRequest) (ReleaseSearch, error)
 }
 
 // TorrentFetcher is the port to what a torrent release is downloaded from.
@@ -48,7 +52,18 @@ type GrabStore interface {
 	// activeOnly keeps those still followed in their download client.
 	Grabs(ctx context.Context, mediaID, beforeID int64, activeOnly bool, limit int) ([]core.Grab, error)
 	UpdateGrabState(ctx context.Context, grab core.Grab) error
+	// Grab returns core.ErrGrabNotFound for an unknown grab.
+	Grab(ctx context.Context, id int64) (core.Grab, error)
+	// BlockRelease puts a release on the blocklist of its media, once.
+	BlockRelease(ctx context.Context, blocked core.BlockedRelease) error
 }
+
+// JobRetryGrab looks for another release after the grab whose identifier
+// is the key failed (EF-23).
+const JobRetryGrab = "grab.retry"
+
+// failedByUser is the message of a grab its user gave up on.
+const failedByUser = "marked as failed by the user"
 
 // The download clients are asked about the grabs under way (EF-23).
 const (
@@ -88,15 +103,17 @@ type Grabs struct {
 	fetcher TorrentFetcher
 	clients DownloadSender
 	store   GrabStore
+	queue   JobQueue
 	now     func() time.Time
 	logger  *slog.Logger
 }
 
 // NewGrabs wires the grab use cases to their ports.
 func NewGrabs(
-	found FoundReleases, fetcher TorrentFetcher, clients DownloadSender, store GrabStore, now func() time.Time, logger *slog.Logger,
+	found FoundReleases, fetcher TorrentFetcher, clients DownloadSender, store GrabStore, queue JobQueue,
+	now func() time.Time, logger *slog.Logger,
 ) *Grabs {
-	return &Grabs{found: found, fetcher: fetcher, clients: clients, store: store, now: now, logger: logger}
+	return &Grabs{found: found, fetcher: fetcher, clients: clients, store: store, queue: queue, now: now, logger: logger}
 }
 
 // Grab takes a release a search found: downloads what it is fetched from,
@@ -110,6 +127,12 @@ func (g *Grabs) Grab(ctx context.Context, releaseID string) (core.Grab, error) {
 	if err != nil {
 		return core.Grab{}, fmt.Errorf("grab release: %w", err)
 	}
+
+	return g.take(ctx, found)
+}
+
+// take hands a found release to a download client and records the grab.
+func (g *Grabs) take(ctx context.Context, found FoundRelease) (core.Grab, error) {
 	release := found.Release
 
 	client, err := g.clients.For(ctx, release.Protocol)
@@ -257,7 +280,116 @@ func (g *Grabs) trackClient(ctx context.Context, clientID int64, grabs []core.Gr
 		if followed.Status != grab.Status {
 			g.logger.InfoContext(ctx, "grab changed", "grab_id", grab.ID, "release", grab.ReleaseName, "status", string(followed.Status))
 		}
+		if followed.Status == core.GrabFailed {
+			if err := g.failed(ctx, followed); err != nil {
+				return err
+			}
+		}
 	}
 
 	return nil
+}
+
+// Fail gives up on a grab that is still under way: its release goes on the
+// blocklist of its media and another one is looked for, as when the
+// download client reports a failure. The download itself stays in the
+// client, for its user to remove.
+func (g *Grabs) Fail(ctx context.Context, id int64) (core.Grab, error) {
+	grab, err := g.store.Grab(ctx, id)
+	if err != nil {
+		return core.Grab{}, fmt.Errorf("fail grab %d: %w", id, err)
+	}
+	if !grab.Status.Active() {
+		return core.Grab{}, fmt.Errorf("fail grab %d: %w: it is %s", id, core.ErrGrabNotActive, grab.Status)
+	}
+
+	grab.Status, grab.Message, grab.Speed, grab.ETA, grab.UpdatedAt = core.GrabFailed, failedByUser, 0, 0, g.now()
+	if err := g.store.UpdateGrabState(ctx, grab); err != nil {
+		return core.Grab{}, fmt.Errorf("fail grab %d: %w", id, err)
+	}
+	if err := g.failed(ctx, grab); err != nil {
+		return core.Grab{}, fmt.Errorf("fail grab %d: %w", id, err)
+	}
+
+	return grab, nil
+}
+
+// failed draws the consequences of a failed grab: its release is not to
+// be taken again for this media (EF-15), and another one is looked for
+// (EF-23).
+func (g *Grabs) failed(ctx context.Context, grab core.Grab) error {
+	now := g.now()
+	err := g.store.BlockRelease(ctx, grab.Blocked(now))
+	if errors.Is(err, core.ErrMediaNotFound) {
+		// The media left the library meanwhile: nothing to look for.
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("block release of grab %d: %w", grab.ID, err)
+	}
+	if err := g.queue.EnqueueJob(ctx, JobRetryGrab, strconv.FormatInt(grab.ID, 10), now); err != nil {
+		return fmt.Errorf("queue the retry of grab %d: %w", grab.ID, err)
+	}
+
+	return nil
+}
+
+// RetryJob is the handler of JobRetryGrab: it searches again what the
+// failed grab was for and takes the best release that is accepted. The
+// failed release, on the blocklist, is not among them.
+func (g *Grabs) RetryJob(ctx context.Context, key string) error {
+	grabID, ok := mediaIDOf(key)
+	if !ok {
+		g.logger.WarnContext(ctx, "retry job without a grab", "job_key", key)
+
+		return nil
+	}
+	failed, err := g.store.Grab(ctx, grabID)
+	if errors.Is(err, core.ErrGrabNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("retry grab %d: %w", grabID, err)
+	}
+
+	taken, err := g.TakeBest(ctx, ReleaseSearchRequest{MediaID: failed.MediaID, UnitID: failed.UnitID, VersionID: failed.VersionID})
+	switch {
+	case errors.Is(err, core.ErrMediaNotFound), errors.Is(err, core.ErrUnitNotFound),
+		errors.Is(err, core.ErrVersionNotFound), errors.Is(err, core.ErrQualityProfileNotFound):
+		// What the grab was for is gone: nothing to try again.
+		return nil
+	case errors.Is(err, core.ErrNoDownloadClient):
+		g.logger.WarnContext(ctx, "no download client to try again with", "grab_id", grabID)
+
+		return nil
+	case err != nil:
+		return fmt.Errorf("retry grab %d: %w", grabID, err)
+	case taken == nil:
+		g.logger.InfoContext(ctx, "no other release to take", "grab_id", grabID, "release", failed.ReleaseName)
+	default:
+		g.logger.InfoContext(ctx, "another release taken", "grab_id", grabID, "failed", failed.ReleaseName, "release", taken.ReleaseName)
+	}
+
+	return nil
+}
+
+// TakeBest searches the indexers and takes the release the engine prefers
+// among those it accepts; nil when it accepts none.
+func (g *Grabs) TakeBest(ctx context.Context, request ReleaseSearchRequest) (*core.Grab, error) {
+	search, err := g.found.Search(ctx, request)
+	if err != nil {
+		return nil, err
+	}
+	// The releases come the one to prefer first, the accepted ones before
+	// the others.
+	if len(search.Releases) == 0 || !search.Releases[0].Decision.Accepted {
+		return nil, nil //nolint:nilnil // no release and no error: nothing is accepted
+	}
+
+	grab, err := g.take(ctx, search.Releases[0])
+	if err != nil {
+		return nil, err
+	}
+
+	return &grab, nil
 }

@@ -70,6 +70,13 @@ var (
 	// ErrReleaseExpired reports a found release that is no longer known:
 	// the search has to be made again.
 	ErrReleaseExpired = errors.New("release no longer known: search again")
+	// ErrGrabNotFound reports a grab that does not exist.
+	ErrGrabNotFound = errors.New("grab not found")
+	// ErrGrabNotActive reports a grab that already came to its end.
+	ErrGrabNotActive = errors.New("grab already ended")
+	// ErrBlockedReleaseNotFound reports a release that is not on the
+	// blocklist.
+	ErrBlockedReleaseNotFound = errors.New("blocked release not found")
 	// ErrVersionNotFound reports a version that its media does not have.
 	ErrVersionNotFound = errors.New("version not found")
 	// ErrQualityProfileExists reports a name another quality profile has.

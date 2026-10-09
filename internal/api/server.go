@@ -62,6 +62,7 @@ type Services struct {
 	Indexers        Indexers
 	DownloadClients DownloadClients
 	Grabs           Grabs
+	Blocklist       Blocklist
 }
 
 type server struct {

@@ -115,10 +115,11 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 
 	indexerClient := newznab.New(nil)
 	indexers := app.NewIndexers(db, indexerClient, secrets, time.Now, logger)
-	releases := app.NewReleases(db, db, library, indexers, time.Now)
+	releases := app.NewReleases(db, db, library, indexers, db, time.Now)
 	downloadClients := app.NewDownloadClients(db, qbittorrent.New(nil), secrets)
-	grabs := app.NewGrabs(releases, indexerClient, downloadClients, db, time.Now, logger)
+	grabs := app.NewGrabs(releases, indexerClient, downloadClients, db, db, time.Now, logger)
 	runner.Every(app.JobTrackDownloads, app.TrackInterval, grabs.TrackJob)
+	runner.Handle(app.JobRetryGrab, grabs.RetryJob)
 	services := api.Services{
 		Library:     library,
 		Refresher:   refresher,
@@ -131,6 +132,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Indexers:        indexers,
 		DownloadClients: downloadClients,
 		Grabs:           grabs,
+		Blocklist:       app.NewBlocklist(db),
 	}
 
 	mux := http.NewServeMux()

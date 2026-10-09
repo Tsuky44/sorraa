@@ -74,7 +74,7 @@ func newSearchAt(t *testing.T, searcher *fakeSearcher, now func() time.Time) *ap
 		3: {ID: 3, Kind: core.MediaKindMovie, Title: "No Profile", Versions: []core.Version{{ID: 300, Name: "Standard"}}},
 	}
 
-	return app.NewReleases(db, db, library, searcher, now)
+	return app.NewReleases(db, db, library, searcher, db, now)
 }
 
 func TestSearchDecidesOnWhatIndexersOffer(t *testing.T) {
@@ -225,5 +225,46 @@ func TestAFoundReleaseIsKnownForHalfAnHour(t *testing.T) {
 	}
 	if _, err := releases.Found("never-given"); !errors.Is(err, core.ErrReleaseExpired) {
 		t.Errorf("Found(unknown) error = %v, want %v", err, core.ErrReleaseExpired)
+	}
+}
+
+func TestASearchRejectsWhatIsOnTheBlocklist(t *testing.T) {
+	t.Parallel()
+	searcher := &fakeSearcher{results: []app.IndexerResult{{Indexer: core.Indexer{ID: 1, Name: "Tracker"}, Releases: []core.Release{
+		{IndexerID: 1, Name: "No.Profile.1080p.BluRay.x264-BAD"},
+	}}}}
+	ctx := context.Background()
+
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "sorraa.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	})
+	film, err := core.NewMedia(core.TitleMetadata{Kind: core.MediaKindMovie, TMDBID: 1, Title: "No Profile"}, time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	media, err := db.CreateMedia(ctx, film)
+	if err != nil {
+		t.Fatal(err)
+	}
+	media.Versions[0].EffectiveQualityProfileID = 1
+	releases := app.NewReleases(db, db, fakeLibrary{media.ID: media}, searcher, db, time.Now)
+
+	before, err := releases.Search(ctx, app.ReleaseSearchRequest{MediaID: media.ID})
+	if err != nil || len(before.Releases) != 1 || !before.Releases[0].Decision.Accepted {
+		t.Fatalf("Search() before the block = %+v, %v; want the release accepted", before.Releases, err)
+	}
+	if err := db.BlockRelease(ctx, core.BlockedRelease{MediaID: media.ID, ReleaseName: "no.profile.1080p.bluray.x264-bad", BlockedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	after, err := releases.Search(ctx, app.ReleaseSearchRequest{MediaID: media.ID})
+	if err != nil || len(after.Releases) != 1 || after.Releases[0].Decision.Accepted ||
+		after.Releases[0].Decision.Rejections[0].Reason != core.RejectBlocklisted {
+		t.Errorf("Search() after the block = %+v, %v; want the release rejected as blocklisted", after.Releases, err)
 	}
 }

@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 
-import { type Grab, listGrabs } from '../api/client'
+import { type Grab, failGrab, listBlockedReleases, listGrabs, unblockRelease } from '../api/client'
 import { fill } from '../decision'
 import { formatDateTime, t } from '../i18n'
 import { Page } from '../layout/Layout'
@@ -19,7 +19,16 @@ export function ActivityPage() {
     refetchInterval: QUEUE_REFRESH,
   })
   const history = useQuery({ queryKey: ['grabs', 'history'], queryFn: () => listGrabs({}), refetchInterval: QUEUE_REFRESH * 6 })
-  const failure = queue.error ?? history.error
+  const queryClient = useQueryClient()
+  const blocklist = useQuery({ queryKey: BLOCKLIST, queryFn: listBlockedReleases, refetchInterval: QUEUE_REFRESH * 6 })
+  // A grab given up on leaves the queue for the ended ones, and its release joins the blocklist.
+  const giveUp = useMutation({
+    mutationFn: failGrab,
+    onSuccess: () =>
+      Promise.all([queryClient.invalidateQueries({ queryKey: ['grabs'] }), queryClient.invalidateQueries({ queryKey: BLOCKLIST })]),
+  })
+  const unblock = useMutation({ mutationFn: unblockRelease, onSuccess: () => queryClient.invalidateQueries({ queryKey: BLOCKLIST }) })
+  const failure = queue.error ?? history.error ?? blocklist.error ?? giveUp.error ?? unblock.error
   const ended = history.data?.filter(grab => !ACTIVE.has(grab.status)) ?? []
 
   return (
@@ -40,6 +49,9 @@ export function ActivityPage() {
                   <th scope="col">{t('activity.column.progress')}</th>
                   <th scope="col">{t('activity.column.left')}</th>
                   <th scope="col">{t('grabs.column.client')}</th>
+                  <th scope="col" className="narrow">
+                    <span className="visually-hidden">{t('activity.giveup')}</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -49,7 +61,7 @@ export function ActivityPage() {
                     <td>
                       <GrabStatus grab={grab} />
                     </td>
-                    <td>
+                    <td className="nowrap">
                       <progress max={1} value={grab.progress} aria-label={`${grab.releaseName} : ${percent(grab.progress)}`} />{' '}
                       {percent(grab.progress)}
                     </td>
@@ -65,6 +77,18 @@ export function ActivityPage() {
                       )}
                     </td>
                     <td>{grab.downloadClient}</td>
+                    <td className="narrow">
+                      <button
+                        type="button"
+                        className="quiet"
+                        disabled={giveUp.isPending}
+                        title={t('activity.giveup.hint')}
+                        aria-label={`${t('activity.giveup')} : ${grab.releaseName}`}
+                        onClick={() => giveUp.mutate(grab.id)}
+                      >
+                        {t('activity.giveup')}
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -104,9 +128,58 @@ export function ActivityPage() {
           </div>
         )}
       </section>
+      <section aria-labelledby="blocklist-title">
+        <h2 id="blocklist-title">{t('activity.blocklist')}</h2>
+        <p className="meta">{t('activity.blocklist.hint')}</p>
+        {blocklist.data?.length === 0 && <p className="empty">{t('activity.blocklist.none')}</p>}
+        {blocklist.data !== undefined && blocklist.data.length > 0 && (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{t('grabs.column.release')}</th>
+                  <th scope="col">{t('activity.blocklist.reason')}</th>
+                  <th scope="col">{t('activity.blocklist.date')}</th>
+                  <th scope="col" className="narrow">
+                    <span className="visually-hidden">{t('settings.folders.remove')}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {blocklist.data.map(blocked => (
+                  <tr key={blocked.id}>
+                    <th scope="row" className="path">
+                      {blocked.releaseName}
+                      <br />
+                      <Link to={`/media/${blocked.mediaId}`} className="meta">
+                        {blocked.mediaTitle}
+                      </Link>
+                    </th>
+                    <td>{blocked.reason ?? ''}</td>
+                    <td>{formatDateTime(blocked.blockedAt)}</td>
+                    <td className="narrow">
+                      <button
+                        type="button"
+                        className="quiet"
+                        disabled={unblock.isPending}
+                        aria-label={`${t('settings.folders.remove')} : ${blocked.releaseName}`}
+                        onClick={() => unblock.mutate(blocked.id)}
+                      >
+                        {t('settings.folders.remove')}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </Page>
   )
 }
+
+const BLOCKLIST = ['blocked-releases'] as const
 
 const ACTIVE: ReadonlySet<Grab['status']> = new Set(['sent', 'queued', 'downloading', 'paused', 'stalled'])
 

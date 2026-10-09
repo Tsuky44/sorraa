@@ -340,3 +340,34 @@ type Grab struct {
 	// when it never was.
 	UpdatedAt time.Time
 }
+
+// BlockedRelease is a release that is not to be taken again for a media:
+// it failed once (EF-15).
+type BlockedRelease struct {
+	ID      int64
+	MediaID int64
+	// MediaTitle is the title of the media, for whoever lists the
+	// blocklist.
+	MediaTitle  string
+	ReleaseName string
+	// Indexer is the name of the indexer the release came from.
+	Indexer string
+	// DownloadID is what the download client knew the release by.
+	DownloadID string
+	// Reason says why the release was blocked.
+	Reason    string
+	BlockedAt time.Time
+}
+
+// Blocked returns what puts the release of a failed grab on the blocklist
+// of its media.
+func (g Grab) Blocked(now time.Time) BlockedRelease {
+	return BlockedRelease{
+		MediaID:     g.MediaID,
+		ReleaseName: g.ReleaseName,
+		Indexer:     g.Indexer,
+		DownloadID:  g.DownloadID,
+		Reason:      g.Message,
+		BlockedAt:   now,
+	}
+}

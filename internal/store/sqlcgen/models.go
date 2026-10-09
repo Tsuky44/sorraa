@@ -8,6 +8,16 @@ import (
 	"database/sql"
 )
 
+type BlockedRelease struct {
+	ID          int64
+	MediaID     int64
+	ReleaseName string
+	IndexerName string
+	DownloadID  string
+	Reason      string
+	BlockedAt   int64
+}
+
 type CustomFormat struct {
 	ID   int64
 	Name string

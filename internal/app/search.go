@@ -34,6 +34,11 @@ type MediaReader interface {
 	Media(ctx context.Context, id int64) (core.Media, error)
 }
 
+// BlockedNames is the port to the blocklist of a media (EF-15).
+type BlockedNames interface {
+	BlockedReleaseNames(ctx context.Context, mediaID int64) ([]string, error)
+}
+
 // ReleaseSearcher is the port to the indexers.
 type ReleaseSearcher interface {
 	Search(ctx context.Context, query core.ReleaseQuery) ([]IndexerResult, error)
@@ -106,6 +111,11 @@ func (r *Releases) Search(ctx context.Context, request ReleaseSearchRequest) (Re
 		return ReleaseSearch{}, fmt.Errorf("search releases for media %d: custom formats: %w", media.ID, err)
 	}
 
+	blocked, err := r.blocked.BlockedReleaseNames(ctx, media.ID)
+	if err != nil {
+		return ReleaseSearch{}, fmt.Errorf("search releases for media %d: blocklist: %w", media.ID, err)
+	}
+
 	query := core.ReleaseQuery{Kind: media.Kind, Text: core.SearchText(media.Title), Season: wanted.Season, Episode: wanted.Episode}
 	if media.Kind == core.MediaKindMovie && media.Year != 0 {
 		// Without the year, the remakes and the sequels come first.
@@ -117,7 +127,7 @@ func (r *Releases) Search(ctx context.Context, request ReleaseSearchRequest) (Re
 	}
 
 	// Nothing is held yet: files arrive with the import (EF-30).
-	target := core.Target{Profile: profile, Formats: formats, OriginalLanguage: media.OriginalLanguage, Wanted: &wanted}
+	target := core.Target{Profile: profile, Formats: formats, OriginalLanguage: media.OriginalLanguage, Wanted: &wanted, Blocked: blocked}
 	search := ReleaseSearch{Query: query, Indexers: answers, Releases: []FoundRelease{}}
 	for _, answer := range answers {
 		for _, release := range answer.Releases {

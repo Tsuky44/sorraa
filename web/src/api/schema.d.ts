@@ -261,6 +261,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/grabs/{grabId}/fail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                grabId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give up on a grab that is still under way
+         * @description Does what happens when the download client reports a failure: the
+         *     release goes on the blocklist of its media and another one is
+         *     looked for. The download itself stays in the client.
+         */
+        post: operations["failGrab"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/blocked-releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the blocklist
+         * @description The releases that failed for a media and are not taken for it again.
+         *     A release gets there when its download fails or is given up on.
+         */
+        get: operations["listBlockedReleases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/blocked-releases/{blockedReleaseId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                blockedReleaseId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take a release off the blocklist */
+        delete: operations["unblockRelease"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/indexers": {
         parameters: {
             query?: never;
@@ -817,6 +881,25 @@ export interface components {
             /** @description The version the client says it is. */
             version?: string;
         };
+        BlockedRelease: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            mediaId: number;
+            mediaTitle: string;
+            releaseName: string;
+            /** @description The name of the indexer the release came from. */
+            indexer?: string;
+            /** @description Why the release was blocked. */
+            reason?: string;
+            /** Format: date-time */
+            blockedAt: string;
+        };
+        BlockedReleasePage: {
+            items: components["schemas"]["BlockedRelease"][];
+            /** @description Pass it as `cursor` to get the next page; absent on the last one. */
+            nextCursor?: string;
+        };
         GrabRequest: {
             /** @description The `id` of a release found by a search. */
             releaseId: string;
@@ -1195,10 +1278,11 @@ export interface components {
          *     `wrong_title`: the release is for another title, or its title could
          *     not be read. `wrong_year`: it is a film of that title from another
          *     year. `wrong_unit`: it does not hold the wanted film, season or
-         *     episode.
+         *     episode. `blocklisted`: it failed for this media before and is on
+         *     its blocklist.
          * @enum {string}
          */
-        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "language_required" | "format_score_too_low" | "wrong_title" | "wrong_year" | "wrong_unit";
+        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "language_required" | "format_score_too_low" | "wrong_title" | "wrong_year" | "wrong_unit" | "blocklisted";
         /**
          * @description `wanted`: the release is in a language the profile wants, or has
          *     several audio tracks. `other`: it is in another language, or states
@@ -1276,7 +1360,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "version_not_found" | "media_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "version_not_found" | "media_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
         };
     };
     responses: {
@@ -1773,6 +1857,81 @@ export interface operations {
             409: components["responses"]["Problem"];
             410: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    failGrab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                grabId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The grab, now failed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Grab"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listBlockedReleases: {
+        parameters: {
+            query?: {
+                /** @description Only the blocked releases of this media. */
+                mediaId?: number;
+                /** @description The `nextCursor` of the previous page. */
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the blocklist, the latest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockedReleasePage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    unblockRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                blockedReleaseId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The release may be taken again. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

@@ -195,35 +195,38 @@ func (s *Store) Grabs(ctx context.Context, mediaID, beforeID int64, activeOnly b
 
 	grabs := make([]core.Grab, 0, len(rows))
 	for _, row := range rows {
-		grab := row.Grab
-		grabs = append(grabs, core.Grab{
-			ID:               grab.ID,
-			MediaID:          grab.MediaID,
-			MediaTitle:       row.MediaTitle,
-			UnitID:           grab.UnitID.Int64,
-			VersionID:        grab.VersionID,
-			IndexerID:        grab.IndexerID,
-			Indexer:          grab.IndexerName,
-			DownloadClientID: grab.DownloadClientID,
-			DownloadClient:   grab.DownloadClientName,
-			ReleaseName:      grab.ReleaseName,
-			GUID:             grab.Guid,
-			Protocol:         core.DownloadProtocol(grab.Protocol),
-			Size:             grab.Size,
-			DownloadID:       grab.DownloadID,
-			Status:           core.GrabStatus(grab.Status),
-			GrabbedAt:        time.Unix(grab.GrabbedAt, 0).UTC(),
-			Progress:         grab.Progress,
-			Left:             grab.LeftBytes,
-			Speed:            grab.Speed,
-			ETA:              time.Duration(grab.EtaSeconds) * time.Second,
-			DownloadPath:     grab.DownloadPath,
-			Message:          grab.Message,
-			UpdatedAt:        timeOrZero(grab.UpdatedAt),
-		})
+		grabs = append(grabs, toGrab(row.Grab, row.MediaTitle))
 	}
 
 	return grabs, nil
+}
+
+func toGrab(grab sqlcgen.Grab, mediaTitle string) core.Grab {
+	return core.Grab{
+		ID:               grab.ID,
+		MediaID:          grab.MediaID,
+		MediaTitle:       mediaTitle,
+		UnitID:           grab.UnitID.Int64,
+		VersionID:        grab.VersionID,
+		IndexerID:        grab.IndexerID,
+		Indexer:          grab.IndexerName,
+		DownloadClientID: grab.DownloadClientID,
+		DownloadClient:   grab.DownloadClientName,
+		ReleaseName:      grab.ReleaseName,
+		GUID:             grab.Guid,
+		Protocol:         core.DownloadProtocol(grab.Protocol),
+		Size:             grab.Size,
+		DownloadID:       grab.DownloadID,
+		Status:           core.GrabStatus(grab.Status),
+		GrabbedAt:        time.Unix(grab.GrabbedAt, 0).UTC(),
+		Progress:         grab.Progress,
+		Left:             grab.LeftBytes,
+		Speed:            grab.Speed,
+		ETA:              time.Duration(grab.EtaSeconds) * time.Second,
+		DownloadPath:     grab.DownloadPath,
+		Message:          grab.Message,
+		UpdatedAt:        timeOrZero(grab.UpdatedAt),
+	}
 }
 
 // UpdateGrabState records what the download client says of a grab. A grab

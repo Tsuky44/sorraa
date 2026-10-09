@@ -24,6 +24,77 @@ type DownloadClients interface {
 type Grabs interface {
 	Grab(ctx context.Context, releaseID string) (core.Grab, error)
 	List(ctx context.Context, query app.GrabQuery) (app.GrabPage, error)
+	Fail(ctx context.Context, id int64) (core.Grab, error)
+}
+
+// Blocklist is the port to the blocklist use cases.
+type Blocklist interface {
+	List(ctx context.Context, mediaID, beforeID int64, limit int) (app.BlocklistPage, error)
+	Remove(ctx context.Context, id int64) error
+}
+
+func (s *server) FailGrab(ctx context.Context, request apigen.FailGrabRequestObject) (apigen.FailGrabResponseObject, error) {
+	grab, err := s.Grabs.Fail(ctx, request.GrabId)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.FailGrab200JSONResponse(toGrab(grab)), nil
+}
+
+func (s *server) ListBlockedReleases(ctx context.Context, request apigen.ListBlockedReleasesRequestObject) (apigen.ListBlockedReleasesResponseObject, error) {
+	beforeID, err := decodeCursor(request.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	var (
+		mediaID int64
+		limit   int
+	)
+	if request.Params.MediaId != nil {
+		mediaID = *request.Params.MediaId
+		if mediaID <= 0 {
+			return nil, fmt.Errorf("%w: mediaId must be at least 1", core.ErrInvalid)
+		}
+	}
+	if request.Params.Limit != nil {
+		limit = *request.Params.Limit
+		if limit == 0 {
+			return nil, fmt.Errorf("%w: limit must be at least 1", core.ErrInvalid)
+		}
+	}
+
+	page, err := s.Blocklist.List(ctx, mediaID, beforeID, limit)
+	if err != nil {
+		return nil, err
+	}
+
+	response := apigen.ListBlockedReleases200JSONResponse{Items: make([]apigen.BlockedRelease, 0, len(page.Items))}
+	for _, blocked := range page.Items {
+		response.Items = append(response.Items, apigen.BlockedRelease{
+			Id:          blocked.ID,
+			MediaId:     blocked.MediaID,
+			MediaTitle:  blocked.MediaTitle,
+			ReleaseName: blocked.ReleaseName,
+			Indexer:     optional(blocked.Indexer),
+			Reason:      optional(blocked.Reason),
+			BlockedAt:   blocked.BlockedAt,
+		})
+	}
+	if page.NextBeforeID != 0 {
+		cursor := encodeCursor(page.NextBeforeID)
+		response.NextCursor = &cursor
+	}
+
+	return response, nil
+}
+
+func (s *server) UnblockRelease(ctx context.Context, request apigen.UnblockReleaseRequestObject) (apigen.UnblockReleaseResponseObject, error) {
+	if err := s.Blocklist.Remove(ctx, request.BlockedReleaseId); err != nil {
+		return nil, err
+	}
+
+	return apigen.UnblockRelease204Response{}, nil
 }
 
 func (s *server) ListDownloadClients(ctx context.Context, _ apigen.ListDownloadClientsRequestObject) (apigen.ListDownloadClientsResponseObject, error) {

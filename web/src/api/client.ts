@@ -2,6 +2,7 @@ import createClient from 'openapi-fetch'
 
 import type { components, paths } from './schema'
 
+export type BlockedRelease = components['schemas']['BlockedRelease']
 export type Condition = components['schemas']['Condition']
 export type CustomFormat = components['schemas']['CustomFormat']
 export type CustomFormatDraft = components['schemas']['CustomFormatDraft']
@@ -348,4 +349,25 @@ export async function listGrabs(filter: { mediaId?: number; active?: boolean }):
   if (error) throw new ApiError(error)
 
   return data.items
+}
+
+/** Gives up on a grab still under way: its release is blocked and another one is looked for. */
+export async function failGrab(grabId: number): Promise<Grab> {
+  const { data, error } = await api.POST('/grabs/{grabId}/fail', { params: { path: { grabId } } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** The latest releases put on the blocklist. */
+export async function listBlockedReleases(): Promise<BlockedRelease[]> {
+  const { data, error } = await api.GET('/blocked-releases', { params: { query: { limit: 100 } } })
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+export async function unblockRelease(blockedReleaseId: number): Promise<void> {
+  const { error } = await api.DELETE('/blocked-releases/{blockedReleaseId}', { params: { path: { blockedReleaseId } } })
+  if (error) throw new ApiError(error)
 }

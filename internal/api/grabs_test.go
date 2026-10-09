@@ -249,6 +249,44 @@ func TestGrabARelease(t *testing.T) {
 		t.Errorf("GET grabs of another media = %v, want none", none)
 	}
 
+	// Giving up on the first grab puts its release on the blocklist: the
+	// next search rejects it, until it is taken off.
+	resp, failed := call(t, srv, http.MethodPost, "/api/v1/grabs/1/fail", "")
+	if resp.StatusCode != http.StatusOK || failed["status"] != "failed" || failed["message"] == nil {
+		t.Fatalf("fail grab: status %d, body %v; want the grab failed, with why", resp.StatusCode, failed)
+	}
+	if resp, problem := call(t, srv, http.MethodPost, "/api/v1/grabs/1/fail", ""); resp.StatusCode != http.StatusConflict || problem["code"] != "grab_not_active" {
+		t.Errorf("fail grab again: status %d, body %v; want 409 grab_not_active", resp.StatusCode, problem)
+	}
+	_, blocklist := call(t, srv, http.MethodGet, "/api/v1/blocked-releases?mediaId=1", "")
+	wantBlocked := []any{map[string]any{
+		"id": 1.0, "mediaId": 1.0, "mediaTitle": "The Matrix", "releaseName": "The.Matrix.1999.1080p.BluRay.x264-FILE",
+		"indexer": "Tracker", "reason": "marked as failed by the user", "blockedAt": "2026-10-09T10:00:00Z",
+	}}
+	if !reflect.DeepEqual(blocklist["items"], wantBlocked) {
+		t.Errorf("GET blocklist = %v\nwant %v", blocklist["items"], wantBlocked)
+	}
+	rejections := func() []string {
+		_, search := call(t, srv, http.MethodPost, "/api/v1/media/1/release-searches", "")
+		for _, item := range search["releases"].([]any) {
+			if found, _ := item.(map[string]any); strings.HasSuffix(found["name"].(string), "-FILE") {
+				return reasons(found)
+			}
+		}
+		t.Fatal("the release is no longer offered")
+
+		return nil
+	}
+	if got := rejections(); len(got) != 1 || got[0] != "blocklisted" {
+		t.Errorf("the blocked release is rejected for %v, want blocklisted", got)
+	}
+	if code := status(t, srv, http.MethodDelete, "/api/v1/blocked-releases/1"); code != http.StatusNoContent {
+		t.Errorf("DELETE blocked release: status %d, want 204", code)
+	}
+	if got := rejections(); len(got) != 0 {
+		t.Errorf("once off the blocklist the release is rejected for %v, want it accepted", got)
+	}
+
 	// No answer ever shows the password or the passkey.
 	_, clients := call(t, srv, http.MethodGet, "/api/v1/download-clients", "")
 	raw, err := json.Marshal([]any{clients, list, next, grab})
@@ -297,6 +335,9 @@ func TestDownloadClientProblems(t *testing.T) {
 		{"an unknown client to replace", http.MethodPut, "/download-clients/42", `{"name":"X","kind":"qbittorrent","url":"http://x.example"}`, http.StatusNotFound, "download_client_not_found"},
 		{"an unknown client to test", http.MethodPost, "/download-clients/42/test", "", http.StatusNotFound, "download_client_not_found"},
 		{"an unknown client to remove", http.MethodDelete, "/download-clients/42", "", http.StatusNotFound, "download_client_not_found"},
+		{"an unknown grab to fail", http.MethodPost, "/grabs/42/fail", "", http.StatusNotFound, "grab_not_found"},
+		{"an unknown blocked release", http.MethodDelete, "/blocked-releases/42", "", http.StatusNotFound, "blocked_release_not_found"},
+		{"a page of the blocklist too large", http.MethodGet, "/blocked-releases?limit=500", "", http.StatusBadRequest, "invalid_request"},
 		{"a grab without release", http.MethodPost, "/grabs", `{"releaseId":""}`, http.StatusBadRequest, "invalid_request"},
 		{"a page of grabs too large", http.MethodGet, "/grabs?limit=500", "", http.StatusBadRequest, "invalid_request"},
 		{"a cursor that is not one", http.MethodGet, "/grabs?cursor=!!", "", http.StatusBadRequest, "invalid_request"},

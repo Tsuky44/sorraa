@@ -1,5 +1,7 @@
 package core
 
+import "strings"
+
 // ReleaseInfo is what is known of a release from its name: the facts the
 // decision is made on.
 type ReleaseInfo struct {
@@ -67,6 +69,9 @@ type Target struct {
 	// Wanted is what the release is looked for, or nil when the release is
 	// known to be for the right title and unit.
 	Wanted *Wanted
+	// Blocked lists the names of the releases that failed for this media
+	// and are not to be taken again (EF-15).
+	Blocked []string
 }
 
 // FormatMatch is a custom format a release has, with the score the profile
@@ -129,6 +134,9 @@ const (
 	// RejectWrongUnit: the release does not hold the wanted film, season
 	// or episode.
 	RejectWrongUnit RejectionReason = "wrong_unit"
+	// RejectBlocklisted: the release failed for this media before and is
+	// on its blocklist.
+	RejectBlocklisted RejectionReason = "blocklisted"
 )
 
 // Rejection is one reason a release is not taken, with the facts behind it.
@@ -206,6 +214,15 @@ func Decide(target Target, release ReleaseInfo) Decision {
 	}
 	if target.Wanted != nil {
 		decision.Rejections = target.Wanted.rejections(release)
+	}
+	if name := strings.TrimSpace(release.Name); name != "" {
+		for _, blocked := range target.Blocked {
+			if strings.EqualFold(strings.TrimSpace(blocked), name) {
+				reject(Rejection{Reason: RejectBlocklisted})
+
+				break
+			}
+		}
 	}
 
 	accepted := profile.Accepts(quality)

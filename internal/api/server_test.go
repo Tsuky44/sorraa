@@ -113,7 +113,7 @@ func newAPIWithSource(t *testing.T) (*httptest.Server, metadata) {
 	folders := app.NewRootFolders(db, fileops.Dirs{})
 	library := app.NewLibrary(source, db, folders, db, clock)
 	indexers := app.NewIndexers(db, newznab.New(nil), testSecrets(t), clock, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	releases := app.NewReleases(db, db, library, indexers, clock)
+	releases := app.NewReleases(db, db, library, indexers, db, clock)
 	downloadClients := app.NewDownloadClients(db, qbittorrent.New(nil), testSecrets(t))
 	services := api.Services{
 		Library:     library,
@@ -126,7 +126,8 @@ func newAPIWithSource(t *testing.T) (*httptest.Server, metadata) {
 		CustomFormats:   app.NewCustomFormats(db),
 		Indexers:        indexers,
 		DownloadClients: downloadClients,
-		Grabs:           app.NewGrabs(releases, newznab.New(nil), downloadClients, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
+		Grabs:           app.NewGrabs(releases, newznab.New(nil), downloadClients, db, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
+		Blocklist:       app.NewBlocklist(db),
 	}
 
 	srv := httptest.NewServer(api.NewHandler(services, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))
