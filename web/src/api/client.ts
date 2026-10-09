@@ -15,6 +15,7 @@ export type QualityProfileDraft = components['schemas']['QualityProfileDraft']
 export type RootFolder = components['schemas']['RootFolder']
 export type Title = components['schemas']['Title']
 export type Unit = components['schemas']['Unit']
+export type Version = components['schemas']['Version']
 
 /** The typed client of the sorraa API; its types come from the contract. */
 export const api = createClient<paths>({ baseUrl: '/api/v1' })
@@ -166,4 +167,26 @@ export async function replaceQualityProfile(change: {
 export async function removeQualityProfile(qualityProfileId: number): Promise<void> {
   const { error } = await api.DELETE('/quality-profiles/{qualityProfileId}', { params: { path: { qualityProfileId } } })
   if (error) throw new ApiError(error)
+}
+
+/**
+ * Gives a version of a media a quality profile of its own or, without one,
+ * lets it follow the default of its kind again. Answers the whole media.
+ */
+export async function setVersionQualityProfile(change: {
+  mediaId: number
+  versionId: number
+  qualityProfileId?: number
+}): Promise<Media> {
+  const params = { path: { mediaId: change.mediaId, versionId: change.versionId } }
+  const { data, error } =
+    change.qualityProfileId === undefined
+      ? await api.DELETE('/media/{mediaId}/versions/{versionId}/quality-profile', { params })
+      : await api.PUT('/media/{mediaId}/versions/{versionId}/quality-profile', {
+          params,
+          body: { qualityProfileId: change.qualityProfileId },
+        })
+  if (error) throw new ApiError(error)
+
+  return data
 }

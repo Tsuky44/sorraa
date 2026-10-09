@@ -96,8 +96,8 @@ func newAPIWithSource(t *testing.T) (*httptest.Server, metadata) {
 	clock := func() time.Time { return time.Date(2026, 10, 9, 10, 0, 0, 0, time.UTC) }
 	folders := app.NewRootFolders(db, fileops.Dirs{})
 	services := api.Services{
-		Library:     app.NewLibrary(source, db, folders, clock),
-		Refresher:   app.NewRefresher(source, db, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
+		Library:     app.NewLibrary(source, db, folders, db, clock),
+		Refresher:   app.NewRefresher(source, db, db, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		RootFolders: folders,
 		Posters:     posters{},
 

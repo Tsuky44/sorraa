@@ -353,7 +353,18 @@ button.quiet {
 }
 
 .version {
-  display: block;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+}
+
+.version + .version {
+  margin-top: 0.4rem;
+}
+
+.version select {
+  padding: 0.2rem 0.5rem;
 }
 
 section > .search {

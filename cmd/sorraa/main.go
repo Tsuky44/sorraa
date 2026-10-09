@@ -87,13 +87,13 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	}
 	metadata := tmdb.New(tmdb.Config{Token: cfg.tmdbToken}, nil)
 	rootFolders := app.NewRootFolders(db, fileops.Dirs{})
-	library := app.NewLibrary(metadata, db, rootFolders, time.Now)
+	library := app.NewLibrary(metadata, db, rootFolders, db, time.Now)
 
 	posterCache, err := fileops.NewCache(filepath.Join(cfg.dataDir, "cache", "posters"))
 	if err != nil {
 		return err
 	}
-	refresher := app.NewRefresher(metadata, db, db, time.Now, logger)
+	refresher := app.NewRefresher(metadata, db, db, db, time.Now, logger)
 	runner := jobs.New(db, time.Now, logger)
 	runner.Handle(app.JobRefreshMedia, refresher.RefreshJob)
 	if cfg.tmdbToken != "" {

@@ -92,12 +92,14 @@ const (
 	MetadataUnavailable    ProblemCode = "metadata_unavailable"
 	PosterNotFound         ProblemCode = "poster_not_found"
 	QualityProfileExists   ProblemCode = "quality_profile_exists"
+	QualityProfileInUse    ProblemCode = "quality_profile_in_use"
 	QualityProfileNotFound ProblemCode = "quality_profile_not_found"
 	RootFolderExists       ProblemCode = "root_folder_exists"
 	RootFolderInUse        ProblemCode = "root_folder_in_use"
 	RootFolderNotFound     ProblemCode = "root_folder_not_found"
 	TitleNotFound          ProblemCode = "title_not_found"
 	UnitNotFound           ProblemCode = "unit_not_found"
+	VersionNotFound        ProblemCode = "version_not_found"
 )
 
 // Valid indicates whether the value is a known member of the ProblemCode enum.
@@ -119,6 +121,8 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case QualityProfileExists:
 		return true
+	case QualityProfileInUse:
+		return true
 	case QualityProfileNotFound:
 		return true
 	case RootFolderExists:
@@ -130,6 +134,8 @@ func (e ProblemCode) Valid() bool {
 	case TitleNotFound:
 		return true
 	case UnitNotFound:
+		return true
+	case VersionNotFound:
 		return true
 	default:
 		return false
@@ -437,11 +443,22 @@ type UnitStatus string
 
 // Version defines model for Version.
 type Version struct {
-	Id   int64  `json:"id"`
-	Name string `json:"name"`
+	// EffectiveQualityProfileId The quality profile that applies: the version's own, else the
+	// default of the kind of the media. Absent when neither exists.
+	EffectiveQualityProfileId *int64 `json:"effectiveQualityProfileId,omitempty"`
+	Id                        int64  `json:"id"`
+	Name                      string `json:"name"`
+
+	// QualityProfileId The quality profile the version was given; absent when it follows the default of its kind.
+	QualityProfileId *int64 `json:"qualityProfileId,omitempty"`
 
 	// RootFolderId The root folder the version is kept under; absent while it has none.
 	RootFolderId *int64 `json:"rootFolderId,omitempty"`
+}
+
+// VersionQualityProfile defines model for VersionQualityProfile.
+type VersionQualityProfile struct {
+	QualityProfileId int64 `json:"qualityProfileId"`
 }
 
 // MediaId defines model for MediaId.
@@ -475,6 +492,9 @@ type UpdateMediaJSONRequestBody = MonitoringUpdate
 
 // UpdateUnitJSONRequestBody defines body for UpdateUnit for application/json ContentType.
 type UpdateUnitJSONRequestBody = MonitoringUpdate
+
+// SetVersionQualityProfileJSONRequestBody defines body for SetVersionQualityProfile for application/json ContentType.
+type SetVersionQualityProfileJSONRequestBody = VersionQualityProfile
 
 // AddQualityProfileJSONRequestBody defines body for AddQualityProfile for application/json ContentType.
 type AddQualityProfileJSONRequestBody = QualityProfileDraft
@@ -511,6 +531,12 @@ type ServerInterface interface {
 	// UpdateUnit Change how a unit of a media is monitored
 	// (PATCH /media/{mediaId}/units/{unitId})
 	UpdateUnit(w http.ResponseWriter, r *http.Request, mediaId MediaId, unitId int64)
+	// ResetVersionQualityProfile Let a version follow the default quality profile of its kind again
+	// (DELETE /media/{mediaId}/versions/{versionId}/quality-profile)
+	ResetVersionQualityProfile(w http.ResponseWriter, r *http.Request, mediaId MediaId, versionId int64)
+	// SetVersionQualityProfile Give a version of a media a quality profile of its own
+	// (PUT /media/{mediaId}/versions/{versionId}/quality-profile)
+	SetVersionQualityProfile(w http.ResponseWriter, r *http.Request, mediaId MediaId, versionId int64)
 	// GetPoster Get the poster of a title
 	// (GET /posters/{file})
 	GetPoster(w http.ResponseWriter, r *http.Request, file string)
@@ -749,6 +775,76 @@ func (siw *ServerInterfaceWrapper) UpdateUnit(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateUnit(w, r, mediaId, unitId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResetVersionQualityProfile operation middleware
+func (siw *ServerInterfaceWrapper) ResetVersionQualityProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mediaId" -------------
+	var mediaId MediaId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mediaId", r.PathValue("mediaId"), &mediaId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mediaId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "versionId" -------------
+	var versionId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "versionId", r.PathValue("versionId"), &versionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "versionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResetVersionQualityProfile(w, r, mediaId, versionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetVersionQualityProfile operation middleware
+func (siw *ServerInterfaceWrapper) SetVersionQualityProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mediaId" -------------
+	var mediaId MediaId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mediaId", r.PathValue("mediaId"), &mediaId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mediaId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "versionId" -------------
+	var versionId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "versionId", r.PathValue("versionId"), &versionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "versionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetVersionQualityProfile(w, r, mediaId, versionId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1157,6 +1253,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/media/{mediaId}", wrapper.UpdateMedia)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/media/{mediaId}/refresh", wrapper.RefreshMedia)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/media/{mediaId}/units/{unitId}", wrapper.UpdateUnit)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/media/{mediaId}/versions/{versionId}/quality-profile", wrapper.ResetVersionQualityProfile)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/media/{mediaId}/versions/{versionId}/quality-profile", wrapper.SetVersionQualityProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/qualities", wrapper.ListQualities)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/quality-profiles", wrapper.ListQualityProfiles)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/quality-profiles", wrapper.AddQualityProfile)
@@ -1623,6 +1721,133 @@ func (response UpdateUnitdefaultApplicationProblemPlusJSONResponse) VisitUpdateU
 	return err
 }
 
+type ResetVersionQualityProfileRequestObject struct {
+	MediaId   MediaId `json:"mediaId"`
+	VersionId int64   `json:"versionId"`
+}
+
+type ResetVersionQualityProfileResponseObject interface {
+	VisitResetVersionQualityProfileResponse(w http.ResponseWriter) error
+}
+
+type ResetVersionQualityProfile200JSONResponse Media
+
+func (response ResetVersionQualityProfile200JSONResponse) VisitResetVersionQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetVersionQualityProfile404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ResetVersionQualityProfile404ApplicationProblemPlusJSONResponse) VisitResetVersionQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetVersionQualityProfiledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ResetVersionQualityProfiledefaultApplicationProblemPlusJSONResponse) VisitResetVersionQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetVersionQualityProfileRequestObject struct {
+	MediaId   MediaId `json:"mediaId"`
+	VersionId int64   `json:"versionId"`
+	Body      *SetVersionQualityProfileJSONRequestBody
+}
+
+type SetVersionQualityProfileResponseObject interface {
+	VisitSetVersionQualityProfileResponse(w http.ResponseWriter) error
+}
+
+type SetVersionQualityProfile200JSONResponse Media
+
+func (response SetVersionQualityProfile200JSONResponse) VisitSetVersionQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetVersionQualityProfile400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetVersionQualityProfile400ApplicationProblemPlusJSONResponse) VisitSetVersionQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetVersionQualityProfile404ApplicationProblemPlusJSONResponse Problem
+
+func (response SetVersionQualityProfile404ApplicationProblemPlusJSONResponse) VisitSetVersionQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetVersionQualityProfiledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetVersionQualityProfiledefaultApplicationProblemPlusJSONResponse) VisitSetVersionQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetPosterRequestObject struct {
 	File string `json:"file"`
 }
@@ -1904,6 +2129,20 @@ func (response RemoveQualityProfile404ApplicationProblemPlusJSONResponse) VisitR
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveQualityProfile409ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveQualityProfile409ApplicationProblemPlusJSONResponse) VisitRemoveQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2406,6 +2645,12 @@ type StrictServerInterface interface {
 	// UpdateUnit Change how a unit of a media is monitored
 	// (PATCH /media/{mediaId}/units/{unitId})
 	UpdateUnit(ctx context.Context, request UpdateUnitRequestObject) (UpdateUnitResponseObject, error)
+	// ResetVersionQualityProfile Let a version follow the default quality profile of its kind again
+	// (DELETE /media/{mediaId}/versions/{versionId}/quality-profile)
+	ResetVersionQualityProfile(ctx context.Context, request ResetVersionQualityProfileRequestObject) (ResetVersionQualityProfileResponseObject, error)
+	// SetVersionQualityProfile Give a version of a media a quality profile of its own
+	// (PUT /media/{mediaId}/versions/{versionId}/quality-profile)
+	SetVersionQualityProfile(ctx context.Context, request SetVersionQualityProfileRequestObject) (SetVersionQualityProfileResponseObject, error)
 	// GetPoster Get the poster of a title
 	// (GET /posters/{file})
 	GetPoster(ctx context.Context, request GetPosterRequestObject) (GetPosterResponseObject, error)
@@ -2676,6 +2921,67 @@ func (sh *strictHandler) UpdateUnit(w http.ResponseWriter, r *http.Request, medi
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateUnitResponseObject); ok {
 		if err := validResponse.VisitUpdateUnitResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResetVersionQualityProfile operation middleware
+func (sh *strictHandler) ResetVersionQualityProfile(w http.ResponseWriter, r *http.Request, mediaId MediaId, versionId int64) {
+	var request ResetVersionQualityProfileRequestObject
+
+	request.MediaId = mediaId
+	request.VersionId = versionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResetVersionQualityProfile(ctx, request.(ResetVersionQualityProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResetVersionQualityProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResetVersionQualityProfileResponseObject); ok {
+		if err := validResponse.VisitResetVersionQualityProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetVersionQualityProfile operation middleware
+func (sh *strictHandler) SetVersionQualityProfile(w http.ResponseWriter, r *http.Request, mediaId MediaId, versionId int64) {
+	var request SetVersionQualityProfileRequestObject
+
+	request.MediaId = mediaId
+	request.VersionId = versionId
+
+	var body SetVersionQualityProfileJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetVersionQualityProfile(ctx, request.(SetVersionQualityProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetVersionQualityProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetVersionQualityProfileResponseObject); ok {
+		if err := validResponse.VisitSetVersionQualityProfileResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -3018,80 +3324,84 @@ func (sh *strictHandler) SearchTitles(w http.ResponseWriter, r *http.Request, pa
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

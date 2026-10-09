@@ -298,7 +298,7 @@ func (q *Queries) ListUnitsByMedia(ctx context.Context, mediaID int64) ([]Unit, 
 }
 
 const listVersionsByMedia = `-- name: ListVersionsByMedia :many
-SELECT id, media_id, name, root_folder_id
+SELECT id, media_id, name, root_folder_id, quality_profile_id
 FROM versions
 WHERE media_id = ?
 ORDER BY id
@@ -318,6 +318,7 @@ func (q *Queries) ListVersionsByMedia(ctx context.Context, mediaID int64) ([]Ver
 			&i.MediaID,
 			&i.Name,
 			&i.RootFolderID,
+			&i.QualityProfileID,
 		); err != nil {
 			return nil, err
 		}
@@ -384,6 +385,26 @@ type SetUnitMonitoredParams struct {
 
 func (q *Queries) SetUnitMonitored(ctx context.Context, arg SetUnitMonitoredParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setUnitMonitored, arg.Monitored, arg.ID, arg.MediaID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setVersionQualityProfile = `-- name: SetVersionQualityProfile :execrows
+UPDATE versions
+SET quality_profile_id = ?
+WHERE id = ? AND media_id = ?
+`
+
+type SetVersionQualityProfileParams struct {
+	QualityProfileID sql.NullInt64
+	ID               int64
+	MediaID          int64
+}
+
+func (q *Queries) SetVersionQualityProfile(ctx context.Context, arg SetVersionQualityProfileParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setVersionQualityProfile, arg.QualityProfileID, arg.ID, arg.MediaID)
 	if err != nil {
 		return 0, err
 	}

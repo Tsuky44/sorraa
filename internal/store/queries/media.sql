@@ -39,7 +39,7 @@ WHERE media_id = ?
 ORDER BY season_number, episode_number, id;
 
 -- name: ListVersionsByMedia :many
-SELECT id, media_id, name, root_folder_id
+SELECT id, media_id, name, root_folder_id, quality_profile_id
 FROM versions
 WHERE media_id = ?
 ORDER BY id;
@@ -75,3 +75,8 @@ FROM media
 WHERE refreshed_at < sqlc.arg(before)
 ORDER BY refreshed_at, id
 LIMIT sqlc.arg(batch_size);
+
+-- name: SetVersionQualityProfile :execrows
+UPDATE versions
+SET quality_profile_id = ?
+WHERE id = ? AND media_id = ?;

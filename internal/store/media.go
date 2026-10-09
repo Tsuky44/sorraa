@@ -280,6 +280,30 @@ func (s *Store) SetUnitsMonitored(ctx context.Context, mediaID int64, unitIDs []
 	})
 }
 
+// SetVersionQualityProfile gives a version of a media a quality profile of
+// its own, or none, with profileID 0: the version then follows the default
+// of its kind.
+func (s *Store) SetVersionQualityProfile(ctx context.Context, mediaID, versionID, profileID int64) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		changed, err := sqlcgen.New(tx).SetVersionQualityProfile(ctx, sqlcgen.SetVersionQualityProfileParams{
+			QualityProfileID: sql.NullInt64{Int64: profileID, Valid: profileID != 0},
+			ID:               versionID,
+			MediaID:          mediaID,
+		})
+		if isForeignKeyViolation(err) {
+			return core.ErrQualityProfileNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("update version %d: %w", versionID, err)
+		}
+		if changed == 0 {
+			return fmt.Errorf("%w: version %d of media %d", core.ErrVersionNotFound, versionID, mediaID)
+		}
+
+		return nil
+	})
+}
+
 func withChildren(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Media) (core.Media, error) {
 	media := core.Media{
 		ID:            row.ID,
@@ -322,8 +346,13 @@ func withChildren(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Media) (c
 	}
 	media.Versions = make([]core.Version, 0, len(versions))
 	for _, version := range versions {
-		// A NULL root folder reads as 0: no folder.
-		media.Versions = append(media.Versions, core.Version{ID: version.ID, Name: version.Name, RootFolderID: version.RootFolderID.Int64})
+		// A NULL root folder or profile reads as 0: none of its own.
+		media.Versions = append(media.Versions, core.Version{
+			ID:               version.ID,
+			Name:             version.Name,
+			RootFolderID:     version.RootFolderID.Int64,
+			QualityProfileID: version.QualityProfileID.Int64,
+		})
 	}
 
 	return media, nil

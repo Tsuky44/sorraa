@@ -109,6 +109,31 @@ export interface paths {
         patch: operations["updateUnit"];
         trace?: never;
     };
+    "/media/{mediaId}/versions/{versionId}/quality-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+                versionId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give a version of a media a quality profile of its own
+         * @description Profiles are shared by every media; a version follows the default
+         *     profile of its kind until it is given one here.
+         */
+        put: operations["setVersionQualityProfile"];
+        post?: never;
+        /** Let a version follow the default quality profile of its kind again */
+        delete: operations["resetVersionQualityProfile"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/qualities": {
         parameters: {
             query?: never;
@@ -170,7 +195,9 @@ export interface paths {
         post?: never;
         /**
          * Forget a quality profile
-         * @description The kinds of media it was the default of are left without a default profile.
+         * @description The kinds of media it was the default of are left without a default
+         *     profile. Refused while a version of a media uses the profile as its
+         *     own.
          */
         delete: operations["removeQualityProfile"];
         options?: never;
@@ -417,6 +444,21 @@ export interface components {
              * @description The root folder the version is kept under; absent while it has none.
              */
             rootFolderId?: number;
+            /**
+             * Format: int64
+             * @description The quality profile the version was given; absent when it follows the default of its kind.
+             */
+            qualityProfileId?: number;
+            /**
+             * Format: int64
+             * @description The quality profile that applies: the version's own, else the
+             *     default of the kind of the media. Absent when neither exists.
+             */
+            effectiveQualityProfileId?: number;
+        };
+        VersionQualityProfile: {
+            /** Format: int64 */
+            qualityProfileId: number;
         };
         /** @description How good a video is: its source and its resolution together. */
         Quality: {
@@ -499,7 +541,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "media_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "version_not_found" | "media_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
         };
     };
     responses: {
@@ -710,6 +752,61 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    setVersionQualityProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+                versionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionQualityProfile"];
+            };
+        };
+        responses: {
+            /** @description The media after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Media"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    resetVersionQualityProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+                versionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The media after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Media"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
     listQualities: {
         parameters: {
             query?: never;
@@ -854,6 +951,7 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

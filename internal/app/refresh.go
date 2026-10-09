@@ -66,13 +66,16 @@ type Refresher struct {
 	source TitleSource
 	store  RefreshStore
 	queue  JobQueue
+	view   mediaView
 	now    func() time.Time
 	logger *slog.Logger
 }
 
 // NewRefresher wires the refresh use cases to their ports. now is the clock.
-func NewRefresher(source TitleSource, store RefreshStore, queue JobQueue, now func() time.Time, logger *slog.Logger) *Refresher {
-	return &Refresher{source: source, store: store, queue: queue, now: now, logger: logger}
+func NewRefresher(
+	source TitleSource, store RefreshStore, queue JobQueue, profiles ProfileLister, now func() time.Time, logger *slog.Logger,
+) *Refresher {
+	return &Refresher{source: source, store: store, queue: queue, view: mediaView{profiles: profiles, now: now}, now: now, logger: logger}
 }
 
 // Refresh reads again what the source says of a media and stores what
@@ -108,7 +111,12 @@ func (r *Refresher) Refresh(ctx context.Context, mediaID int64) (Refresh, error)
 		r.logger.InfoContext(ctx, "metadata changed", "media_id", mediaID, "title", refreshed.Title, "changes", len(changes))
 	}
 
-	return Refresh{Media: refreshed.Evaluate(now), Changes: changes}, nil
+	refreshed, err = r.view.one(ctx, refreshed)
+	if err != nil {
+		return Refresh{}, fmt.Errorf("refresh media %d: %w", mediaID, err)
+	}
+
+	return Refresh{Media: refreshed, Changes: changes}, nil
 }
 
 // RefreshJob is the handler of JobRefreshMedia.

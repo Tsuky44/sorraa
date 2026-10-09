@@ -1,15 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useId } from 'react'
 import { Link, useParams } from 'react-router'
 
 import {
   type Media,
   type MetadataChange,
   type Unit,
+  type Version,
   getMedia,
+  listQualityProfiles,
   listRootFolders,
   refreshMedia,
   setMediaMonitored,
   setUnitMonitored,
+  setVersionQualityProfile,
 } from '../api/client'
 import { formatDate, plural, t } from '../i18n'
 import { Icon } from '../layout/Icon'
@@ -19,7 +23,11 @@ import { Poster } from '../layout/Poster'
 import { type Season, countChanges, seasonsOf } from '../library'
 import { LIBRARY } from './LibraryPage'
 import { problemText } from './problem'
+import { QUALITY_PROFILES } from './QualityProfilesSection'
 import { ROOT_FOLDERS } from './SettingsPage'
+
+/** Asks for a version to use a quality profile of its own, or the default one. */
+type SetProfile = (version: Version, qualityProfileId: number | undefined) => void
 
 /** Asks for a unit of the media on screen to be monitored or not. */
 type MonitorUnit = (unit: Unit, monitored: boolean) => void
@@ -38,7 +46,8 @@ export function MediaPage() {
   const monitorMedia = useMutation({ mutationFn: setMediaMonitored, onSuccess })
   const monitorUnit = useMutation({ mutationFn: setUnitMonitored, onSuccess })
   const refresh = useMutation({ mutationFn: refreshMedia, onSuccess: refreshed => onSuccess(refreshed.media) })
-  const failure = monitorMedia.error ?? monitorUnit.error ?? refresh.error
+  const setProfile = useMutation({ mutationFn: setVersionQualityProfile, onSuccess })
+  const failure = monitorMedia.error ?? monitorUnit.error ?? refresh.error ?? setProfile.error
 
   const back = (
     <Link to="/" className="back">
@@ -87,6 +96,7 @@ export function MediaPage() {
         media={media.data}
         onMonitor={monitored => monitorMedia.mutate({ mediaId, monitored })}
         onMonitorUnit={onMonitorUnit}
+        onProfile={(version, qualityProfileId) => setProfile.mutate({ mediaId, versionId: version.id, qualityProfileId })}
       />
       {media.data.kind === 'series' && <Seasons seasons={seasonsOf(media.data.units)} onMonitorUnit={onMonitorUnit} />}
     </Page>
@@ -97,10 +107,12 @@ function Summary({
   media,
   onMonitor,
   onMonitorUnit,
+  onProfile,
 }: {
   media: Media
   onMonitor: (monitored: boolean) => void
   onMonitorUnit: MonitorUnit
+  onProfile: SetProfile
 }) {
   const film = media.units.find(unit => unit.kind === 'movie')
   const folders = useQuery({ queryKey: ROOT_FOLDERS, queryFn: listRootFolders })
@@ -136,9 +148,7 @@ function Summary({
           <dt>{t('media.versions')}</dt>
           <dd>
             {media.versions.map(version => (
-              <span key={version.id} className="version">
-                {version.name} <span className="meta path">{folderOf(version.rootFolderId)}</span>
-              </span>
+              <VersionLine key={version.id} version={version} folder={folderOf(version.rootFolderId)} onProfile={onProfile} />
             ))}
           </dd>
           <dt>{t('library.column.added')}</dt>
@@ -148,6 +158,42 @@ function Summary({
         </dl>
       </div>
     </section>
+  )
+}
+
+/** One version of the media: its name, where it is kept and its quality profile. */
+function VersionLine({ version, folder, onProfile }: { version: Version; folder: string; onProfile: SetProfile }) {
+  const profiles = useQuery({ queryKey: QUALITY_PROFILES, queryFn: listQualityProfiles })
+  const profileId = useId()
+  // Without a profile of its own, the version follows the default of its kind.
+  const followed =
+    version.qualityProfileId === undefined
+      ? (profiles.data?.find(profile => profile.id === version.effectiveQualityProfileId)?.name ?? t('media.profile.none'))
+      : undefined
+
+  return (
+    <span className="version">
+      <span>
+        {version.name} <span className="meta path">{folder}</span>
+      </span>
+      <label htmlFor={profileId} className="visually-hidden">
+        {`${t('media.profile')} : ${version.name}`}
+      </label>
+      <select
+        id={profileId}
+        value={version.qualityProfileId ?? ''}
+        onChange={event => onProfile(version, event.target.value === '' ? undefined : Number(event.target.value))}
+      >
+        <option value="">
+          {followed === undefined ? t('media.profile.default') : `${t('media.profile.default')} (${followed})`}
+        </option>
+        {profiles.data?.map(profile => (
+          <option key={profile.id} value={profile.id}>
+            {profile.name}
+          </option>
+        ))}
+      </select>
+    </span>
   )
 }
 

@@ -165,3 +165,38 @@ func TestQualityProfileWantsUpgrade(t *testing.T) {
 		t.Error("CutoffMet() does not follow the cutoff")
 	}
 }
+
+func TestMediaWithProfilesResolvesTheProfileOfEachVersion(t *testing.T) {
+	t.Parallel()
+
+	profiles := []core.QualityProfile{
+		{ID: 1, DefaultFor: []core.MediaKind{core.MediaKindMovie}},
+		{ID: 2, DefaultFor: []core.MediaKind{}},
+	}
+	versions := []core.Version{{ID: 10, Name: "Default"}, {ID: 11, Name: "4K", QualityProfileID: 2}}
+
+	tests := []struct {
+		name string
+		kind core.MediaKind
+		want []int64
+	}{
+		{name: "a film follows the default of films unless a version has its own", kind: core.MediaKindMovie, want: []int64{1, 2}},
+		{name: "a series has no default: only its own profile applies", kind: core.MediaKindSeries, want: []int64{0, 2}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			media := core.Media{Kind: tt.kind, Versions: versions}
+			got := media.WithProfiles(profiles)
+			for i, version := range got.Versions {
+				if version.EffectiveQualityProfileID != tt.want[i] {
+					t.Errorf("version %q uses profile %d, want %d", version.Name, version.EffectiveQualityProfileID, tt.want[i])
+				}
+			}
+			if media.Versions[0].EffectiveQualityProfileID != 0 || !got.HasVersion(11) || got.HasVersion(12) {
+				t.Error("WithProfiles() changed the media it was called on, or HasVersion() is wrong")
+			}
+		})
+	}
+}

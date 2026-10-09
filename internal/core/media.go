@@ -134,6 +134,41 @@ type Version struct {
 	// RootFolderID is the root folder the version is kept under, or 0 while
 	// it has none.
 	RootFolderID int64
+	// QualityProfileID is the quality profile the version was given, or 0
+	// when it follows the default one of the kind of its media (EA-01).
+	QualityProfileID int64
+	// EffectiveQualityProfileID is the profile that applies, or 0 when none
+	// does. It is derived, never stored: Media.WithProfiles sets it.
+	EffectiveQualityProfileID int64
+}
+
+// WithProfiles returns the media with, for each version, the quality profile
+// that applies to it among profiles: its own or, when it has none, the
+// default of the kind of the media. This is the one place where the shared
+// configuration and its override per media are resolved (EA-01).
+func (m Media) WithProfiles(profiles []QualityProfile) Media {
+	var fallback int64
+	for _, profile := range profiles {
+		if slices.Contains(profile.DefaultFor, m.Kind) {
+			fallback = profile.ID
+		}
+	}
+
+	versions := slices.Clone(m.Versions)
+	for i, version := range versions {
+		versions[i].EffectiveQualityProfileID = fallback
+		if version.QualityProfileID != 0 {
+			versions[i].EffectiveQualityProfileID = version.QualityProfileID
+		}
+	}
+	m.Versions = versions
+
+	return m
+}
+
+// HasVersion reports whether versionID is a version of the media.
+func (m Media) HasVersion(versionID int64) bool {
+	return slices.ContainsFunc(m.Versions, func(version Version) bool { return version.ID == versionID })
 }
 
 // TitleMetadata is what a metadata source knows about a film or a series.

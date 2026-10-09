@@ -72,8 +72,9 @@ type Unit struct {
 }
 
 type Version struct {
-	ID           int64
-	MediaID      int64
-	Name         string
-	RootFolderID sql.NullInt64
+	ID               int64
+	MediaID          int64
+	Name             string
+	RootFolderID     sql.NullInt64
+	QualityProfileID sql.NullInt64
 }

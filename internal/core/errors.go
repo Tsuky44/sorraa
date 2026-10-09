@@ -20,6 +20,11 @@ var (
 	ErrRootFolderInUse = errors.New("root folder in use")
 	// ErrQualityProfileNotFound reports a quality profile that does not exist.
 	ErrQualityProfileNotFound = errors.New("quality profile not found")
+	// ErrQualityProfileInUse reports a quality profile that a version of a
+	// media still uses.
+	ErrQualityProfileInUse = errors.New("quality profile in use")
+	// ErrVersionNotFound reports a version that its media does not have.
+	ErrVersionNotFound = errors.New("version not found")
 	// ErrQualityProfileExists reports a name another quality profile has.
 	ErrQualityProfileExists = errors.New("quality profile name already used")
 	// ErrFolderNotFound reports a path that is not a directory on disk.

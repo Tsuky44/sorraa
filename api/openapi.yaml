@@ -214,6 +214,57 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /media/{mediaId}/versions/{versionId}/quality-profile:
+    parameters:
+      - $ref: "#/components/parameters/MediaId"
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    put:
+      operationId: setVersionQualityProfile
+      summary: Give a version of a media a quality profile of its own
+      description: |
+        Profiles are shared by every media; a version follows the default
+        profile of its kind until it is given one here.
+      tags: [media]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VersionQualityProfile"
+      responses:
+        "200":
+          description: The media after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Media"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: resetVersionQualityProfile
+      summary: Let a version follow the default quality profile of its kind again
+      tags: [media]
+      responses:
+        "200":
+          description: The media after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Media"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /qualities:
     get:
       operationId: listQualities
@@ -327,12 +378,17 @@ paths:
     delete:
       operationId: removeQualityProfile
       summary: Forget a quality profile
-      description: The kinds of media it was the default of are left without a default profile.
+      description: |
+        The kinds of media it was the default of are left without a default
+        profile. Refused while a version of a media uses the profile as its
+        own.
       tags: [settings]
       responses:
         "204":
           description: The quality profile was forgotten.
         "404":
+          $ref: "#/components/responses/Problem"
+        "409":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -733,6 +789,24 @@ components:
           type: integer
           format: int64
           description: The root folder the version is kept under; absent while it has none.
+        qualityProfileId:
+          type: integer
+          format: int64
+          description: The quality profile the version was given; absent when it follows the default of its kind.
+        effectiveQualityProfileId:
+          type: integer
+          format: int64
+          description: |
+            The quality profile that applies: the version's own, else the
+            default of the kind of the media. Absent when neither exists.
+    VersionQualityProfile:
+      type: object
+      required: [qualityProfileId]
+      properties:
+        qualityProfileId:
+          type: integer
+          format: int64
+          minimum: 1
     Quality:
       type: object
       description: "How good a video is: its source and its resolution together."
@@ -900,6 +974,8 @@ components:
             - folder_not_found
             - quality_profile_not_found
             - quality_profile_exists
+            - quality_profile_in_use
+            - version_not_found
             - media_exists
             - title_not_found
             - poster_not_found

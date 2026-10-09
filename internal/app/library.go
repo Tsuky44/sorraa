@@ -55,10 +55,56 @@ type MonitoringStore interface {
 	SetUnitsMonitored(ctx context.Context, mediaID int64, unitIDs []int64, monitored bool) error
 }
 
+// VersionStore is the port to what the versions of a media are given.
+type VersionStore interface {
+	// SetVersionQualityProfile gives a version a profile of its own, or
+	// none with profileID 0. It returns core.ErrQualityProfileNotFound for
+	// a profile that does not exist.
+	SetVersionQualityProfile(ctx context.Context, mediaID, versionID, profileID int64) error
+}
+
 // LibraryStore is everything the library use cases persist.
 type LibraryStore interface {
 	MediaStore
 	MonitoringStore
+	VersionStore
+}
+
+// ProfileLister is the port to the quality profiles a media may use.
+type ProfileLister interface {
+	QualityProfiles(ctx context.Context) ([]core.QualityProfile, error)
+}
+
+// mediaView completes media read from the store with what is derived and
+// never stored: the status of their units at the time of the call, and the
+// quality profile that applies to each version.
+type mediaView struct {
+	profiles ProfileLister
+	now      func() time.Time
+}
+
+// complete completes every media of items, in place.
+func (v mediaView) complete(ctx context.Context, items []core.Media) error {
+	profiles, err := v.profiles.QualityProfiles(ctx)
+	if err != nil {
+		return fmt.Errorf("quality profiles: %w", err)
+	}
+	now := v.now()
+	for i := range items {
+		items[i] = items[i].Evaluate(now).WithProfiles(profiles)
+	}
+
+	return nil
+}
+
+// one completes a single media.
+func (v mediaView) one(ctx context.Context, media core.Media) (core.Media, error) {
+	items := []core.Media{media}
+	if err := v.complete(ctx, items); err != nil {
+		return core.Media{}, err
+	}
+
+	return items[0], nil
 }
 
 // RootFolderChooser is the port to where a new media is kept.
@@ -74,12 +120,15 @@ type Library struct {
 	metadata MetadataProvider
 	store    LibraryStore
 	folders  RootFolderChooser
+	view     mediaView
 	now      func() time.Time
 }
 
 // NewLibrary wires the library use cases to their ports. now is the clock.
-func NewLibrary(metadata MetadataProvider, store LibraryStore, folders RootFolderChooser, now func() time.Time) *Library {
-	return &Library{metadata: metadata, store: store, folders: folders, now: now}
+func NewLibrary(
+	metadata MetadataProvider, store LibraryStore, folders RootFolderChooser, profiles ProfileLister, now func() time.Time,
+) *Library {
+	return &Library{metadata: metadata, store: store, folders: folders, view: mediaView{profiles: profiles, now: now}, now: now}
 }
 
 // AddMedia adds the film or series with the given TMDb id to the library,
@@ -115,7 +164,7 @@ func (l *Library) AddMedia(ctx context.Context, kind core.MediaKind, tmdbID, roo
 		return core.Media{}, fmt.Errorf("add %s %d: %w", kind, tmdbID, err)
 	}
 
-	return created.Evaluate(l.now()), nil
+	return l.view.one(ctx, created)
 }
 
 // SearchTitles looks for films or series by title in the metadata source.
@@ -142,7 +191,24 @@ func (l *Library) Media(ctx context.Context, id int64) (core.Media, error) {
 		return core.Media{}, fmt.Errorf("media %d: %w", id, err)
 	}
 
-	return media.Evaluate(l.now()), nil
+	return l.view.one(ctx, media)
+}
+
+// SetVersionQualityProfile gives a version of a media a quality profile of
+// its own or, with profileID 0, lets it follow the default of its kind.
+func (l *Library) SetVersionQualityProfile(ctx context.Context, mediaID, versionID, profileID int64) (core.Media, error) {
+	media, err := l.store.Media(ctx, mediaID)
+	if err != nil {
+		return core.Media{}, fmt.Errorf("profile of version %d: media %d: %w", versionID, mediaID, err)
+	}
+	if !media.HasVersion(versionID) {
+		return core.Media{}, fmt.Errorf("%w: version %d of media %d", core.ErrVersionNotFound, versionID, mediaID)
+	}
+	if err := l.store.SetVersionQualityProfile(ctx, mediaID, versionID, profileID); err != nil {
+		return core.Media{}, fmt.Errorf("profile of version %d: %w", versionID, err)
+	}
+
+	return l.Media(ctx, mediaID)
 }
 
 // SetMediaMonitored changes whether a media is monitored. Its units keep
@@ -202,9 +268,8 @@ func (l *Library) ListMedia(ctx context.Context, kind core.MediaKind, afterID in
 	if err != nil {
 		return MediaPage{}, fmt.Errorf("list media: %w", err)
 	}
-	now := l.now()
-	for i := range items {
-		items[i] = items[i].Evaluate(now)
+	if err := l.view.complete(ctx, items); err != nil {
+		return MediaPage{}, fmt.Errorf("list media: %w", err)
 	}
 	page := MediaPage{Items: items}
 	if len(items) > limit {

@@ -104,10 +104,14 @@ func (s *Store) QualityProfiles(ctx context.Context) ([]core.QualityProfile, err
 }
 
 // DeleteQualityProfile forgets a quality profile; the kinds it was the
-// default of are left without one.
+// default of are left without one. It returns core.ErrQualityProfileInUse
+// while a version of a media uses the profile as its own.
 func (s *Store) DeleteQualityProfile(ctx context.Context, id int64) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
 		deleted, err := sqlcgen.New(tx).DeleteQualityProfile(ctx, id)
+		if isForeignKeyViolation(err) {
+			return core.ErrQualityProfileInUse
+		}
 		if err != nil {
 			return fmt.Errorf("delete quality profile %d: %w", id, err)
 		}

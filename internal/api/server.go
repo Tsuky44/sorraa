@@ -31,6 +31,7 @@ type Library interface {
 	Media(ctx context.Context, id int64) (core.Media, error)
 	SetMediaMonitored(ctx context.Context, id int64, monitored bool) (core.Media, error)
 	SetUnitMonitored(ctx context.Context, mediaID, unitID int64, monitored bool) (core.Media, error)
+	SetVersionQualityProfile(ctx context.Context, mediaID, versionID, profileID int64) (core.Media, error)
 	ListMedia(ctx context.Context, kind core.MediaKind, afterID int64, limit int) (app.MediaPage, error)
 }
 
@@ -193,6 +194,32 @@ func (s *server) UpdateUnit(ctx context.Context, request apigen.UpdateUnitReques
 	return apigen.UpdateUnit200JSONResponse(toMedia(media)), nil
 }
 
+func (s *server) SetVersionQualityProfile(
+	ctx context.Context, request apigen.SetVersionQualityProfileRequestObject,
+) (apigen.SetVersionQualityProfileResponseObject, error) {
+	if request.Body == nil || request.Body.QualityProfileId <= 0 {
+		return nil, fmt.Errorf("%w: no quality profile", core.ErrInvalid)
+	}
+
+	media, err := s.Library.SetVersionQualityProfile(ctx, request.MediaId, request.VersionId, request.Body.QualityProfileId)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.SetVersionQualityProfile200JSONResponse(toMedia(media)), nil
+}
+
+func (s *server) ResetVersionQualityProfile(
+	ctx context.Context, request apigen.ResetVersionQualityProfileRequestObject,
+) (apigen.ResetVersionQualityProfileResponseObject, error) {
+	media, err := s.Library.SetVersionQualityProfile(ctx, request.MediaId, request.VersionId, 0)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.ResetVersionQualityProfile200JSONResponse(toMedia(media)), nil
+}
+
 func (s *server) ListMedia(ctx context.Context, request apigen.ListMediaRequestObject) (apigen.ListMediaResponseObject, error) {
 	afterID, err := decodeCursor(request.Params.Cursor)
 	if err != nil {
@@ -327,6 +354,12 @@ func toVersion(version core.Version) apigen.Version {
 	out := apigen.Version{Id: version.ID, Name: version.Name}
 	if version.RootFolderID != 0 {
 		out.RootFolderId = &version.RootFolderID
+	}
+	if version.QualityProfileID != 0 {
+		out.QualityProfileId = &version.QualityProfileID
+	}
+	if version.EffectiveQualityProfileID != 0 {
+		out.EffectiveQualityProfileId = &version.EffectiveQualityProfileID
 	}
 
 	return out

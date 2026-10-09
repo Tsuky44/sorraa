@@ -121,6 +121,30 @@ func (f *fakeStore) SetUnitsMonitored(_ context.Context, mediaID int64, unitIDs 
 	return core.ErrMediaNotFound
 }
 
+func (f *fakeStore) SetVersionQualityProfile(_ context.Context, mediaID, versionID, profileID int64) error {
+	for i := range f.media {
+		if f.media[i].ID != mediaID {
+			continue
+		}
+		for j := range f.media[i].Versions {
+			if f.media[i].Versions[j].ID == versionID {
+				f.media[i].Versions[j].QualityProfileID = profileID
+			}
+		}
+
+		return nil
+	}
+
+	return core.ErrMediaNotFound
+}
+
+// fakeProfiles knows one profile, 5, the default of films.
+type fakeProfiles struct{}
+
+func (fakeProfiles) QualityProfiles(context.Context) ([]core.QualityProfile, error) {
+	return []core.QualityProfile{{ID: 5, Name: "HD", DefaultFor: []core.MediaKind{core.MediaKindMovie}}}, nil
+}
+
 // fakeFolders sends films to folder 7 by default and knows no folder 42.
 type fakeFolders struct{}
 
@@ -140,7 +164,7 @@ func (fakeFolders) Choose(_ context.Context, kind core.MediaKind, requested int6
 func newLibrary(metadata fakeMetadata) (*app.Library, *fakeStore) {
 	store := &fakeStore{}
 
-	return app.NewLibrary(metadata, store, fakeFolders{}, func() time.Time { return now }), store
+	return app.NewLibrary(metadata, store, fakeFolders{}, fakeProfiles{}, func() time.Time { return now }), store
 }
 
 var matrix = fakeMetadata{titles: map[titleKey]core.TitleMetadata{

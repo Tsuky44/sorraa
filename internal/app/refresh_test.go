@@ -104,7 +104,7 @@ func newRefresher(t *testing.T) (*app.Refresher, *refreshStore, *fakeQueue, *fak
 	queue := &fakeQueue{}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
-	return app.NewRefresher(source, store, queue, func() time.Time { return now }, logger), store, queue, source
+	return app.NewRefresher(source, store, queue, fakeProfiles{}, func() time.Time { return now }, logger), store, queue, source
 }
 
 func TestRefreshBringsNewEpisodesIn(t *testing.T) {
