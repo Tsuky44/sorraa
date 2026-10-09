@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.gen.go linguist-generated=true
+web/src/api/schema.d.ts linguist-generated=true
