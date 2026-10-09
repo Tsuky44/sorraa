@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"reflect"
@@ -31,15 +32,36 @@ func open(t *testing.T, path string) *store.Store {
 func movie(t *testing.T, tmdbID int64, title string) core.Media {
 	t.Helper()
 
-	media, err := core.NewMovie(
-		core.MovieMetadata{TMDBID: tmdbID, Title: title, ReleaseDate: time.Date(1999, 3, 31, 0, 0, 0, 0, time.UTC)},
-		time.Date(2026, 10, 9, 10, 0, 0, 0, time.UTC),
-	)
+	return newMedia(t, core.TitleMetadata{
+		Kind: core.MediaKindMovie, TMDBID: tmdbID, Title: title, ReleaseDate: time.Date(1999, 3, 31, 0, 0, 0, 0, time.UTC),
+	})
+}
+
+func newMedia(t *testing.T, meta core.TitleMetadata) core.Media {
+	t.Helper()
+
+	media, err := core.NewMedia(meta, time.Date(2026, 10, 9, 10, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	return media
+}
+
+func series(t *testing.T) core.Media {
+	t.Helper()
+
+	return newMedia(t, core.TitleMetadata{
+		Kind: core.MediaKindSeries, TMDBID: 1396, Title: "Breaking Bad", ReleaseDate: time.Date(2008, 1, 20, 0, 0, 0, 0, time.UTC),
+		Seasons: []core.SeasonMetadata{
+			{Number: 0, Title: "Specials", Episodes: []core.EpisodeMetadata{{Number: 1, Title: "Good Cop / Bad Cop"}}},
+			{Number: 1, Title: "Season 1", Episodes: []core.EpisodeMetadata{
+				{Number: 1, Title: "Pilot", ReleaseDate: time.Date(2008, 1, 20, 0, 0, 0, 0, time.UTC)},
+				{Number: 2, Title: "Cat's in the Bag..."},
+			}},
+			{Number: 2, Title: "Season 2", Episodes: []core.EpisodeMetadata{{Number: 1, Title: "Seven Thirty-Seven"}}},
+		},
+	})
 }
 
 func TestCreateMediaRoundTrips(t *testing.T) {
@@ -61,6 +83,52 @@ func TestCreateMediaRoundTrips(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, created) {
 		t.Errorf("Media() =\n%+v\nwant\n%+v", got, created)
+	}
+}
+
+func TestCreateMediaRoundTripsASeries(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "sorraa.db")
+	s := open(t, path)
+	ctx := context.Background()
+
+	created, err := s.CreateMedia(ctx, series(t))
+	if err != nil {
+		t.Fatalf("CreateMedia() error = %v", err)
+	}
+	for i, unit := range created.Units {
+		if unit.ID == 0 {
+			t.Fatalf("CreateMedia() left the identifier of unit %d unset: %+v", i, unit)
+		}
+	}
+
+	got, err := s.Media(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("Media() error = %v", err)
+	}
+	if !reflect.DeepEqual(got, created) {
+		t.Errorf("Media() =\n%+v\nwant\n%+v", got, created)
+	}
+
+	// Every episode hangs from the season that carries its number, and
+	// nothing else has a parent.
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	var episodes, attached int
+	err = db.QueryRowContext(ctx, `
+		SELECT count(*) FILTER (WHERE u.kind = 'episode'),
+		       count(*) FILTER (WHERE u.kind = 'episode' AND p.kind = 'season'
+		                          AND p.season_number = u.season_number AND p.media_id = u.media_id)
+		FROM units u LEFT JOIN units p ON p.id = u.parent_id
+		WHERE u.kind = 'episode' OR u.parent_id IS NULL`).Scan(&episodes, &attached)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if episodes != 4 || attached != 4 {
+		t.Errorf("%d of %d episodes hang from their season, want 4 of 4", attached, episodes)
 	}
 }
 

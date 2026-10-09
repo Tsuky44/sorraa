@@ -1,0 +1,13 @@
+{
+  "_id": "5254227a760ee3132800073f",
+  "air_date": "2008-01-20",
+  "episodes": [
+    { "air_date": "2008-01-20", "episode_number": 1, "episode_type": "standard", "id": 62085, "name": "Pilot", "overview": "", "runtime": 59, "season_number": 1, "show_id": 1396, "still_path": "/still1.jpg" },
+    { "air_date": "2008-01-27", "episode_number": 2, "episode_type": "finale", "id": 62086, "name": "Cat's in the Bag...", "overview": "", "runtime": 49, "season_number": 1, "show_id": 1396, "still_path": "/still2.jpg" }
+  ],
+  "id": 3572,
+  "name": "Season 1",
+  "overview": "",
+  "poster_path": "/season1.jpg",
+  "season_number": 1
+}

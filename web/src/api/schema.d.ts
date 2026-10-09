@@ -31,7 +31,10 @@ export interface paths {
         /** List the media of the library */
         get: operations["listMedia"];
         put?: never;
-        /** Add a title to the library from the metadata source */
+        /**
+         * Add a title to the library from the metadata source
+         * @description A series is added with all its seasons and episodes.
+         */
         post: operations["addMedia"];
         delete?: never;
         options?: never;
@@ -70,14 +73,11 @@ export interface components {
         /** @enum {string} */
         UnitKind: "movie" | "season" | "episode";
         AddMediaRequest: {
-            /**
-             * @description The kind of title to add. Only films can be added for now.
-             * @enum {string}
-             */
-            kind: "movie";
+            kind: components["schemas"]["MediaKind"];
             /**
              * Format: int64
-             * @description The identifier of the title at TMDb.
+             * @description The identifier of the title at TMDb. Films and series are numbered
+             *     apart there: the same number names a film and an unrelated series.
              */
             tmdbId: number;
         };

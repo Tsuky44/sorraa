@@ -1,7 +1,9 @@
 package core
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -15,6 +17,11 @@ const (
 	MediaKindMovie  MediaKind = "movie"
 	MediaKindSeries MediaKind = "series"
 )
+
+// Valid reports whether k is a kind of media the library knows.
+func (k MediaKind) Valid() bool {
+	return k == MediaKindMovie || k == MediaKindSeries
+}
 
 // UnitKind is the kind of one unit of a media.
 type UnitKind string
@@ -48,7 +55,8 @@ type Media struct {
 }
 
 // Unit is the smallest thing that is acquired and tracked: a film, a season
-// or an episode.
+// or an episode. The units of a media are ordered: a season comes right
+// before its episodes.
 type Unit struct {
 	ID   int64
 	Kind UnitKind
@@ -69,26 +77,63 @@ type Version struct {
 	Name string
 }
 
-// MovieMetadata is what a metadata source knows about a film.
-type MovieMetadata struct {
+// TitleMetadata is what a metadata source knows about a film or a series.
+type TitleMetadata struct {
+	Kind          MediaKind
 	TMDBID        int64
 	Title         string
 	OriginalTitle string
 	Overview      string
 	PosterPath    string
-	// ReleaseDate is the zero time when the source has none.
+	// ReleaseDate is the release of a film or the first airing of a series;
+	// the zero time when the source has none.
+	ReleaseDate time.Time
+	// Seasons is empty for a film.
+	Seasons []SeasonMetadata
+}
+
+// SeasonMetadata is one season of a series at a metadata source. Season 0
+// holds the specials.
+type SeasonMetadata struct {
+	Number      int
+	Title       string
+	ReleaseDate time.Time
+	Episodes    []EpisodeMetadata
+}
+
+// EpisodeMetadata is one episode of a season at a metadata source.
+type EpisodeMetadata struct {
+	Number      int
+	Title       string
 	ReleaseDate time.Time
 }
 
-// NewMovie builds the media for a film from its metadata: one movie unit and
-// the default version, monitored, added at now.
-func NewMovie(meta MovieMetadata, now time.Time) (Media, error) {
+// NewMedia builds the media for a title from its metadata, in the default
+// version, monitored, added at now. A film gets one movie unit; a series gets
+// its seasons, each followed by its episodes, in number order.
+func NewMedia(meta TitleMetadata, now time.Time) (Media, error) {
 	title := strings.TrimSpace(meta.Title)
+	if !meta.Kind.Valid() {
+		return Media{}, fmt.Errorf("%w: unknown kind %q", ErrInvalid, meta.Kind)
+	}
 	if meta.TMDBID <= 0 {
 		return Media{}, fmt.Errorf("%w: TMDb id %d", ErrInvalid, meta.TMDBID)
 	}
 	if title == "" {
-		return Media{}, fmt.Errorf("%w: movie %d has no title", ErrInvalid, meta.TMDBID)
+		return Media{}, fmt.Errorf("%w: %s %d has no title", ErrInvalid, meta.Kind, meta.TMDBID)
+	}
+
+	var units []Unit
+	if meta.Kind == MediaKindMovie {
+		if len(meta.Seasons) > 0 {
+			return Media{}, fmt.Errorf("%w: movie %d has seasons", ErrInvalid, meta.TMDBID)
+		}
+		units = []Unit{{Kind: UnitKindMovie, Title: title, ReleaseDate: meta.ReleaseDate, Monitored: true}}
+	} else {
+		var err error
+		if units, err = seriesUnits(meta.Seasons); err != nil {
+			return Media{}, fmt.Errorf("series %d: %w", meta.TMDBID, err)
+		}
 	}
 
 	year := 0
@@ -97,7 +142,7 @@ func NewMovie(meta MovieMetadata, now time.Time) (Media, error) {
 	}
 
 	return Media{
-		Kind:          MediaKindMovie,
+		Kind:          meta.Kind,
 		Title:         title,
 		OriginalTitle: strings.TrimSpace(meta.OriginalTitle),
 		Year:          year,
@@ -106,12 +151,53 @@ func NewMovie(meta MovieMetadata, now time.Time) (Media, error) {
 		TMDBID:        meta.TMDBID,
 		Monitored:     true,
 		AddedAt:       now.UTC(),
-		Units: []Unit{{
-			Kind:        UnitKindMovie,
-			Title:       title,
-			ReleaseDate: meta.ReleaseDate,
-			Monitored:   true,
-		}},
-		Versions: []Version{{Name: DefaultVersionName}},
+		Units:         units,
+		Versions:      []Version{{Name: DefaultVersionName}},
 	}, nil
+}
+
+// seriesUnits flattens seasons into units: each season, then its episodes.
+// Specials (season 0) are kept but start unmonitored.
+func seriesUnits(seasons []SeasonMetadata) ([]Unit, error) {
+	seasons = slices.Clone(seasons)
+	slices.SortStableFunc(seasons, func(a, b SeasonMetadata) int { return cmp.Compare(a.Number, b.Number) })
+
+	units := []Unit{}
+	for i, season := range seasons {
+		if season.Number < 0 {
+			return nil, fmt.Errorf("%w: season number %d", ErrInvalid, season.Number)
+		}
+		if i > 0 && seasons[i-1].Number == season.Number {
+			return nil, fmt.Errorf("%w: season %d is listed twice", ErrInvalid, season.Number)
+		}
+		monitored := season.Number != 0
+		units = append(units, Unit{
+			Kind:         UnitKindSeason,
+			SeasonNumber: season.Number,
+			Title:        strings.TrimSpace(season.Title),
+			ReleaseDate:  season.ReleaseDate,
+			Monitored:    monitored,
+		})
+
+		episodes := slices.Clone(season.Episodes)
+		slices.SortStableFunc(episodes, func(a, b EpisodeMetadata) int { return cmp.Compare(a.Number, b.Number) })
+		for j, episode := range episodes {
+			if episode.Number < 0 {
+				return nil, fmt.Errorf("%w: season %d has episode number %d", ErrInvalid, season.Number, episode.Number)
+			}
+			if j > 0 && episodes[j-1].Number == episode.Number {
+				return nil, fmt.Errorf("%w: season %d lists episode %d twice", ErrInvalid, season.Number, episode.Number)
+			}
+			units = append(units, Unit{
+				Kind:          UnitKindEpisode,
+				SeasonNumber:  season.Number,
+				EpisodeNumber: episode.Number,
+				Title:         strings.TrimSpace(episode.Title),
+				ReleaseDate:   episode.ReleaseDate,
+				Monitored:     monitored,
+			})
+		}
+	}
+
+	return units, nil
 }

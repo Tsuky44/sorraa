@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useId, useState } from 'react'
 
-import { ApiError, type Media, addMovie, listMedia } from './api/client'
-import { t } from './i18n'
+import { ApiError, type Media, type MediaKind, addMedia, listMedia } from './api/client'
+import { plural, t } from './i18n'
 
 const LIBRARY = ['media'] as const
+const KINDS = ['movie', 'series'] as const satisfies readonly MediaKind[]
 
 export function App() {
   return (
@@ -13,7 +14,7 @@ export function App() {
         <h1>{t('app.title')}</h1>
       </header>
       <main>
-        <AddMovie />
+        <AddMedia />
         <Library />
       </main>
       <footer>
@@ -27,13 +28,15 @@ function problemText(error: unknown): string {
   return error instanceof ApiError ? t(`problem.${error.problem.code}`) : t('problem.internal_error')
 }
 
-function AddMovie() {
+function AddMedia() {
+  const [kind, setKind] = useState<MediaKind>('movie')
   const [tmdbId, setTmdbId] = useState('')
+  const kindId = useId()
   const inputId = useId()
   const hintId = useId()
   const queryClient = useQueryClient()
   const add = useMutation({
-    mutationFn: addMovie,
+    mutationFn: addMedia,
     onSuccess: () => {
       setTmdbId('')
 
@@ -43,13 +46,21 @@ function AddMovie() {
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    add.mutate(Number(tmdbId))
+    add.mutate({ kind, tmdbId: Number(tmdbId) })
   }
 
   return (
     <section aria-labelledby="add-title">
       <h2 id="add-title">{t('add.title')}</h2>
       <form onSubmit={submit}>
+        <label htmlFor={kindId}>{t('add.kind')}</label>
+        <select id={kindId} value={kind} onChange={event => setKind(event.target.value as MediaKind)}>
+          {KINDS.map(option => (
+            <option key={option} value={option}>
+              {t(`library.kind.${option}`)}
+            </option>
+          ))}
+        </select>
         <label htmlFor={inputId}>{t('add.label')}</label>
         <input
           id={inputId}
@@ -99,12 +110,18 @@ function Library() {
 }
 
 function MediaRow({ media }: { media: Media }) {
+  // Specials (season 0) are not counted as a season of the series.
+  const seasons = media.units.filter(unit => unit.kind === 'season' && unit.seasonNumber !== 0).length
+  const episodes = media.units.filter(unit => unit.kind === 'episode' && unit.seasonNumber !== 0).length
+  const details = [t(`library.kind.${media.kind}`), String(media.year ?? t('library.year.unknown'))]
+  if (media.kind === 'series') {
+    details.push(`${seasons} ${plural(seasons, 'library.seasons')}`, `${episodes} ${plural(episodes, 'library.episodes')}`)
+  }
+
   return (
     <li>
       <span className="title">{media.title}</span>
-      <span className="meta">
-        {t(`library.kind.${media.kind}`)} · {media.year ?? t('library.year.unknown')}
-      </span>
+      <span className="meta">{details.join(' · ')}</span>
     </li>
   )
 }

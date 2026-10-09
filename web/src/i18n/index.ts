@@ -25,3 +25,14 @@ export const language: Language = pickLanguage(
 export function t(key: MessageKey): string {
   return languages[language][key]
 }
+
+type PluralBase = {
+  [K in MessageKey]: K extends `${infer Base}.one` ? (`${Base}.other` extends MessageKey ? Base : never) : never
+}[MessageKey]
+
+const pluralRules = new Intl.PluralRules(language)
+
+/** The text of `${base}.one` or `${base}.other`, as the language counts n. */
+export function plural(n: number, base: PluralBase): string {
+  return t(`${base}.${pluralRules.select(n) === 'one' ? 'one' : 'other'}`)
+}

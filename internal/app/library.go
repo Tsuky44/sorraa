@@ -17,9 +17,12 @@ const (
 	MaxPageSize     = 200
 )
 
-// MetadataProvider is the port to a source of film metadata.
+// MetadataProvider is the port to a source of film and series metadata.
 type MetadataProvider interface {
-	Movie(ctx context.Context, tmdbID int64) (core.MovieMetadata, error)
+	// Title returns what the source knows about a film or a series, a series
+	// with its seasons and episodes. It returns core.ErrTitleNotFound for an
+	// id the source does not know.
+	Title(ctx context.Context, kind core.MediaKind, tmdbID int64) (core.TitleMetadata, error)
 }
 
 // MediaStore is the port to the persisted library.
@@ -47,24 +50,27 @@ func NewLibrary(metadata MetadataProvider, store MediaStore, now func() time.Tim
 	return &Library{metadata: metadata, store: store, now: now}
 }
 
-// AddMovie adds the film with the given TMDb id to the library.
-func (l *Library) AddMovie(ctx context.Context, tmdbID int64) (core.Media, error) {
+// AddMedia adds the film or series with the given TMDb id to the library.
+func (l *Library) AddMedia(ctx context.Context, kind core.MediaKind, tmdbID int64) (core.Media, error) {
+	if !kind.Valid() {
+		return core.Media{}, fmt.Errorf("%w: unknown kind %q", core.ErrInvalid, kind)
+	}
 	if tmdbID <= 0 {
 		return core.Media{}, fmt.Errorf("%w: TMDb id must be positive, got %d", core.ErrInvalid, tmdbID)
 	}
 	// The metadata lookup is network I/O: it runs before, never inside, the
 	// write transaction.
-	meta, err := l.metadata.Movie(ctx, tmdbID)
+	meta, err := l.metadata.Title(ctx, kind, tmdbID)
 	if err != nil {
-		return core.Media{}, fmt.Errorf("add movie %d: %w", tmdbID, err)
+		return core.Media{}, fmt.Errorf("add %s %d: %w", kind, tmdbID, err)
 	}
-	movie, err := core.NewMovie(meta, l.now())
+	media, err := core.NewMedia(meta, l.now())
 	if err != nil {
-		return core.Media{}, fmt.Errorf("add movie %d: %w", tmdbID, err)
+		return core.Media{}, fmt.Errorf("add %s %d: %w", kind, tmdbID, err)
 	}
-	created, err := l.store.CreateMedia(ctx, movie)
+	created, err := l.store.CreateMedia(ctx, media)
 	if err != nil {
-		return core.Media{}, fmt.Errorf("add movie %d: %w", tmdbID, err)
+		return core.Media{}, fmt.Errorf("add %s %d: %w", kind, tmdbID, err)
 	}
 
 	return created, nil

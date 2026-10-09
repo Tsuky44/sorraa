@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -18,15 +19,15 @@ import (
 	"github.com/Tsuky44/sorraa/internal/store"
 )
 
-type metadata map[int64]core.MovieMetadata
+type metadata map[int64]core.TitleMetadata
 
-func (m metadata) Movie(_ context.Context, tmdbID int64) (core.MovieMetadata, error) {
+func (m metadata) Title(_ context.Context, kind core.MediaKind, tmdbID int64) (core.TitleMetadata, error) {
 	if tmdbID == 503 {
-		return core.MovieMetadata{}, core.ErrMetadataUnavailable
+		return core.TitleMetadata{}, core.ErrMetadataUnavailable
 	}
 	meta, ok := m[tmdbID]
-	if !ok {
-		return core.MovieMetadata{}, core.ErrTitleNotFound
+	if !ok || meta.Kind != kind {
+		return core.TitleMetadata{}, core.ErrTitleNotFound
 	}
 
 	return meta, nil
@@ -42,8 +43,18 @@ func newAPI(t *testing.T) *httptest.Server {
 		t.Fatal(err)
 	}
 	source := metadata{
-		603: {TMDBID: 603, Title: "The Matrix", ReleaseDate: time.Date(1999, 3, 31, 0, 0, 0, 0, time.UTC)},
-		604: {TMDBID: 604, Title: "The Matrix Reloaded"},
+		603: {Kind: core.MediaKindMovie, TMDBID: 603, Title: "The Matrix", ReleaseDate: time.Date(1999, 3, 31, 0, 0, 0, 0, time.UTC)},
+		604: {Kind: core.MediaKindMovie, TMDBID: 604, Title: "The Matrix Reloaded"},
+		1396: {
+			Kind: core.MediaKindSeries, TMDBID: 1396, Title: "Breaking Bad", ReleaseDate: time.Date(2008, 1, 20, 0, 0, 0, 0, time.UTC),
+			Seasons: []core.SeasonMetadata{
+				{Number: 0, Title: "Specials", Episodes: []core.EpisodeMetadata{{Number: 1, Title: "Good Cop / Bad Cop"}}},
+				{Number: 1, Title: "Season 1", Episodes: []core.EpisodeMetadata{
+					{Number: 1, Title: "Pilot", ReleaseDate: time.Date(2008, 1, 20, 0, 0, 0, 0, time.UTC)},
+					{Number: 2, Title: "Cat's in the Bag..."},
+				}},
+			},
+		},
 	}
 	clock := func() time.Time { return time.Date(2026, 10, 9, 10, 0, 0, 0, time.UTC) }
 	library := app.NewLibrary(source, db, clock)
@@ -133,6 +144,43 @@ func TestAddThenReadAMovie(t *testing.T) {
 	}
 }
 
+func TestAddThenReadASeries(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	resp, created := call(t, srv, http.MethodPost, "/api/v1/media", `{"kind":"series","tmdbId":1396}`)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("POST /media status = %d, body %v", resp.StatusCode, created)
+	}
+	resp, got := call(t, srv, http.MethodGet, resp.Header.Get("Location"), "")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET status = %d, body %v", resp.StatusCode, got)
+	}
+	if got["kind"] != "series" || got["title"] != "Breaking Bad" || got["year"] != 2008.0 {
+		t.Errorf("media = %v", got)
+	}
+
+	// Each season, then its episodes; the specials are not monitored.
+	want := []map[string]any{
+		{"kind": "season", "seasonNumber": 0.0, "title": "Specials", "monitored": false},
+		{"kind": "episode", "seasonNumber": 0.0, "episodeNumber": 1.0, "title": "Good Cop / Bad Cop", "monitored": false},
+		{"kind": "season", "seasonNumber": 1.0, "title": "Season 1", "monitored": true},
+		{"kind": "episode", "seasonNumber": 1.0, "episodeNumber": 1.0, "title": "Pilot", "monitored": true, "releaseDate": "2008-01-20"},
+		{"kind": "episode", "seasonNumber": 1.0, "episodeNumber": 2.0, "title": "Cat's in the Bag...", "monitored": true},
+	}
+	units, _ := got["units"].([]any)
+	if len(units) != len(want) {
+		t.Fatalf("media.units = %v, want %d units", got["units"], len(want))
+	}
+	for i, wantUnit := range want {
+		unit, _ := units[i].(map[string]any)
+		delete(unit, "id")
+		if !reflect.DeepEqual(unit, wantUnit) {
+			t.Errorf("media.units[%d] = %v, want %v", i, unit, wantUnit)
+		}
+	}
+}
+
 func TestListFollowsTheCursor(t *testing.T) {
 	t.Parallel()
 	srv := newAPI(t)
@@ -174,7 +222,8 @@ func TestProblems(t *testing.T) {
 		{"a film already in the library", http.MethodPost, "/api/v1/media", `{"kind":"movie","tmdbId":603}`, 409, "media_exists"},
 		{"a film TMDb does not know", http.MethodPost, "/api/v1/media", `{"kind":"movie","tmdbId":999}`, 404, "title_not_found"},
 		{"an unavailable metadata source", http.MethodPost, "/api/v1/media", `{"kind":"movie","tmdbId":503}`, 503, "metadata_unavailable"},
-		{"a kind that cannot be added yet", http.MethodPost, "/api/v1/media", `{"kind":"series","tmdbId":1}`, 400, "invalid_request"},
+		{"a kind the library does not know", http.MethodPost, "/api/v1/media", `{"kind":"book","tmdbId":603}`, 400, "invalid_request"},
+		{"a film id given as a series", http.MethodPost, "/api/v1/media", `{"kind":"series","tmdbId":604}`, 404, "title_not_found"},
 		{"a non-positive TMDb id", http.MethodPost, "/api/v1/media", `{"kind":"movie","tmdbId":0}`, 400, "invalid_request"},
 		{"a body that is not JSON", http.MethodPost, "/api/v1/media", `{`, 400, "invalid_request"},
 		{"a media that does not exist", http.MethodGet, "/api/v1/media/42", "", 404, "media_not_found"},

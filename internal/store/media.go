@@ -38,9 +38,19 @@ func (s *Store) CreateMedia(ctx context.Context, media core.Media) (core.Media, 
 		}
 		media.ID = id
 
+		// A season comes before its episodes, which hang from it.
+		seasonIDs := map[int]int64{}
 		for i, unit := range media.Units {
+			var parentID sql.NullInt64
+			if unit.Kind == core.UnitKindEpisode {
+				parentID.Int64, parentID.Valid = seasonIDs[unit.SeasonNumber]
+				if !parentID.Valid {
+					return fmt.Errorf("insert unit %d: %w: episode before its season %d", i, core.ErrInvalid, unit.SeasonNumber)
+				}
+			}
 			unitID, err := q.InsertUnit(ctx, sqlcgen.InsertUnitParams{
 				MediaID:       id,
+				ParentID:      parentID,
 				Kind:          string(unit.Kind),
 				SeasonNumber:  int64(unit.SeasonNumber),
 				EpisodeNumber: int64(unit.EpisodeNumber),
@@ -52,6 +62,9 @@ func (s *Store) CreateMedia(ctx context.Context, media core.Media) (core.Media, 
 				return fmt.Errorf("insert unit %d: %w", i, err)
 			}
 			media.Units[i].ID = unitID
+			if unit.Kind == core.UnitKindSeason {
+				seasonIDs[unit.SeasonNumber] = unitID
+			}
 		}
 
 		for i, version := range media.Versions {

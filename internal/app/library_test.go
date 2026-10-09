@@ -12,18 +12,23 @@ import (
 
 var now = time.Date(2026, 10, 9, 10, 0, 0, 0, time.UTC)
 
+type titleKey struct {
+	kind core.MediaKind
+	id   int64
+}
+
 type fakeMetadata struct {
-	movies map[int64]core.MovieMetadata
+	titles map[titleKey]core.TitleMetadata
 	err    error
 }
 
-func (f fakeMetadata) Movie(_ context.Context, tmdbID int64) (core.MovieMetadata, error) {
+func (f fakeMetadata) Title(_ context.Context, kind core.MediaKind, tmdbID int64) (core.TitleMetadata, error) {
 	if f.err != nil {
-		return core.MovieMetadata{}, f.err
+		return core.TitleMetadata{}, f.err
 	}
-	meta, ok := f.movies[tmdbID]
+	meta, ok := f.titles[titleKey{kind, tmdbID}]
 	if !ok {
-		return core.MovieMetadata{}, core.ErrTitleNotFound
+		return core.TitleMetadata{}, core.ErrTitleNotFound
 	}
 
 	return meta, nil
@@ -73,44 +78,71 @@ func newLibrary(metadata fakeMetadata) (*app.Library, *fakeStore) {
 	return app.NewLibrary(metadata, store, func() time.Time { return now }), store
 }
 
-var matrix = fakeMetadata{movies: map[int64]core.MovieMetadata{
-	603: {TMDBID: 603, Title: "The Matrix", ReleaseDate: time.Date(1999, 3, 31, 0, 0, 0, 0, time.UTC)},
-	604: {TMDBID: 604, Title: "The Matrix Reloaded"},
-	605: {TMDBID: 605, Title: "The Matrix Revolutions"},
+var matrix = fakeMetadata{titles: map[titleKey]core.TitleMetadata{
+	{core.MediaKindMovie, 603}: {
+		Kind: core.MediaKindMovie, TMDBID: 603, Title: "The Matrix", ReleaseDate: time.Date(1999, 3, 31, 0, 0, 0, 0, time.UTC),
+	},
+	{core.MediaKindMovie, 604}: {Kind: core.MediaKindMovie, TMDBID: 604, Title: "The Matrix Reloaded"},
+	{core.MediaKindMovie, 605}: {Kind: core.MediaKindMovie, TMDBID: 605, Title: "The Matrix Revolutions"},
+	{core.MediaKindSeries, 603}: {
+		Kind: core.MediaKindSeries, TMDBID: 603, Title: "A series sharing a film's id",
+		Seasons: []core.SeasonMetadata{{Number: 1, Episodes: []core.EpisodeMetadata{{Number: 1}, {Number: 2}}}},
+	},
 }}
 
-func TestAddMovie(t *testing.T) {
+func TestAddMedia(t *testing.T) {
 	t.Parallel()
 	library, store := newLibrary(matrix)
 
-	got, err := library.AddMovie(context.Background(), 603)
+	got, err := library.AddMedia(context.Background(), core.MediaKindMovie, 603)
 	if err != nil {
-		t.Fatalf("AddMovie() error = %v", err)
+		t.Fatalf("AddMedia() error = %v", err)
 	}
 
 	if got.ID != 1 || got.Title != "The Matrix" || got.Year != 1999 || !got.AddedAt.Equal(now) {
-		t.Errorf("AddMovie() = %+v", got)
+		t.Errorf("AddMedia() = %+v", got)
 	}
 	if len(store.media) != 1 {
 		t.Errorf("store holds %d media, want 1", len(store.media))
 	}
 }
 
-func TestAddMovieErrors(t *testing.T) {
+func TestAddMediaTakesASeriesWithItsSeasonsAndEpisodes(t *testing.T) {
+	t.Parallel()
+	library, store := newLibrary(matrix)
+	// The film with the same TMDb id does not stand in the way: films and
+	// series are numbered apart.
+	store.media = []core.Media{{ID: 1, Kind: core.MediaKindMovie, TMDBID: 603}}
+
+	got, err := library.AddMedia(context.Background(), core.MediaKindSeries, 603)
+	if err != nil {
+		t.Fatalf("AddMedia() error = %v", err)
+	}
+
+	if got.Kind != core.MediaKindSeries || len(got.Units) != 3 {
+		t.Errorf("AddMedia() = %+v, want a series of one season and two episodes", got)
+	}
+}
+
+func TestAddMediaErrors(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
 		name     string
 		metadata fakeMetadata
+		kind     core.MediaKind
 		id       int64
 		wantErr  error
 	}{
-		{name: "a film already in the library is refused", metadata: matrix, id: 603, wantErr: core.ErrMediaExists},
-		{name: "a film the source does not know is not found", metadata: matrix, id: 999, wantErr: core.ErrTitleNotFound},
-		{name: "a non-positive id is invalid", metadata: matrix, id: 0, wantErr: core.ErrInvalid},
+		{name: "a film already in the library is refused", metadata: matrix, kind: core.MediaKindMovie, id: 603, wantErr: core.ErrMediaExists},
+		{name: "a film the source does not know is not found", metadata: matrix, kind: core.MediaKindMovie, id: 999, wantErr: core.ErrTitleNotFound},
+		{name: "a series the source does not know is not found", metadata: matrix, kind: core.MediaKindSeries, id: 604, wantErr: core.ErrTitleNotFound},
+		{name: "a non-positive id is invalid", metadata: matrix, kind: core.MediaKindMovie, id: 0, wantErr: core.ErrInvalid},
+		{name: "an unknown kind is invalid", metadata: matrix, kind: "book", id: 603, wantErr: core.ErrInvalid},
 		{
 			name:     "an unavailable source is reported as such",
 			metadata: fakeMetadata{err: core.ErrMetadataUnavailable},
+			kind:     core.MediaKindMovie,
 			id:       604,
 			wantErr:  core.ErrMetadataUnavailable,
 		},
@@ -122,9 +154,9 @@ func TestAddMovieErrors(t *testing.T) {
 			library, store := newLibrary(tt.metadata)
 			store.media = []core.Media{{ID: 1, Kind: core.MediaKindMovie, TMDBID: 603}}
 
-			_, err := library.AddMovie(context.Background(), tt.id)
+			_, err := library.AddMedia(context.Background(), tt.kind, tt.id)
 			if !errors.Is(err, tt.wantErr) {
-				t.Errorf("AddMovie() error = %v, want %v", err, tt.wantErr)
+				t.Errorf("AddMedia() error = %v, want %v", err, tt.wantErr)
 			}
 			if len(store.media) != 1 {
 				t.Errorf("store holds %d media after a refused add, want 1", len(store.media))
@@ -137,7 +169,7 @@ func TestListMediaPaginates(t *testing.T) {
 	t.Parallel()
 	library, _ := newLibrary(matrix)
 	for _, id := range []int64{603, 604, 605} {
-		if _, err := library.AddMovie(context.Background(), id); err != nil {
+		if _, err := library.AddMedia(context.Background(), core.MediaKindMovie, id); err != nil {
 			t.Fatal(err)
 		}
 	}

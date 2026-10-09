@@ -1,0 +1,26 @@
+{
+  "adult": false,
+  "backdrop_path": "/backdrop1396.jpg",
+  "episode_run_time": [],
+  "first_air_date": "2008-01-20",
+  "id": 1396,
+  "in_production": false,
+  "last_air_date": "2013-09-29",
+  "name": "Breaking Bad",
+  "number_of_episodes": 4,
+  "number_of_seasons": 2,
+  "original_language": "en",
+  "original_name": "Breaking Bad",
+  "overview": "A chemistry teacher diagnosed with cancer starts making methamphetamine to provide for his family.",
+  "popularity": 100.0,
+  "poster_path": "/poster1396.jpg",
+  "seasons": [
+    { "air_date": "2009-02-17", "episode_count": 1, "id": 3577, "name": "Specials", "overview": "", "poster_path": null, "season_number": 0, "vote_average": 0.0 },
+    { "air_date": "2008-01-20", "episode_count": 2, "id": 3572, "name": "Season 1", "overview": "", "poster_path": "/season1.jpg", "season_number": 1, "vote_average": 8.3 },
+    { "air_date": null, "episode_count": 1, "id": 3573, "name": "Season 2", "overview": "", "poster_path": "/season2.jpg", "season_number": 2, "vote_average": 8.4 }
+  ],
+  "status": "Ended",
+  "type": "Scripted",
+  "vote_average": 8.9,
+  "vote_count": 15000
+}

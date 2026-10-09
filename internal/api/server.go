@@ -25,7 +25,7 @@ const BasePath = "/api/v1"
 
 // Library is the port to the library use cases.
 type Library interface {
-	AddMovie(ctx context.Context, tmdbID int64) (core.Media, error)
+	AddMedia(ctx context.Context, kind core.MediaKind, tmdbID int64) (core.Media, error)
 	Media(ctx context.Context, id int64) (core.Media, error)
 	ListMedia(ctx context.Context, afterID int64, limit int) (app.MediaPage, error)
 }
@@ -62,11 +62,11 @@ func (s *server) GetHealth(context.Context, apigen.GetHealthRequestObject) (apig
 }
 
 func (s *server) AddMedia(ctx context.Context, request apigen.AddMediaRequestObject) (apigen.AddMediaResponseObject, error) {
-	if request.Body == nil || !request.Body.Kind.Valid() {
-		return nil, fmt.Errorf("%w: kind must be \"movie\"", core.ErrInvalid)
+	if request.Body == nil {
+		return nil, fmt.Errorf("%w: no body", core.ErrInvalid)
 	}
 
-	media, err := s.library.AddMovie(ctx, request.Body.TmdbId)
+	media, err := s.library.AddMedia(ctx, core.MediaKind(request.Body.Kind), request.Body.TmdbId)
 	if err != nil {
 		return nil, err
 	}

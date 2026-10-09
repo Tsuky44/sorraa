@@ -1,4 +1,4 @@
-// Package tmdb reads film metadata from The Movie Database (TMDb) API.
+// Package tmdb reads film and series metadata from The Movie Database (TMDb) API.
 package tmdb
 
 import (
@@ -42,6 +42,31 @@ func New(baseURL, token string, httpClient *http.Client) *Client {
 	return &Client{baseURL: baseURL, token: token, http: httpClient}
 }
 
+// Title returns the metadata of the film or series with the given TMDb id;
+// a series comes with all its seasons and episodes.
+//
+// It returns core.ErrTitleNotFound when TMDb does not know the id, and an
+// error wrapping core.ErrMetadataUnavailable when TMDb cannot answer.
+func (c *Client) Title(ctx context.Context, kind core.MediaKind, tmdbID int64) (core.TitleMetadata, error) {
+	var (
+		meta core.TitleMetadata
+		err  error
+	)
+	switch kind {
+	case core.MediaKindMovie:
+		meta, err = c.movie(ctx, tmdbID)
+	case core.MediaKindSeries:
+		meta, err = c.series(ctx, tmdbID)
+	default:
+		err = fmt.Errorf("%w: unknown kind %q", core.ErrInvalid, kind)
+	}
+	if err != nil {
+		return core.TitleMetadata{}, fmt.Errorf("tmdb %s %d: %w", kind, tmdbID, err)
+	}
+
+	return meta, nil
+}
+
 type movieResponse struct {
 	ID            int64  `json:"id"`
 	Title         string `json:"title"`
@@ -51,42 +76,116 @@ type movieResponse struct {
 	ReleaseDate   string `json:"release_date"`
 }
 
-// Movie returns the metadata of the film with the given TMDb id.
-//
-// It returns core.ErrTitleNotFound when TMDb does not know the id, and an
-// error wrapping core.ErrMetadataUnavailable when TMDb cannot answer.
-func (c *Client) Movie(ctx context.Context, tmdbID int64) (core.MovieMetadata, error) {
-	endpoint, err := url.JoinPath(c.baseURL, "movie", strconv.FormatInt(tmdbID, 10))
-	if err != nil {
-		return core.MovieMetadata{}, fmt.Errorf("tmdb movie %d: build URL: %w", tmdbID, err)
-	}
-
+func (c *Client) movie(ctx context.Context, tmdbID int64) (core.TitleMetadata, error) {
 	var body movieResponse
-	if err := c.get(ctx, endpoint, &body); err != nil {
-		return core.MovieMetadata{}, fmt.Errorf("tmdb movie %d: %w", tmdbID, err)
+	if err := c.get(ctx, &body, "movie", strconv.FormatInt(tmdbID, 10)); err != nil {
+		return core.TitleMetadata{}, err
 	}
 
-	meta := core.MovieMetadata{
+	return core.TitleMetadata{
+		Kind:          core.MediaKindMovie,
 		TMDBID:        body.ID,
 		Title:         body.Title,
 		OriginalTitle: body.OriginalTitle,
 		Overview:      body.Overview,
 		PosterPath:    body.PosterPath,
+		ReleaseDate:   parseDate(body.ReleaseDate),
+	}, nil
+}
+
+type seriesResponse struct {
+	ID           int64  `json:"id"`
+	Name         string `json:"name"`
+	OriginalName string `json:"original_name"`
+	Overview     string `json:"overview"`
+	PosterPath   string `json:"poster_path"`
+	FirstAirDate string `json:"first_air_date"`
+	Seasons      []struct {
+		SeasonNumber int `json:"season_number"`
+	} `json:"seasons"`
+}
+
+type seasonResponse struct {
+	SeasonNumber int    `json:"season_number"`
+	Name         string `json:"name"`
+	AirDate      string `json:"air_date"`
+	Episodes     []struct {
+		EpisodeNumber int    `json:"episode_number"`
+		Name          string `json:"name"`
+		AirDate       string `json:"air_date"`
+	} `json:"episodes"`
+}
+
+// series reads a series, then each of its seasons: TMDb lists episodes per
+// season only.
+func (c *Client) series(ctx context.Context, tmdbID int64) (core.TitleMetadata, error) {
+	id := strconv.FormatInt(tmdbID, 10)
+
+	var body seriesResponse
+	if err := c.get(ctx, &body, "tv", id); err != nil {
+		return core.TitleMetadata{}, err
 	}
-	if body.ReleaseDate != "" {
-		// A date TMDb formats in an unexpected way is treated as unknown
-		// rather than failing the whole lookup.
-		if date, err := time.Parse(dateLayout, body.ReleaseDate); err == nil {
-			meta.ReleaseDate = date
+	meta := core.TitleMetadata{
+		Kind:          core.MediaKindSeries,
+		TMDBID:        body.ID,
+		Title:         body.Name,
+		OriginalTitle: body.OriginalName,
+		Overview:      body.Overview,
+		PosterPath:    body.PosterPath,
+		ReleaseDate:   parseDate(body.FirstAirDate),
+		Seasons:       make([]core.SeasonMetadata, 0, len(body.Seasons)),
+	}
+
+	for _, listed := range body.Seasons {
+		var season seasonResponse
+		err := c.get(ctx, &season, "tv", id, "season", strconv.Itoa(listed.SeasonNumber))
+		if errors.Is(err, core.ErrTitleNotFound) {
+			// The series exists: a season it lists and cannot show is a
+			// failure of the source, not an unknown title.
+			err = fmt.Errorf("%w: TMDb lists a season it does not have", core.ErrMetadataUnavailable)
 		}
+		if err != nil {
+			return core.TitleMetadata{}, fmt.Errorf("season %d: %w", listed.SeasonNumber, err)
+		}
+
+		episodes := make([]core.EpisodeMetadata, 0, len(season.Episodes))
+		for _, episode := range season.Episodes {
+			episodes = append(episodes, core.EpisodeMetadata{
+				Number:      episode.EpisodeNumber,
+				Title:       episode.Name,
+				ReleaseDate: parseDate(episode.AirDate),
+			})
+		}
+		meta.Seasons = append(meta.Seasons, core.SeasonMetadata{
+			Number:      listed.SeasonNumber,
+			Title:       season.Name,
+			ReleaseDate: parseDate(season.AirDate),
+			Episodes:    episodes,
+		})
 	}
 
 	return meta, nil
 }
 
-func (c *Client) get(ctx context.Context, endpoint string, into any) error {
+// parseDate reads a TMDb date. A missing date, or one formatted in an
+// unexpected way, is unknown rather than a failure of the whole lookup.
+func parseDate(text string) time.Time {
+	date, err := time.Parse(dateLayout, text)
+	if err != nil {
+		return time.Time{}
+	}
+
+	return date
+}
+
+// get decodes into the JSON document at the given path of the API.
+func (c *Client) get(ctx context.Context, into any, path ...string) error {
 	if c.token == "" {
 		return fmt.Errorf("%w: no TMDb token configured", core.ErrMetadataUnavailable)
+	}
+	endpoint, err := url.JoinPath(c.baseURL, path...)
+	if err != nil {
+		return fmt.Errorf("build URL: %w", err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {

@@ -3,6 +3,7 @@ import createClient from 'openapi-fetch'
 import type { components, paths } from './schema'
 
 export type Media = components['schemas']['Media']
+export type MediaKind = components['schemas']['MediaKind']
 export type Problem = components['schemas']['Problem']
 
 /** The typed client of the sorraa API; its types come from the contract. */
@@ -26,8 +27,8 @@ export async function listMedia(): Promise<Media[]> {
   return data.items
 }
 
-export async function addMovie(tmdbId: number): Promise<Media> {
-  const { data, error } = await api.POST('/media', { body: { kind: 'movie', tmdbId } })
+export async function addMedia(title: { kind: MediaKind; tmdbId: number }): Promise<Media> {
+  const { data, error } = await api.POST('/media', { body: title })
   if (error) throw new ApiError(error)
 
   return data

@@ -63,6 +63,7 @@ paths:
     post:
       operationId: addMedia
       summary: Add a title to the library from the metadata source
+      description: A series is added with all its seasons and episodes.
       tags: [media]
       requestBody:
         required: true
@@ -145,14 +146,14 @@ components:
       required: [kind, tmdbId]
       properties:
         kind:
-          type: string
-          description: The kind of title to add. Only films can be added for now.
-          enum: [movie]
+          $ref: "#/components/schemas/MediaKind"
         tmdbId:
           type: integer
           format: int64
           minimum: 1
-          description: The identifier of the title at TMDb.
+          description: |
+            The identifier of the title at TMDb. Films and series are numbered
+            apart there: the same number names a film and an unrelated series.
     Media:
       type: object
       required:
