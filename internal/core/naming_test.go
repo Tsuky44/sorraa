@@ -1,0 +1,153 @@
+package core_test
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/Tsuky44/sorraa/internal/core"
+)
+
+func TestDefaultNamingOfAFilm(t *testing.T) {
+	t.Parallel()
+	naming := core.DefaultNaming()
+
+	tests := []struct {
+		name  string
+		media core.Media
+		facts core.FileFacts
+		want  string
+	}{
+		{
+			"a film",
+			core.Media{Kind: core.MediaKindMovie, Title: "The Matrix", Year: 1999},
+			core.FileFacts{Quality: core.QualityBluray1080p, Extension: ".mkv"},
+			"The Matrix (1999)/The Matrix (1999) Bluray-1080p.mkv",
+		},
+		{
+			"a title a file system refuses",
+			core.Media{Kind: core.MediaKindMovie, Title: `Mission: Impossible / "Fallout"?`, Year: 2018},
+			core.FileFacts{Quality: core.QualityWebDL2160p, Extension: "MKV"},
+			"Mission - Impossible - Fallout (2018)/Mission - Impossible - Fallout (2018) WEB-DL-2160p.mkv",
+		},
+		{
+			"no year and no quality: nothing is left hanging",
+			core.Media{Kind: core.MediaKindMovie, Title: "Untitled."},
+			core.FileFacts{Extension: ".mp4"},
+			"Untitled/Untitled.mp4",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := naming.MoviePath(tt.media, tt.facts); got != tt.want {
+				t.Errorf("MoviePath() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestDefaultNamingOfEpisodes(t *testing.T) {
+	t.Parallel()
+	naming := core.DefaultNaming()
+	series := core.Media{Kind: core.MediaKindSeries, Title: "Breaking Bad", Year: 2008}
+	facts := core.FileFacts{Quality: core.QualityWebDL1080p, Extension: ".mkv"}
+	episode := func(season, number int, title string) core.Unit {
+		return core.Unit{Kind: core.UnitKindEpisode, SeasonNumber: season, EpisodeNumber: number, Title: title}
+	}
+
+	tests := []struct {
+		name     string
+		episodes []core.Unit
+		want     string
+	}{
+		{"an episode", []core.Unit{episode(1, 2, "Cat's in the Bag...")}, "Breaking Bad (2008)/Season 01/Breaking Bad - S01E02 - Cat's in the Bag WEB-DL-1080p.mkv"},
+		{
+			"two episodes in one file",
+			[]core.Unit{episode(2, 12, "Phoenix"), episode(2, 13, "ABQ")},
+			"Breaking Bad (2008)/Season 02/Breaking Bad - S02E12-E13 - Phoenix + ABQ WEB-DL-1080p.mkv",
+		},
+		{"a special", []core.Unit{episode(0, 1, "Good Cop / Bad Cop")}, "Breaking Bad (2008)/Specials/Breaking Bad - S00E01 - Good Cop - Bad Cop WEB-DL-1080p.mkv"},
+		{"an episode without title", []core.Unit{episode(12, 104, "")}, "Breaking Bad (2008)/Season 12/Breaking Bad - S12E104 WEB-DL-1080p.mkv"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := naming.EpisodePath(series, tt.episodes, facts); got != tt.want {
+				t.Errorf("EpisodePath() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestNamingTemplatesOfTheUser(t *testing.T) {
+	t.Parallel()
+
+	naming := core.NamingTemplates{
+		MovieFolder:  "{title}",
+		MovieFile:    "{title}.{year}.{quality}-{group} [{edition}]",
+		SeriesFolder: "{title}",
+		SeasonFolder: "S{season}",
+		EpisodeFile:  "{title} {season}x{episode:000} {release}",
+	}
+	if err := naming.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
+	film := core.Media{Kind: core.MediaKindMovie, Title: "Dune", Year: 2021}
+	facts := core.FileFacts{Quality: core.QualityBluray2160p, Group: "FLUX", Edition: "extended", ReleaseName: "Dune.2021.2160p-FLUX", Extension: ".mkv"}
+	if got, want := naming.MoviePath(film, facts), "Dune/Dune.2021.Bluray-2160p-FLUX [extended].mkv"; got != want {
+		t.Errorf("MoviePath() = %q, want %q", got, want)
+	}
+	facts.Edition = ""
+	if got, want := naming.MoviePath(film, facts), "Dune/Dune.2021.Bluray-2160p-FLUX.mkv"; got != want {
+		t.Errorf("MoviePath() without edition = %q, want %q", got, want)
+	}
+	series := core.Media{Kind: core.MediaKindSeries, Title: "Dark"}
+	episode := []core.Unit{{Kind: core.UnitKindEpisode, SeasonNumber: 3, EpisodeNumber: 7, Title: "Between the Time"}}
+	if got, want := naming.EpisodePath(series, episode, facts), "Dark/S3/Dark 3x007 Dune.2021.2160p-FLUX.mkv"; got != want {
+		t.Errorf("EpisodePath() = %q, want %q", got, want)
+	}
+
+	invalid := map[string]func(*core.NamingTemplates){
+		"an unknown token":                   func(n *core.NamingTemplates) { n.MovieFile = "{title} {resolution}" },
+		"a film file without its title":      func(n *core.NamingTemplates) { n.MovieFile = "{quality}" },
+		"an episode file without its number": func(n *core.NamingTemplates) { n.EpisodeFile = "{title} S{season}" },
+		"an episode file without its season": func(n *core.NamingTemplates) { n.EpisodeFile = "{title} E{episode}" },
+		"an empty folder":                    func(n *core.NamingTemplates) { n.SeriesFolder = "  " },
+		"a path in a template":               func(n *core.NamingTemplates) { n.MovieFolder = "films/{title}" },
+		"a brace never closed":               func(n *core.NamingTemplates) { n.SeasonFolder = "Season {season" },
+		"a template too long":                func(n *core.NamingTemplates) { n.MovieFile = "{title}" + strings.Repeat("x", 300) },
+	}
+	for name, change := range invalid {
+		changed := naming
+		change(&changed)
+		if err := changed.Validate(); !errors.Is(err, core.ErrInvalid) {
+			t.Errorf("Validate(%s) error = %v, want ErrInvalid", name, err)
+		}
+	}
+}
+
+func TestANameNeverLeavesItsFolder(t *testing.T) {
+	t.Parallel()
+	naming := core.DefaultNaming()
+
+	hostile := core.Media{Kind: core.MediaKindMovie, Title: `..\..\Windows/System32`, Year: 2000}
+	got := naming.MoviePath(hostile, core.FileFacts{Extension: ".mkv/../../x"})
+	if strings.Contains(got, "..") || strings.Contains(got, `\`) || strings.Count(got, "/") != 1 {
+		t.Errorf("MoviePath(hostile) = %q, want one folder and one file, without any way up", got)
+	}
+
+	reserved := core.Media{Kind: core.MediaKindMovie, Title: "CON"}
+	if got := naming.MoviePath(reserved, core.FileFacts{Extension: ".mkv"}); strings.HasPrefix(got, "CON/") {
+		t.Errorf("MoviePath(reserved name) = %q, want a folder Windows accepts", got)
+	}
+
+	long := core.Media{Kind: core.MediaKindMovie, Title: strings.Repeat("é", 400), Year: 2000}
+	for _, part := range strings.Split(naming.MoviePath(long, core.FileFacts{Extension: ".mkv"}), "/") {
+		if len(part) > 255 {
+			t.Errorf("a part of the path is %d bytes long, want at most 255", len(part))
+		}
+	}
+}
