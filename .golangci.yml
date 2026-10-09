@@ -1,0 +1,96 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/Tsuky44/sorraa
+  exclusions:
+    generated: strict
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - contextcheck
+    - depguard
+    - errorlint
+    - gosec
+    - misspell
+    - nilerr
+    - noctx
+    - revive
+    - sqlclosecheck
+    - unconvert
+    - unparam
+  exclusions:
+    generated: strict
+    rules:
+      # Tests may ignore the errors of the helpers they drive.
+      - path: _test\.go
+        linters: [gosec, noctx]
+      # The development tool exists to run commands and read files it is told to.
+      - path: tools/dev/
+        linters: [gosec, noctx]
+  settings:
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+        - name: error-naming
+        - name: error-return
+        - name: context-as-argument
+        - name: var-naming
+          arguments:
+            - []
+            - []
+            - - skip-package-name-checks: true
+    depguard:
+      rules:
+        # Invariant 1: the domain and the release-name parser are pure.
+        pure:
+          files:
+            - "**/internal/core/**"
+            - "**/internal/parser/**"
+            - "!$test"
+          deny:
+            - { pkg: "github.com/Tsuky44/sorraa/internal", desc: "core and parser depend on nothing in the project (core may be imported by parser only)" }
+            - { pkg: "net", desc: "core and parser perform no I/O" }
+            - { pkg: "os", desc: "core and parser perform no I/O" }
+            - { pkg: "io/ioutil", desc: "core and parser perform no I/O" }
+            - { pkg: "database/sql", desc: "core and parser perform no I/O" }
+            - { pkg: "log/slog", desc: "core and parser do not log; they return values and errors" }
+        # Invariant 3 and ADR 0005: SQL and its generated code stay in store.
+        sql-in-store:
+          files:
+            - "**/internal/**"
+            - "**/cmd/**"
+            - "!**/internal/store/**"
+          deny:
+            - { pkg: "database/sql", desc: "only internal/store talks to the database" }
+            - { pkg: "github.com/Tsuky44/sorraa/internal/store/sqlcgen", desc: "only internal/store uses the generated queries" }
+            - { pkg: "modernc.org/sqlite", desc: "only internal/store talks to the database" }
+        # Layers: the use cases know neither HTTP nor a concrete adapter.
+        app-layer:
+          files:
+            - "**/internal/app/**"
+            - "!$test"
+          deny:
+            - { pkg: "github.com/Tsuky44/sorraa/internal/api", desc: "app does not depend on the transport" }
+            - { pkg: "github.com/Tsuky44/sorraa/internal/store", desc: "app reaches the store through a port it declares" }
+            - { pkg: "github.com/Tsuky44/sorraa/internal/connector", desc: "app reaches connectors through ports it declares" }
+            - { pkg: "net/http", desc: "app does not depend on the transport" }
+        # The transport talks to the use cases only.
+        api-layer:
+          files:
+            - "**/internal/api/**"
+            - "!$test"
+          deny:
+            - { pkg: "github.com/Tsuky44/sorraa/internal/store", desc: "api goes through internal/app" }
+            - { pkg: "github.com/Tsuky44/sorraa/internal/connector", desc: "api goes through internal/app" }
