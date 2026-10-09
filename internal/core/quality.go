@@ -168,9 +168,53 @@ type QualityProfile struct {
 	// UpgradesAllowed tells whether a held file may be replaced by a more
 	// wanted quality while the cutoff is not reached.
 	UpgradesAllowed bool
+	// Languages lists the wanted audio languages, as ISO 639-1 codes; empty
+	// when the profile does not look at languages. A file in none of them
+	// is replaced as soon as a release in one of them, or with several
+	// audio tracks, comes out.
+	Languages []string
 	// DefaultFor lists, sorted, the kinds of media that use this profile
 	// when they are given none.
 	DefaultFor []MediaKind
+}
+
+// maxProfileLanguages bounds the wanted languages of a profile.
+const maxProfileLanguages = 10
+
+// LanguageMulti stands, among the languages of a release or of a file, for
+// several audio tracks whose languages are not listed.
+const LanguageMulti = "multi"
+
+// WithLanguages returns the profile wanting the given audio languages, ISO
+// 639-1 codes, each kept once, in the order given.
+func (p QualityProfile) WithLanguages(languages []string) (QualityProfile, error) {
+	wanted := []string{}
+	for _, language := range languages {
+		language = strings.ToLower(strings.TrimSpace(language))
+		if len(language) != 2 || language[0] < 'a' || language[0] > 'z' || language[1] < 'a' || language[1] > 'z' {
+			return QualityProfile{}, fmt.Errorf("%w: %q is not a two-letter language code", ErrInvalid, language)
+		}
+		if !slices.Contains(wanted, language) {
+			wanted = append(wanted, language)
+		}
+	}
+	if len(wanted) > maxProfileLanguages {
+		return QualityProfile{}, fmt.Errorf("%w: a quality profile wants at most %d languages", ErrInvalid, maxProfileLanguages)
+	}
+	p.Languages = wanted
+
+	return p, nil
+}
+
+// wantsLanguages reports whether audio in the given languages is what the
+// profile wants: one of its languages, or several audio tracks. A profile
+// without a wanted language is content with anything.
+func (p QualityProfile) wantsLanguages(languages []string) bool {
+	if len(p.Languages) == 0 || slices.Contains(languages, LanguageMulti) {
+		return true
+	}
+
+	return slices.ContainsFunc(languages, func(language string) bool { return slices.Contains(p.Languages, language) })
 }
 
 // NewQualityProfile builds a profile from its accepted qualities, the most
@@ -207,6 +251,7 @@ func NewQualityProfile(name string, qualities []Quality, cutoff Quality, upgrade
 		Qualities:       slices.Clone(qualities),
 		Cutoff:          cutoff,
 		UpgradesAllowed: upgradesAllowed,
+		Languages:       []string{},
 		DefaultFor:      kinds,
 	}, nil
 }

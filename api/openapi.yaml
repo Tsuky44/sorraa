@@ -883,6 +883,16 @@ components:
           type: boolean
           default: true
           description: Whether a held file may be replaced by a more wanted quality while the cutoff is not reached.
+        languages:
+          type: array
+          description: |
+            The wanted audio languages, as ISO 639-1 codes; none when absent.
+            A file in none of them is replaced as soon as a release in one of
+            them, or with several audio tracks, comes out, whatever its
+            quality among the accepted ones.
+          maxItems: 10
+          items:
+            type: string
         defaultFor:
           type: array
           description: Exactly the kinds of media that use this profile when they are given none.
@@ -890,7 +900,7 @@ components:
             $ref: "#/components/schemas/MediaKind"
     QualityProfile:
       type: object
-      required: [id, name, qualities, cutoff, upgradesAllowed, defaultFor]
+      required: [id, name, qualities, cutoff, upgradesAllowed, languages, defaultFor]
       properties:
         id:
           type: integer
@@ -906,6 +916,11 @@ components:
           type: string
         upgradesAllowed:
           type: boolean
+        languages:
+          type: array
+          description: The wanted audio languages, as ISO 639-1 codes; empty when the profile does not look at languages.
+          items:
+            type: string
         defaultFor:
           type: array
           items:
@@ -939,6 +954,11 @@ components:
           type: integer
           minimum: 1
           description: The revision of what is held, 1 when absent; more for a proper or a repack.
+        heldLanguages:
+          type: array
+          description: The audio languages of what is held, as ISO 639-1 codes, and `multi`.
+          items:
+            type: string
     ReleaseEvaluation:
       type: object
       required: [release, decision]
@@ -1011,8 +1031,16 @@ components:
         (`quality`) and the profile forbids replacing it. `cutoff_met`: what
         is held (`quality`) already reaches the `cutoff` of the profile.
         `not_an_upgrade`: the release is not better than what is held
-        (`quality`).
-      enum: [quality_not_accepted, upgrades_not_allowed, cutoff_met, not_an_upgrade]
+        (`quality`). `language_not_wanted`: what is held (`quality`) is in a
+        wanted language and the release is not.
+      enum: [quality_not_accepted, upgrades_not_allowed, cutoff_met, not_an_upgrade, language_not_wanted]
+    LanguageMatch:
+      type: string
+      description: |
+        `wanted`: the release is in a language the profile wants, or has
+        several audio tracks. `other`: it is in another language, or states
+        none.
+      enum: [wanted, other]
     Rejection:
       type: object
       required: [reason]
@@ -1046,6 +1074,10 @@ components:
         revision:
           type: integer
           description: Settles between two releases of the same quality.
+        language:
+          allOf:
+            - $ref: "#/components/schemas/LanguageMatch"
+          description: Absent when the profile does not look at languages. The wanted language comes before the quality.
         rejections:
           type: array
           description: Every reason not to take the release; empty when it is accepted.

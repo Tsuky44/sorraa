@@ -25,6 +25,9 @@ func (s *server) EvaluateRelease(ctx context.Context, request apigen.EvaluateRel
 		if request.Body.HeldRevision != nil {
 			held.Revision = *request.Body.HeldRevision
 		}
+		if request.Body.HeldLanguages != nil {
+			held.Languages = *request.Body.HeldLanguages
+		}
 	}
 
 	evaluation, err := s.Releases.Evaluate(ctx, request.Body.Name, request.Body.QualityProfileId, held)
@@ -84,6 +87,10 @@ func toDecision(decision core.Decision) apigen.Decision {
 	}
 	if decision.QualityRank != 0 {
 		out.QualityRank = &decision.QualityRank
+	}
+	if decision.Language != "" {
+		language := apigen.LanguageMatch(decision.Language)
+		out.Language = &language
 	}
 	for _, rejection := range decision.Rejections {
 		out.Rejections = append(out.Rejections, apigen.Rejection{

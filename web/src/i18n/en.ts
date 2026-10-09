@@ -171,4 +171,14 @@ export const en = {
   'fact.edition': 'Edition',
   'fact.group': 'Group',
   'fact.revision': 'Revision',
+  'settings.profiles.languages': 'Wanted language',
+  'settings.profiles.languages.any': 'Any',
+  'settings.profiles.languages.hint':
+    'A file in another language is kept while waiting, then replaced as soon as a release in a wanted language, or with several audio tracks, comes out. No box ticked: languages are not looked at.',
+  'language.multi': 'Several languages',
+  'tester.held.language': 'Language of the held file',
+  'tester.held.language.unknown': 'Unknown',
+  'tester.language.wanted': 'Language: wanted by the profile, or several audio tracks.',
+  'tester.language.other': 'Language: not the one the profile wants.',
+  'reject.language_not_wanted': 'The held file ({quality}) is in the wanted language and this release is not.',
 } as const

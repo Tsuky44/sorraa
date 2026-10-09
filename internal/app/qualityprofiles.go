@@ -28,7 +28,19 @@ type QualityProfileDraft struct {
 	// Cutoff is the quality to reach; empty for the most wanted one.
 	Cutoff          core.Quality
 	UpgradesAllowed bool
-	DefaultFor      []core.MediaKind
+	// Languages lists the wanted audio languages, as ISO 639-1 codes.
+	Languages  []string
+	DefaultFor []core.MediaKind
+}
+
+// profile checks a draft and builds the profile it describes.
+func (d QualityProfileDraft) profile() (core.QualityProfile, error) {
+	profile, err := core.NewQualityProfile(d.Name, d.Qualities, d.Cutoff, d.UpgradesAllowed, d.DefaultFor)
+	if err != nil {
+		return core.QualityProfile{}, err
+	}
+
+	return profile.WithLanguages(d.Languages)
 }
 
 // QualityProfiles is the use cases around quality profiles (EF-11): one set
@@ -69,7 +81,7 @@ func (q *QualityProfiles) Get(ctx context.Context, id int64) (core.QualityProfil
 
 // Add creates a quality profile.
 func (q *QualityProfiles) Add(ctx context.Context, draft QualityProfileDraft) (core.QualityProfile, error) {
-	profile, err := core.NewQualityProfile(draft.Name, draft.Qualities, draft.Cutoff, draft.UpgradesAllowed, draft.DefaultFor)
+	profile, err := draft.profile()
 	if err != nil {
 		return core.QualityProfile{}, fmt.Errorf("add quality profile: %w", err)
 	}
@@ -83,7 +95,7 @@ func (q *QualityProfiles) Add(ctx context.Context, draft QualityProfileDraft) (c
 
 // Replace makes a quality profile say exactly what the draft says.
 func (q *QualityProfiles) Replace(ctx context.Context, id int64, draft QualityProfileDraft) (core.QualityProfile, error) {
-	profile, err := core.NewQualityProfile(draft.Name, draft.Qualities, draft.Cutoff, draft.UpgradesAllowed, draft.DefaultFor)
+	profile, err := draft.profile()
 	if err != nil {
 		return core.QualityProfile{}, fmt.Errorf("replace quality profile %d: %w", id, err)
 	}

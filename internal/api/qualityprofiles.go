@@ -114,6 +114,9 @@ func toProfileDraft(body apigen.QualityProfileDraft) app.QualityProfileDraft {
 	if body.DefaultFor != nil {
 		draft.DefaultFor = toKinds(*body.DefaultFor)
 	}
+	if body.Languages != nil {
+		draft.Languages = *body.Languages
+	}
 
 	return draft
 }
@@ -125,6 +128,7 @@ func toQualityProfile(profile core.QualityProfile) apigen.QualityProfile {
 		Qualities:       make([]string, 0, len(profile.Qualities)),
 		Cutoff:          string(profile.Cutoff),
 		UpgradesAllowed: profile.UpgradesAllowed,
+		Languages:       profile.Languages,
 		DefaultFor:      make([]apigen.MediaKind, 0, len(profile.DefaultFor)),
 	}
 	for _, quality := range profile.Qualities {

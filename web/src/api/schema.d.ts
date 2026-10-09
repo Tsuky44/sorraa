@@ -509,6 +509,13 @@ export interface components {
              * @default true
              */
             upgradesAllowed: boolean;
+            /**
+             * @description The wanted audio languages, as ISO 639-1 codes; none when absent.
+             *     A file in none of them is replaced as soon as a release in one of
+             *     them, or with several audio tracks, comes out, whatever its
+             *     quality among the accepted ones.
+             */
+            languages?: string[];
             /** @description Exactly the kinds of media that use this profile when they are given none. */
             defaultFor?: components["schemas"]["MediaKind"][];
         };
@@ -520,6 +527,8 @@ export interface components {
             qualities: string[];
             cutoff: string;
             upgradesAllowed: boolean;
+            /** @description The wanted audio languages, as ISO 639-1 codes; empty when the profile does not look at languages. */
+            languages: string[];
             defaultFor: components["schemas"]["MediaKind"][];
         };
         QualityProfileList: {
@@ -534,6 +543,8 @@ export interface components {
             heldQuality?: string;
             /** @description The revision of what is held, 1 when absent; more for a proper or a repack. */
             heldRevision?: number;
+            /** @description The audio languages of what is held, as ISO 639-1 codes, and `multi`. */
+            heldLanguages?: string[];
         };
         ReleaseEvaluation: {
             release: components["schemas"]["ReleaseInfo"];
@@ -573,10 +584,18 @@ export interface components {
          *     (`quality`) and the profile forbids replacing it. `cutoff_met`: what
          *     is held (`quality`) already reaches the `cutoff` of the profile.
          *     `not_an_upgrade`: the release is not better than what is held
-         *     (`quality`).
+         *     (`quality`). `language_not_wanted`: what is held (`quality`) is in a
+         *     wanted language and the release is not.
          * @enum {string}
          */
-        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade";
+        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted";
+        /**
+         * @description `wanted`: the release is in a language the profile wants, or has
+         *     several audio tracks. `other`: it is in another language, or states
+         *     none.
+         * @enum {string}
+         */
+        LanguageMatch: "wanted" | "other";
         Rejection: {
             reason: components["schemas"]["RejectionReason"];
             /** @description The identifier of the quality the reason is about. */
@@ -596,6 +615,8 @@ export interface components {
             qualityCount: number;
             /** @description Settles between two releases of the same quality. */
             revision: number;
+            /** @description Absent when the profile does not look at languages. The wanted language comes before the quality. */
+            language?: components["schemas"]["LanguageMatch"];
             /** @description Every reason not to take the release; empty when it is accepted. */
             rejections: components["schemas"]["Rejection"][];
         };

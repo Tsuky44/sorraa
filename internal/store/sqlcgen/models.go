@@ -36,6 +36,7 @@ type QualityProfile struct {
 	Name            string
 	Cutoff          string
 	UpgradesAllowed int64
+	Languages       string
 }
 
 type QualityProfileDefault struct {

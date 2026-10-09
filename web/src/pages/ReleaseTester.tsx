@@ -4,6 +4,7 @@ import { type FormEvent, useId, useState } from 'react'
 import { type Rejection, evaluateRelease, listQualities, listQualityProfiles } from '../api/client'
 import { fill, releaseFacts } from '../decision'
 import { t } from '../i18n'
+import { LANGUAGES, MULTI, languageName } from '../languages'
 import { problemText } from './problem'
 import { QUALITY_PROFILES } from './QualityProfilesSection'
 
@@ -12,9 +13,11 @@ export function ReleaseTester() {
   const [name, setName] = useState('')
   const [profileId, setProfileId] = useState<number>()
   const [heldQuality, setHeldQuality] = useState('')
+  const [heldLanguage, setHeldLanguage] = useState('')
   const nameId = useId()
   const profileFieldId = useId()
   const heldId = useId()
+  const heldLanguageId = useId()
   const profiles = useQuery({ queryKey: QUALITY_PROFILES, queryFn: listQualityProfiles })
   const qualities = useQuery({ queryKey: ['qualities'], queryFn: listQualities, staleTime: Infinity })
   const evaluate = useMutation({ mutationFn: evaluateRelease })
@@ -29,7 +32,7 @@ export function ReleaseTester() {
     evaluate.mutate({
       name: name.trim(),
       qualityProfileId: chosen,
-      ...(heldQuality === '' ? {} : { heldQuality }),
+      ...(heldQuality === '' ? {} : { heldQuality, heldLanguages: heldLanguage === '' ? [] : [heldLanguage] }),
     })
   }
 
@@ -76,6 +79,22 @@ export function ReleaseTester() {
             ))}
           </select>
         </div>
+        <div className="field">
+          <label htmlFor={heldLanguageId}>{t('tester.held.language')}</label>
+          <select
+            id={heldLanguageId}
+            value={heldLanguage}
+            disabled={heldQuality === ''}
+            onChange={event => setHeldLanguage(event.target.value)}
+          >
+            <option value="">{t('tester.held.language.unknown')}</option>
+            {[...LANGUAGES, MULTI].map(code => (
+              <option key={code} value={code}>
+                {languageName(code)}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="actions">
           <button type="submit" disabled={name.trim() === '' || chosen === undefined || evaluate.isPending}>
             {t('tester.submit')}
@@ -104,6 +123,9 @@ export function ReleaseTester() {
               )}
               {evaluate.data.decision.upgrade && <span className="meta"> · {t('tester.upgrade')}</span>}
             </p>
+            {evaluate.data.decision.language !== undefined && (
+              <p className="meta">{t(`tester.language.${evaluate.data.decision.language}`)}</p>
+            )}
             {evaluate.data.decision.rejections.length > 0 && (
               <ul className="reasons">
                 {evaluate.data.decision.rejections.map(rejection => (

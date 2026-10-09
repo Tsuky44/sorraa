@@ -75,3 +75,31 @@ func TestEvaluateAReleaseNameProblems(t *testing.T) {
 		})
 	}
 }
+
+func TestEvaluateAReleaseNameAgainstAWantedLanguage(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	// HD 1080p now wants French.
+	if resp, body := call(t, srv, http.MethodPut, "/api/v1/quality-profiles/1",
+		`{"name":"HD 1080p","qualities":["bluray-1080p","webdl-1080p","hdtv-720p"],"languages":["fr"]}`); resp.StatusCode != http.StatusOK {
+		t.Fatalf("PUT profile: status %d, body %v", resp.StatusCode, body)
+	}
+
+	// The French release replaces the English Blu-ray, though the cutoff is met.
+	_, got := call(t, srv, http.MethodPost, "/api/v1/release-evaluations",
+		`{"name":"Show.S01E01.FRENCH.720p.HDTV.x264-GRP","qualityProfileId":1,"heldQuality":"bluray-1080p","heldLanguages":["en"]}`)
+	decision, _ := got["decision"].(map[string]any)
+	if decision["accepted"] != true || decision["upgrade"] != true || decision["language"] != "wanted" {
+		t.Errorf("a French release over an English file: %v, want an accepted upgrade", decision)
+	}
+
+	// The other way round, the better quality is refused.
+	_, got = call(t, srv, http.MethodPost, "/api/v1/release-evaluations",
+		`{"name":"Show.S01E01.1080p.BluRay.x264-GRP","qualityProfileId":1,"heldQuality":"hdtv-720p","heldLanguages":["fr"]}`)
+	decision, _ = got["decision"].(map[string]any)
+	wantRejections := []any{map[string]any{"reason": "language_not_wanted", "quality": "hdtv-720p"}}
+	if decision["language"] != "other" || !reflect.DeepEqual(decision["rejections"], wantRejections) {
+		t.Errorf("a release without the wanted language over a French file: %v\nwant rejected for %v", decision, wantRejections)
+	}
+}

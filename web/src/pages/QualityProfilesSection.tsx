@@ -13,6 +13,7 @@ import {
   replaceQualityProfile,
 } from '../api/client'
 import { plural, t } from '../i18n'
+import { LANGUAGES, languageName } from '../languages'
 import { cutoffOf, editorRows, moveQuality, toggleQuality } from '../profiles'
 import { problemText } from './problem'
 
@@ -68,6 +69,7 @@ export function QualityProfilesSection() {
               <tr>
                 <th scope="col">{t('settings.profiles.name')}</th>
                 <th scope="col">{t('settings.profiles.cutoff')}</th>
+                <th scope="col">{t('settings.profiles.languages')}</th>
                 <th scope="col">{t('settings.profiles.qualities')}</th>
                 <th scope="col">{t('settings.folders.default')}</th>
                 <th scope="col" className="narrow">
@@ -80,6 +82,11 @@ export function QualityProfilesSection() {
                 <tr key={profile.id}>
                   <th scope="row">{profile.name}</th>
                   <td>{nameOf(profile.cutoff)}</td>
+                  <td>
+                    {profile.languages.length === 0
+                      ? t('settings.profiles.languages.any')
+                      : profile.languages.map(languageName).join(', ')}
+                  </td>
                   <td className="meta">{profile.qualities.map(nameOf).join(', ')}</td>
                   <td>
                     <span className="checks">
@@ -158,6 +165,7 @@ function ProfileEditor({
   const [accepted, setAccepted] = useState<string[]>(profile?.qualities ?? [])
   const [cutoff, setCutoff] = useState(profile?.cutoff ?? '')
   const [upgradesAllowed, setUpgradesAllowed] = useState(profile?.upgradesAllowed ?? true)
+  const [languages, setLanguages] = useState<string[]>(profile?.languages ?? [])
   const nameId = useId()
   const cutoffId = useId()
   const listId = useId()
@@ -186,6 +194,7 @@ function ProfileEditor({
       qualities: accepted,
       cutoff: target,
       upgradesAllowed,
+      languages,
       defaultFor: profile?.defaultFor ?? [],
     })
   }
@@ -270,6 +279,24 @@ function ProfileEditor({
           {t('settings.profiles.upgrades')}
         </label>
       </span>
+      <fieldset>
+        <legend>{t('settings.profiles.languages')}</legend>
+        <p className="meta">{t('settings.profiles.languages.hint')}</p>
+        <span className="checks languages">
+          {LANGUAGES.map(code => (
+            <label key={code}>
+              <input
+                type="checkbox"
+                checked={languages.includes(code)}
+                onChange={event =>
+                  setLanguages(event.target.checked ? [...languages, code] : languages.filter(other => other !== code))
+                }
+              />
+              {languageName(code)}
+            </label>
+          ))}
+        </span>
+      </fieldset>
       <p className="meta">
         {accepted.length} {plural(accepted.length, 'settings.profiles.count')}
       </p>

@@ -174,4 +174,15 @@ export const fr: Messages = {
   'fact.edition': 'Édition',
   'fact.group': 'Groupe',
   'fact.revision': 'Révision',
+  'settings.profiles.languages': 'Langue visée',
+  'settings.profiles.languages.any': 'Indifférente',
+  'settings.profiles.languages.hint':
+    'Un fichier dans une autre langue est gardé en attendant, puis remplacé dès qu’une release dans une langue visée, ou multi-langues, sort. Aucune case cochée : la langue n’est pas regardée.',
+  'language.multi': 'Multi-langues',
+  'tester.held.language': 'Langue du fichier détenu',
+  'tester.held.language.unknown': 'Inconnue',
+  'tester.language.wanted': 'Langue : visée par le profil, ou multi-langues.',
+  'tester.language.other': 'Langue : pas celle visée par le profil.',
+  'reject.language_not_wanted':
+    'Le fichier détenu ({quality}) est dans la langue visée et cette release ne l’est pas.',
 }

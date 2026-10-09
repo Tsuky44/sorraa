@@ -884,3 +884,8 @@ dd {
   border-color: var(--error);
   color: var(--error);
 }
+
+.checks.languages {
+  margin-top: 0.5rem;
+  gap: 0.35rem 1.25rem;
+}

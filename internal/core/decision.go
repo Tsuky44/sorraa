@@ -41,7 +41,24 @@ func (r ReleaseInfo) Quality() Quality {
 type HeldFile struct {
 	Quality  Quality
 	Revision int
+	// Languages lists the audio languages of the file, as ISO 639-1 codes
+	// and LanguageMulti; empty when unknown.
+	Languages []string
 }
+
+// LanguageMatch says how the audio of a release stands against the languages
+// a profile wants.
+type LanguageMatch string
+
+// How a release stands against the wanted languages. The empty value means
+// that the profile does not look at languages.
+const (
+	// LanguageWanted: the release is in a wanted language, or has several
+	// audio tracks.
+	LanguageWanted LanguageMatch = "wanted"
+	// LanguageOther: the release is in another language, or states none.
+	LanguageOther LanguageMatch = "other"
+)
 
 // RejectionReason says why a release is not taken. The values are stable:
 // the API exposes them as they are (EA-04).
@@ -61,6 +78,10 @@ const (
 	// RejectNotAnUpgrade: the release is not better than what is held.
 	// Rejection.Quality is the quality held.
 	RejectNotAnUpgrade RejectionReason = "not_an_upgrade"
+	// RejectLanguageNotWanted: what is held is in a wanted language and the
+	// release is not: taking it would lose that language.
+	// Rejection.Quality is the quality held.
+	RejectLanguageNotWanted RejectionReason = "language_not_wanted"
 )
 
 // Rejection is one reason a release is not taken, with the facts behind it.
@@ -88,6 +109,9 @@ type Decision struct {
 	// Revision is the revision of the release: it settles between two
 	// releases of the same quality.
 	Revision int
+	// Language says how the release stands against the languages the
+	// profile wants; empty when it wants none.
+	Language LanguageMatch
 	// Rejections lists every reason not to take the release; empty when
 	// it is accepted.
 	Rejections []Rejection
@@ -96,6 +120,11 @@ type Decision struct {
 // Decide weighs a release against a quality profile and what the version
 // already holds for the same unit; held is nil when it holds nothing. Every
 // reason for a rejection is reported, not only the first one.
+//
+// The wanted language comes before the quality: a release in a wanted
+// language replaces a file that is not, whatever their qualities, and a file
+// in a wanted language is never replaced by a release that is not. Between
+// two that stand the same, the quality decides.
 func Decide(profile QualityProfile, release ReleaseInfo, held *HeldFile) Decision {
 	quality := release.Quality()
 	decision := Decision{
@@ -114,12 +143,25 @@ func Decide(profile QualityProfile, release ReleaseInfo, held *HeldFile) Decisio
 		reject(Rejection{Reason: RejectQualityNotAccepted, Quality: quality})
 	}
 
+	wanted := profile.wantsLanguages(release.Languages)
+	if len(profile.Languages) > 0 {
+		decision.Language = LanguageOther
+		if wanted {
+			decision.Language = LanguageWanted
+		}
+	}
+
 	if held != nil {
 		// A proper or a repack of the quality held replaces it.
 		revised := quality == held.Quality && release.Revision > held.Revision
+		heldWanted := profile.wantsLanguages(held.Languages)
 		switch {
 		case !profile.UpgradesAllowed:
 			reject(Rejection{Reason: RejectUpgradesNotAllowed, Quality: held.Quality})
+		case wanted && !heldWanted:
+			// The language alone is worth the replacement.
+		case !wanted && heldWanted:
+			reject(Rejection{Reason: RejectLanguageNotWanted, Quality: held.Quality})
 		case revised:
 		case profile.CutoffMet(held.Quality):
 			reject(Rejection{Reason: RejectCutoffMet, Quality: held.Quality, Cutoff: profile.Cutoff})

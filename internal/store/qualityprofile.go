@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/Tsuky44/sorraa/internal/core"
 	"github.com/Tsuky44/sorraa/internal/store/sqlcgen"
@@ -24,6 +25,7 @@ func (s *Store) CreateQualityProfile(ctx context.Context, profile core.QualityPr
 			Name:            profile.Name,
 			Cutoff:          string(profile.Cutoff),
 			UpgradesAllowed: boolToInt(profile.UpgradesAllowed),
+			Languages:       strings.Join(profile.Languages, ","),
 		})
 		if isUniqueViolation(err) {
 			return core.ErrQualityProfileExists
@@ -52,6 +54,7 @@ func (s *Store) UpdateQualityProfile(ctx context.Context, profile core.QualityPr
 			Name:            profile.Name,
 			Cutoff:          string(profile.Cutoff),
 			UpgradesAllowed: boolToInt(profile.UpgradesAllowed),
+			Languages:       strings.Join(profile.Languages, ","),
 			ID:              profile.ID,
 		})
 		if isUniqueViolation(err) {
@@ -170,7 +173,11 @@ func withProfileContent(ctx context.Context, q *sqlcgen.Queries, rows []sqlcgen.
 			Qualities:       []core.Quality{},
 			Cutoff:          core.Quality(row.Cutoff),
 			UpgradesAllowed: row.UpgradesAllowed != 0,
+			Languages:       []string{},
 			DefaultFor:      []core.MediaKind{},
+		}
+		if row.Languages != "" {
+			profile.Languages = strings.Split(row.Languages, ",")
 		}
 		for _, quality := range qualities {
 			if quality.ProfileID == row.ID {

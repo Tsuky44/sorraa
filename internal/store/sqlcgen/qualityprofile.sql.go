@@ -43,7 +43,7 @@ func (q *Queries) DeleteQualityProfileQualities(ctx context.Context, profileID i
 }
 
 const getQualityProfile = `-- name: GetQualityProfile :one
-SELECT id, name, cutoff, upgrades_allowed
+SELECT id, name, cutoff, upgrades_allowed, languages
 FROM quality_profiles
 WHERE id = ?
 `
@@ -56,13 +56,14 @@ func (q *Queries) GetQualityProfile(ctx context.Context, id int64) (QualityProfi
 		&i.Name,
 		&i.Cutoff,
 		&i.UpgradesAllowed,
+		&i.Languages,
 	)
 	return i, err
 }
 
 const insertQualityProfile = `-- name: InsertQualityProfile :one
-INSERT INTO quality_profiles (name, cutoff, upgrades_allowed)
-VALUES (?, ?, ?)
+INSERT INTO quality_profiles (name, cutoff, upgrades_allowed, languages)
+VALUES (?, ?, ?, ?)
 RETURNING id
 `
 
@@ -70,10 +71,16 @@ type InsertQualityProfileParams struct {
 	Name            string
 	Cutoff          string
 	UpgradesAllowed int64
+	Languages       string
 }
 
 func (q *Queries) InsertQualityProfile(ctx context.Context, arg InsertQualityProfileParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, insertQualityProfile, arg.Name, arg.Cutoff, arg.UpgradesAllowed)
+	row := q.db.QueryRowContext(ctx, insertQualityProfile,
+		arg.Name,
+		arg.Cutoff,
+		arg.UpgradesAllowed,
+		arg.Languages,
+	)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
@@ -154,7 +161,7 @@ func (q *Queries) ListQualityProfileQualities(ctx context.Context) ([]QualityPro
 }
 
 const listQualityProfiles = `-- name: ListQualityProfiles :many
-SELECT id, name, cutoff, upgrades_allowed
+SELECT id, name, cutoff, upgrades_allowed, languages
 FROM quality_profiles
 ORDER BY name, id
 LIMIT ?1
@@ -174,6 +181,7 @@ func (q *Queries) ListQualityProfiles(ctx context.Context, pageSize int64) ([]Qu
 			&i.Name,
 			&i.Cutoff,
 			&i.UpgradesAllowed,
+			&i.Languages,
 		); err != nil {
 			return nil, err
 		}
@@ -190,7 +198,7 @@ func (q *Queries) ListQualityProfiles(ctx context.Context, pageSize int64) ([]Qu
 
 const updateQualityProfile = `-- name: UpdateQualityProfile :execrows
 UPDATE quality_profiles
-SET name = ?, cutoff = ?, upgrades_allowed = ?
+SET name = ?, cutoff = ?, upgrades_allowed = ?, languages = ?
 WHERE id = ?
 `
 
@@ -198,6 +206,7 @@ type UpdateQualityProfileParams struct {
 	Name            string
 	Cutoff          string
 	UpgradesAllowed int64
+	Languages       string
 	ID              int64
 }
 
@@ -206,6 +215,7 @@ func (q *Queries) UpdateQualityProfile(ctx context.Context, arg UpdateQualityPro
 		arg.Name,
 		arg.Cutoff,
 		arg.UpgradesAllowed,
+		arg.Languages,
 		arg.ID,
 	)
 	if err != nil {

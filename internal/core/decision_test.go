@@ -116,3 +116,100 @@ func TestDecide(t *testing.T) {
 		})
 	}
 }
+
+func TestDecideOnLanguage(t *testing.T) {
+	t.Parallel()
+
+	// HD wants French; the cutoff is WEB-DL 1080p.
+	profile := hd(t)
+	profile.Languages = []string{"fr"}
+
+	release := func(resolution int, languages ...string) core.ReleaseInfo {
+		return core.ReleaseInfo{Source: core.SourceWebDL, Resolution: resolution, Revision: 1, Languages: languages}
+	}
+	held := func(quality core.Quality, languages ...string) *core.HeldFile {
+		return &core.HeldFile{Quality: quality, Revision: 1, Languages: languages}
+	}
+
+	tests := []struct {
+		name       string
+		release    core.ReleaseInfo
+		held       *core.HeldFile
+		wantAccept bool
+		wantMatch  core.LanguageMatch
+		wantReason []core.RejectionReason
+	}{
+		{name: "nothing held: a release in another language is taken while waiting", release: release(1080, "en"), wantAccept: true, wantMatch: core.LanguageOther},
+		{name: "nothing held: a release that states no language is taken too", release: release(1080), wantAccept: true, wantMatch: core.LanguageOther},
+		{name: "nothing held: the wanted language", release: release(1080, "fr"), wantAccept: true, wantMatch: core.LanguageWanted},
+		{
+			name:    "the wanted language replaces a file in another one, even past the cutoff",
+			release: release(1080, "fr"), held: held(core.QualityBluray1080p, "en"), wantAccept: true, wantMatch: core.LanguageWanted,
+		},
+		{
+			name:    "several audio tracks count as the wanted language",
+			release: release(720, "multi"), held: held(core.QualityWebDL1080p), wantAccept: true, wantMatch: core.LanguageWanted,
+		},
+		{
+			name:    "a better quality that loses the wanted language is refused",
+			release: release(1080, "en"), held: held(core.QualityWebDL720p, "fr"), wantMatch: core.LanguageOther,
+			wantReason: []core.RejectionReason{core.RejectLanguageNotWanted},
+		},
+		{
+			name:    "both in the wanted language: the quality decides",
+			release: release(1080, "fr"), held: held(core.QualityWebDL720p, "fr", "en"), wantAccept: true, wantMatch: core.LanguageWanted,
+		},
+		{
+			name:    "both in the wanted language and the cutoff is met",
+			release: release(1080, "fr"), held: held(core.QualityWebDL1080p, "multi"), wantMatch: core.LanguageWanted,
+			wantReason: []core.RejectionReason{core.RejectCutoffMet},
+		},
+		{
+			name:    "neither in the wanted language: the quality decides",
+			release: release(1080, "en"), held: held(core.QualityWebDL720p, "en"), wantAccept: true, wantMatch: core.LanguageOther,
+		},
+		{
+			name:    "the wanted language in a quality the profile does not accept is still refused",
+			release: release(480, "fr"), held: held(core.QualityWebDL720p, "en"), wantMatch: core.LanguageWanted,
+			wantReason: []core.RejectionReason{core.RejectQualityNotAccepted},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := core.Decide(profile, tt.release, tt.held)
+			var reasons []core.RejectionReason
+			for _, rejection := range got.Rejections {
+				reasons = append(reasons, rejection.Reason)
+			}
+			if got.Accepted != tt.wantAccept || got.Language != tt.wantMatch || !reflect.DeepEqual(reasons, tt.wantReason) {
+				t.Errorf("Decide() accepted = %v, language = %q, reasons = %v; want %v, %q, %v",
+					got.Accepted, got.Language, reasons, tt.wantAccept, tt.wantMatch, tt.wantReason)
+			}
+		})
+	}
+
+	// A profile without a wanted language does not look at languages.
+	if got := core.Decide(hd(t), release(1080, "en"), held(core.QualityWebDL720p, "fr")); !got.Accepted || got.Language != "" {
+		t.Errorf("without a wanted language, Decide() = %+v", got)
+	}
+}
+
+func TestQualityProfileLanguages(t *testing.T) {
+	t.Parallel()
+
+	profile := hd(t)
+	got, err := profile.WithLanguages([]string{" FR ", "en", "fr"})
+	if err != nil || !reflect.DeepEqual(got.Languages, []string{"fr", "en"}) {
+		t.Errorf("WithLanguages() = %v, %v; want [fr en]", got.Languages, err)
+	}
+	if none, err := profile.WithLanguages(nil); err != nil || none.Languages == nil || len(none.Languages) != 0 {
+		t.Errorf("WithLanguages(nil) = %v, %v; want an empty list", none.Languages, err)
+	}
+	for _, bad := range [][]string{{"french"}, {"f1"}, {""}, {"multi"}} {
+		if _, err := profile.WithLanguages(bad); err == nil {
+			t.Errorf("WithLanguages(%v) error = nil", bad)
+		}
+	}
+}
