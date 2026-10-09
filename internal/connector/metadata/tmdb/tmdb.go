@@ -10,6 +10,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,12 +41,16 @@ type Config struct {
 	BaseURL string
 	// ImageBaseURL is the image host; DefaultImageBaseURL when empty.
 	ImageBaseURL string
-	// Token is the user's API read access token.
+	// Token is the user's credential: an API read access token, or an API
+	// key (32 hexadecimal digits).
 	Token string
 }
 
-// Client is a TMDb API client authenticated by the user's own API read
-// access token.
+// apiKey recognises the older of the two credentials TMDb issues. It is not
+// accepted in the Authorization header: it goes in the query string.
+var apiKey = regexp.MustCompile(`^[0-9a-fA-F]{32}$`)
+
+// Client is a TMDb API client authenticated by the user's own credential.
 type Client struct {
 	baseURL      string
 	imageBaseURL string
@@ -52,8 +58,9 @@ type Client struct {
 	http         *http.Client
 }
 
-// New returns a client for TMDb. The token travels in the Authorization
-// header, never in the URL, so that it stays out of logs.
+// New returns a client for TMDb. A read access token travels in the
+// Authorization header. An API key has to travel in the URL: no error this
+// package returns carries a request URL, so that the key stays out of logs.
 func New(cfg Config, httpClient *http.Client) *Client {
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: requestTimeout}
@@ -244,6 +251,15 @@ func (c *Client) series(ctx context.Context, tmdbID int64) (core.TitleMetadata, 
 	return meta, nil
 }
 
+func cloneValues(values url.Values) url.Values {
+	clone := make(url.Values, len(values)+1)
+	for key, value := range values {
+		clone[key] = slices.Clone(value)
+	}
+
+	return clone
+}
+
 // parseDate reads a TMDb date. A missing date, or one formatted in an
 // unexpected way, is unknown rather than a failure of the whole lookup.
 func parseDate(text string) time.Time {
@@ -313,14 +329,23 @@ func (c *Client) get(ctx context.Context, into any, query url.Values, path ...st
 	if err != nil {
 		return fmt.Errorf("build URL: %w", err)
 	}
+	byKey := apiKey.MatchString(c.token)
+	if byKey {
+		// A copy: the caller's values must not gain the key.
+		query = cloneValues(query)
+		query.Set("api_key", c.token)
+	}
 	if len(query) > 0 {
 		endpoint += "?" + query.Encode()
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return fmt.Errorf("build request: %w", err)
+		// Not wrapped: the error quotes the URL, which may hold the key.
+		return errors.New("build request: invalid TMDb URL")
 	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	if !byKey {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := c.http.Do(req)

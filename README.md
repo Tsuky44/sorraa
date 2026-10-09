@@ -28,7 +28,7 @@ go run ./cmd/sorraa         # start the server on :8787
 | --- | --- | --- |
 | `SORRAA_LISTEN` | `127.0.0.1:8787` | Listen address. Only loopback addresses are accepted until authentication exists. |
 | `SORRAA_DATA_DIR` | `data` | Where the database lives. |
-| `SORRAA_TMDB_TOKEN` | — | Your TMDb "API Read Access Token". Required to add titles. |
+| `SORRAA_TMDB_TOKEN` | — | Your TMDb credential: the "API Read Access Token" or the "API Key". Required to search and add titles. |
 
 Metadata comes from TMDb with your own token. This product uses the TMDB API
 but is not endorsed or certified by TMDB.

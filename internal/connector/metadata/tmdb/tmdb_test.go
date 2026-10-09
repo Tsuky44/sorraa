@@ -16,7 +16,12 @@ import (
 	"github.com/Tsuky44/sorraa/internal/core"
 )
 
-const token = "test-token"
+// The two credentials TMDb issues: a read access token, sent in a header,
+// and an API key of 32 hexadecimal digits, sent in the query string.
+const (
+	token  = "test-token"
+	apiKey = "0123456789abcdef0123456789abcdef"
+)
 
 // recorded maps the paths TMDb answers to the file holding the answer.
 var recorded = map[string]string{
@@ -35,20 +40,44 @@ var recorded = map[string]string{
 	"/search/tv?query=the+matrix":    "testdata/search_empty.json",
 }
 
+// authorized tells whether a request carries one of the two credentials the
+// way TMDb expects it, and nowhere else.
+func authorized(t *testing.T, r *http.Request) bool {
+	t.Helper()
+
+	if strings.Contains(r.URL.RequestURI(), token) {
+		t.Errorf("request %q carries the token: it must stay out of the URL", r.URL.Path)
+	}
+	query := r.URL.Query()
+	switch {
+	case r.Header.Get("Authorization") == "Bearer "+token:
+		return !query.Has("api_key")
+	case query.Get("api_key") == apiKey:
+		return r.Header.Get("Authorization") == ""
+	default:
+		return false
+	}
+}
+
 // serve answers the recorded paths, 404 for any other title, and 401 to a
-// request that does not carry the token.
+// request that does not carry a credential.
 func serve(t *testing.T) *httptest.Server {
 	t.Helper()
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		file, known := recorded[r.URL.RequestURI()]
+		// What is recorded is the request without its credential.
+		query := r.URL.Query()
+		query.Del("api_key")
+		asked := r.URL.Path
+		if len(query) > 0 {
+			asked += "?" + query.Encode()
+		}
+		file, known := recorded[asked]
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/img/"):
 			serveImage(t, w, r)
-		case r.Header.Get("Authorization") != "Bearer "+token:
+		case !authorized(t, r):
 			w.WriteHeader(http.StatusUnauthorized)
-		case strings.Contains(r.URL.RequestURI(), token):
-			t.Errorf("request %q carries the token: it must stay out of the URL", r.URL.RequestURI())
 		case known:
 			body, err := os.ReadFile(file)
 			if err != nil {
@@ -56,7 +85,7 @@ func serve(t *testing.T) *httptest.Server {
 			}
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write(body)
-		case r.URL.Path == "/movie/500", r.URL.Path == "/tv/500", r.URL.Path == "/tv/77/season/2", r.URL.RawQuery == "query=broken":
+		case r.URL.Path == "/movie/500", r.URL.Path == "/tv/500", r.URL.Path == "/tv/77/season/2", query.Get("query") == "broken":
 			w.WriteHeader(http.StatusInternalServerError)
 		case r.URL.Path == "/movie/7", r.URL.Path == "/tv/7":
 			_, _ = w.Write([]byte("<html>not json</html>"))
@@ -326,6 +355,44 @@ func TestPosterErrors(t *testing.T) {
 				t.Errorf("Poster() error = %v, want %v", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestAnAPIKeyWorksLikeAToken(t *testing.T) {
+	t.Parallel()
+	srv := serve(t)
+	client := newClient(srv, apiKey)
+	ctx := context.Background()
+
+	if got, err := client.Title(ctx, core.MediaKindSeries, 1396); err != nil || len(got.Seasons) != 3 {
+		t.Errorf("Title() with an API key = %d seasons, %v; want the series", len(got.Seasons), err)
+	}
+	if got, err := client.Search(ctx, core.MediaKindMovie, "the matrix"); err != nil || len(got) != 2 {
+		t.Errorf("Search() with an API key = %d titles, %v; want both films", len(got), err)
+	}
+	if _, err := newClient(srv, "ffffffffffffffffffffffffffffffff").Title(ctx, core.MediaKindMovie, 603); !errors.Is(err, core.ErrMetadataUnavailable) {
+		t.Errorf("Title() with a rejected API key: error = %v, want %v", err, core.ErrMetadataUnavailable)
+	}
+}
+
+func TestErrorsDoNotLeakAnAPIKey(t *testing.T) {
+	t.Parallel()
+	srv := serve(t)
+	client := newClient(srv, apiKey)
+	ctx := context.Background()
+
+	_, notFound := client.Title(ctx, core.MediaKindMovie, 1)
+	_, failing := client.Title(ctx, core.MediaKindMovie, 500)
+	_, unreadable := client.Title(ctx, core.MediaKindMovie, 7)
+	srv.Close()
+	_, unreachable := client.Search(ctx, core.MediaKindMovie, "the matrix")
+
+	for name, err := range map[string]error{"not found": notFound, "failing": failing, "unreadable": unreadable, "unreachable": unreachable} {
+		if err == nil {
+			t.Errorf("%s: no error", name)
+		} else if strings.Contains(err.Error(), apiKey) {
+			t.Errorf("%s: error %q leaks the API key", name, err)
+		}
 	}
 }
 
