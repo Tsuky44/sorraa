@@ -18,7 +18,7 @@ type RootFolders interface {
 }
 
 func (s *server) ListRootFolders(ctx context.Context, _ apigen.ListRootFoldersRequestObject) (apigen.ListRootFoldersResponseObject, error) {
-	folders, err := s.rootFolders.List(ctx)
+	folders, err := s.RootFolders.List(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +40,7 @@ func (s *server) AddRootFolder(ctx context.Context, request apigen.AddRootFolder
 		defaultFor = *request.Body.DefaultFor
 	}
 
-	folder, err := s.rootFolders.Add(ctx, request.Body.Path, toKinds(defaultFor))
+	folder, err := s.RootFolders.Add(ctx, request.Body.Path, toKinds(defaultFor))
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +57,7 @@ func (s *server) UpdateRootFolder(ctx context.Context, request apigen.UpdateRoot
 		return nil, fmt.Errorf("%w: nothing to change", core.ErrInvalid)
 	}
 
-	folder, err := s.rootFolders.SetDefaults(ctx, request.RootFolderId, toKinds(*request.Body.DefaultFor))
+	folder, err := s.RootFolders.SetDefaults(ctx, request.RootFolderId, toKinds(*request.Body.DefaultFor))
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +66,7 @@ func (s *server) UpdateRootFolder(ctx context.Context, request apigen.UpdateRoot
 }
 
 func (s *server) RemoveRootFolder(ctx context.Context, request apigen.RemoveRootFolderRequestObject) (apigen.RemoveRootFolderResponseObject, error) {
-	if err := s.rootFolders.Remove(ctx, request.RootFolderId); err != nil {
+	if err := s.RootFolders.Remove(ctx, request.RootFolderId); err != nil {
 		return nil, err
 	}
 

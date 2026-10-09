@@ -64,6 +64,30 @@ export interface paths {
         patch: operations["updateMedia"];
         trace?: never;
     };
+    "/media/{mediaId}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the metadata of a media again from the source
+         * @description Brings in the seasons and episodes the source has gained, the release
+         *     dates it moved and the new details of the title, and says what was
+         *     found different. Monitoring is left as it is; a new episode is
+         *     monitored like its season. The service does the same on its own for
+         *     every media, twice a day.
+         */
+        post: operations["refreshMedia"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/media/{mediaId}/units/{unitId}": {
         parameters: {
             query?: never;
@@ -255,8 +279,47 @@ export interface components {
             monitored: boolean;
             /** Format: date-time */
             addedAt: string;
+            /**
+             * Format: date-time
+             * @description When the metadata were last read from the source.
+             */
+            refreshedAt: string;
             units: components["schemas"]["Unit"][];
             versions: components["schemas"]["Version"][];
+        };
+        MediaRefresh: {
+            media: components["schemas"]["Media"];
+            /** @description What the refresh found different, in the order of the units; empty when nothing moved. */
+            changes: components["schemas"]["MetadataChange"][];
+        };
+        /**
+         * @description `details_updated`: the title, year, overview or poster of the media.
+         *     `unit_added`: a season or an episode the library did not have.
+         *     `unit_renamed`: a new title for a unit. `release_date_changed`: a
+         *     release date that moved, appeared or disappeared.
+         * @enum {string}
+         */
+        MetadataChangeKind: "details_updated" | "unit_added" | "unit_renamed" | "release_date_changed";
+        MetadataChange: {
+            kind: components["schemas"]["MetadataChangeKind"];
+            /** @description The kind of the unit concerned; absent for `details_updated`. */
+            unitKind?: components["schemas"]["UnitKind"];
+            /** @description Present for seasons and episodes. */
+            seasonNumber?: number;
+            /** @description Present for episodes. */
+            episodeNumber?: number;
+            /** @description The title of the unit after the refresh. */
+            title?: string;
+            /**
+             * Format: date
+             * @description Absent when there was none.
+             */
+            oldReleaseDate?: string;
+            /**
+             * Format: date
+             * @description Absent when there is none.
+             */
+            newReleaseDate?: string;
         };
         Unit: {
             /** Format: int64 */
@@ -477,6 +540,31 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    refreshMedia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The media after the refresh and what changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaRefresh"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

@@ -19,6 +19,7 @@ import (
 	"github.com/Tsuky44/sorraa/internal/app"
 	"github.com/Tsuky44/sorraa/internal/connector/metadata/tmdb"
 	"github.com/Tsuky44/sorraa/internal/fileops"
+	"github.com/Tsuky44/sorraa/internal/jobs"
 	"github.com/Tsuky44/sorraa/internal/store"
 	"github.com/Tsuky44/sorraa/internal/webui"
 )
@@ -92,8 +93,17 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	refresher := app.NewRefresher(metadata, db, db, time.Now, logger)
+	runner := jobs.New(db, time.Now, logger)
+	runner.Handle(app.JobRefreshMedia, refresher.RefreshJob)
+	if cfg.tmdbToken != "" {
+		// Without a metadata source every refresh would fail: nothing is planned.
+		runner.Every(app.JobPlanRefreshes, app.RefreshPlanInterval, refresher.PlanJob)
+	}
+
 	services := api.Services{
 		Library:     library,
+		Refresher:   refresher,
 		RootFolders: rootFolders,
 		Posters:     app.NewPosters(metadata, posterCache, logger),
 	}
@@ -108,6 +118,16 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		ReadHeaderTimeout: 10 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
+
+	// Background work stops with ctx and is waited for before the database
+	// closes.
+	jobsDone := make(chan error, 1)
+	go func() { jobsDone <- runner.Run(ctx) }()
+	defer func() {
+		if err := <-jobsDone; err != nil {
+			logger.Error("background jobs", "error", err)
+		}
+	}()
 
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()

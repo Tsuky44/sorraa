@@ -34,6 +34,11 @@ type Library interface {
 	ListMedia(ctx context.Context, kind core.MediaKind, afterID int64, limit int) (app.MediaPage, error)
 }
 
+// Refresher is the port to the metadata refresh use case.
+type Refresher interface {
+	Refresh(ctx context.Context, mediaID int64) (app.Refresh, error)
+}
+
 // Posters is the port to the poster use case.
 type Posters interface {
 	Poster(ctx context.Context, file string) (app.Poster, error)
@@ -46,15 +51,15 @@ const posterCacheControl = "public, max-age=31536000, immutable"
 // Services is the use cases the API exposes.
 type Services struct {
 	Library     Library
+	Refresher   Refresher
 	RootFolders RootFolders
 	Posters     Posters
 }
 
 type server struct {
-	library     Library
-	rootFolders RootFolders
-	posters     Posters
-	version     string
+	Services
+
+	version string
 }
 
 // NewHandler returns the handler of the API, to be mounted at the root of
@@ -68,7 +73,7 @@ func NewHandler(services Services, version string, logger *slog.Logger) http.Han
 	}
 
 	strict := apigen.NewStrictHandlerWithOptions(
-		&server{library: services.Library, rootFolders: services.RootFolders, posters: services.Posters, version: version},
+		&server{Services: services, version: version},
 		nil,
 		apigen.StrictHTTPServerOptions{RequestErrorHandlerFunc: onBadRequest, ResponseErrorHandlerFunc: onError},
 	)
@@ -84,7 +89,7 @@ func (s *server) GetHealth(context.Context, apigen.GetHealthRequestObject) (apig
 }
 
 func (s *server) SearchTitles(ctx context.Context, request apigen.SearchTitlesRequestObject) (apigen.SearchTitlesResponseObject, error) {
-	titles, err := s.library.SearchTitles(ctx, core.MediaKind(request.Params.Kind), request.Params.Query)
+	titles, err := s.Library.SearchTitles(ctx, core.MediaKind(request.Params.Kind), request.Params.Query)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +103,7 @@ func (s *server) SearchTitles(ctx context.Context, request apigen.SearchTitlesRe
 }
 
 func (s *server) GetPoster(ctx context.Context, request apigen.GetPosterRequestObject) (apigen.GetPosterResponseObject, error) {
-	poster, err := s.posters.Poster(ctx, request.File)
+	poster, err := s.Posters.Poster(ctx, request.File)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +127,7 @@ func (s *server) AddMedia(ctx context.Context, request apigen.AddMediaRequestObj
 		rootFolderID = *request.Body.RootFolderId
 	}
 
-	media, err := s.library.AddMedia(ctx, core.MediaKind(request.Body.Kind), request.Body.TmdbId, rootFolderID)
+	media, err := s.Library.AddMedia(ctx, core.MediaKind(request.Body.Kind), request.Body.TmdbId, rootFolderID)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +140,7 @@ func (s *server) AddMedia(ctx context.Context, request apigen.AddMediaRequestObj
 }
 
 func (s *server) GetMedia(ctx context.Context, request apigen.GetMediaRequestObject) (apigen.GetMediaResponseObject, error) {
-	media, err := s.library.Media(ctx, request.MediaId)
+	media, err := s.Library.Media(ctx, request.MediaId)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +153,7 @@ func (s *server) UpdateMedia(ctx context.Context, request apigen.UpdateMediaRequ
 		return nil, fmt.Errorf("%w: nothing to change", core.ErrInvalid)
 	}
 
-	media, err := s.library.SetMediaMonitored(ctx, request.MediaId, *request.Body.Monitored)
+	media, err := s.Library.SetMediaMonitored(ctx, request.MediaId, *request.Body.Monitored)
 	if err != nil {
 		return nil, err
 	}
@@ -156,12 +161,29 @@ func (s *server) UpdateMedia(ctx context.Context, request apigen.UpdateMediaRequ
 	return apigen.UpdateMedia200JSONResponse(toMedia(media)), nil
 }
 
+func (s *server) RefreshMedia(ctx context.Context, request apigen.RefreshMediaRequestObject) (apigen.RefreshMediaResponseObject, error) {
+	refresh, err := s.Refresher.Refresh(ctx, request.MediaId)
+	if err != nil {
+		return nil, err
+	}
+
+	response := apigen.RefreshMedia200JSONResponse{
+		Media:   toMedia(refresh.Media),
+		Changes: make([]apigen.MetadataChange, 0, len(refresh.Changes)),
+	}
+	for _, change := range refresh.Changes {
+		response.Changes = append(response.Changes, toChange(change))
+	}
+
+	return response, nil
+}
+
 func (s *server) UpdateUnit(ctx context.Context, request apigen.UpdateUnitRequestObject) (apigen.UpdateUnitResponseObject, error) {
 	if request.Body == nil || request.Body.Monitored == nil {
 		return nil, fmt.Errorf("%w: nothing to change", core.ErrInvalid)
 	}
 
-	media, err := s.library.SetUnitMonitored(ctx, request.MediaId, request.UnitId, *request.Body.Monitored)
+	media, err := s.Library.SetUnitMonitored(ctx, request.MediaId, request.UnitId, *request.Body.Monitored)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +212,7 @@ func (s *server) ListMedia(ctx context.Context, request apigen.ListMediaRequestO
 		}
 	}
 
-	page, err := s.library.ListMedia(ctx, kind, afterID, limit)
+	page, err := s.Library.ListMedia(ctx, kind, afterID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -257,6 +279,7 @@ func toMedia(media core.Media) apigen.Media {
 		TmdbId:        media.TMDBID,
 		Monitored:     media.Monitored,
 		AddedAt:       media.AddedAt,
+		RefreshedAt:   media.RefreshedAt,
 		Units:         make([]apigen.Unit, 0, len(media.Units)),
 		Versions:      make([]apigen.Version, 0, len(media.Versions)),
 	}
@@ -268,6 +291,31 @@ func toMedia(media core.Media) apigen.Media {
 	}
 	for _, version := range media.Versions {
 		out.Versions = append(out.Versions, toVersion(version))
+	}
+
+	return out
+}
+
+func toChange(change core.Change) apigen.MetadataChange {
+	out := apigen.MetadataChange{Kind: apigen.MetadataChangeKind(change.Kind)}
+	if change.UnitKind == "" {
+		return out
+	}
+
+	unitKind := apigen.UnitKind(change.UnitKind)
+	out.UnitKind = &unitKind
+	out.Title = &change.Title
+	if change.UnitKind == core.UnitKindSeason || change.UnitKind == core.UnitKindEpisode {
+		out.SeasonNumber = &change.SeasonNumber
+	}
+	if change.UnitKind == core.UnitKindEpisode {
+		out.EpisodeNumber = &change.EpisodeNumber
+	}
+	if !change.OldReleaseDate.IsZero() {
+		out.OldReleaseDate = &openapi_types.Date{Time: change.OldReleaseDate}
+	}
+	if !change.NewReleaseDate.IsZero() {
+		out.NewReleaseDate = &openapi_types.Date{Time: change.NewReleaseDate}
 	}
 
 	return out

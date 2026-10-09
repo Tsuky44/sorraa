@@ -152,6 +152,32 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /media/{mediaId}/refresh:
+    post:
+      operationId: refreshMedia
+      summary: Read the metadata of a media again from the source
+      description: |
+        Brings in the seasons and episodes the source has gained, the release
+        dates it moved and the new details of the title, and says what was
+        found different. Monitoring is left as it is; a new episode is
+        monitored like its season. The service does the same on its own for
+        every media, twice a day.
+      tags: [media]
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+      responses:
+        "200":
+          description: The media after the refresh and what changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaRefresh"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /media/{mediaId}/units/{unitId}:
     patch:
       operationId: updateUnit
@@ -460,7 +486,7 @@ components:
     Media:
       type: object
       required:
-        [id, kind, title, originalTitle, overview, posterPath, tmdbId, monitored, addedAt, units, versions]
+        [id, kind, title, originalTitle, overview, posterPath, tmdbId, monitored, addedAt, refreshedAt, units, versions]
       properties:
         id:
           type: integer
@@ -487,6 +513,10 @@ components:
         addedAt:
           type: string
           format: date-time
+        refreshedAt:
+          type: string
+          format: date-time
+          description: When the metadata were last read from the source.
         units:
           type: array
           items:
@@ -495,6 +525,52 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Version"
+    MediaRefresh:
+      type: object
+      required: [media, changes]
+      properties:
+        media:
+          $ref: "#/components/schemas/Media"
+        changes:
+          type: array
+          description: What the refresh found different, in the order of the units; empty when nothing moved.
+          items:
+            $ref: "#/components/schemas/MetadataChange"
+    MetadataChangeKind:
+      type: string
+      description: |
+        `details_updated`: the title, year, overview or poster of the media.
+        `unit_added`: a season or an episode the library did not have.
+        `unit_renamed`: a new title for a unit. `release_date_changed`: a
+        release date that moved, appeared or disappeared.
+      enum: [details_updated, unit_added, unit_renamed, release_date_changed]
+    MetadataChange:
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          $ref: "#/components/schemas/MetadataChangeKind"
+        unitKind:
+          allOf:
+            - $ref: "#/components/schemas/UnitKind"
+          description: The kind of the unit concerned; absent for `details_updated`.
+        seasonNumber:
+          type: integer
+          description: Present for seasons and episodes.
+        episodeNumber:
+          type: integer
+          description: Present for episodes.
+        title:
+          type: string
+          description: The title of the unit after the refresh.
+        oldReleaseDate:
+          type: string
+          format: date
+          description: Absent when there was none.
+        newReleaseDate:
+          type: string
+          format: date
+          description: Absent when there is none.
     Unit:
       type: object
       required: [id, kind, title, monitored]

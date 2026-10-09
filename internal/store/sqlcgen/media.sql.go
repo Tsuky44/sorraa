@@ -11,7 +11,7 @@ import (
 )
 
 const getMedia = `-- name: GetMedia :one
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at
 FROM media
 WHERE id = ?
 `
@@ -30,13 +30,14 @@ func (q *Queries) GetMedia(ctx context.Context, id int64) (Media, error) {
 		&i.TmdbID,
 		&i.Monitored,
 		&i.AddedAt,
+		&i.RefreshedAt,
 	)
 	return i, err
 }
 
 const insertMedia = `-- name: InsertMedia :one
-INSERT INTO media (kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO media (kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id
 `
 
@@ -50,6 +51,7 @@ type InsertMediaParams struct {
 	TmdbID        int64
 	Monitored     int64
 	AddedAt       int64
+	RefreshedAt   int64
 }
 
 func (q *Queries) InsertMedia(ctx context.Context, arg InsertMediaParams) (int64, error) {
@@ -63,6 +65,7 @@ func (q *Queries) InsertMedia(ctx context.Context, arg InsertMediaParams) (int64
 		arg.TmdbID,
 		arg.Monitored,
 		arg.AddedAt,
+		arg.RefreshedAt,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -122,7 +125,7 @@ func (q *Queries) InsertVersion(ctx context.Context, arg InsertVersionParams) (i
 }
 
 const listMedia = `-- name: ListMedia :many
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at
 FROM media
 WHERE id > ?1
 ORDER BY id
@@ -154,6 +157,7 @@ func (q *Queries) ListMedia(ctx context.Context, arg ListMediaParams) ([]Media, 
 			&i.TmdbID,
 			&i.Monitored,
 			&i.AddedAt,
+			&i.RefreshedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -169,7 +173,7 @@ func (q *Queries) ListMedia(ctx context.Context, arg ListMediaParams) ([]Media, 
 }
 
 const listMediaByKind = `-- name: ListMediaByKind :many
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at
 FROM media
 WHERE kind = ?1 AND id > ?2
 ORDER BY id
@@ -202,10 +206,47 @@ func (q *Queries) ListMediaByKind(ctx context.Context, arg ListMediaByKindParams
 			&i.TmdbID,
 			&i.Monitored,
 			&i.AddedAt,
+			&i.RefreshedAt,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMediaDueForRefresh = `-- name: ListMediaDueForRefresh :many
+SELECT id
+FROM media
+WHERE refreshed_at < ?1
+ORDER BY refreshed_at, id
+LIMIT ?2
+`
+
+type ListMediaDueForRefreshParams struct {
+	Before    int64
+	BatchSize int64
+}
+
+func (q *Queries) ListMediaDueForRefresh(ctx context.Context, arg ListMediaDueForRefreshParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listMediaDueForRefresh, arg.Before, arg.BatchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -310,6 +351,25 @@ func (q *Queries) SetMediaMonitored(ctx context.Context, arg SetMediaMonitoredPa
 	return result.RowsAffected()
 }
 
+const setMediaRefreshedAt = `-- name: SetMediaRefreshedAt :execrows
+UPDATE media
+SET refreshed_at = ?
+WHERE id = ?
+`
+
+type SetMediaRefreshedAtParams struct {
+	RefreshedAt int64
+	ID          int64
+}
+
+func (q *Queries) SetMediaRefreshedAt(ctx context.Context, arg SetMediaRefreshedAtParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setMediaRefreshedAt, arg.RefreshedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setUnitMonitored = `-- name: SetUnitMonitored :execrows
 UPDATE units
 SET monitored = ?
@@ -324,6 +384,64 @@ type SetUnitMonitoredParams struct {
 
 func (q *Queries) SetUnitMonitored(ctx context.Context, arg SetUnitMonitoredParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setUnitMonitored, arg.Monitored, arg.ID, arg.MediaID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updateMediaDetails = `-- name: UpdateMediaDetails :execrows
+UPDATE media
+SET title = ?, original_title = ?, year = ?, overview = ?, poster_path = ?, refreshed_at = ?
+WHERE id = ?
+`
+
+type UpdateMediaDetailsParams struct {
+	Title         string
+	OriginalTitle string
+	Year          int64
+	Overview      string
+	PosterPath    string
+	RefreshedAt   int64
+	ID            int64
+}
+
+func (q *Queries) UpdateMediaDetails(ctx context.Context, arg UpdateMediaDetailsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateMediaDetails,
+		arg.Title,
+		arg.OriginalTitle,
+		arg.Year,
+		arg.Overview,
+		arg.PosterPath,
+		arg.RefreshedAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updateUnitDetails = `-- name: UpdateUnitDetails :execrows
+UPDATE units
+SET title = ?, release_date = ?
+WHERE id = ? AND media_id = ?
+`
+
+type UpdateUnitDetailsParams struct {
+	Title       string
+	ReleaseDate string
+	ID          int64
+	MediaID     int64
+}
+
+func (q *Queries) UpdateUnitDetails(ctx context.Context, arg UpdateUnitDetailsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateUnitDetails,
+		arg.Title,
+		arg.ReleaseDate,
+		arg.ID,
+		arg.MediaID,
+	)
 	if err != nil {
 		return 0, err
 	}

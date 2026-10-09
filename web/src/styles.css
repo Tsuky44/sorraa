@@ -276,6 +276,24 @@ button:disabled {
   gap: 0.5rem 1rem;
 }
 
+.toolbar {
+  align-items: center;
+}
+
+.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.notice {
+  color: var(--muted);
+}
+
+.notice:empty {
+  display: none;
+}
+
 .back {
   display: inline-flex;
   align-items: center;

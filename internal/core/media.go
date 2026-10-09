@@ -62,8 +62,10 @@ type Media struct {
 	TMDBID     int64
 	Monitored  bool
 	AddedAt    time.Time
-	Units      []Unit
-	Versions   []Version
+	// RefreshedAt is when the metadata were last read from the source.
+	RefreshedAt time.Time
+	Units       []Unit
+	Versions    []Version
 }
 
 // Unit is the smallest thing that is acquired and tracked: a film, a season
@@ -208,6 +210,7 @@ func NewMedia(meta TitleMetadata, now time.Time) (Media, error) {
 		TMDBID:        meta.TMDBID,
 		Monitored:     true,
 		AddedAt:       now.UTC(),
+		RefreshedAt:   now.UTC(),
 		Units:         units,
 		Versions:      []Version{{Name: DefaultVersionName}},
 	}, nil

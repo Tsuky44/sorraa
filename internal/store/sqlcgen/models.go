@@ -8,6 +8,15 @@ import (
 	"database/sql"
 )
 
+type Job struct {
+	ID        int64
+	Kind      string
+	Key       string
+	RunAt     int64
+	Attempts  int64
+	LastError string
+}
+
 type Media struct {
 	ID            int64
 	Kind          string
@@ -19,6 +28,7 @@ type Media struct {
 	TmdbID        int64
 	Monitored     int64
 	AddedAt       int64
+	RefreshedAt   int64
 }
 
 type RootFolder struct {

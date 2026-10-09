@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -29,6 +30,7 @@ func (s *Store) CreateMedia(ctx context.Context, media core.Media) (core.Media, 
 			TmdbID:        media.TMDBID,
 			Monitored:     boolToInt(media.Monitored),
 			AddedAt:       media.AddedAt.Unix(),
+			RefreshedAt:   media.RefreshedAt.Unix(),
 		})
 		if isUniqueViolation(err) {
 			return core.ErrMediaExists
@@ -38,33 +40,8 @@ func (s *Store) CreateMedia(ctx context.Context, media core.Media) (core.Media, 
 		}
 		media.ID = id
 
-		// A season comes before its episodes, which hang from it.
-		seasonIDs := map[int]int64{}
-		for i, unit := range media.Units {
-			var parentID sql.NullInt64
-			if unit.Kind == core.UnitKindEpisode {
-				parentID.Int64, parentID.Valid = seasonIDs[unit.SeasonNumber]
-				if !parentID.Valid {
-					return fmt.Errorf("insert unit %d: %w: episode before its season %d", i, core.ErrInvalid, unit.SeasonNumber)
-				}
-			}
-			unitID, err := q.InsertUnit(ctx, sqlcgen.InsertUnitParams{
-				MediaID:       id,
-				ParentID:      parentID,
-				Kind:          string(unit.Kind),
-				SeasonNumber:  int64(unit.SeasonNumber),
-				EpisodeNumber: int64(unit.EpisodeNumber),
-				Title:         unit.Title,
-				ReleaseDate:   formatDate(unit.ReleaseDate),
-				Monitored:     boolToInt(unit.Monitored),
-			})
-			if err != nil {
-				return fmt.Errorf("insert unit %d: %w", i, err)
-			}
-			media.Units[i].ID = unitID
-			if unit.Kind == core.UnitKindSeason {
-				seasonIDs[unit.SeasonNumber] = unitID
-			}
+		if err := insertUnits(ctx, q, &media); err != nil {
+			return err
 		}
 
 		for i, version := range media.Versions {
@@ -89,8 +66,131 @@ func (s *Store) CreateMedia(ctx context.Context, media core.Media) (core.Media, 
 	}
 	// Stored precision is the second.
 	media.AddedAt = time.Unix(media.AddedAt.Unix(), 0).UTC()
+	media.RefreshedAt = time.Unix(media.RefreshedAt.Unix(), 0).UTC()
 
 	return media, nil
+}
+
+// insertUnits stores the units of media that have no identifier yet and
+// gives them one. A season comes before its episodes, which hang from it.
+func insertUnits(ctx context.Context, q *sqlcgen.Queries, media *core.Media) error {
+	seasonIDs := map[int]int64{}
+	for i, unit := range media.Units {
+		if unit.ID != 0 {
+			if unit.Kind == core.UnitKindSeason {
+				seasonIDs[unit.SeasonNumber] = unit.ID
+			}
+
+			continue
+		}
+
+		var parentID sql.NullInt64
+		if unit.Kind == core.UnitKindEpisode {
+			parentID.Int64, parentID.Valid = seasonIDs[unit.SeasonNumber]
+			if !parentID.Valid {
+				return fmt.Errorf("insert unit %d: %w: episode before its season %d", i, core.ErrInvalid, unit.SeasonNumber)
+			}
+		}
+		unitID, err := q.InsertUnit(ctx, sqlcgen.InsertUnitParams{
+			MediaID:       media.ID,
+			ParentID:      parentID,
+			Kind:          string(unit.Kind),
+			SeasonNumber:  int64(unit.SeasonNumber),
+			EpisodeNumber: int64(unit.EpisodeNumber),
+			Title:         unit.Title,
+			ReleaseDate:   formatDate(unit.ReleaseDate),
+			Monitored:     boolToInt(unit.Monitored),
+		})
+		if err != nil {
+			return fmt.Errorf("insert unit %d: %w", i, err)
+		}
+		media.Units[i].ID = unitID
+		if unit.Kind == core.UnitKindSeason {
+			seasonIDs[unit.SeasonNumber] = unitID
+		}
+	}
+
+	return nil
+}
+
+// UpdateMedia stores a refreshed media in one transaction: its details, the
+// title and release date of the units it already had, and its new units. The
+// monitoring of existing units is left as stored. It returns the media with
+// the identifiers of the new units.
+func (s *Store) UpdateMedia(ctx context.Context, media core.Media) (core.Media, error) {
+	media.Units = slices.Clone(media.Units)
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		q := sqlcgen.New(tx)
+
+		changed, err := q.UpdateMediaDetails(ctx, sqlcgen.UpdateMediaDetailsParams{
+			Title:         media.Title,
+			OriginalTitle: media.OriginalTitle,
+			Year:          int64(media.Year),
+			Overview:      media.Overview,
+			PosterPath:    media.PosterPath,
+			RefreshedAt:   media.RefreshedAt.Unix(),
+			ID:            media.ID,
+		})
+		if err != nil {
+			return fmt.Errorf("update media %d: %w", media.ID, err)
+		}
+		if changed == 0 {
+			return core.ErrMediaNotFound
+		}
+
+		for _, unit := range media.Units {
+			if unit.ID == 0 {
+				continue
+			}
+			changed, err := q.UpdateUnitDetails(ctx, sqlcgen.UpdateUnitDetailsParams{
+				Title:       unit.Title,
+				ReleaseDate: formatDate(unit.ReleaseDate),
+				ID:          unit.ID,
+				MediaID:     media.ID,
+			})
+			if err != nil {
+				return fmt.Errorf("update unit %d: %w", unit.ID, err)
+			}
+			if changed == 0 {
+				return fmt.Errorf("%w: unit %d of media %d", core.ErrUnitNotFound, unit.ID, media.ID)
+			}
+		}
+
+		return insertUnits(ctx, q, &media)
+	})
+	if err != nil {
+		return core.Media{}, err
+	}
+	media.RefreshedAt = time.Unix(media.RefreshedAt.Unix(), 0).UTC()
+
+	return media, nil
+}
+
+// MarkMediaRefreshed records that the metadata of a media were read at the
+// given time and found unchanged.
+func (s *Store) MarkMediaRefreshed(ctx context.Context, mediaID int64, at time.Time) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		changed, err := sqlcgen.New(tx).SetMediaRefreshedAt(ctx, sqlcgen.SetMediaRefreshedAtParams{RefreshedAt: at.Unix(), ID: mediaID})
+		if err != nil {
+			return fmt.Errorf("update media %d: %w", mediaID, err)
+		}
+		if changed == 0 {
+			return core.ErrMediaNotFound
+		}
+
+		return nil
+	})
+}
+
+// MediaDueForRefresh returns the identifiers of up to limit media last
+// refreshed before the given time, the longest waiting first.
+func (s *Store) MediaDueForRefresh(ctx context.Context, before time.Time, limit int) ([]int64, error) {
+	ids, err := s.reader().ListMediaDueForRefresh(ctx, sqlcgen.ListMediaDueForRefreshParams{Before: before.Unix(), BatchSize: int64(limit)})
+	if err != nil {
+		return nil, fmt.Errorf("select media refreshed before %s: %w", before.Format(time.RFC3339), err)
+	}
+
+	return ids, nil
 }
 
 // Media returns one media with its units and versions.
@@ -192,6 +292,7 @@ func withChildren(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Media) (c
 		TMDBID:        row.TmdbID,
 		Monitored:     row.Monitored != 0,
 		AddedAt:       time.Unix(row.AddedAt, 0).UTC(),
+		RefreshedAt:   time.Unix(row.RefreshedAt, 0).UTC(),
 	}
 
 	units, err := q.ListUnitsByMedia(ctx, row.ID)

@@ -1,13 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 
-import { type Media, type Unit, getMedia, listRootFolders, setMediaMonitored, setUnitMonitored } from '../api/client'
+import {
+  type Media,
+  type MetadataChange,
+  type Unit,
+  getMedia,
+  listRootFolders,
+  refreshMedia,
+  setMediaMonitored,
+  setUnitMonitored,
+} from '../api/client'
 import { formatDate, plural, t } from '../i18n'
 import { Icon } from '../layout/Icon'
 import { Page } from '../layout/Layout'
 import { MonitorToggle } from '../layout/Monitored'
 import { Poster } from '../layout/Poster'
-import { type Season, seasonsOf } from '../library'
+import { type Season, countChanges, seasonsOf } from '../library'
 import { LIBRARY } from './LibraryPage'
 import { problemText } from './problem'
 import { ROOT_FOLDERS } from './SettingsPage'
@@ -28,13 +37,23 @@ export function MediaPage() {
   }
   const monitorMedia = useMutation({ mutationFn: setMediaMonitored, onSuccess })
   const monitorUnit = useMutation({ mutationFn: setUnitMonitored, onSuccess })
-  const failure = monitorMedia.error ?? monitorUnit.error
+  const refresh = useMutation({ mutationFn: refreshMedia, onSuccess: refreshed => onSuccess(refreshed.media) })
+  const failure = monitorMedia.error ?? monitorUnit.error ?? refresh.error
 
   const back = (
     <Link to="/" className="back">
       <Icon name="back" />
       {t('media.back')}
     </Link>
+  )
+  const toolbar = (
+    <div className="toolbar">
+      {back}
+      <button type="button" className="quiet with-icon" disabled={refresh.isPending} onClick={() => refresh.mutate(mediaId)}>
+        <Icon name="refresh" />
+        {refresh.isPending ? t('refresh.pending') : t('refresh.submit')}
+      </button>
+    </div>
   )
 
   if (media.isPending) {
@@ -57,9 +76,12 @@ export function MediaPage() {
   const onMonitorUnit: MonitorUnit = (unit, monitored) => monitorUnit.mutate({ mediaId, unitId: unit.id, monitored })
 
   return (
-    <Page title={media.data.title} toolbar={back}>
+    <Page title={media.data.title} toolbar={toolbar}>
       <p role="alert" className="error">
         {failure === null ? '' : problemText(failure)}
+      </p>
+      <p role="status" className="notice">
+        {refresh.isSuccess ? changesText(refresh.data.changes) : ''}
       </p>
       <Summary
         media={media.data}
@@ -121,10 +143,25 @@ function Summary({
           </dd>
           <dt>{t('library.column.added')}</dt>
           <dd>{formatDate(media.addedAt)}</dd>
+          <dt>{t('media.refreshed')}</dt>
+          <dd>{formatDate(media.refreshedAt)}</dd>
         </dl>
       </div>
     </section>
   )
+}
+
+/** What a refresh found, in one sentence. */
+function changesText(changes: readonly MetadataChange[]): string {
+  const counts = countChanges(changes)
+  const found = [
+    ...(counts.details ? [t('refresh.details')] : []),
+    ...(counts.added > 0 ? [`${counts.added} ${plural(counts.added, 'refresh.added')}`] : []),
+    ...(counts.dates > 0 ? [`${counts.dates} ${plural(counts.dates, 'refresh.dates')}`] : []),
+    ...(counts.renamed > 0 ? [`${counts.renamed} ${plural(counts.renamed, 'refresh.renamed')}`] : []),
+  ]
+
+  return found.length === 0 ? t('refresh.none') : `${t('refresh.found')} ${found.join(', ')}.`
 }
 
 function Status({ unit }: { unit: Unit }) {

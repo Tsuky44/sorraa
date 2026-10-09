@@ -65,6 +65,16 @@ func (posters) Poster(_ context.Context, file string) (app.Poster, error) {
 func newAPI(t *testing.T) *httptest.Server {
 	t.Helper()
 
+	srv, _ := newAPIWithSource(t)
+
+	return srv
+}
+
+// newAPIWithSource is newAPI, with the metadata source for the test to
+// change what it says.
+func newAPIWithSource(t *testing.T) (*httptest.Server, metadata) {
+	t.Helper()
+
 	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "sorraa.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -87,6 +97,7 @@ func newAPI(t *testing.T) *httptest.Server {
 	folders := app.NewRootFolders(db, fileops.Dirs{})
 	services := api.Services{
 		Library:     app.NewLibrary(source, db, folders, clock),
+		Refresher:   app.NewRefresher(source, db, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		RootFolders: folders,
 		Posters:     posters{},
 	}
@@ -99,7 +110,7 @@ func newAPI(t *testing.T) *httptest.Server {
 		}
 	})
 
-	return srv
+	return srv, source
 }
 
 // answer is what a test looks at in a response.

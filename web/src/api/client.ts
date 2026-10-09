@@ -6,6 +6,8 @@ export type Health = components['schemas']['Health']
 export type Media = components['schemas']['Media']
 export type MediaKind = components['schemas']['MediaKind']
 export type MediaPage = components['schemas']['MediaPage']
+export type MediaRefresh = components['schemas']['MediaRefresh']
+export type MetadataChange = components['schemas']['MetadataChange']
 export type Problem = components['schemas']['Problem']
 export type RootFolder = components['schemas']['RootFolder']
 export type Title = components['schemas']['Title']
@@ -42,6 +44,14 @@ export async function listMedia(page: { kind?: MediaKind; cursor?: string }): Pr
 
 export async function getMedia(mediaId: number): Promise<Media> {
   const { data, error } = await api.GET('/media/{mediaId}', { params: { path: { mediaId } } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Reads the metadata of a media again; answers it with what changed. */
+export async function refreshMedia(mediaId: number): Promise<MediaRefresh> {
+  const { data, error } = await api.POST('/media/{mediaId}/refresh', { params: { path: { mediaId } } })
   if (error) throw new ApiError(error)
 
   return data

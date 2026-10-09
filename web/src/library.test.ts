@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import type { Unit } from './api/client'
-import { countUnits, seasonsOf } from './library'
+import type { MetadataChange, Unit } from './api/client'
+import { countChanges, countUnits, seasonsOf } from './library'
 
 const season = (seasonNumber: number): Unit => ({
   id: seasonNumber * 100,
@@ -38,5 +38,23 @@ describe('seasonsOf', () => {
 describe('countUnits', () => {
   it('leaves the specials out', () => {
     expect(countUnits(series)).toEqual({ seasons: 2, episodes: 2 })
+  })
+})
+
+describe('countChanges', () => {
+  it('counts what a refresh found, by kind', () => {
+    const changes: MetadataChange[] = [
+      { kind: 'details_updated' },
+      { kind: 'unit_added', unitKind: 'season', seasonNumber: 2, title: 'Season 2' },
+      { kind: 'unit_added', unitKind: 'episode', seasonNumber: 2, episodeNumber: 1, title: 'Pilot' },
+      { kind: 'unit_renamed', unitKind: 'episode', seasonNumber: 1, episodeNumber: 2, title: 'Half Loop' },
+      { kind: 'release_date_changed', unitKind: 'episode', seasonNumber: 1, episodeNumber: 2, title: 'Half Loop' },
+    ]
+
+    expect(countChanges(changes)).toEqual({ details: true, added: 2, renamed: 1, dates: 1 })
+  })
+
+  it('finds nothing in a refresh without news', () => {
+    expect(countChanges([])).toEqual({ details: false, added: 0, renamed: 0, dates: 0 })
   })
 })
