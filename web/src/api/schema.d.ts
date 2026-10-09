@@ -205,6 +205,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/release-evaluations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read a release name and decide whether it would be taken
+         * @description Shows how a choice is made: what the name says, and what a version
+         *     using the given quality profile would decide of it, with every
+         *     reason for a rejection. Nothing is searched, grabbed or stored.
+         */
+        post: operations["evaluateRelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/root-folders": {
         parameters: {
             query?: never;
@@ -502,6 +524,80 @@ export interface components {
         };
         QualityProfileList: {
             items: components["schemas"]["QualityProfile"][];
+        };
+        ReleaseEvaluationRequest: {
+            /** @description The name of the release, as an indexer gives it. */
+            name: string;
+            /** Format: int64 */
+            qualityProfileId: number;
+            /** @description The identifier of the quality the version already holds; absent when it holds nothing. */
+            heldQuality?: string;
+            /** @description The revision of what is held, 1 when absent; more for a proper or a repack. */
+            heldRevision?: number;
+        };
+        ReleaseEvaluation: {
+            release: components["schemas"]["ReleaseInfo"];
+            decision: components["schemas"]["Decision"];
+        };
+        /** @description What the name of a release says. What it is silent about is absent or empty. */
+        ReleaseInfo: {
+            title: string;
+            year?: number;
+            /** @description The seasons covered; empty for a film. */
+            seasons: number[];
+            /** @description The episodes covered in the one season; empty for whole seasons. */
+            episodes: number[];
+            /** @description The identifier of the quality, from the source and the resolution. */
+            quality: string;
+            /** @description One of cam, telesync, telecine, screener, dvd, tv, webrip, webdl, bluray. */
+            source?: string;
+            /** @description The number of lines. */
+            resolution?: number;
+            remux: boolean;
+            videoCodec?: string;
+            audioCodec?: string;
+            audioChannels?: string;
+            hdr: string[];
+            /** @description The audio languages stated, as ISO 639-1 codes, and `multi`. */
+            languages: string[];
+            edition?: string;
+            group?: string;
+            proper: boolean;
+            repack: boolean;
+            /** @description 1 for a first release, more for a proper or a repack. */
+            revision: number;
+        };
+        /**
+         * @description `quality_not_accepted`: the profile does not list the quality of the
+         *     release (`quality`). `upgrades_not_allowed`: something is held
+         *     (`quality`) and the profile forbids replacing it. `cutoff_met`: what
+         *     is held (`quality`) already reaches the `cutoff` of the profile.
+         *     `not_an_upgrade`: the release is not better than what is held
+         *     (`quality`).
+         * @enum {string}
+         */
+        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade";
+        Rejection: {
+            reason: components["schemas"]["RejectionReason"];
+            /** @description The identifier of the quality the reason is about. */
+            quality?: string;
+            /** @description The identifier of the cutoff quality of the profile, for `cutoff_met`. */
+            cutoff?: string;
+        };
+        /** @description What the engine concludes about a release, with everything it weighed. */
+        Decision: {
+            accepted: boolean;
+            /** @description An accepted release that replaces a held file. */
+            upgrade: boolean;
+            quality: string;
+            /** @description The place of the quality among those the profile accepts, 1 for the most wanted; absent when it is not accepted. */
+            qualityRank?: number;
+            /** @description How many qualities the profile accepts. */
+            qualityCount: number;
+            /** @description Settles between two releases of the same quality. */
+            revision: number;
+            /** @description Every reason not to take the release; empty when it is accepted. */
+            rejections: components["schemas"]["Rejection"][];
         };
         RootFolder: {
             /** Format: int64 */
@@ -952,6 +1048,33 @@ export interface operations {
             };
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    evaluateRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseEvaluationRequest"];
+            };
+        };
+        responses: {
+            /** @description What the name says and the decision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseEvaluation"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

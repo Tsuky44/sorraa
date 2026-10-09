@@ -142,6 +142,30 @@ func (e ProblemCode) Valid() bool {
 	}
 }
 
+// Defines values for RejectionReason.
+const (
+	CutoffMet          RejectionReason = "cutoff_met"
+	NotAnUpgrade       RejectionReason = "not_an_upgrade"
+	QualityNotAccepted RejectionReason = "quality_not_accepted"
+	UpgradesNotAllowed RejectionReason = "upgrades_not_allowed"
+)
+
+// Valid indicates whether the value is a known member of the RejectionReason enum.
+func (e RejectionReason) Valid() bool {
+	switch e {
+	case CutoffMet:
+		return true
+	case NotAnUpgrade:
+		return true
+	case QualityNotAccepted:
+		return true
+	case UpgradesNotAllowed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UnitKind.
 const (
 	UnitKindEpisode UnitKind = "episode"
@@ -206,6 +230,27 @@ type AddRootFolderRequest struct {
 
 	// Path The absolute path of an existing directory.
 	Path string `json:"path"`
+}
+
+// Decision What the engine concludes about a release, with everything it weighed.
+type Decision struct {
+	Accepted bool   `json:"accepted"`
+	Quality  string `json:"quality"`
+
+	// QualityCount How many qualities the profile accepts.
+	QualityCount int `json:"qualityCount"`
+
+	// QualityRank The place of the quality among those the profile accepts, 1 for the most wanted; absent when it is not accepted.
+	QualityRank *int `json:"qualityRank,omitempty"`
+
+	// Rejections Every reason not to take the release; empty when it is accepted.
+	Rejections []Rejection `json:"rejections"`
+
+	// Revision Settles between two releases of the same quality.
+	Revision int `json:"revision"`
+
+	// Upgrade An accepted release that replaces a held file.
+	Upgrade bool `json:"upgrade"`
 }
 
 // Health defines model for Health.
@@ -369,6 +414,89 @@ type QualityProfileList struct {
 	Items []QualityProfile `json:"items"`
 }
 
+// Rejection defines model for Rejection.
+type Rejection struct {
+	// Cutoff The identifier of the cutoff quality of the profile, for `cutoff_met`.
+	Cutoff *string `json:"cutoff,omitempty"`
+
+	// Quality The identifier of the quality the reason is about.
+	Quality *string `json:"quality,omitempty"`
+
+	// Reason `quality_not_accepted`: the profile does not list the quality of the
+	// release (`quality`). `upgrades_not_allowed`: something is held
+	// (`quality`) and the profile forbids replacing it. `cutoff_met`: what
+	// is held (`quality`) already reaches the `cutoff` of the profile.
+	// `not_an_upgrade`: the release is not better than what is held
+	// (`quality`).
+	Reason RejectionReason `json:"reason"`
+}
+
+// RejectionReason `quality_not_accepted`: the profile does not list the quality of the
+// release (`quality`). `upgrades_not_allowed`: something is held
+// (`quality`) and the profile forbids replacing it. `cutoff_met`: what
+// is held (`quality`) already reaches the `cutoff` of the profile.
+// `not_an_upgrade`: the release is not better than what is held
+// (`quality`).
+type RejectionReason string
+
+// ReleaseEvaluation defines model for ReleaseEvaluation.
+type ReleaseEvaluation struct {
+	// Decision What the engine concludes about a release, with everything it weighed.
+	Decision Decision `json:"decision"`
+
+	// Release What the name of a release says. What it is silent about is absent or empty.
+	Release ReleaseInfo `json:"release"`
+}
+
+// ReleaseEvaluationRequest defines model for ReleaseEvaluationRequest.
+type ReleaseEvaluationRequest struct {
+	// HeldQuality The identifier of the quality the version already holds; absent when it holds nothing.
+	HeldQuality *string `json:"heldQuality,omitempty"`
+
+	// HeldRevision The revision of what is held, 1 when absent; more for a proper or a repack.
+	HeldRevision *int `json:"heldRevision,omitempty"`
+
+	// Name The name of the release, as an indexer gives it.
+	Name             string `json:"name"`
+	QualityProfileId int64  `json:"qualityProfileId"`
+}
+
+// ReleaseInfo What the name of a release says. What it is silent about is absent or empty.
+type ReleaseInfo struct {
+	AudioChannels *string `json:"audioChannels,omitempty"`
+	AudioCodec    *string `json:"audioCodec,omitempty"`
+	Edition       *string `json:"edition,omitempty"`
+
+	// Episodes The episodes covered in the one season; empty for whole seasons.
+	Episodes []int    `json:"episodes"`
+	Group    *string  `json:"group,omitempty"`
+	Hdr      []string `json:"hdr"`
+
+	// Languages The audio languages stated, as ISO 639-1 codes, and `multi`.
+	Languages []string `json:"languages"`
+	Proper    bool     `json:"proper"`
+
+	// Quality The identifier of the quality, from the source and the resolution.
+	Quality string `json:"quality"`
+	Remux   bool   `json:"remux"`
+	Repack  bool   `json:"repack"`
+
+	// Resolution The number of lines.
+	Resolution *int `json:"resolution,omitempty"`
+
+	// Revision 1 for a first release, more for a proper or a repack.
+	Revision int `json:"revision"`
+
+	// Seasons The seasons covered; empty for a film.
+	Seasons []int `json:"seasons"`
+
+	// Source One of cam, telesync, telecine, screener, dvd, tv, webrip, webdl, bluray.
+	Source     *string `json:"source,omitempty"`
+	Title      string  `json:"title"`
+	VideoCodec *string `json:"videoCodec,omitempty"`
+	Year       *int    `json:"year,omitempty"`
+}
+
 // RootFolder defines model for RootFolder.
 type RootFolder struct {
 	// DefaultFor The kinds of media added under this folder when none is asked for.
@@ -502,6 +630,9 @@ type AddQualityProfileJSONRequestBody = QualityProfileDraft
 // ReplaceQualityProfileJSONRequestBody defines body for ReplaceQualityProfile for application/json ContentType.
 type ReplaceQualityProfileJSONRequestBody = QualityProfileDraft
 
+// EvaluateReleaseJSONRequestBody defines body for EvaluateRelease for application/json ContentType.
+type EvaluateReleaseJSONRequestBody = ReleaseEvaluationRequest
+
 // AddRootFolderJSONRequestBody defines body for AddRootFolder for application/json ContentType.
 type AddRootFolderJSONRequestBody = AddRootFolderRequest
 
@@ -558,6 +689,9 @@ type ServerInterface interface {
 	// ReplaceQualityProfile Replace everything a quality profile says
 	// (PUT /quality-profiles/{qualityProfileId})
 	ReplaceQualityProfile(w http.ResponseWriter, r *http.Request, qualityProfileId int64)
+	// EvaluateRelease Read a release name and decide whether it would be taken
+	// (POST /release-evaluations)
+	EvaluateRelease(w http.ResponseWriter, r *http.Request)
 	// ListRootFolders List the root folders
 	// (GET /root-folders)
 	ListRootFolders(w http.ResponseWriter, r *http.Request)
@@ -1000,6 +1134,20 @@ func (siw *ServerInterfaceWrapper) ReplaceQualityProfile(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// EvaluateRelease operation middleware
+func (siw *ServerInterfaceWrapper) EvaluateRelease(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EvaluateRelease(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListRootFolders operation middleware
 func (siw *ServerInterfaceWrapper) ListRootFolders(w http.ResponseWriter, r *http.Request) {
 
@@ -1261,6 +1409,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/quality-profiles/{qualityProfileId}", wrapper.RemoveQualityProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/quality-profiles/{qualityProfileId}", wrapper.GetQualityProfile)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/quality-profiles/{qualityProfileId}", wrapper.ReplaceQualityProfile)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/release-evaluations", wrapper.EvaluateRelease)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/root-folders", wrapper.ListRootFolders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/root-folders", wrapper.AddRootFolder)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/root-folders/{rootFolderId}", wrapper.RemoveRootFolder)
@@ -2303,6 +2452,75 @@ func (response ReplaceQualityProfiledefaultApplicationProblemPlusJSONResponse) V
 	return err
 }
 
+type EvaluateReleaseRequestObject struct {
+	Body *EvaluateReleaseJSONRequestBody
+}
+
+type EvaluateReleaseResponseObject interface {
+	VisitEvaluateReleaseResponse(w http.ResponseWriter) error
+}
+
+type EvaluateRelease200JSONResponse ReleaseEvaluation
+
+func (response EvaluateRelease200JSONResponse) VisitEvaluateReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EvaluateRelease400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response EvaluateRelease400ApplicationProblemPlusJSONResponse) VisitEvaluateReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EvaluateRelease404ApplicationProblemPlusJSONResponse Problem
+
+func (response EvaluateRelease404ApplicationProblemPlusJSONResponse) VisitEvaluateReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EvaluateReleasedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response EvaluateReleasedefaultApplicationProblemPlusJSONResponse) VisitEvaluateReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRootFoldersRequestObject struct {
 }
 
@@ -2672,6 +2890,9 @@ type StrictServerInterface interface {
 	// ReplaceQualityProfile Replace everything a quality profile says
 	// (PUT /quality-profiles/{qualityProfileId})
 	ReplaceQualityProfile(ctx context.Context, request ReplaceQualityProfileRequestObject) (ReplaceQualityProfileResponseObject, error)
+	// EvaluateRelease Read a release name and decide whether it would be taken
+	// (POST /release-evaluations)
+	EvaluateRelease(ctx context.Context, request EvaluateReleaseRequestObject) (EvaluateReleaseResponseObject, error)
 	// ListRootFolders List the root folders
 	// (GET /root-folders)
 	ListRootFolders(ctx context.Context, request ListRootFoldersRequestObject) (ListRootFoldersResponseObject, error)
@@ -3179,6 +3400,37 @@ func (sh *strictHandler) ReplaceQualityProfile(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// EvaluateRelease operation middleware
+func (sh *strictHandler) EvaluateRelease(w http.ResponseWriter, r *http.Request) {
+	var request EvaluateReleaseRequestObject
+
+	var body EvaluateReleaseJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.EvaluateRelease(ctx, request.(EvaluateReleaseRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EvaluateRelease")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EvaluateReleaseResponseObject); ok {
+		if err := validResponse.VisitEvaluateReleaseResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListRootFolders operation middleware
 func (sh *strictHandler) ListRootFolders(w http.ResponseWriter, r *http.Request) {
 	var request ListRootFoldersRequestObject
@@ -3324,84 +3576,102 @@ func (sh *strictHandler) SearchTitles(w http.ResponseWriter, r *http.Request, pa
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"7vL2m9r/Wkj7hV89+qaV+Oi7NiK6+3D3vwMA",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

@@ -13,6 +13,7 @@ import { t } from '../i18n'
 import { Page } from '../layout/Layout'
 import { problemText } from './problem'
 import { QualityProfilesSection } from './QualityProfilesSection'
+import { ReleaseTester } from './ReleaseTester'
 
 /** The query key of the root folders, shared by every screen that lists them. */
 export const ROOT_FOLDERS = ['root-folders'] as const
@@ -24,6 +25,7 @@ export function SettingsPage() {
     <Page title={t('settings.title')}>
       <RootFolders />
       <QualityProfilesSection />
+      <ReleaseTester />
     </Page>
   )
 }

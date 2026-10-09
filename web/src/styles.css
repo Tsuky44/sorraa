@@ -850,3 +850,37 @@ dd {
 .qualities button {
   padding: 0.1rem 0.5rem;
 }
+
+/* The verdict on a release name. */
+
+.verdict dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0;
+}
+
+.verdict dt {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.verdict dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.reasons {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.status[data-verdict='accepted'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.status[data-verdict='rejected'] {
+  border-color: var(--error);
+  color: var(--error);
+}

@@ -19,6 +19,7 @@ tags:
   - name: media
   - name: titles
   - name: settings
+  - name: releases
 paths:
   /health:
     get:
@@ -389,6 +390,34 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /release-evaluations:
+    post:
+      operationId: evaluateRelease
+      summary: Read a release name and decide whether it would be taken
+      description: |
+        Shows how a choice is made: what the name says, and what a version
+        using the given quality profile would decide of it, with every
+        reason for a rejection. Nothing is searched, grabbed or stored.
+      tags: [releases]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReleaseEvaluationRequest"
+      responses:
+        "200":
+          description: What the name says and the decision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReleaseEvaluation"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -890,6 +919,138 @@ components:
           maxItems: 200
           items:
             $ref: "#/components/schemas/QualityProfile"
+    ReleaseEvaluationRequest:
+      type: object
+      required: [name, qualityProfileId]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: The name of the release, as an indexer gives it.
+        qualityProfileId:
+          type: integer
+          format: int64
+          minimum: 1
+        heldQuality:
+          type: string
+          description: The identifier of the quality the version already holds; absent when it holds nothing.
+        heldRevision:
+          type: integer
+          minimum: 1
+          description: The revision of what is held, 1 when absent; more for a proper or a repack.
+    ReleaseEvaluation:
+      type: object
+      required: [release, decision]
+      properties:
+        release:
+          $ref: "#/components/schemas/ReleaseInfo"
+        decision:
+          $ref: "#/components/schemas/Decision"
+    ReleaseInfo:
+      type: object
+      description: What the name of a release says. What it is silent about is absent or empty.
+      required: [title, seasons, episodes, quality, remux, hdr, languages, proper, repack, revision]
+      properties:
+        title:
+          type: string
+        year:
+          type: integer
+        seasons:
+          type: array
+          description: The seasons covered; empty for a film.
+          items:
+            type: integer
+        episodes:
+          type: array
+          description: The episodes covered in the one season; empty for whole seasons.
+          items:
+            type: integer
+        quality:
+          type: string
+          description: The identifier of the quality, from the source and the resolution.
+        source:
+          type: string
+          description: "One of cam, telesync, telecine, screener, dvd, tv, webrip, webdl, bluray."
+        resolution:
+          type: integer
+          description: The number of lines.
+        remux:
+          type: boolean
+        videoCodec:
+          type: string
+        audioCodec:
+          type: string
+        audioChannels:
+          type: string
+        hdr:
+          type: array
+          items:
+            type: string
+        languages:
+          type: array
+          description: The audio languages stated, as ISO 639-1 codes, and `multi`.
+          items:
+            type: string
+        edition:
+          type: string
+        group:
+          type: string
+        proper:
+          type: boolean
+        repack:
+          type: boolean
+        revision:
+          type: integer
+          description: 1 for a first release, more for a proper or a repack.
+    RejectionReason:
+      type: string
+      description: |
+        `quality_not_accepted`: the profile does not list the quality of the
+        release (`quality`). `upgrades_not_allowed`: something is held
+        (`quality`) and the profile forbids replacing it. `cutoff_met`: what
+        is held (`quality`) already reaches the `cutoff` of the profile.
+        `not_an_upgrade`: the release is not better than what is held
+        (`quality`).
+      enum: [quality_not_accepted, upgrades_not_allowed, cutoff_met, not_an_upgrade]
+    Rejection:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          $ref: "#/components/schemas/RejectionReason"
+        quality:
+          type: string
+          description: The identifier of the quality the reason is about.
+        cutoff:
+          type: string
+          description: The identifier of the cutoff quality of the profile, for `cutoff_met`.
+    Decision:
+      type: object
+      description: What the engine concludes about a release, with everything it weighed.
+      required: [accepted, upgrade, quality, qualityCount, revision, rejections]
+      properties:
+        accepted:
+          type: boolean
+        upgrade:
+          type: boolean
+          description: An accepted release that replaces a held file.
+        quality:
+          type: string
+        qualityRank:
+          type: integer
+          description: The place of the quality among those the profile accepts, 1 for the most wanted; absent when it is not accepted.
+        qualityCount:
+          type: integer
+          description: How many qualities the profile accepts.
+        revision:
+          type: integer
+          description: Settles between two releases of the same quality.
+        rejections:
+          type: array
+          description: Every reason not to take the release; empty when it is accepted.
+          items:
+            $ref: "#/components/schemas/Rejection"
     RootFolder:
       type: object
       required: [id, path, defaultFor]

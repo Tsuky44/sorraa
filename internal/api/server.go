@@ -57,6 +57,7 @@ type Services struct {
 	Posters     Posters
 	// QualityProfiles is the profiles and the qualities they accept.
 	QualityProfiles QualityProfiles
+	Releases        Releases
 }
 
 type server struct {

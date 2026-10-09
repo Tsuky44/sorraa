@@ -1,0 +1,77 @@
+package api_test
+
+import (
+	"net/http"
+	"reflect"
+	"testing"
+)
+
+func TestEvaluateAReleaseName(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	// Profile 1, HD 1080p: Bluray 1080p first of 8, the cutoff too.
+	resp, got := call(t, srv, http.MethodPost, "/api/v1/release-evaluations",
+		`{"name":"Breaking.Bad.S05E15E16.MULTi.1080p.WEB-DL.DD5.1.H.264-GRP","qualityProfileId":1}`)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status %d, body %v", resp.StatusCode, got)
+	}
+	wantRelease := map[string]any{
+		"title": "Breaking Bad", "seasons": []any{5.0}, "episodes": []any{15.0, 16.0},
+		"quality": "webdl-1080p", "source": "webdl", "resolution": 1080.0, "remux": false,
+		"videoCodec": "h264", "audioCodec": "ac3", "audioChannels": "5.1", "hdr": []any{}, "languages": []any{"multi"},
+		"group": "GRP", "proper": false, "repack": false, "revision": 1.0,
+	}
+	if !reflect.DeepEqual(got["release"], wantRelease) {
+		t.Errorf("release = %v\nwant %v", got["release"], wantRelease)
+	}
+	wantDecision := map[string]any{
+		"accepted": true, "upgrade": false, "quality": "webdl-1080p", "qualityRank": 2.0, "qualityCount": 8.0,
+		"revision": 1.0, "rejections": []any{},
+	}
+	if !reflect.DeepEqual(got["decision"], wantDecision) {
+		t.Errorf("decision = %v\nwant %v", got["decision"], wantDecision)
+	}
+
+	// The same release when the version already holds the cutoff quality.
+	_, got = call(t, srv, http.MethodPost, "/api/v1/release-evaluations",
+		`{"name":"Breaking.Bad.S05E15.720p.HDTV.x264-GRP","qualityProfileId":1,"heldQuality":"bluray-1080p"}`)
+	decision, _ := got["decision"].(map[string]any)
+	wantRejections := []any{map[string]any{"reason": "cutoff_met", "quality": "bluray-1080p", "cutoff": "bluray-1080p"}}
+	if decision["accepted"] != false || !reflect.DeepEqual(decision["rejections"], wantRejections) {
+		t.Errorf("decision = %v\nwant rejected for %v", decision, wantRejections)
+	}
+
+	_, got = call(t, srv, http.MethodPost, "/api/v1/release-evaluations", `{"name":"Old.Movie.1954.DVDRip.XviD-GRP","qualityProfileId":1}`)
+	decision, _ = got["decision"].(map[string]any)
+	wantRejections = []any{map[string]any{"reason": "quality_not_accepted", "quality": "dvd"}}
+	if _, ranked := decision["qualityRank"]; ranked || !reflect.DeepEqual(decision["rejections"], wantRejections) {
+		t.Errorf("decision = %v\nwant rejected for %v, without a rank", decision, wantRejections)
+	}
+}
+
+func TestEvaluateAReleaseNameProblems(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	tests := []struct {
+		name       string
+		body       string
+		wantStatus int
+		wantCode   string
+	}{
+		{"no name", `{"name":"  ","qualityProfileId":1}`, http.StatusBadRequest, "invalid_request"},
+		{"an unknown profile", `{"name":"A.2020.1080p.WEB-DL","qualityProfileId":42}`, http.StatusNotFound, "quality_profile_not_found"},
+		{"an unknown held quality", `{"name":"A.2020.1080p.WEB-DL","qualityProfileId":1,"heldQuality":"vhs"}`, http.StatusBadRequest, "invalid_request"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			resp, problem := call(t, srv, http.MethodPost, "/api/v1/release-evaluations", tt.body)
+			if resp.StatusCode != tt.wantStatus || problem["code"] != tt.wantCode {
+				t.Errorf("status %d, body %v; want %d %s", resp.StatusCode, problem, tt.wantStatus, tt.wantCode)
+			}
+		})
+	}
+}

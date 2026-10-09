@@ -1,0 +1,135 @@
+package core
+
+// ReleaseInfo is what is known of a release from its name: the facts the
+// decision is made on.
+type ReleaseInfo struct {
+	Title string
+	// Year is 0 when the name gives none.
+	Year int
+	// Seasons and Episodes are empty for a film; Episodes is empty for
+	// whole seasons.
+	Seasons  []int
+	Episodes []int
+
+	Source Source
+	// Remux tells an untouched copy of a disc.
+	Remux bool
+	// Resolution is the number of lines, or 0 when unknown.
+	Resolution int
+
+	VideoCodec    string
+	AudioCodec    string
+	AudioChannels string
+	HDR           []string
+	// Languages lists the audio languages stated, as ISO 639-1 codes.
+	Languages []string
+	Edition   string
+	Group     string
+
+	Proper bool
+	Repack bool
+	// Revision is 1 for a first release, more for a proper or a repack.
+	Revision int
+}
+
+// Quality names the quality of the release.
+func (r ReleaseInfo) Quality() Quality {
+	return QualityOf(r.Source, r.Resolution, r.Remux)
+}
+
+// HeldFile is what a version already holds for the unit a release is for.
+type HeldFile struct {
+	Quality  Quality
+	Revision int
+}
+
+// RejectionReason says why a release is not taken. The values are stable:
+// the API exposes them as they are (EA-04).
+type RejectionReason string
+
+// The reasons a release is rejected for.
+const (
+	// RejectQualityNotAccepted: the profile does not list the quality of
+	// the release. Rejection.Quality is that quality.
+	RejectQualityNotAccepted RejectionReason = "quality_not_accepted"
+	// RejectUpgradesNotAllowed: something is held and the profile forbids
+	// replacing it. Rejection.Quality is the quality held.
+	RejectUpgradesNotAllowed RejectionReason = "upgrades_not_allowed"
+	// RejectCutoffMet: what is held already reaches the cutoff of the
+	// profile. Rejection.Quality is the quality held.
+	RejectCutoffMet RejectionReason = "cutoff_met"
+	// RejectNotAnUpgrade: the release is not better than what is held.
+	// Rejection.Quality is the quality held.
+	RejectNotAnUpgrade RejectionReason = "not_an_upgrade"
+)
+
+// Rejection is one reason a release is not taken, with the facts behind it.
+type Rejection struct {
+	Reason RejectionReason
+	// Quality is the quality the reason is about: see each reason.
+	Quality Quality
+	// Cutoff is the cutoff of the profile, for RejectCutoffMet.
+	Cutoff Quality
+}
+
+// Decision is what the engine concludes about one release, with everything
+// it weighed: nothing is decided that is not written here (EA-04).
+type Decision struct {
+	// Accepted tells whether the release may be taken.
+	Accepted bool
+	// Upgrade tells an accepted release that replaces a held file.
+	Upgrade bool
+	// Quality is the quality read in the release.
+	Quality Quality
+	// QualityRank is the place of that quality among the QualityCount the
+	// profile accepts, 1 for the most wanted; 0 when it is not accepted.
+	QualityRank  int
+	QualityCount int
+	// Revision is the revision of the release: it settles between two
+	// releases of the same quality.
+	Revision int
+	// Rejections lists every reason not to take the release; empty when
+	// it is accepted.
+	Rejections []Rejection
+}
+
+// Decide weighs a release against a quality profile and what the version
+// already holds for the same unit; held is nil when it holds nothing. Every
+// reason for a rejection is reported, not only the first one.
+func Decide(profile QualityProfile, release ReleaseInfo, held *HeldFile) Decision {
+	quality := release.Quality()
+	decision := Decision{
+		Quality:      quality,
+		QualityCount: len(profile.Qualities),
+		Revision:     release.Revision,
+	}
+	reject := func(rejection Rejection) {
+		decision.Rejections = append(decision.Rejections, rejection)
+	}
+
+	accepted := profile.Accepts(quality)
+	if accepted {
+		decision.QualityRank = profile.rank(quality) + 1
+	} else {
+		reject(Rejection{Reason: RejectQualityNotAccepted, Quality: quality})
+	}
+
+	if held != nil {
+		// A proper or a repack of the quality held replaces it.
+		revised := quality == held.Quality && release.Revision > held.Revision
+		switch {
+		case !profile.UpgradesAllowed:
+			reject(Rejection{Reason: RejectUpgradesNotAllowed, Quality: held.Quality})
+		case revised:
+		case profile.CutoffMet(held.Quality):
+			reject(Rejection{Reason: RejectCutoffMet, Quality: held.Quality, Cutoff: profile.Cutoff})
+		case accepted && profile.rank(quality) >= profile.rank(held.Quality):
+			reject(Rejection{Reason: RejectNotAnUpgrade, Quality: held.Quality})
+		}
+	}
+
+	decision.Accepted = len(decision.Rejections) == 0
+	decision.Upgrade = decision.Accepted && held != nil
+
+	return decision
+}

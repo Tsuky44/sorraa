@@ -12,6 +12,9 @@ export type Problem = components['schemas']['Problem']
 export type Quality = components['schemas']['Quality']
 export type QualityProfile = components['schemas']['QualityProfile']
 export type QualityProfileDraft = components['schemas']['QualityProfileDraft']
+export type Rejection = components['schemas']['Rejection']
+export type ReleaseEvaluation = components['schemas']['ReleaseEvaluation']
+export type ReleaseInfo = components['schemas']['ReleaseInfo']
 export type RootFolder = components['schemas']['RootFolder']
 export type Title = components['schemas']['Title']
 export type Unit = components['schemas']['Unit']
@@ -186,6 +189,14 @@ export async function setVersionQualityProfile(change: {
           params,
           body: { qualityProfileId: change.qualityProfileId },
         })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Reads a release name and decides whether a profile would take it; nothing is stored. */
+export async function evaluateRelease(request: components['schemas']['ReleaseEvaluationRequest']): Promise<ReleaseEvaluation> {
+  const { data, error } = await api.POST('/release-evaluations', { body: request })
   if (error) throw new ApiError(error)
 
   return data
