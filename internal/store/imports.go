@@ -229,3 +229,19 @@ func (s *Store) SetSetting(ctx context.Context, key, value string) error {
 		return nil
 	})
 }
+
+// maxMediaFolders bounds the folders of one root folder the library holds
+// files in.
+const maxMediaFolders = 100000
+
+// MediaFolders returns the folders of a root folder the library holds
+// files in: the first folder of their path, or the name of a file that is
+// in none.
+func (s *Store) MediaFolders(ctx context.Context, rootFolderID int64) ([]string, error) {
+	folders, err := s.reader().ListMediaFolders(ctx, sqlcgen.ListMediaFoldersParams{RootFolderID: rootFolderID, PageSize: maxMediaFolders})
+	if err != nil {
+		return nil, fmt.Errorf("select media folders of root folder %d: %w", rootFolderID, err)
+	}
+
+	return folders, nil
+}

@@ -406,19 +406,25 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 // target returns what the format score of an imported file is worked out
 // against: the profile of the version and the custom formats.
 func (i *Importer) target(ctx context.Context, version core.Version, media core.Media) (core.Target, error) {
+	return scoreTarget(ctx, i.profiles, i.formats, version, media)
+}
+
+// scoreTarget returns what the format score of a file of a version is
+// worked out against: the profile of the version and the custom formats.
+func scoreTarget(ctx context.Context, profiles ProfileReader, lister FormatLister, version core.Version, media core.Media) (core.Target, error) {
 	target := core.Target{OriginalLanguage: media.OriginalLanguage}
 	if version.EffectiveQualityProfileID == 0 {
 		return target, nil
 	}
 
-	profile, err := i.profiles.QualityProfile(ctx, version.EffectiveQualityProfileID)
+	profile, err := profiles.QualityProfile(ctx, version.EffectiveQualityProfileID)
 	if errors.Is(err, core.ErrQualityProfileNotFound) {
 		return target, nil
 	}
 	if err != nil {
 		return core.Target{}, err
 	}
-	formats, err := i.formats.CustomFormats(ctx)
+	formats, err := lister.CustomFormats(ctx)
 	if err != nil {
 		return core.Target{}, err
 	}

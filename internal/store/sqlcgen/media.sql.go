@@ -36,6 +36,24 @@ func (q *Queries) GetMedia(ctx context.Context, id int64) (Media, error) {
 	return i, err
 }
 
+const getMediaIDByTMDB = `-- name: GetMediaIDByTMDB :one
+SELECT id
+FROM media
+WHERE kind = ? AND tmdb_id = ?
+`
+
+type GetMediaIDByTMDBParams struct {
+	Kind   string
+	TmdbID int64
+}
+
+func (q *Queries) GetMediaIDByTMDB(ctx context.Context, arg GetMediaIDByTMDBParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getMediaIDByTMDB, arg.Kind, arg.TmdbID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertMedia = `-- name: InsertMedia :one
 INSERT INTO media (kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at,
                    original_language)

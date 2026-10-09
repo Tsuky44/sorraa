@@ -4,6 +4,7 @@ import { Layout } from './layout/Layout'
 import { ActivityPage } from './pages/ActivityPage'
 import { AddPage } from './pages/AddPage'
 import { CalendarPage } from './pages/CalendarPage'
+import { ExistingFoldersPage } from './pages/ExistingFoldersPage'
 import { LibraryPage } from './pages/LibraryPage'
 import { MediaPage } from './pages/MediaPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -20,6 +21,7 @@ export function App() {
           <Route path="calendar" element={<CalendarPage />} />
           <Route path="activity" element={<ActivityPage />} />
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="root-folders/:rootFolderId/import" element={<ExistingFoldersPage />} />
           <Route path="system" element={<SystemPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

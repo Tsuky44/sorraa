@@ -1326,6 +1326,103 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /root-folders/{rootFolderId}/folders:
+    parameters:
+      - name: rootFolderId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    get:
+      operationId: listExistingFolders
+      summary: List the folders of a root folder the library holds nothing of
+      description: |
+        What a root folder held before the library knew of it: each of its
+        folders the library holds no file in, by name, with the titles of
+        the given kind it may be, the likeliest first. A video file that is
+        in no folder is listed under its own name. Each folder costs a
+        question to the metadata source: pages are small.
+      tags: [settings]
+      parameters:
+        - name: kind
+          in: query
+          required: true
+          description: The kind of media the folders are looked up as.
+          schema:
+            $ref: "#/components/schemas/MediaKind"
+        - name: limit
+          in: query
+          description: Maximum number of folders in the page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: cursor
+          in: query
+          description: The `nextCursor` of the previous page.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of folders, by name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExistingFolderPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /root-folders/{rootFolderId}/folder-imports:
+    parameters:
+      - name: rootFolderId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    post:
+      operationId: importFolder
+      summary: Bring a folder of a root folder into the library as a title
+      description: |
+        The title is added, kept in that root folder, and each video of the
+        folder that is the film or an episode of it becomes the file the
+        library holds, where it is and under the name it has: nothing is
+        moved, renamed or deleted. Unless `monitoring` asks otherwise,
+        nothing is done for the media by itself afterwards.
+
+        A title the library already has takes the files of the folder for
+        the units it holds none of, and keeps its monitoring.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FolderImportRequest"
+      responses:
+        "200":
+          description: The folder was brought in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FolderImportResult"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /titles:
     get:
       operationId: searchTitles
@@ -2065,8 +2162,10 @@ components:
           description: |
             `not_video`: not a video file. `sample`: a sample of the
             release. `extra`: a video beside the film. `no_unit`: a video
-            that is no film or episode the media has.
-          enum: [not_video, sample, extra, no_unit]
+            that is no film or episode the media has. `already_held`: a
+            video of a film or of episodes the library already holds
+            another file of.
+          enum: [not_video, sample, extra, no_unit, already_held]
     ImportResult:
       type: object
       required: [grab, imported, skipped]
@@ -2945,6 +3044,111 @@ components:
           description: Exactly the kinds the folder becomes the default for.
           items:
             $ref: "#/components/schemas/MediaKind"
+    ImportMonitoring:
+      type: string
+      description: |
+        What is done by itself for a media brought in from a folder. `none`:
+        nothing, it is left alone. `existing`: what the folder holds is
+        replaced when something better comes out, and nothing else is
+        taken. `all`: what is missing is looked for as well.
+      enum: [none, existing, all]
+    FolderCandidate:
+      type: object
+      required: [title]
+      properties:
+        title:
+          $ref: "#/components/schemas/Title"
+        mediaId:
+          type: integer
+          format: int64
+          description: The media of the library the title already is; absent when it is not in the library.
+    ExistingFolder:
+      type: object
+      required: [name, title, candidates, exact]
+      properties:
+        name:
+          type: string
+          description: The name of the folder in its root folder, or of the video file that is in no folder.
+        title:
+          type: string
+          description: The title read in the name; empty when none could be.
+        year:
+          type: integer
+          description: The year read in the name; absent when it gives none.
+        candidates:
+          type: array
+          description: The titles the folder may be, the likeliest first; empty when the metadata source found none.
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/FolderCandidate"
+        exact:
+          type: boolean
+          description: |
+            Whether the first candidate can be taken without a look: it
+            goes by the title of the name and its year, or an identifier
+            written in the name says so.
+    ExistingFolderPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/ExistingFolder"
+        nextCursor:
+          type: string
+          description: Pass as `cursor` to get the next page; absent on the last page.
+    FolderImportRequest:
+      type: object
+      required: [folder, kind, tmdbId]
+      properties:
+        folder:
+          type: string
+          minLength: 1
+          description: The name of the folder, as listed.
+        kind:
+          $ref: "#/components/schemas/MediaKind"
+        tmdbId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The identifier at TMDb of the title the folder is.
+        monitoring:
+          $ref: "#/components/schemas/ImportMonitoring"
+    RegisteredFile:
+      type: object
+      required: [path, unitIds, quality]
+      properties:
+        path:
+          type: string
+          description: Where the file is, from its root folder, with slashes.
+        unitIds:
+          type: array
+          description: The film or the episodes the file holds.
+          items:
+            type: integer
+            format: int64
+        quality:
+          type: string
+          description: The quality read in the name of the file or of its folder; `unknown` when neither says.
+    FolderImportResult:
+      type: object
+      required: [media, created, registered, skipped]
+      properties:
+        media:
+          $ref: "#/components/schemas/Media"
+        created:
+          type: boolean
+          description: Whether the title was added; false when the library already had it.
+        registered:
+          type: array
+          items:
+            $ref: "#/components/schemas/RegisteredFile"
+        skipped:
+          type: array
+          items:
+            $ref: "#/components/schemas/SkippedFile"
     MediaPage:
       type: object
       required: [items]

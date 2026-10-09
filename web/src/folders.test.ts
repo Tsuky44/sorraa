@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest'
+
+import type { ExistingFolder, Title } from './api/client'
+import { candidatesOf, chosenTitle, sureOf } from './folders'
+
+const title = (tmdbId: number, name: string): Title => ({
+  kind: 'movie',
+  tmdbId,
+  title: name,
+  originalTitle: name,
+  overview: '',
+  posterPath: '',
+})
+
+const folder = (exact: boolean, ...tmdbIds: number[]): ExistingFolder => ({
+  name: 'Dune (2021)',
+  title: 'Dune',
+  exact,
+  candidates: tmdbIds.map(tmdbId => ({ title: title(tmdbId, 'Dune') })),
+})
+
+describe('chosenTitle', () => {
+  it('is the first proposed title until the user chooses', () => {
+    expect(chosenTitle(folder(true, 438631, 841), undefined)).toBe(438631)
+    expect(chosenTitle(folder(true, 438631, 841), { tmdbId: 841 })).toBe(841)
+  })
+
+  it('is none when nothing is proposed or the user said none', () => {
+    expect(chosenTitle(folder(false), undefined)).toBeUndefined()
+    expect(chosenTitle(folder(true, 438631), { tmdbId: null })).toBeUndefined()
+  })
+
+  it('is the first title of a search of the user', () => {
+    const choice = { searched: [title(693134, 'Dune: Part Two')] }
+
+    expect(candidatesOf(folder(true, 438631), choice).map(candidate => candidate.title.tmdbId)).toEqual([693134])
+    expect(chosenTitle(folder(true, 438631), choice)).toBe(693134)
+  })
+})
+
+describe('sureOf', () => {
+  it('takes an exact proposal without a look', () => {
+    expect(sureOf(folder(true, 438631), undefined)).toBe(true)
+    expect(sureOf(folder(true, 438631), { monitoring: 'all' })).toBe(true)
+  })
+
+  it('leaves a guess until the user confirms a title', () => {
+    expect(sureOf(folder(false, 841, 438631), undefined)).toBe(false)
+    expect(sureOf(folder(false, 841, 438631), { tmdbId: 438631 })).toBe(true)
+  })
+
+  it('leaves a folder without a title, and the first result of a search not confirmed', () => {
+    expect(sureOf(folder(false), undefined)).toBe(false)
+    expect(sureOf(folder(true, 438631), { tmdbId: null })).toBe(false)
+    expect(sureOf(folder(true, 438631), { searched: [title(693134, 'Dune: Part Two')] })).toBe(false)
+  })
+})

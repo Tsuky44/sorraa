@@ -176,3 +176,48 @@ func TestPathMappingsAndSettings(t *testing.T) {
 		t.Errorf("Setting() = %q, %v, %v; want the last value", value, found, err)
 	}
 }
+
+func TestMediaFoldersAreWhereARootFolderHoldsFiles(t *testing.T) {
+	t.Parallel()
+	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
+	ctx := context.Background()
+
+	show, err := s.CreateMedia(ctx, series(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	film, err := s.CreateMedia(ctx, movie(t, 603, "The Matrix"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hold := func(media core.Media, unit core.Unit, rootFolderID int64, path string) {
+		t.Helper()
+
+		_, err := s.SaveMediaFile(ctx, core.MediaFile{
+			MediaID: media.ID, UnitID: unit.ID, VersionID: media.Versions[0].ID, RootFolderID: rootFolderID, Path: path, Quality: core.QualityUnknown,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	hold(show, show.Units[3], 7, "Breaking Bad/Season 01/S01E01.mkv")
+	hold(show, show.Units[4], 7, "Breaking Bad/Season 01/S01E02.mkv")
+	// A film in no folder is known by the name of its file.
+	hold(film, film.Units[0], 7, "The.Matrix.1999.mkv")
+
+	folders, err := s.MediaFolders(ctx, 7)
+	if want := []string{"Breaking Bad", "The.Matrix.1999.mkv"}; err != nil || !reflect.DeepEqual(folders, want) {
+		t.Errorf("MediaFolders() = %v, %v; want %v", folders, err, want)
+	}
+	if folders, err := s.MediaFolders(ctx, 8); err != nil || len(folders) != 0 {
+		t.Errorf("MediaFolders(a root folder that holds nothing) = %v, %v", folders, err)
+	}
+
+	// A title is found by what the metadata source calls it.
+	if id, err := s.MediaIDByTMDB(ctx, core.MediaKindMovie, 603); err != nil || id != film.ID {
+		t.Errorf("MediaIDByTMDB(the film) = %d, %v; want %d", id, err, film.ID)
+	}
+	if id, err := s.MediaIDByTMDB(ctx, core.MediaKindSeries, 603); err != nil || id != 0 {
+		t.Errorf("MediaIDByTMDB(a series of the same number) = %d, %v; want none", id, err)
+	}
+}

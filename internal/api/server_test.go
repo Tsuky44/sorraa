@@ -139,9 +139,12 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 		Grabs:           app.NewGrabs(releases, newznab.New(nil), downloadClients, db, db, library, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		Blocklist:       app.NewBlocklist(db),
 		Importer:        app.NewImporter(db, db, library, db, db, fileops.New(db, clock), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
-		PathMappings:    app.NewPathMappings(db),
-		History:         app.NewHistory(db),
-		Calendar:        app.NewCalendar(db, clock),
+		FolderImporter: app.NewFolderImporter(
+			db, fileops.Dirs{}, fileops.New(db, clock), source, library, db, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil)),
+		),
+		PathMappings: app.NewPathMappings(db),
+		History:      app.NewHistory(db),
+		Calendar:     app.NewCalendar(db, clock),
 	}
 
 	srv := httptest.NewServer(api.NewHandler(services, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))

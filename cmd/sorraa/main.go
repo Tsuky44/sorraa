@@ -145,6 +145,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Grabs:           grabs,
 		Blocklist:       app.NewBlocklist(db),
 		Importer:        importer,
+		FolderImporter:  app.NewFolderImporter(db, fileops.Dirs{}, files, metadata, library, db, db, time.Now, logger),
 		PathMappings:    app.NewPathMappings(db),
 		History:         app.NewHistory(db),
 		Calendar:        app.NewCalendar(db, time.Now),

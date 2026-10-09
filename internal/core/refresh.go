@@ -54,8 +54,9 @@ func keyOf(unit Unit) unitKey {
 //
 // What the user decided survives: identifiers, monitoring and versions. A
 // new episode is monitored like its season; a new season like at the first
-// addition. A unit the source no longer lists is kept, silently: it may
-// hold files.
+// addition, unless the series has seasons and none is monitored: then
+// nothing new is asked for. A unit the source no longer lists is kept,
+// silently: it may hold files.
 func (m Media) Refresh(meta TitleMetadata) (Media, []Change, error) {
 	if meta.Kind != m.Kind || meta.TMDBID != m.TMDBID {
 		return Media{}, nil, fmt.Errorf("%w: %s %d is not %s %d", ErrInvalid, meta.Kind, meta.TMDBID, m.Kind, m.TMDBID)
@@ -80,6 +81,18 @@ func (m Media) Refresh(meta TitleMetadata) (Media, []Change, error) {
 		known[keyOf(unit)] = unit
 	}
 
+	// Whether a season that appears is monitored.
+	seasons, followed := 0, 0
+	for _, unit := range m.Units {
+		if unit.Kind == UnitKindSeason && unit.SeasonNumber != 0 {
+			seasons++
+			if unit.Monitored {
+				followed++
+			}
+		}
+	}
+	followNew := seasons == 0 || followed > 0
+
 	units := make([]Unit, 0, max(len(m.Units), len(fresh.Units)))
 	listed := make(map[unitKey]bool, len(fresh.Units))
 	for _, unit := range fresh.Units {
@@ -89,6 +102,8 @@ func (m Media) Refresh(meta TitleMetadata) (Media, []Change, error) {
 		if !ok {
 			if season, ok := known[unitKey{kind: UnitKindSeason, season: unit.SeasonNumber}]; ok && unit.Kind == UnitKindEpisode {
 				unit.Monitored = season.Monitored
+			} else if !followNew {
+				unit.Monitored = false
 			}
 			units = append(units, unit)
 			changes = append(changes, changeOf(ChangeUnitAdded, unit, time.Time{}))

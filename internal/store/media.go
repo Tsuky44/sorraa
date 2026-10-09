@@ -370,6 +370,20 @@ func (s *Store) MediaTitles(ctx context.Context) ([]core.MediaTitle, error) {
 	return titles, nil
 }
 
+// MediaIDByTMDB returns the media of the library a title of the metadata
+// source is, or 0 when the library does not have it.
+func (s *Store) MediaIDByTMDB(ctx context.Context, kind core.MediaKind, tmdbID int64) (int64, error) {
+	id, err := s.reader().GetMediaIDByTMDB(ctx, sqlcgen.GetMediaIDByTMDBParams{Kind: string(kind), TmdbID: tmdbID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("select %s %d: %w", kind, tmdbID, err)
+	}
+
+	return id, nil
+}
+
 // SetVersionRootFolder keeps a version of a media in a root folder. It
 // returns core.ErrRootFolderNotFound for a root folder that does not exist.
 func (s *Store) SetVersionRootFolder(ctx context.Context, mediaID, versionID, rootFolderID int64) error {

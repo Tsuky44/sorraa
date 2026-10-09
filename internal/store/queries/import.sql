@@ -69,3 +69,12 @@ WHERE key = ?;
 INSERT INTO settings (key, value)
 VALUES (?, ?)
 ON CONFLICT (key) DO UPDATE SET value = excluded.value;
+
+-- name: ListMediaFolders :many
+-- The first folder of the path of each file held in a root folder: the
+-- name of the file itself for one that is in no folder.
+SELECT DISTINCT CAST(substr(path, 1, instr(path || '/', '/') - 1) AS TEXT) AS folder
+FROM media_files
+WHERE root_folder_id = ?
+ORDER BY folder
+LIMIT sqlc.arg(page_size);

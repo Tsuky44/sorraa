@@ -812,6 +812,61 @@ export interface paths {
         patch: operations["updateRootFolder"];
         trace?: never;
     };
+    "/root-folders/{rootFolderId}/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rootFolderId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * List the folders of a root folder the library holds nothing of
+         * @description What a root folder held before the library knew of it: each of its
+         *     folders the library holds no file in, by name, with the titles of
+         *     the given kind it may be, the likeliest first. A video file that is
+         *     in no folder is listed under its own name. Each folder costs a
+         *     question to the metadata source: pages are small.
+         */
+        get: operations["listExistingFolders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/root-folders/{rootFolderId}/folder-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rootFolderId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bring a folder of a root folder into the library as a title
+         * @description The title is added, kept in that root folder, and each video of the
+         *     folder that is the film or an episode of it becomes the file the
+         *     library holds, where it is and under the name it has: nothing is
+         *     moved, renamed or deleted. Unless `monitoring` asks otherwise,
+         *     nothing is done for the media by itself afterwards.
+         *
+         *     A title the library already has takes the files of the folder for
+         *     the units it holds none of, and keeps its monitoring.
+         */
+        post: operations["importFolder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/titles": {
         parameters: {
             query?: never;
@@ -1242,10 +1297,12 @@ export interface components {
             /**
              * @description `not_video`: not a video file. `sample`: a sample of the
              *     release. `extra`: a video beside the film. `no_unit`: a video
-             *     that is no film or episode the media has.
+             *     that is no film or episode the media has. `already_held`: a
+             *     video of a film or of episodes the library already holds
+             *     another file of.
              * @enum {string}
              */
-            reason: "not_video" | "sample" | "extra" | "no_unit";
+            reason: "not_video" | "sample" | "extra" | "no_unit" | "already_held";
         };
         ImportResult: {
             grab: components["schemas"]["Grab"];
@@ -1759,6 +1816,69 @@ export interface components {
         RootFolderUpdate: {
             /** @description Exactly the kinds the folder becomes the default for. */
             defaultFor?: components["schemas"]["MediaKind"][];
+        };
+        /**
+         * @description What is done by itself for a media brought in from a folder. `none`:
+         *     nothing, it is left alone. `existing`: what the folder holds is
+         *     replaced when something better comes out, and nothing else is
+         *     taken. `all`: what is missing is looked for as well.
+         * @enum {string}
+         */
+        ImportMonitoring: "none" | "existing" | "all";
+        FolderCandidate: {
+            title: components["schemas"]["Title"];
+            /**
+             * Format: int64
+             * @description The media of the library the title already is; absent when it is not in the library.
+             */
+            mediaId?: number;
+        };
+        ExistingFolder: {
+            /** @description The name of the folder in its root folder, or of the video file that is in no folder. */
+            name: string;
+            /** @description The title read in the name; empty when none could be. */
+            title: string;
+            /** @description The year read in the name; absent when it gives none. */
+            year?: number;
+            /** @description The titles the folder may be, the likeliest first; empty when the metadata source found none. */
+            candidates: components["schemas"]["FolderCandidate"][];
+            /**
+             * @description Whether the first candidate can be taken without a look: it
+             *     goes by the title of the name and its year, or an identifier
+             *     written in the name says so.
+             */
+            exact: boolean;
+        };
+        ExistingFolderPage: {
+            items: components["schemas"]["ExistingFolder"][];
+            /** @description Pass as `cursor` to get the next page; absent on the last page. */
+            nextCursor?: string;
+        };
+        FolderImportRequest: {
+            /** @description The name of the folder, as listed. */
+            folder: string;
+            kind: components["schemas"]["MediaKind"];
+            /**
+             * Format: int64
+             * @description The identifier at TMDb of the title the folder is.
+             */
+            tmdbId: number;
+            monitoring?: components["schemas"]["ImportMonitoring"];
+        };
+        RegisteredFile: {
+            /** @description Where the file is, from its root folder, with slashes. */
+            path: string;
+            /** @description The film or the episodes the file holds. */
+            unitIds: number[];
+            /** @description The quality read in the name of the file or of its folder; `unknown` when neither says. */
+            quality: string;
+        };
+        FolderImportResult: {
+            media: components["schemas"]["Media"];
+            /** @description Whether the title was added; false when the library already had it. */
+            created: boolean;
+            registered: components["schemas"]["RegisteredFile"][];
+            skipped: components["schemas"]["SkippedFile"][];
         };
         MediaPage: {
             items: components["schemas"]["Media"][];
@@ -3134,6 +3254,69 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listExistingFolders: {
+        parameters: {
+            query: {
+                /** @description The kind of media the folders are looked up as. */
+                kind: components["schemas"]["MediaKind"];
+                /** @description Maximum number of folders in the page. */
+                limit?: number;
+                /** @description The `nextCursor` of the previous page. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                rootFolderId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of folders, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExistingFolderPage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    importFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rootFolderId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FolderImportRequest"];
+            };
+        };
+        responses: {
+            /** @description The folder was brought in. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderImportResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

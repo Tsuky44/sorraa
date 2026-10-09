@@ -106,3 +106,8 @@ WHERE units.kind IN ('movie', 'episode')
   AND units.release_date <= sqlc.arg(to_date)
 ORDER BY units.release_date, media.title, units.season_number, units.episode_number, units.id
 LIMIT sqlc.arg(page_size);
+
+-- name: GetMediaIDByTMDB :one
+SELECT id
+FROM media
+WHERE kind = ? AND tmdb_id = ?;

@@ -165,6 +165,44 @@ func (q *Queries) ListMediaFilesByMedia(ctx context.Context, mediaID int64) ([]M
 	return items, nil
 }
 
+const listMediaFolders = `-- name: ListMediaFolders :many
+SELECT DISTINCT CAST(substr(path, 1, instr(path || '/', '/') - 1) AS TEXT) AS folder
+FROM media_files
+WHERE root_folder_id = ?
+ORDER BY folder
+LIMIT ?2
+`
+
+type ListMediaFoldersParams struct {
+	RootFolderID int64
+	PageSize     int64
+}
+
+// The first folder of the path of each file held in a root folder: the
+// name of the file itself for one that is in no folder.
+func (q *Queries) ListMediaFolders(ctx context.Context, arg ListMediaFoldersParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listMediaFolders, arg.RootFolderID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var folder string
+		if err := rows.Scan(&folder); err != nil {
+			return nil, err
+		}
+		items = append(items, folder)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPathMappings = `-- name: ListPathMappings :many
 SELECT id, download_client_id, remote_path, local_path
 FROM path_mappings

@@ -12,8 +12,13 @@ export type DownloadClient = components['schemas']['DownloadClient']
 export type DownloadClientDraft = components['schemas']['DownloadClientDraft']
 export type DownloadClientTest = components['schemas']['DownloadClientTest']
 export type Event = components['schemas']['Event']
+export type ExistingFolder = components['schemas']['ExistingFolder']
+export type ExistingFolderPage = components['schemas']['ExistingFolderPage']
+export type FolderCandidate = components['schemas']['FolderCandidate']
+export type FolderImportResult = components['schemas']['FolderImportResult']
 export type FoundRelease = components['schemas']['FoundRelease']
 export type Grab = components['schemas']['Grab']
+export type ImportMonitoring = components['schemas']['ImportMonitoring']
 export type ImportResult = components['schemas']['ImportResult']
 export type ImportSettings = components['schemas']['ImportSettings']
 export type NamingExamples = components['schemas']['NamingExamples']
@@ -155,6 +160,31 @@ export async function removeRootFolder(rootFolderId: number): Promise<void> {
 }
 
 /** Every quality a profile can accept, the best first. */
+/** One page of the folders of a root folder the library holds nothing of, with the titles each may be. */
+export async function listExistingFolders(page: { rootFolderId: number; kind: MediaKind; cursor?: string | undefined }): Promise<ExistingFolderPage> {
+  const { data, error } = await api.GET('/root-folders/{rootFolderId}/folders', {
+    params: { path: { rootFolderId: page.rootFolderId }, query: { kind: page.kind, cursor: page.cursor } },
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Brings a folder of a root folder into the library as a title; its files stay where they are. */
+export async function importFolder(request: {
+  rootFolderId: number
+  folder: string
+  kind: MediaKind
+  tmdbId: number
+  monitoring: ImportMonitoring
+}): Promise<FolderImportResult> {
+  const { rootFolderId, ...body } = request
+  const { data, error } = await api.POST('/root-folders/{rootFolderId}/folder-imports', { params: { path: { rootFolderId } }, body })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
 export async function listQualities(): Promise<Quality[]> {
   const { data, error } = await api.GET('/qualities')
   if (error) throw new ApiError(error)

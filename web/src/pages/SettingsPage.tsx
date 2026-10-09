@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useId, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
 
 import {
   type MediaKind,
@@ -72,6 +73,9 @@ function RootFolders() {
                 <th scope="col">{t('settings.folders.path')}</th>
                 <th scope="col">{t('settings.folders.default')}</th>
                 <th scope="col" className="narrow">
+                  <span className="visually-hidden">{t('settings.folders.import')}</span>
+                </th>
+                <th scope="col" className="narrow">
                   <span className="visually-hidden">{t('settings.folders.remove')}</span>
                 </th>
               </tr>
@@ -99,6 +103,11 @@ function RootFolders() {
                     </span>
                   </td>
                   <td className="narrow">
+                    <Link to={`/root-folders/${folder.id}/import`} aria-label={`${t('settings.folders.import')} : ${folder.path}`}>
+                      {t('settings.folders.import')}
+                    </Link>
+                  </td>
+                  <td className="narrow">
                     <button
                       type="button"
                       className="quiet"
@@ -124,12 +133,14 @@ function AddRootFolder() {
   const [path, setPath] = useState('')
   const pathId = useId()
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const add = useMutation({
     mutationFn: addRootFolder,
-    onSuccess: () => {
+    onSuccess: async folder => {
       setPath('')
-
-      return queryClient.invalidateQueries({ queryKey: ROOT_FOLDERS })
+      await queryClient.invalidateQueries({ queryKey: ROOT_FOLDERS })
+      // What the folder already holds is shown at once, to be brought in.
+      await navigate(`/root-folders/${folder.id}/import`)
     },
   })
 

@@ -1,0 +1,496 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Tsuky44/sorraa/internal/core"
+)
+
+// Page sizes of a listing of the folders of a root folder: each folder
+// costs a question to the metadata source.
+const (
+	DefaultFolderPageSize = 20
+	MaxFolderPageSize     = 50
+)
+
+const (
+	// maxFolderCandidates bounds the titles proposed for one folder.
+	maxFolderCandidates = 5
+	// folderLookups is how many folders are looked up at the metadata
+	// source at a time.
+	folderLookups = 4
+)
+
+// FolderImportStore is the port to what bringing in the folders of a root
+// folder reads and writes.
+type FolderImportStore interface {
+	RootFolder(ctx context.Context, id int64) (core.RootFolder, error)
+	// MediaFolders returns the folders of a root folder the library holds
+	// files in.
+	MediaFolders(ctx context.Context, rootFolderID int64) ([]string, error)
+	// MediaIDByTMDB returns 0 for a title the library does not have.
+	MediaIDByTMDB(ctx context.Context, kind core.MediaKind, tmdbID int64) (int64, error)
+	CreateMedia(ctx context.Context, media core.Media) (core.Media, error)
+	SaveMediaFile(ctx context.Context, file core.MediaFile) (core.MediaFile, error)
+	RecordEvent(ctx context.Context, event core.Event) error
+}
+
+// FolderLister is the port to what a folder holds. It returns an error
+// wrapping fs.ErrNotExist when the folder is not there.
+type FolderLister interface {
+	Entries(path string) ([]core.FolderEntry, error)
+}
+
+// FileLister is the port to the files under a path: the file itself, or
+// every file under the folder. It returns an error wrapping fs.ErrNotExist
+// when nothing is there.
+type FileLister interface {
+	List(path string) ([]core.DownloadedFile, error)
+}
+
+// FolderCandidate is a title a folder may be.
+type FolderCandidate struct {
+	Title core.TitleMetadata
+	// MediaID is the media of the library the title already is, or 0.
+	MediaID int64
+}
+
+// ExistingFolder is a folder of a root folder the library holds nothing
+// of, and the titles it may be.
+type ExistingFolder struct {
+	// Name is the name of the folder, or of the video file when the film
+	// is in no folder.
+	Name string
+	// Title and Year are what the name says; Year is 0 when it gives none.
+	Title string
+	Year  int
+	// Candidates lists the titles the folder may be, the likeliest first.
+	Candidates []FolderCandidate
+	// Exact tells whether the first candidate can be taken without a look.
+	Exact bool
+}
+
+// ExistingFolderPage is one page of the folders of a root folder.
+type ExistingFolderPage struct {
+	Items []ExistingFolder
+	// NextAfter is the cursor of the following page, or empty on the last
+	// one.
+	NextAfter string
+}
+
+// FolderImport asks for a folder of a root folder to be brought into the
+// library as a title.
+type FolderImport struct {
+	RootFolderID int64
+	// Folder is the name of the folder in its root folder.
+	Folder string
+	Kind   core.MediaKind
+	TMDBID int64
+	// Monitoring is what is done by itself for the media from then on;
+	// nothing when empty.
+	Monitoring core.ImportMonitoring
+}
+
+// RegisteredFile is a file of a folder the library now knows it holds.
+type RegisteredFile struct {
+	// Path is where the file is, from its root folder: it is left there.
+	Path    string
+	Units   []core.Unit
+	Quality core.Quality
+}
+
+// FolderImportResult is the outcome of bringing a folder into the library.
+type FolderImportResult struct {
+	Media core.Media
+	// Created tells whether the title was added, or was in the library
+	// already.
+	Created    bool
+	Registered []RegisteredFile
+	Skipped    []core.SkippedFile
+}
+
+// FolderImporter is the use cases around the folders a root folder had
+// before the library knew of them (EF-32): telling which titles they are,
+// and taking them in where they are.
+type FolderImporter struct {
+	store    FolderImportStore
+	folders  FolderLister
+	files    FileLister
+	metadata MetadataProvider
+	media    MediaReader
+	profiles ProfileReader
+	formats  FormatLister
+	now      func() time.Time
+	logger   *slog.Logger
+}
+
+// NewFolderImporter wires the use cases to their ports.
+func NewFolderImporter(
+	store FolderImportStore, folders FolderLister, files FileLister, metadata MetadataProvider, media MediaReader,
+	profiles ProfileReader, formats FormatLister, now func() time.Time, logger *slog.Logger,
+) *FolderImporter {
+	return &FolderImporter{
+		store: store, folders: folders, files: files, metadata: metadata, media: media, profiles: profiles, formats: formats,
+		now: now, logger: logger,
+	}
+}
+
+// Folders returns the page that follows after of the folders of a root
+// folder the library holds nothing of, by name, each with the titles of
+// the given kind it may be. A film that is in no folder is listed under
+// the name of its file. A limit of 0 means the default page size.
+func (f *FolderImporter) Folders(ctx context.Context, rootFolderID int64, kind core.MediaKind, after string, limit int) (ExistingFolderPage, error) {
+	if !kind.Valid() {
+		return ExistingFolderPage{}, fmt.Errorf("%w: unknown kind %q", core.ErrInvalid, kind)
+	}
+	switch {
+	case limit == 0:
+		limit = DefaultFolderPageSize
+	case limit < 0 || limit > MaxFolderPageSize:
+		return ExistingFolderPage{}, fmt.Errorf("%w: limit must be between 1 and %d, got %d", core.ErrInvalid, MaxFolderPageSize, limit)
+	}
+
+	root, err := f.store.RootFolder(ctx, rootFolderID)
+	if err != nil {
+		return ExistingFolderPage{}, fmt.Errorf("folders of root folder %d: %w", rootFolderID, err)
+	}
+	// Looking at the disk happens outside any transaction.
+	entries, err := f.folders.Entries(root.Path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return ExistingFolderPage{}, fmt.Errorf("%w: %s", core.ErrFolderNotFound, root.Path)
+	}
+	if err != nil {
+		return ExistingFolderPage{}, fmt.Errorf("folders of root folder %d: %w", rootFolderID, err)
+	}
+	known, err := f.store.MediaFolders(ctx, rootFolderID)
+	if err != nil {
+		return ExistingFolderPage{}, fmt.Errorf("folders of root folder %d: %w", rootFolderID, err)
+	}
+
+	var names []string
+	dirs := map[string]bool{}
+	for _, entry := range entries {
+		if !importable(entry) || slices.Contains(known, entry.Name) || entry.Name <= after && after != "" {
+			continue
+		}
+		names = append(names, entry.Name)
+		dirs[entry.Name] = entry.Dir
+	}
+	slices.Sort(names)
+
+	var page ExistingFolderPage
+	if len(names) > limit {
+		names = names[:limit]
+		page.NextAfter = names[limit-1]
+	}
+	page.Items = make([]ExistingFolder, len(names))
+
+	// The lookups at the metadata source are network I/O: a few at a time.
+	var (
+		group  sync.WaitGroup
+		slots  = make(chan struct{}, folderLookups)
+		failed = make([]error, len(names))
+	)
+	for i, name := range names {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
+
+			page.Items[i], failed[i] = f.propose(ctx, kind, name, dirs[name])
+		}()
+	}
+	group.Wait()
+	if err := errors.Join(failed...); err != nil {
+		return ExistingFolderPage{}, fmt.Errorf("folders of root folder %d: %w", rootFolderID, err)
+	}
+
+	return page, nil
+}
+
+// importable tells what of a root folder may be a title: a folder, or a
+// video file, that is not hidden.
+func importable(entry core.FolderEntry) bool {
+	return !strings.HasPrefix(entry.Name, ".") && (entry.Dir || core.IsVideoFile(entry.Name))
+}
+
+// propose returns a folder with the titles it may be.
+func (f *FolderImporter) propose(ctx context.Context, kind core.MediaKind, name string, dir bool) (ExistingFolder, error) {
+	read := readFolderName(name, dir)
+	folder := ExistingFolder{Name: name, Title: read.title, Year: read.year, Candidates: []FolderCandidate{}}
+
+	var ranked []core.TitleMetadata
+	if read.title != "" {
+		found, err := f.metadata.Search(ctx, kind, read.title)
+		if err != nil {
+			return ExistingFolder{}, fmt.Errorf("folder %q: %w", name, err)
+		}
+		ranked, folder.Exact = core.RankTitles(found, read.title, read.year)
+		// "Blade Runner 2049": what reads as a year may be of the title.
+		if !folder.Exact && read.year != 0 {
+			dated := read.title + " " + strconv.Itoa(read.year)
+			found, err := f.metadata.Search(ctx, kind, dated)
+			if err != nil {
+				return ExistingFolder{}, fmt.Errorf("folder %q: %w", name, err)
+			}
+			if again, exact := core.RankTitles(found, dated, 0); exact {
+				ranked, folder.Exact = again, true
+				folder.Title, folder.Year = dated, 0
+			}
+		}
+	}
+	// An identifier written in the name says which title it is.
+	if read.tmdbID != 0 {
+		at := slices.IndexFunc(ranked, func(title core.TitleMetadata) bool { return title.TMDBID == read.tmdbID })
+		switch {
+		case at >= 0:
+			title := ranked[at]
+			ranked = slices.Insert(slices.Delete(ranked, at, at+1), 0, title)
+			folder.Exact = true
+		default:
+			title, err := f.metadata.Title(ctx, kind, read.tmdbID)
+			if err != nil && !errors.Is(err, core.ErrTitleNotFound) {
+				return ExistingFolder{}, fmt.Errorf("folder %q: %w", name, err)
+			}
+			if err == nil {
+				title.Seasons = nil
+				ranked = slices.Insert(ranked, 0, title)
+				folder.Exact = true
+			}
+		}
+	}
+
+	if len(ranked) > maxFolderCandidates {
+		ranked = ranked[:maxFolderCandidates]
+	}
+	for _, title := range ranked {
+		mediaID, err := f.store.MediaIDByTMDB(ctx, kind, title.TMDBID)
+		if err != nil {
+			return ExistingFolder{}, fmt.Errorf("folder %q: %w", name, err)
+		}
+		folder.Candidates = append(folder.Candidates, FolderCandidate{Title: title, MediaID: mediaID})
+	}
+
+	return folder, nil
+}
+
+// folderName is what the name of a folder says of the title it holds.
+type folderName struct {
+	title string
+	year  int
+	// tmdbID is the identifier written in the name, as in
+	// "Alien (1979) [tmdb-348]"; 0 when there is none.
+	tmdbID int64
+}
+
+var (
+	// tmdbTag is how media servers have the identifier of a title written
+	// in the name of its folder.
+	tmdbTag = regexp.MustCompile(`(?i)[\[{(]\s*tmdb(?:id)?\s*[-=: ]\s*(\d+)\s*[\]})]`)
+	// braceTag is any other tag between braces.
+	braceTag = regexp.MustCompile(`\{[^{}]*\}`)
+)
+
+// readFolderName reads the name of a folder, or of a video file when dir
+// is false.
+func readFolderName(name string, dir bool) folderName {
+	if !dir {
+		name = strings.TrimSuffix(name, path.Ext(name))
+	}
+
+	var read folderName
+	if tag := tmdbTag.FindStringSubmatch(name); tag != nil {
+		// More digits than an identifier has is no identifier.
+		read.tmdbID, _ = strconv.ParseInt(tag[1], 10, 64)
+		name = tmdbTag.ReplaceAllString(name, " ")
+	}
+	name = strings.TrimSpace(braceTag.ReplaceAllString(name, " "))
+
+	info := ReadReleaseName(name)
+	read.title, read.year = info.Title, info.Year
+
+	return read
+}
+
+// Import brings a folder of a root folder into the library as the title
+// given: the title is added, kept in that root folder, and each video of
+// the folder that is the film or an episode of it becomes the file the
+// library holds, where it is and under the name it has. Nothing is moved,
+// renamed or deleted.
+//
+// A title the library already has takes the files of the folder for the
+// units it holds none of, and keeps its monitoring. It returns
+// core.ErrFolderNotFound for a folder that is not in the root folder.
+func (f *FolderImporter) Import(ctx context.Context, request FolderImport) (FolderImportResult, error) {
+	if request.Monitoring == "" {
+		request.Monitoring = core.ImportMonitorNone
+	}
+	switch {
+	case !request.Kind.Valid():
+		return FolderImportResult{}, fmt.Errorf("%w: unknown kind %q", core.ErrInvalid, request.Kind)
+	case request.TMDBID <= 0:
+		return FolderImportResult{}, fmt.Errorf("%w: TMDb id must be positive, got %d", core.ErrInvalid, request.TMDBID)
+	case !request.Monitoring.Valid():
+		return FolderImportResult{}, fmt.Errorf("%w: unknown monitoring %q", core.ErrInvalid, request.Monitoring)
+	case strings.ContainsAny(request.Folder, `/\`) || !importable(core.FolderEntry{Name: request.Folder, Dir: true}) || !filepath.IsLocal(request.Folder):
+		return FolderImportResult{}, fmt.Errorf("%w: %q is not the name of a folder of a root folder", core.ErrInvalid, request.Folder)
+	}
+
+	root, err := f.store.RootFolder(ctx, request.RootFolderID)
+	if err != nil {
+		return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
+	}
+	location := filepath.Join(root.Path, request.Folder)
+	listed, err := f.files.List(location)
+	if errors.Is(err, fs.ErrNotExist) {
+		return FolderImportResult{}, fmt.Errorf("%w: %s", core.ErrFolderNotFound, location)
+	}
+	if err != nil {
+		return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
+	}
+	candidates := make([]core.CandidateFile, 0, len(listed))
+	for _, file := range listed {
+		base := path.Base(file.Path)
+		candidates = append(candidates, core.CandidateFile{
+			Path: file.Path, Source: file.Source, Size: file.Size,
+			Info: ReadReleaseName(strings.TrimSuffix(base, path.Ext(base))),
+		})
+	}
+	// A film in no folder: the entry of the root folder is the file.
+	loose := len(listed) == 1 && listed[0].Source == location
+	named := ReadReleaseName(request.Folder)
+
+	result := FolderImportResult{}
+	mediaID, err := f.store.MediaIDByTMDB(ctx, request.Kind, request.TMDBID)
+	if err != nil {
+		return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
+	}
+	if mediaID == 0 {
+		// The metadata lookup is network I/O: it runs before, never
+		// inside, the write transaction.
+		meta, err := f.metadata.Title(ctx, request.Kind, request.TMDBID)
+		if err != nil {
+			return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
+		}
+		media, err := core.NewMedia(meta, f.now())
+		if err != nil {
+			return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
+		}
+		for i := range media.Versions {
+			media.Versions[i].RootFolderID = root.ID
+		}
+		// What is monitored depends on what the folder holds: the media
+		// is stored as it will stay, so that nothing is looked for in
+		// between.
+		matches, _ := core.MatchFiles(media, 0, named, candidates)
+		var held []core.Unit
+		for _, match := range matches {
+			held = append(held, match.Units...)
+		}
+		created, err := f.store.CreateMedia(ctx, media.MonitoredAs(request.Monitoring, held))
+		if err != nil {
+			return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
+		}
+		mediaID, result.Created = created.ID, true
+	}
+
+	media, err := f.media.Media(ctx, mediaID)
+	if err != nil {
+		return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
+	}
+	if len(media.Versions) == 0 {
+		return FolderImportResult{}, fmt.Errorf("import folder %q: media %d has no version", request.Folder, mediaID)
+	}
+	version := media.Versions[0]
+	target, err := scoreTarget(ctx, f.profiles, f.formats, version, media)
+	if err != nil {
+		return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
+	}
+
+	matches, skipped := core.MatchFiles(media, 0, named, candidates)
+	result.Skipped = skipped
+	for _, match := range matches {
+		relative := request.Folder
+		if !loose {
+			relative += "/" + match.File.Path
+		}
+		registered, err := f.register(ctx, media, version, root, target, named, match, relative)
+		if err != nil {
+			return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
+		}
+		if len(registered.Units) == 0 {
+			result.Skipped = append(result.Skipped, core.SkippedFile{Path: match.File.Path, Reason: core.SkipHeld})
+
+			continue
+		}
+		result.Registered = append(result.Registered, registered)
+	}
+
+	if result.Media, err = f.media.Media(ctx, mediaID); err != nil {
+		return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
+	}
+	f.logger.InfoContext(ctx, "folder imported", "media_id", mediaID, "root_folder_id", root.ID, "folder", request.Folder,
+		"files", len(result.Registered), "skipped", len(result.Skipped), "monitoring", string(request.Monitoring))
+
+	return result, nil
+}
+
+// register records a file of a folder as what the version holds for the
+// units it is, those the version holds another file of left as they are.
+func (f *FolderImporter) register(
+	ctx context.Context, media core.Media, version core.Version, root core.RootFolder, target core.Target, named core.ReleaseInfo,
+	match core.FileMatch, relative string,
+) (RegisteredFile, error) {
+	// What the file says of itself counts; what it is silent about is
+	// what its folder says.
+	info := match.File.Info
+	if info.Quality() == core.QualityUnknown {
+		info.Source, info.Resolution, info.Remux = named.Source, named.Resolution, named.Remux
+	}
+	if len(info.Languages) == 0 {
+		info.Languages = named.Languages
+	}
+	info.Revision = max(info.Revision, 1)
+
+	registered := RegisteredFile{Path: relative, Quality: info.Quality()}
+	score := core.Decide(target, info).FormatScore
+	for _, unit := range match.Units {
+		if held, found := media.FileOf(unit.ID, version.ID); found && (held.RootFolderID != root.ID || held.Path != relative) {
+			continue
+		}
+		_, err := f.store.SaveMediaFile(ctx, core.MediaFile{
+			MediaID: media.ID, UnitID: unit.ID, VersionID: version.ID, RootFolderID: root.ID, Path: relative, Size: match.File.Size,
+			Quality: info.Quality(), Revision: info.Revision, Languages: info.Languages, FormatScore: score, ImportedAt: f.now(),
+		})
+		if err != nil {
+			return RegisteredFile{}, err
+		}
+		registered.Units = append(registered.Units, unit)
+	}
+	if len(registered.Units) == 0 {
+		return registered, nil
+	}
+
+	// Failing to write the history never undoes what happened.
+	event := core.Event{
+		MediaID: media.ID, UnitID: registered.Units[0].ID, Kind: core.EventImported, Quality: registered.Quality, Message: relative, At: f.now(),
+	}
+	if err := f.store.RecordEvent(context.WithoutCancel(ctx), event); err != nil {
+		f.logger.WarnContext(ctx, "event not recorded", "media_id", media.ID, "kind", string(event.Kind), "error", err)
+	}
+
+	return registered, nil
+}

@@ -65,6 +65,7 @@ type Services struct {
 	Grabs           Grabs
 	Blocklist       Blocklist
 	Importer        Importer
+	FolderImporter  FolderImporter
 	PathMappings    PathMappings
 	History         History
 	Calendar        Calendar
