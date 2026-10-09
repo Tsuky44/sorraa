@@ -25,6 +25,13 @@ WHERE id > sqlc.arg(after_id)
 ORDER BY id
 LIMIT sqlc.arg(page_size);
 
+-- name: ListMediaByKind :many
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at
+FROM media
+WHERE kind = sqlc.arg(kind) AND id > sqlc.arg(after_id)
+ORDER BY id
+LIMIT sqlc.arg(page_size);
+
 -- name: ListUnitsByMedia :many
 SELECT id, media_id, parent_id, kind, season_number, episode_number, title, release_date, monitored
 FROM units

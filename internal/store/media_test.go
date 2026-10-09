@@ -145,7 +145,7 @@ func TestCreateMediaRefusesADuplicateAndKeepsNothingOfIt(t *testing.T) {
 		t.Fatalf("CreateMedia() error = %v, want %v", err, core.ErrMediaExists)
 	}
 
-	all, err := s.ListMedia(ctx, 0, 10)
+	all, err := s.ListMedia(ctx, "", 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,12 +173,39 @@ func TestListMediaPagesById(t *testing.T) {
 		}
 	}
 
-	page, err := s.ListMedia(ctx, 1, 1)
+	page, err := s.ListMedia(ctx, "", 1, 1)
 	if err != nil {
 		t.Fatalf("ListMedia() error = %v", err)
 	}
 	if len(page) != 1 || page[0].Title != "The Matrix Reloaded" {
 		t.Errorf("ListMedia(after 1, limit 1) = %+v, want the second film", page)
+	}
+}
+
+func TestListMediaKeepsOneKind(t *testing.T) {
+	t.Parallel()
+	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
+	ctx := context.Background()
+	for _, media := range []core.Media{movie(t, 603, "The Matrix"), series(t), movie(t, 604, "The Matrix Reloaded")} {
+		if _, err := s.CreateMedia(ctx, media); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	films, err := s.ListMedia(ctx, core.MediaKindMovie, 1, 10)
+	if err != nil {
+		t.Fatalf("ListMedia() error = %v", err)
+	}
+	if len(films) != 1 || films[0].Title != "The Matrix Reloaded" {
+		t.Errorf("ListMedia(movies after 1) = %+v, want the second film only", films)
+	}
+
+	shows, err := s.ListMedia(ctx, core.MediaKindSeries, 0, 10)
+	if err != nil {
+		t.Fatalf("ListMedia() error = %v", err)
+	}
+	if len(shows) != 1 || shows[0].Title != "Breaking Bad" || len(shows[0].Units) != 7 {
+		t.Errorf("ListMedia(series) = %+v, want the series with its units", shows)
 	}
 }
 
@@ -199,7 +226,7 @@ func TestOpenTwiceKeepsDataAndAppliesMigrationsOnce(t *testing.T) {
 	}
 
 	second := open(t, path)
-	all, err := second.ListMedia(ctx, 0, 10)
+	all, err := second.ListMedia(ctx, "", 0, 10)
 	if err != nil {
 		t.Fatalf("ListMedia() error = %v", err)
 	}

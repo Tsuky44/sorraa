@@ -167,6 +167,54 @@ func (q *Queries) ListMedia(ctx context.Context, arg ListMediaParams) ([]Media, 
 	return items, nil
 }
 
+const listMediaByKind = `-- name: ListMediaByKind :many
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at
+FROM media
+WHERE kind = ?1 AND id > ?2
+ORDER BY id
+LIMIT ?3
+`
+
+type ListMediaByKindParams struct {
+	Kind     string
+	AfterID  int64
+	PageSize int64
+}
+
+func (q *Queries) ListMediaByKind(ctx context.Context, arg ListMediaByKindParams) ([]Media, error) {
+	rows, err := q.db.QueryContext(ctx, listMediaByKind, arg.Kind, arg.AfterID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Media{}
+	for rows.Next() {
+		var i Media
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Title,
+			&i.OriginalTitle,
+			&i.Year,
+			&i.Overview,
+			&i.PosterPath,
+			&i.TmdbID,
+			&i.Monitored,
+			&i.AddedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUnitsByMedia = `-- name: ListUnitsByMedia :many
 SELECT id, media_id, parent_id, kind, season_number, episode_number, title, release_date, monitored
 FROM units

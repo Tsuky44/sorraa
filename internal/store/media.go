@@ -102,11 +102,19 @@ func (s *Store) Media(ctx context.Context, id int64) (core.Media, error) {
 }
 
 // ListMedia returns up to limit media whose id is above afterID, by id, each
-// with its units and versions.
-func (s *Store) ListMedia(ctx context.Context, afterID int64, limit int) ([]core.Media, error) {
+// with its units and versions. An empty kind lists every kind.
+func (s *Store) ListMedia(ctx context.Context, kind core.MediaKind, afterID int64, limit int) ([]core.Media, error) {
 	q := s.reader()
 
-	rows, err := q.ListMedia(ctx, sqlcgen.ListMediaParams{AfterID: afterID, PageSize: int64(limit)})
+	var (
+		rows []sqlcgen.Media
+		err  error
+	)
+	if kind == "" {
+		rows, err = q.ListMedia(ctx, sqlcgen.ListMediaParams{AfterID: afterID, PageSize: int64(limit)})
+	} else {
+		rows, err = q.ListMediaByKind(ctx, sqlcgen.ListMediaByKindParams{Kind: string(kind), AfterID: afterID, PageSize: int64(limit)})
+	}
 	if err != nil {
 		return nil, fmt.Errorf("select media after %d: %w", afterID, err)
 	}

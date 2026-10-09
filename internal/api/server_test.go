@@ -249,6 +249,22 @@ func TestListFollowsTheCursor(t *testing.T) {
 	}
 }
 
+func TestListKeepsOneKind(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+	for _, body := range []string{`{"kind":"movie","tmdbId":603}`, `{"kind":"series","tmdbId":1396}`} {
+		if resp, doc := call(t, srv, http.MethodPost, "/api/v1/media", body); resp.StatusCode != http.StatusCreated {
+			t.Fatalf("POST /media status = %d, body %v", resp.StatusCode, doc)
+		}
+	}
+
+	resp, page := call(t, srv, http.MethodGet, "/api/v1/media?kind=series", "")
+	items, _ := page["items"].([]any)
+	if resp.StatusCode != http.StatusOK || len(items) != 1 || items[0].(map[string]any)["title"] != "Breaking Bad" {
+		t.Errorf("GET /media?kind=series = %d %v, want the series only", resp.StatusCode, page)
+	}
+}
+
 func TestProblems(t *testing.T) {
 	t.Parallel()
 	srv := newAPI(t)
@@ -275,6 +291,8 @@ func TestProblems(t *testing.T) {
 		{"a search while the source is unavailable", http.MethodGet, "/api/v1/titles?kind=movie&query=unavailable", "", 503, "metadata_unavailable"},
 		{"a media that does not exist", http.MethodGet, "/api/v1/media/42", "", 404, "media_not_found"},
 		{"a media id that is not a number", http.MethodGet, "/api/v1/media/abc", "", 400, "invalid_request"},
+		{"a list of an unknown kind", http.MethodGet, "/api/v1/media?kind=book", "", 400, "invalid_request"},
+		{"a list of an empty kind", http.MethodGet, "/api/v1/media?kind=", "", 400, "invalid_request"},
 		{"a page larger than allowed", http.MethodGet, "/api/v1/media?limit=201", "", 400, "invalid_request"},
 		{"an empty page", http.MethodGet, "/api/v1/media?limit=0", "", 400, "invalid_request"},
 		{"a cursor that was not issued", http.MethodGet, "/api/v1/media?cursor=%21%21", "", 400, "invalid_request"},

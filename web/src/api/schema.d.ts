@@ -227,6 +227,8 @@ export interface operations {
     listMedia: {
         parameters: {
             query?: {
+                /** @description Keep one kind of media; every kind when absent. */
+                kind?: components["schemas"]["MediaKind"];
                 /** @description Maximum number of media in the page. */
                 limit?: number;
                 /** @description The `nextCursor` of the previous page. */

@@ -37,6 +37,11 @@ paths:
       summary: List the media of the library
       tags: [media]
       parameters:
+        - name: kind
+          in: query
+          description: Keep one kind of media; every kind when absent.
+          schema:
+            $ref: "#/components/schemas/MediaKind"
         - name: limit
           in: query
           description: Maximum number of media in the page.

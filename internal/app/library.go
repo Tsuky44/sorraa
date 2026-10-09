@@ -43,7 +43,8 @@ type MediaStore interface {
 	// core.ErrMediaNotFound.
 	Media(ctx context.Context, id int64) (core.Media, error)
 	// ListMedia returns up to limit media whose id is above afterID, by id.
-	ListMedia(ctx context.Context, afterID int64, limit int) ([]core.Media, error)
+	// An empty kind lists every kind.
+	ListMedia(ctx context.Context, kind core.MediaKind, afterID int64, limit int) ([]core.Media, error)
 }
 
 // Library is the use cases around the library's content.
@@ -118,9 +119,13 @@ type MediaPage struct {
 	NextAfterID int64
 }
 
-// ListMedia returns the page of the library that follows afterID. A limit
-// of 0 means the default page size.
-func (l *Library) ListMedia(ctx context.Context, afterID int64, limit int) (MediaPage, error) {
+// ListMedia returns the page of the library that follows afterID, of one
+// kind or, with an empty kind, of every kind. A limit of 0 means the default
+// page size.
+func (l *Library) ListMedia(ctx context.Context, kind core.MediaKind, afterID int64, limit int) (MediaPage, error) {
+	if kind != "" && !kind.Valid() {
+		return MediaPage{}, fmt.Errorf("%w: unknown kind %q", core.ErrInvalid, kind)
+	}
 	switch {
 	case limit == 0:
 		limit = DefaultPageSize
@@ -132,7 +137,7 @@ func (l *Library) ListMedia(ctx context.Context, afterID int64, limit int) (Medi
 	}
 
 	// One row more than asked tells whether another page follows.
-	items, err := l.store.ListMedia(ctx, afterID, limit+1)
+	items, err := l.store.ListMedia(ctx, kind, afterID, limit+1)
 	if err != nil {
 		return MediaPage{}, fmt.Errorf("list media: %w", err)
 	}

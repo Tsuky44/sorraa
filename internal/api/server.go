@@ -28,7 +28,7 @@ type Library interface {
 	SearchTitles(ctx context.Context, kind core.MediaKind, query string) ([]core.TitleMetadata, error)
 	AddMedia(ctx context.Context, kind core.MediaKind, tmdbID int64) (core.Media, error)
 	Media(ctx context.Context, id int64) (core.Media, error)
-	ListMedia(ctx context.Context, afterID int64, limit int) (app.MediaPage, error)
+	ListMedia(ctx context.Context, kind core.MediaKind, afterID int64, limit int) (app.MediaPage, error)
 }
 
 type server struct {
@@ -115,7 +115,15 @@ func (s *server) ListMedia(ctx context.Context, request apigen.ListMediaRequestO
 		}
 	}
 
-	page, err := s.library.ListMedia(ctx, afterID, limit)
+	var kind core.MediaKind
+	if request.Params.Kind != nil {
+		kind = core.MediaKind(*request.Params.Kind)
+		if kind == "" {
+			return nil, fmt.Errorf("%w: kind is empty", core.ErrInvalid)
+		}
+	}
+
+	page, err := s.library.ListMedia(ctx, kind, afterID, limit)
 	if err != nil {
 		return nil, err
 	}
