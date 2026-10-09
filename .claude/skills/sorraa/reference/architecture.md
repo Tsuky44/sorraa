@@ -1,6 +1,6 @@
 # Architecture et invariants
 
-Référence de l'étape **Placer**. Les règles d'import entre couches sont appliquées par `depguard` (`.golangci.yml`) ; le `doc.go` de chaque paquet dit son rôle. Les paquets `parser`, `fileops`, `jobs` et `arrimport` existent mais sont encore vides.
+Référence de l'étape **Placer**. Les règles d'import entre couches sont appliquées par `depguard` (`.golangci.yml`) ; le `doc.go` de chaque paquet dit son rôle. Les paquets `parser`, `jobs` et `arrimport` existent mais sont encore vides ; `fileops` ne contient que le cache de fichiers (ADR 0012).
 
 ## Couches
 
@@ -29,7 +29,7 @@ web/ (React, TypeScript)        clients tiers (MediaHub…)
 | `internal/app` | services (ajout, recherche, prise, import, upgrade) | `core`, `parser`, ports |
 | `internal/store` | dépôts SQLite, `migrations/`, `queries/` ; `sqlcgen/` est généré | `core` |
 | `internal/connector/<famille>/<service>` | une implémentation par service | `core`, le port de sa famille |
-| `internal/fileops` | lien dur, copie, déplacement, corbeille, journal, simulation | `core` |
+| `internal/fileops` | lien dur, copie, déplacement, corbeille, journal, simulation ; cache de fichiers refaisables (non journalisé) | `core` |
 | `internal/jobs` | planification, file en base, reprise | `core`, `store` |
 | `internal/api` | handlers, mapping DTO, flux d'événements ; `apigen/` est généré depuis le contrat | `app` |
 | `internal/webui` | l'interface compilée, embarquée dans le binaire | bibliothèque standard |

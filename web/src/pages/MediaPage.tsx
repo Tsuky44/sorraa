@@ -6,6 +6,7 @@ import { formatDate, plural, t } from '../i18n'
 import { Icon } from '../layout/Icon'
 import { Page } from '../layout/Layout'
 import { Monitored } from '../layout/Monitored'
+import { Poster } from '../layout/Poster'
 import { type Season, seasonsOf } from '../library'
 import { LIBRARY } from './LibraryPage'
 import { problemText } from './problem'
@@ -56,23 +57,26 @@ function Summary({ media }: { media: Media }) {
   if (media.originalTitle !== '' && media.originalTitle !== media.title) facts.push(media.originalTitle)
 
   return (
-    <section className="summary">
-      <p className="facts">
-        <Monitored monitored={media.monitored} /> {facts.join(' · ')}
-      </p>
-      <p>{media.overview === '' ? t('media.overview.none') : media.overview}</p>
-      <dl>
-        {film?.releaseDate !== undefined && (
-          <>
-            <dt>{t('media.release')}</dt>
-            <dd>{formatDate(film.releaseDate)}</dd>
-          </>
-        )}
-        <dt>{t('media.versions')}</dt>
-        <dd>{media.versions.map(version => version.name).join(', ')}</dd>
-        <dt>{t('library.column.added')}</dt>
-        <dd>{formatDate(media.addedAt)}</dd>
-      </dl>
+    <section className="summary with-poster">
+      <Poster path={media.posterPath} title={media.title} />
+      <div>
+        <p className="facts">
+          <Monitored monitored={media.monitored} /> {facts.join(' · ')}
+        </p>
+        <p>{media.overview === '' ? t('media.overview.none') : media.overview}</p>
+        <dl>
+          {film?.releaseDate !== undefined && (
+            <>
+              <dt>{t('media.release')}</dt>
+              <dd>{formatDate(film.releaseDate)}</dd>
+            </>
+          )}
+          <dt>{t('media.versions')}</dt>
+          <dd>{media.versions.map(version => version.name).join(', ')}</dd>
+          <dt>{t('library.column.added')}</dt>
+          <dd>{formatDate(media.addedAt)}</dd>
+        </dl>
+      </div>
     </section>
   )
 }

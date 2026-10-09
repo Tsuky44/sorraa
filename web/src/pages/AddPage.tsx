@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import { ApiError, type Media, type MediaKind, type Title, addMedia, searchTitles } from '../api/client'
 import { t } from '../i18n'
 import { Page } from '../layout/Layout'
+import { Poster } from '../layout/Poster'
 import { LIBRARY } from './LibraryPage'
 import { problemText } from './problem'
 
@@ -79,7 +80,8 @@ function Result({ title }: { title: Title }) {
 
   return (
     <li>
-      <div>
+      <Poster path={title.posterPath} title={title.title} />
+      <div className="grow">
         <span className="title">{title.title}</span>{' '}
         <span className="meta">{title.year ?? t('library.year.unknown')}</span>
         {title.overview !== '' && <p className="overview">{title.overview}</p>}
