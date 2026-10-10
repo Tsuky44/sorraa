@@ -39,3 +39,21 @@ func TestLoadConfigDefaultsToTheLocalMachine(t *testing.T) {
 		t.Errorf("loadConfig() = %+v", cfg)
 	}
 }
+
+func TestLoadConfigAllowRemoteIsOptIn(t *testing.T) {
+	t.Parallel()
+
+	if loadConfig(func(string) string { return "" }).allowRemote {
+		t.Error("allowRemote must be off by default")
+	}
+	on := loadConfig(func(k string) string {
+		if k == "SORRAA_ALLOW_REMOTE" {
+			return "true"
+		}
+
+		return ""
+	})
+	if !on.allowRemote {
+		t.Error("SORRAA_ALLOW_REMOTE=true must enable allowRemote")
+	}
+}

@@ -1,0 +1,11 @@
+.git
+.claude
+node_modules
+web/node_modules
+web/dist
+bin
+data
+internal/webui/dist/*
+!internal/webui/dist/.gitkeep
+*.md
+!LICENSE.md

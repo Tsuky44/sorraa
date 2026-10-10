@@ -1,0 +1,20 @@
+services:
+  sorraa:
+    image: ghcr.io/tsuky44/sorraa:latest
+    container_name: sorraa
+    restart: unless-stopped
+    ports:
+      # No authentication yet: keep it on the machine or a trusted network.
+      # Use "127.0.0.1:8787:8787" behind a reverse proxy that authenticates.
+      - "8787:8787"
+    environment:
+      PUID: 1000
+      PGID: 1000
+      TZ: Europe/Paris
+      SORRAA_TMDB_TOKEN: ${SORRAA_TMDB_TOKEN:?set your TMDB read token in .env}
+      # SORRAA_SECRET_KEY: optional; otherwise secret.key is created in /data
+    volumes:
+      - ./config:/data
+      # Same paths as qBittorrent so hard links work (one filesystem):
+      - /srv/media:/media
+      - /srv/downloads:/downloads

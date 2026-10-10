@@ -40,6 +40,10 @@ type config struct {
 	// secretKey seals the secrets kept in the database (ADR 0014); when
 	// empty, the key is the one of secret.key in the data directory.
 	secretKey string
+	// allowRemote lets sorraa listen beyond the local machine although it has
+	// no authentication yet (NF-04): meant for a container whose published
+	// port is restricted by its operator.
+	allowRemote bool
 }
 
 func loadConfig(getenv func(string) string) config {
@@ -48,6 +52,8 @@ func loadConfig(getenv func(string) string) config {
 		dataDir:   getenv("SORRAA_DATA_DIR"),
 		tmdbToken: getenv("SORRAA_TMDB_TOKEN"),
 		secretKey: getenv("SORRAA_SECRET_KEY"),
+
+		allowRemote: getenv("SORRAA_ALLOW_REMOTE") == "true",
 	}
 	if cfg.listen == "" {
 		cfg.listen = "127.0.0.1:8787"
@@ -72,7 +78,9 @@ func main() {
 }
 
 func run(ctx context.Context, cfg config, logger *slog.Logger) error {
-	if err := requireLoopback(cfg.listen); err != nil {
+	if cfg.allowRemote {
+		logger.Warn("SORRAA_ALLOW_REMOTE is set: sorraa has no authentication yet, restrict who can reach it", "listen", cfg.listen)
+	} else if err := requireLoopback(cfg.listen); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(cfg.dataDir, 0o750); err != nil {
