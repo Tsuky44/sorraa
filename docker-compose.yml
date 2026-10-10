@@ -14,7 +14,8 @@ services:
       SORRAA_TMDB_TOKEN: ${SORRAA_TMDB_TOKEN:?set your TMDB read token in .env}
       # SORRAA_SECRET_KEY: optional; otherwise secret.key is created in /data
     volumes:
-      - ./config:/data
+      # Unraid: keep it on the array/cache, never next to the compose file (that is the USB flash).
+      - /mnt/user/appdata/sorraa:/data
       # Same paths as qBittorrent so hard links work (one filesystem):
       - /srv/media:/media
       - /srv/downloads:/downloads
