@@ -8,8 +8,8 @@ services:
       # Use "127.0.0.1:8787:8787" behind a reverse proxy that authenticates.
       - "8787:8787"
     environment:
-      PUID: 1000
-      PGID: 1000
+      PUID: 99 # Unraid: 99 and 100; elsewhere your own user (id -u, id -g)
+      PGID: 100
       TZ: Europe/Paris
       SORRAA_TMDB_TOKEN: ${SORRAA_TMDB_TOKEN:?set your TMDB read token in .env}
       # SORRAA_SECRET_KEY: optional; otherwise secret.key is created in /data
