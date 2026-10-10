@@ -22,7 +22,7 @@ FROM alpine:3
 RUN apk add --no-cache ca-certificates tzdata su-exec \
  && adduser -D -u 1000 sorraa
 COPY --from=build /out/sorraa /usr/local/bin/sorraa
-COPY deploy/entrypoint.sh /entrypoint.sh
+COPY --chmod=755 deploy/entrypoint.sh /entrypoint.sh
 ENV SORRAA_LISTEN=0.0.0.0:8787 \
     SORRAA_DATA_DIR=/data \
     SORRAA_ALLOW_REMOTE=true \
