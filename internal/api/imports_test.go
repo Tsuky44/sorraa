@@ -279,3 +279,22 @@ func TestImportSettings(t *testing.T) {
 		t.Errorf("preview of an unknown token: status %d, body %v; want 400", resp.StatusCode, problem)
 	}
 }
+
+func TestMetadataSettings(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	if _, defaults := call(t, srv, http.MethodGet, "/api/v1/settings/metadata", ""); defaults["language"] != "en-US" {
+		t.Fatalf("GET = %v, want en-US until a language is chosen", defaults)
+	}
+	resp, changed := call(t, srv, http.MethodPut, "/api/v1/settings/metadata", `{"language":"fr-FR"}`)
+	if resp.StatusCode != http.StatusOK || changed["language"] != "fr-FR" {
+		t.Errorf("PUT: status %d, body %v; want fr-FR", resp.StatusCode, changed)
+	}
+	if _, read := call(t, srv, http.MethodGet, "/api/v1/settings/metadata", ""); read["language"] != "fr-FR" {
+		t.Errorf("GET after the change = %v, want fr-FR", read)
+	}
+	if resp, _ := call(t, srv, http.MethodPut, "/api/v1/settings/metadata", `{"language":"french"}`); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("PUT of a language that is no code: status %d, want 400", resp.StatusCode)
+	}
+}

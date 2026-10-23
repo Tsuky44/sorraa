@@ -147,6 +147,7 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 		Grabs:           grabs,
 		Blocklist:       app.NewBlocklist(db),
 		Importer:        app.NewImporter(db, db, library, db, db, fileops.New(db, clock), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
+		Metadata:        app.NewMetadataConfig(db, db, db, clock),
 		FolderImporter: app.NewFolderImporter(
 			db, fileops.Dirs{}, fileops.New(db, clock), source, library, db, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil)),
 		),

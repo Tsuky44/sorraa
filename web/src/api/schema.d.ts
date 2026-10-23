@@ -550,6 +550,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** In which language titles and episode names are written */
+        get: operations["getMetadataSettings"];
+        /**
+         * Change the language of titles and episode names
+         * @description Every title of the library is queued for a refresh, which rewrites its title, its overview and the names of its episodes in the new language. The other names a title goes by are kept, so releases named in any language are still recognised.
+         */
+        put: operations["setMetadataSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/naming-previews": {
         parameters: {
             query?: never;
@@ -1744,6 +1765,13 @@ export interface components {
             multiEpisode: string;
             /** @description An episode of season 0. */
             special?: string;
+        };
+        MetadataSettings: {
+            /**
+             * @description The language of titles, episode names and overviews, as a TMDb language code: an ISO 639-1 code, optionally with an ISO 3166-1 region.
+             * @example fr-FR
+             */
+            language: string;
         };
         ImportSettingsDraft: {
             mode: components["schemas"]["ImportMode"];
@@ -3521,6 +3549,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getMetadataSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataSettings"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setMetadataSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetadataSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataSettings"];
                 };
             };
             400: components["responses"]["Problem"];

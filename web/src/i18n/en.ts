@@ -390,6 +390,11 @@ export const en = {
   'search.automatic.hint':
     'Looks for everything this title is missing (monitored, released, not held yet) and hands the best accepted release to the client.',
   'search.automatic.queued': 'Search started: follow it in Activity.',
+  'settings.metadata.title': 'Language of titles',
+  'settings.metadata.hint':
+    'Titles, episode names and overviews are written in this language. Where TMDb has no translation it keeps the original. Releases named in any language are still recognised, and files are named after the titles in this language.',
+  'settings.metadata.language': 'Language',
+  'settings.metadata.saved': 'Saved. Titles are being rewritten.',
   'settings.import.title': 'Import and naming',
   'settings.import.hint':
     'When a download is complete, its file is put in the root folder of the title, under the name given here. A file that is replaced goes to the trash of the root folder (.sorraa-trash): nothing is deleted.',

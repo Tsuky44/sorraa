@@ -393,6 +393,11 @@ export const fr: Messages = {
   'search.automatic.hint':
     'Cherche tout ce qui manque à ce titre (suivi, sorti, pas encore détenu) et confie au client la meilleure release acceptée.',
   'search.automatic.queued': 'Recherche lancée : suivez-la dans Activité.',
+  'settings.metadata.title': 'Langue des titres',
+  'settings.metadata.hint':
+    'Les titres, les noms d’épisodes et les résumés s’écrivent dans cette langue. Quand TMDb n’a pas de traduction, il garde l’original. Les releases nommées dans n’importe quelle langue restent reconnues, et les fichiers prennent le nom des titres dans cette langue.',
+  'settings.metadata.language': 'Langue',
+  'settings.metadata.saved': 'Enregistré. Les titres sont en cours de réécriture.',
   'settings.import.title': 'Import et nommage',
   'settings.import.hint':
     'Quand un téléchargement est terminé, son fichier est rangé dans le dossier racine du titre, sous le nom donné ici. Un fichier remplacé part dans la corbeille du dossier racine (.sorraa-trash), rien n’est supprimé.',

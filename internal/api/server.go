@@ -65,6 +65,7 @@ type Services struct {
 	Grabs           Grabs
 	Blocklist       Blocklist
 	Importer        Importer
+	Metadata        MetadataConfig
 	FolderImporter  FolderImporter
 	PathMappings    PathMappings
 	RemoteShares    RemoteShares

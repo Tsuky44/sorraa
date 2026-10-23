@@ -412,3 +412,47 @@ func TestTitleUnreachableDoesNotLeakTheToken(t *testing.T) {
 		t.Errorf("Title() error %q leaks the token or the request URL", message)
 	}
 }
+
+func TestTheLanguageAskedForTravelsWithEveryRequest(t *testing.T) {
+	t.Parallel()
+
+	asked := map[string]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked[r.URL.Path] = r.URL.Query().Get("language")
+		switch r.URL.Path {
+		case "/tv/1396":
+			_, _ = w.Write([]byte(`{"id":1396,"name":"Breaking Bad","seasons":[{"season_number":1}]}`))
+		default:
+			_, _ = w.Write([]byte(`{"season_number":1,"episodes":[{"episode_number":1,"name":"Pilote"}],"results":[]}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	language := "fr-FR"
+	client := tmdb.New(tmdb.Config{
+		BaseURL:  srv.URL,
+		Token:    token,
+		Language: func(context.Context) string { return language },
+	}, srv.Client())
+
+	if _, err := client.Title(context.Background(), core.MediaKindSeries, 1396); err != nil {
+		t.Fatalf("Title() error = %v", err)
+	}
+	if _, err := client.Search(context.Background(), core.MediaKindSeries, "breaking"); err != nil {
+		t.Fatalf("Search() error = %v", err)
+	}
+	for _, path := range []string{"/tv/1396", "/tv/1396/season/1", "/search/tv"} {
+		if asked[path] != "fr-FR" {
+			t.Errorf("%s asked for language %q, want fr-FR", path, asked[path])
+		}
+	}
+
+	// The choice is read again at each request: no restart is needed.
+	language = ""
+	if _, err := client.Search(context.Background(), core.MediaKindSeries, "breaking"); err != nil {
+		t.Fatalf("Search() error = %v", err)
+	}
+	if asked["/search/tv"] != "" {
+		t.Errorf("without a language, the request asked for %q, want none", asked["/search/tv"])
+	}
+}

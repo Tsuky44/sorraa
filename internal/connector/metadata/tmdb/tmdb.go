@@ -44,6 +44,11 @@ type Config struct {
 	// Token is the user's credential: an API read access token, or an API
 	// key (32 hexadecimal digits).
 	Token string
+	// Language, when set, says in which language TMDb is asked to write
+	// titles, episode names and overviews, as a code such as "fr-FR". It is
+	// read at each request, so a change applies at once. TMDb falls back on
+	// its default language for what has no translation.
+	Language func(ctx context.Context) string
 }
 
 // apiKey recognises the older of the two credentials TMDb issues. It is not
@@ -55,6 +60,7 @@ type Client struct {
 	baseURL      string
 	imageBaseURL string
 	token        string
+	language     func(ctx context.Context) string
 	http         *http.Client
 }
 
@@ -70,6 +76,7 @@ func New(cfg Config, httpClient *http.Client) *Client {
 		baseURL:      cmp.Or(cfg.BaseURL, DefaultBaseURL),
 		imageBaseURL: cmp.Or(cfg.ImageBaseURL, DefaultImageBaseURL),
 		token:        cfg.Token,
+		language:     cfg.Language,
 		http:         httpClient,
 	}
 }
@@ -399,10 +406,15 @@ func (c *Client) get(ctx context.Context, into any, query url.Values, path ...st
 		return fmt.Errorf("build URL: %w", err)
 	}
 	byKey := apiKey.MatchString(c.token)
+	// A copy: the caller's values must not gain the key or the language.
+	query = cloneValues(query)
 	if byKey {
-		// A copy: the caller's values must not gain the key.
-		query = cloneValues(query)
 		query.Set("api_key", c.token)
+	}
+	if c.language != nil {
+		if language := c.language(ctx); language != "" {
+			query.Set("language", language)
+		}
 	}
 	if len(query) > 0 {
 		endpoint += "?" + query.Encode()

@@ -910,6 +910,46 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /settings/metadata:
+    get:
+      operationId: getMetadataSettings
+      summary: In which language titles and episode names are written
+      tags: [settings]
+      responses:
+        "200":
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetadataSettings"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: setMetadataSettings
+      summary: Change the language of titles and episode names
+      description: >-
+        Every title of the library is queued for a refresh, which rewrites
+        its title, its overview and the names of its episodes in the new
+        language. The other names a title goes by are kept, so releases
+        named in any language are still recognised.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MetadataSettings"
+      responses:
+        "200":
+          description: The settings after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetadataSettings"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /naming-previews:
     post:
       operationId: previewNaming
@@ -2886,6 +2926,18 @@ components:
         special:
           type: string
           description: An episode of season 0.
+    MetadataSettings:
+      type: object
+      required: [language]
+      properties:
+        language:
+          type: string
+          pattern: "^[a-z]{2}(-[A-Z]{2})?$"
+          example: fr-FR
+          description: >-
+            The language of titles, episode names and overviews, as a TMDb
+            language code: an ISO 639-1 code, optionally with an ISO 3166-1
+            region.
     ImportSettingsDraft:
       type: object
       required: [mode, naming]

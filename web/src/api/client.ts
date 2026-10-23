@@ -27,6 +27,7 @@ export type Grab = components['schemas']['Grab']
 export type ImportMonitoring = components['schemas']['ImportMonitoring']
 export type ImportResult = components['schemas']['ImportResult']
 export type ImportSettings = components['schemas']['ImportSettings']
+export type MetadataSettings = components['schemas']['MetadataSettings']
 export type NamingExamples = components['schemas']['NamingExamples']
 export type NamingTemplates = components['schemas']['NamingTemplates']
 export type NamingToken = components['schemas']['NamingToken']
@@ -530,6 +531,21 @@ export async function getImportSettings(): Promise<ImportSettings> {
 
 export async function setImportSettings(settings: components['schemas']['ImportSettingsDraft']): Promise<ImportSettings> {
   const { data, error } = await api.PUT('/settings/import', { body: settings })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function getMetadataSettings(): Promise<MetadataSettings> {
+  const { data, error } = await api.GET('/settings/metadata')
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Changes the language of titles; every title of the library is queued for a refresh. */
+export async function setMetadataSettings(settings: MetadataSettings): Promise<MetadataSettings> {
+  const { data, error } = await api.PUT('/settings/metadata', { body: settings })
   if (error) throw new ApiError(error)
 
   return data
