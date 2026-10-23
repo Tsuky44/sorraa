@@ -26,7 +26,7 @@ import { Page } from '../layout/Layout'
 import { MonitorToggle } from '../layout/Monitored'
 import { Poster } from '../layout/Poster'
 import { type Season, countChanges, seasonsOf } from '../library'
-import { formatSize } from '../search'
+import { formatSize, unitCode } from '../search'
 import { HistorySection } from './HistorySection'
 import { InteractiveSearch } from './InteractiveSearch'
 import { LIBRARY } from './LibraryPage'
@@ -34,6 +34,7 @@ import { problemText } from './problem'
 import { QUALITY_PROFILES } from './QualityProfilesSection'
 import { ReleaseSearchPanel } from './ReleaseSearchPanel'
 import { ROOT_FOLDERS } from './SettingsPage'
+import { WhyDialog, type WhyTarget } from './WhyDialog'
 
 /** Asks for a version to use a quality profile of its own, or the default one. */
 type SetProfile = (version: Version, qualityProfileId: number | undefined) => void
@@ -46,6 +47,9 @@ type MonitorUnit = (unit: Unit, monitored: boolean) => void
 
 /** Opens the interactive search of a unit of the media on screen. */
 type SearchUnit = (unit: Unit) => void
+
+/** Opens the reason a unit of the media on screen is as it is. */
+type WhyUnit = (unit: Unit) => void
 
 export function MediaPage() {
   const mediaId = Number(useParams().mediaId)
@@ -78,6 +82,8 @@ export function MediaPage() {
   const [deleteFiles, setDeleteFiles] = useState(false)
   // The unit whose interactive search is open, if any.
   const [searched, setSearched] = useState<Unit>()
+  // The unit whose reason is open, if any.
+  const [why, setWhy] = useState<WhyTarget>()
   const failure = monitorMedia.error ?? monitorUnit.error ?? refresh.error ?? setProfile.error ?? setFolder.error ?? remove.error ?? automatic.error
 
   const back = (
@@ -161,10 +167,26 @@ export function MediaPage() {
         onMonitor={monitored => monitorMedia.mutate({ mediaId, monitored })}
         onMonitorUnit={onMonitorUnit}
         onSearch={setSearched}
+        onWhy={unit => setWhy({ mediaId, unitId: unit.id, label: whyLabel(media.data.title, unit) })}
         onProfile={(version, qualityProfileId) => setProfile.mutate({ mediaId, versionId: version.id, qualityProfileId })}
         onFolder={(version, rootFolderId) => setFolder.mutate({ mediaId, versionId: version.id, rootFolderId })}
       />
-      {media.data.kind === 'series' && <Seasons seasons={seasonsOf(media.data.units)} onMonitorUnit={onMonitorUnit} onSearch={setSearched} />}
+      {media.data.kind === 'series' && (
+        <Seasons
+          seasons={seasonsOf(media.data.units)}
+          onMonitorUnit={onMonitorUnit}
+          onSearch={setSearched}
+          onWhy={unit => setWhy({ mediaId, unitId: unit.id, label: whyLabel(media.data.title, unit) })}
+        />
+      )}
+      {why !== undefined && (
+        <WhyDialog
+          key={why.unitId}
+          target={why}
+          onInteractive={() => setSearched(media.data.units.find(unit => unit.id === why.unitId))}
+          onClose={() => setWhy(undefined)}
+        />
+      )}
       {searched !== undefined && (
         <InteractiveSearch key={searched.id} media={media.data} unit={searched} onClose={() => setSearched(undefined)} />
       )}
@@ -179,6 +201,7 @@ function Summary({
   onMonitor,
   onMonitorUnit,
   onSearch,
+  onWhy,
   onProfile,
   onFolder,
 }: {
@@ -186,6 +209,7 @@ function Summary({
   onMonitor: (monitored: boolean) => void
   onMonitorUnit: MonitorUnit
   onSearch: SearchUnit
+  onWhy: WhyUnit
   onProfile: SetProfile
   onFolder: SetFolder
 }) {
@@ -216,6 +240,7 @@ function Summary({
                 />
                 <Status unit={film} />
                 <SearchButton name={media.title} onSearch={() => onSearch(film)} labelled />
+                <WhyButton name={media.title} onWhy={() => onWhy(film)} />
               </dd>
               {media.files
                 ?.filter(file => file.unitId === film.id)
@@ -359,7 +384,33 @@ function SearchButton({ name, onSearch, labelled = false }: { name: string; onSe
   )
 }
 
-function Seasons({ seasons, onMonitorUnit, onSearch }: { seasons: Season[]; onMonitorUnit: MonitorUnit; onSearch: SearchUnit }) {
+/** Opens the reason a unit is as it is. */
+function WhyButton({ name, onWhy }: { name: string; onWhy: () => void }) {
+  return (
+    <button type="button" className="quiet" aria-label={`${t('why.open')} : ${name}`} onClick={onWhy}>
+      {t('why.open')}
+    </button>
+  )
+}
+
+/** What the reason of a unit is titled with: the media, and the season or episode. */
+function whyLabel(title: string, unit: Unit): string {
+  if (unit.kind === 'movie') return title
+
+  return `${title} · ${unitCode(unit)}${unit.kind === 'episode' ? ` · ${unit.title}` : ''}`
+}
+
+function Seasons({
+  seasons,
+  onMonitorUnit,
+  onSearch,
+  onWhy,
+}: {
+  seasons: Season[]
+  onMonitorUnit: MonitorUnit
+  onSearch: SearchUnit
+  onWhy: WhyUnit
+}) {
   // The latest season first, the specials last: what is being watched now
   // sits on top.
   const ordered = [...seasons].sort((a, b) => order(b.unit) - order(a.unit))
@@ -381,6 +432,7 @@ function Seasons({ seasons, onMonitorUnit, onSearch }: { seasons: Season[]; onMo
               {season.episodes.length} {plural(season.episodes.length, 'library.episodes')}
             </span>
             <SearchButton name={season.unit.title} onSearch={() => onSearch(season.unit)} />
+            <WhyButton name={season.unit.title} onWhy={() => onWhy(season.unit)} />
           </summary>
           {season.episodes.length === 0 ? (
             <p className="empty">{t('media.episodes.none')}</p>
@@ -398,7 +450,7 @@ function Seasons({ seasons, onMonitorUnit, onSearch }: { seasons: Season[]; onMo
                   <th scope="col">{t('media.column.date')}</th>
                   <th scope="col">{t('media.column.status')}</th>
                   <th scope="col" className="narrow">
-                    <span className="visually-hidden">{t('search.interactive')}</span>
+                    <span className="visually-hidden">{`${t('search.interactive')}, ${t('why.open')}`}</span>
                   </th>
                 </tr>
               </thead>
@@ -423,6 +475,7 @@ function Seasons({ seasons, onMonitorUnit, onSearch }: { seasons: Season[]; onMo
                         name={`${season.unit.title}, ${episode.episodeNumber}. ${episode.title}`}
                         onSearch={() => onSearch(episode)}
                       />
+                      <WhyButton name={`${season.unit.title}, ${episode.episodeNumber}. ${episode.title}`} onWhy={() => onWhy(episode)} />
                     </td>
                   </tr>
                 ))}

@@ -24,7 +24,7 @@ const (
 // EventKinds lists the kinds of event of the history, which are the events
 // a webhook can be given.
 func EventKinds() []EventKind {
-	return []EventKind{EventSearched, EventGrabbed, EventImported, EventUpgraded, EventDownloadFailed, EventImportFailed}
+	return []EventKind{EventSearched, EventGrabbed, EventImported, EventUpgraded, EventDownloadFailed, EventImportFailed, EventHealthDegraded, EventHealthRestored}
 }
 
 // Valid reports whether k is a kind of event of the history.

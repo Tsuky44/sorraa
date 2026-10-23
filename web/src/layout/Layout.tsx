@@ -6,13 +6,8 @@ import { getAuthStatus, logout } from '../api/client'
 import { t } from '../i18n'
 import { THEMES, type Theme, applyTheme, storedTheme } from '../theme'
 import { AUTH } from './AuthGate'
-import { Icon, type IconName } from './Icon'
-
-// Sections of the product that are not built yet: shown so the menu keeps
-// its shape, but not reachable.
-const SOON = [
-  { key: 'nav.wanted', icon: 'wanted' },
-] as const satisfies readonly { key: string; icon: IconName }[]
+import { HealthBadge } from './HealthBadge'
+import { Icon } from './Icon'
 
 /** The frame of every screen: the side menu and the page beside it. */
 export function Layout() {
@@ -80,15 +75,12 @@ export function Layout() {
               {t('nav.calendar')}
             </NavLink>
           </li>
-          {SOON.map(item => (
-            <li key={item.key}>
-              <span className="nav-item soon" aria-disabled="true">
-                <Icon name={item.icon} />
-                {t(item.key)}
-                <span className="badge">{t('nav.soon')}</span>
-              </span>
-            </li>
-          ))}
+          <li>
+            <NavLink to="/wanted" className="nav-item" onClick={close}>
+              <Icon name="wanted" />
+              {t('nav.wanted')}
+            </NavLink>
+          </li>
           <li>
             <NavLink to="/activity" className="nav-item" onClick={close}>
               <Icon name="activity" />
@@ -105,6 +97,7 @@ export function Layout() {
             <NavLink to="/system" className="nav-item" onClick={close}>
               <Icon name="system" />
               {t('nav.system')}
+              <HealthBadge />
             </NavLink>
           </li>
         </ul>

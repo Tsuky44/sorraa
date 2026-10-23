@@ -33,6 +33,11 @@ export type NamingTemplates = components['schemas']['NamingTemplates']
 export type NamingToken = components['schemas']['NamingToken']
 export type PathMapping = components['schemas']['PathMapping']
 export type Health = components['schemas']['Health']
+export type HealthIssue = components['schemas']['HealthIssue']
+export type SystemHealth = components['schemas']['SystemHealth']
+export type UnitWhy = components['schemas']['UnitWhy']
+export type WantedPage = components['schemas']['WantedPage']
+export type WantedUnit = components['schemas']['WantedUnit']
 export type Indexer = components['schemas']['Indexer']
 export type IndexerAnswer = components['schemas']['IndexerAnswer']
 export type IndexerDraft = components['schemas']['IndexerDraft']
@@ -631,4 +636,54 @@ export async function login(credentials: { username: string; password: string })
 export async function logout(): Promise<void> {
   const { error } = await api.POST('/auth/logout')
   if (error) throw new ApiError(error)
+}
+
+/** Why a film, season or episode is as it is: the last conclusion of the engine and the next attempt. */
+export async function getUnitDecision(target: { mediaId: number; unitId: number }): Promise<UnitWhy> {
+  const { data, error } = await api.GET('/media/{mediaId}/units/{unitId}/decision', { params: { path: target } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** What a list of wanted units can be narrowed to, and the page of it to read. */
+export interface WantedQuery {
+  kind?: MediaKind
+  qualityProfileId?: number
+  /** Release dates, as `2008-01-20`. */
+  from?: string
+  to?: string
+  cursor?: string
+}
+
+/** A page of the monitored films and episodes already out that no file is held of. */
+export async function listMissing(query: WantedQuery): Promise<WantedPage> {
+  const { data, error } = await api.GET('/wanted/missing', { params: { query } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** A page of the monitored films and episodes whose file is below the cutoff of its profile. */
+export async function listCutoffUnmet(query: WantedQuery): Promise<WantedPage> {
+  const { data, error } = await api.GET('/wanted/cutoff-unmet', { params: { query } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** What the last check found wrong with the installation. */
+export async function getSystemHealth(): Promise<SystemHealth> {
+  const { data, error } = await api.GET('/system-health')
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Checks the installation now, and answers with what is found. */
+export async function runHealthCheck(): Promise<SystemHealth> {
+  const { data, error } = await api.POST('/system-health/checks')
+  if (error) throw new ApiError(error)
+
+  return data
 }

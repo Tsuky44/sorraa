@@ -77,7 +77,7 @@ type EpisodeGroupEntry struct {
 
 type Event struct {
 	ID                 int64
-	MediaID            int64
+	MediaID            sql.NullInt64
 	UnitID             sql.NullInt64
 	Kind               string
 	ReleaseName        string
@@ -127,6 +127,17 @@ type Grab struct {
 	DownloadPath       string
 	Message            string
 	UpdatedAt          int64
+}
+
+type HealthIssue struct {
+	Key         string
+	Code        string
+	Severity    string
+	SubjectKind string
+	SubjectID   int64
+	SubjectName string
+	Detail      string
+	Since       int64
 }
 
 type Indexer struct {
@@ -296,6 +307,15 @@ type Unit struct {
 	Title         string
 	ReleaseDate   string
 	Monitored     int64
+}
+
+type UnitDecision struct {
+	MediaID    int64
+	UnitID     int64
+	SearchedAt int64
+	Outcome    string
+	Releases   int64
+	Candidate  string
 }
 
 type UnitSearch struct {

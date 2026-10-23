@@ -144,8 +144,8 @@ func (s *Store) EventsAfter(ctx context.Context, afterID int64, limit int) ([]co
 		events = append(events, core.DeliveredEvent{
 			Event: core.Event{
 				ID:             row.Event.ID,
-				MediaID:        row.Event.MediaID,
-				MediaTitle:     row.MediaTitle,
+				MediaID:        row.Event.MediaID.Int64,
+				MediaTitle:     row.MediaTitle.String,
 				UnitID:         row.Event.UnitID.Int64,
 				Kind:           core.EventKind(row.Event.Kind),
 				ReleaseName:    row.Event.ReleaseName,
@@ -155,8 +155,8 @@ func (s *Store) EventsAfter(ctx context.Context, afterID int64, limit int) ([]co
 				Message:        row.Event.Message,
 				At:             time.Unix(row.Event.At, 0).UTC(),
 			},
-			MediaKind: core.MediaKind(row.MediaKind),
-			TMDBID:    row.MediaTmdbID,
+			MediaKind: core.MediaKind(row.MediaKind.String),
+			TMDBID:    row.MediaTmdbID.Int64,
 			UnitKind:  core.UnitKind(row.UnitKind.String),
 			Season:    int(row.SeasonNumber.Int64),
 			Episode:   int(row.EpisodeNumber.Int64),

@@ -1138,6 +1138,114 @@ th[aria-sort] button.sort {
   font-size: 0.85rem;
 }
 
+/* Seeing why: the lists of what is missing, the reason behind a unit, the health. */
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab {
+  padding: 0.4rem 0.9rem;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tab[aria-current='page'] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0.5rem 0 1rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+}
+
+.filters legend {
+  padding: 0 0.3rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+td.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.why dd {
+  margin: 0 0 0.75rem;
+}
+
+.why dt {
+  font-weight: 600;
+}
+
+.why .reasons {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.health-dot {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.2rem;
+  height: 1.2rem;
+  margin-left: auto;
+  padding: 0 0.3rem;
+  border-radius: 1rem;
+  background: var(--warning, #b7791f);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.health-dot[data-tone='error'] {
+  background: var(--error);
+}
+
+.status[data-health='healthy'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.status[data-health='degraded'],
+.status[data-severity='warning'] {
+  border-color: var(--warning, #b7791f);
+  color: var(--warning, #b7791f);
+}
+
+.status[data-severity='error'] {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.issues {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.issues li {
+  margin-bottom: 0.75rem;
+}
+
+.issues p {
+  margin: 0.1rem 0 0;
 .sign-in {
   max-width: 24rem;
   margin: 10vh auto 0;

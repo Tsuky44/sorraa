@@ -127,7 +127,8 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 	indexers := app.NewIndexers(db, newznab.New(nil), testSecrets(t), clock, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	releases := app.NewReleases(db, db, library, indexers, db, db, clock)
 	downloadClients := app.NewDownloadClients(db, qbittorrent.New(nil), testSecrets(t))
-	grabs := app.NewGrabs(releases, newznab.New(nil), downloadClients, db, db, library, clock, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	decisions := app.NewDecisions(releases, db, library, clock, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	grabs := app.NewGrabs(decisions, newznab.New(nil), downloadClients, db, db, library, clock, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	requests := app.NewRequests(db, library, grabs, clock, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	accounts, err := app.NewAccounts(db, clock)
 	if err != nil {
@@ -158,7 +159,14 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 		Requests:     requests,
 		Webhooks:     app.NewWebhooks(db, webhook.New(nil), requests, testSecrets(t), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		APIKeys:      app.NewAPIKeys(db, clock),
-		Accounts:     accounts,
+		Decisions:    decisions,
+		Wanted:       app.NewWanted(db, app.NewQualityProfiles(db), clock),
+		Health: app.NewHealth(db, []app.HealthCheck{
+			app.IndexerCheck{Indexers: indexers, Outcomes: app.NewIndexerWatch(indexers, clock)},
+			app.DownloadClientCheck{Clients: downloadClients},
+			app.RootFolderCheck{Folders: folders, Disks: roomyDisks{}},
+		}, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
+		Accounts: accounts,
 	}
 
 	srv := httptest.NewServer(api.NewHandler(services, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))

@@ -297,11 +297,16 @@ func (w *Webhooks) Payload(ctx context.Context, event core.DeliveredEvent) Webho
 		ID:      event.ID,
 		Event:   event.Kind,
 		At:      event.At,
-		Media:   &PayloadMedia{ID: event.MediaID, Kind: event.MediaKind, TMDBID: event.TMDBID, Title: event.MediaTitle},
 		Quality: string(event.Quality),
 		Release: event.ReleaseName,
 		Message: event.Message,
 	}
+	if event.MediaID == 0 {
+		// An event about no media, such as a change of health, has nothing
+		// to say of media or requests.
+		return payload
+	}
+	payload.Media = &PayloadMedia{ID: event.MediaID, Kind: event.MediaKind, TMDBID: event.TMDBID, Title: event.MediaTitle}
 	if event.UnitKind != "" {
 		payload.Unit = &PayloadUnit{ID: event.UnitID, Kind: event.UnitKind, Season: event.Season, Episode: event.Episode}
 	}

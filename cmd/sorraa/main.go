@@ -142,9 +142,11 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 
 	indexerClient := newznab.New(nil)
 	indexers := app.NewIndexers(db, indexerClient, secrets, time.Now, logger)
-	releases := app.NewReleases(db, db, library, indexers, db, db, time.Now).WithFeedWatch(db, db, logger)
+	indexerWatch := app.NewIndexerWatch(indexers, time.Now)
+	releases := app.NewReleases(db, db, library, indexerWatch, db, db, time.Now).WithFeedWatch(db, db, logger)
 	downloadClients := app.NewDownloadClients(db, qbittorrent.New(nil), secrets)
-	grabs := app.NewGrabs(releases, indexerClient, downloadClients, db, db, library, time.Now, logger)
+	decisions := app.NewDecisions(releases, db, library, time.Now, logger)
+	grabs := app.NewGrabs(decisions, indexerClient, downloadClients, db, db, library, time.Now, logger)
 	runner.Every(app.JobTrackDownloads, app.TrackInterval, grabs.TrackJob)
 	runner.Handle(app.JobRetryGrab, grabs.RetryJob)
 	runner.Handle(app.JobSearchMedia, grabs.SearchJob)
@@ -178,6 +180,16 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	runner.Every(app.JobDeliverWebhooks, app.WebhookInterval, webhooks.DeliverJob)
 	hubLinks := app.NewHubLinks(db, webhook.New(nil), webhooks, secrets, time.Now, logger)
 	runner.Every(app.JobPushHub, app.HubInterval, hubLinks.PushJob)
+	health := app.NewHealth(db, []app.HealthCheck{
+		app.IndexerCheck{Indexers: indexers, Outcomes: indexerWatch},
+		app.DownloadClientCheck{Clients: downloadClients},
+		app.RootFolderCheck{Folders: rootFolders, Disks: struct {
+			fileops.Dirs
+			*fileops.Files
+		}{fileops.Dirs{}, files}},
+		&app.FilesCheck{Folders: rootFolders, Index: db, Disk: fileops.Dirs{}, Now: time.Now},
+	}, time.Now, logger)
+	runner.Every(app.JobCheckHealth, app.HealthInterval, health.CheckJob)
 	accounts, err := app.NewAccounts(db, time.Now)
 	if err != nil {
 		return err
@@ -207,6 +219,9 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		HubLinks:        hubLinks,
 		Removal:         app.NewLibraryRemoval(db, files),
 		APIKeys:         app.NewAPIKeys(db, time.Now),
+		Decisions:       decisions,
+		Wanted:          app.NewWanted(db, app.NewQualityProfiles(db), time.Now),
+		Health:          health,
 		Accounts:        accounts,
 	}
 

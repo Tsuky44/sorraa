@@ -291,6 +291,130 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /media/{mediaId}/units/{unitId}/decision:
+    get:
+      operationId: getUnitDecision
+      summary: Why a film, season or episode is as it is
+      description: |
+        The answer to "why is it not here?": whether the unit is looked for
+        at all, what the engine concluded the last time it searched for it
+        (the release that came closest to being taken, with every reason it
+        was refused), and when the next search is queued if one is. The
+        reasons are the ones of `Decision`: a client shows any value of
+        `RejectionReason`, including those a later version adds.
+      tags: [media]
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+        - $ref: "#/components/parameters/UnitId"
+      responses:
+        "200":
+          description: What is known of the unit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnitWhy"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /wanted/missing:
+    get:
+      operationId: listMissing
+      summary: List the films and episodes the library is missing
+      description: |
+        The monitored films and episodes already out that a version holds no
+        file of, one line per version, with how their last automatic search
+        ended. To look for one now, queue a search of its media with
+        `searchMedia`.
+      tags: [media]
+      parameters:
+        - $ref: "#/components/parameters/WantedKind"
+        - $ref: "#/components/parameters/WantedMediaId"
+        - $ref: "#/components/parameters/WantedProfileId"
+        - $ref: "#/components/parameters/WantedFrom"
+        - $ref: "#/components/parameters/WantedTo"
+        - $ref: "#/components/parameters/WantedCursor"
+        - $ref: "#/components/parameters/WantedLimit"
+      responses:
+        "200":
+          description: A page of the missing units.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WantedPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /wanted/cutoff-unmet:
+    get:
+      operationId: listCutoffUnmet
+      summary: List the films and episodes whose file is below the cutoff
+      description: |
+        The monitored films and episodes whose file is of a quality below
+        the cutoff of the profile of its version. A page can hold fewer
+        items than `limit` and still have a `nextCursor`: the files that
+        reach their cutoff are skipped, a bounded number per call.
+      tags: [media]
+      parameters:
+        - $ref: "#/components/parameters/WantedKind"
+        - $ref: "#/components/parameters/WantedMediaId"
+        - $ref: "#/components/parameters/WantedProfileId"
+        - $ref: "#/components/parameters/WantedFrom"
+        - $ref: "#/components/parameters/WantedTo"
+        - $ref: "#/components/parameters/WantedCursor"
+        - $ref: "#/components/parameters/WantedLimit"
+      responses:
+        "200":
+          description: A page of the units below their cutoff.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WantedPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /system-health:
+    get:
+      operationId: getSystemHealth
+      summary: What is wrong with the installation
+      description: |
+        The problems the last check found, which the service looks for by
+        itself every few minutes: an indexer that fails, a download client
+        that cannot be reached, a root folder that is gone or whose disk is
+        nearly full, files of the library that are gone from disk. The
+        installation is `degraded` as soon as one problem is a `warning` or
+        an `error`. When it gets worse, and when it is well again, the
+        webhooks are told (`health_degraded`, `health_restored`).
+      tags: [system]
+      responses:
+        "200":
+          description: The state of the installation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SystemHealth"
+        default:
+          $ref: "#/components/responses/Problem"
+  /system-health/checks:
+    post:
+      operationId: runHealthCheck
+      summary: Check the installation now
+      description: |
+        Looks at everything again instead of waiting for the next pass, and
+        answers with the result. It logs into each download client, so it
+        can take a few seconds.
+      tags: [system]
+      responses:
+        "200":
+          description: The state of the installation after the check.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SystemHealth"
+        default:
+          $ref: "#/components/responses/Problem"
   /custom-formats:
     get:
       operationId: listCustomFormats
@@ -2366,6 +2490,63 @@ components:
         type: integer
         format: int64
         minimum: 1
+    UnitId:
+      name: unitId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    WantedKind:
+      name: kind
+      in: query
+      description: Only films or only series.
+      schema:
+        $ref: "#/components/schemas/MediaKind"
+    WantedMediaId:
+      name: mediaId
+      in: query
+      description: Only this media.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    WantedProfileId:
+      name: qualityProfileId
+      in: query
+      description: Only the versions that follow this quality profile, their own or the default of their kind.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    WantedFrom:
+      name: from
+      in: query
+      description: Only the units released on this day or after.
+      schema:
+        type: string
+        format: date
+    WantedTo:
+      name: to
+      in: query
+      description: Only the units released on this day or before.
+      schema:
+        type: string
+        format: date
+    WantedCursor:
+      name: cursor
+      in: query
+      description: The `nextCursor` of the previous page.
+      schema:
+        type: string
+    WantedLimit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
   headers:
     SessionCookie:
       description: The session cookie (HttpOnly, SameSite=Strict); emptied on sign-out.
@@ -3536,7 +3717,11 @@ components:
           description: Pass it as `cursor` to get the next page; absent on the last one.
     WebhookEventKind:
       type: string
-      enum: [searched, grabbed, imported, upgraded, download_failed, import_failed]
+      description: |
+        The kinds of event a webhook can be given. `health_degraded` and
+        `health_restored` are about no media: a problem appeared (`message`
+        names the problems), and the installation is healthy again.
+      enum: [searched, grabbed, imported, upgraded, download_failed, import_failed, health_degraded, health_restored]
     Webhook:
       type: object
       required: [id, name, url, hasSecret, events, enabled]
@@ -3716,8 +3901,8 @@ components:
       type: object
       description: |
         The body of a delivery. It changes additively. `media` and `unit` are
-        absent from a `test`; `unit` is absent from an event about the whole
-        media. `requests` are the requests for the media as they stand after
+        absent from a `test` and from the health events; `unit` is absent
+        from an event about the whole media. `requests` are the requests for the media as they stand after
         the event, so a receiver need not ask for them.
       required: [id, event, at]
       properties:
@@ -3727,7 +3912,7 @@ components:
           description: The event in the history; 0 for a test.
         event:
           type: string
-          enum: [test, searched, grabbed, imported, upgraded, download_failed, import_failed]
+          enum: [test, searched, grabbed, imported, upgraded, download_failed, import_failed, health_degraded, health_restored]
         at:
           type: string
           format: date-time
@@ -4696,6 +4881,210 @@ components:
         nextCursor:
           type: string
           description: Pass as `cursor` to get the next page; absent on the last page.
+    SearchOutcome:
+      type: string
+      description: |
+        How the last automatic search of a unit ended. `accepted`: the
+        engine accepted a release and took it. `rejected`: releases were
+        found and the engine refused them all. `nothing_found`: no indexer
+        offered a release.
+      enum: [accepted, rejected, nothing_found]
+    SearchConclusion:
+      type: object
+      description: What the engine concluded the last time it searched for a unit.
+      required: [searchedAt, outcome, releases]
+      properties:
+        searchedAt:
+          type: string
+          format: date-time
+        outcome:
+          $ref: "#/components/schemas/SearchOutcome"
+        releases:
+          type: integer
+          description: How many releases were weighed.
+        candidate:
+          type: object
+          description: |
+            The release that came closest to being taken: the one taken for
+            `accepted`, the one with the fewest reasons against it for
+            `rejected`. Absent when nothing was found.
+          required: [releaseName, decision]
+          properties:
+            releaseName:
+              type: string
+            indexer:
+              type: string
+            decision:
+              $ref: "#/components/schemas/Decision"
+    UnitWhy:
+      type: object
+      required: [mediaId, unitId, monitored, status, decisionFromSeason]
+      properties:
+        mediaId:
+          type: integer
+          format: int64
+        unitId:
+          type: integer
+          format: int64
+        monitored:
+          type: boolean
+          description: Whether the unit and its media are both monitored; a unit that is not is never looked for.
+        status:
+          $ref: "#/components/schemas/UnitStatus"
+        decision:
+          allOf:
+            - $ref: "#/components/schemas/SearchConclusion"
+          description: Absent when no automatic search looked for the unit yet.
+        decisionFromSeason:
+          type: boolean
+          description: The decision is the one of the whole season the episode was looked for with.
+        nextAttempt:
+          type: string
+          format: date-time
+          description: |
+            When the unit is looked for next: the earlier of the moment the
+            active search allows (a unit that is never found is asked about
+            less and less often) and the one a queued search runs; absent
+            when neither is known.
+        attempts:
+          type: integer
+          description: How many searches found nothing to take; absent when none did.
+    WantedUnit:
+      type: object
+      required: [mediaId, mediaTitle, mediaKind, unitId, unitKind, versionId, versionName]
+      properties:
+        mediaId:
+          type: integer
+          format: int64
+        mediaTitle:
+          type: string
+        mediaKind:
+          $ref: "#/components/schemas/MediaKind"
+        unitId:
+          type: integer
+          format: int64
+        unitKind:
+          $ref: "#/components/schemas/UnitKind"
+        seasonNumber:
+          type: integer
+        episodeNumber:
+          type: integer
+        title:
+          type: string
+          description: The title of the episode; absent for a film.
+        releaseDate:
+          type: string
+          format: date
+        versionId:
+          type: integer
+          format: int64
+        versionName:
+          type: string
+        qualityProfileId:
+          type: integer
+          format: int64
+          description: The profile that applies to the version; absent when none does.
+        heldQuality:
+          type: string
+          description: The id of the quality of the file held; in the list of units below their cutoff only.
+        cutoff:
+          type: string
+          description: The id of the quality the profile wants; in the list of units below their cutoff only.
+        upgradesAllowed:
+          type: boolean
+          description: Whether the profile lets the file be replaced; in the list of units below their cutoff only.
+        lastSearchAt:
+          type: string
+          format: date-time
+          description: When the unit was last looked for automatically; absent when it never was.
+        lastOutcome:
+          $ref: "#/components/schemas/SearchOutcome"
+    WantedPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/WantedUnit"
+        nextCursor:
+          type: string
+          description: Pass it as `cursor` to get the next page; absent on the last one.
+    SystemHealthStatus:
+      type: string
+      description: |
+        `degraded` as soon as one problem is a `warning` or an `error`; a
+        problem that is only `info` does not degrade.
+      enum: [healthy, degraded]
+    HealthSeverity:
+      type: string
+      enum: [error, warning, info]
+    HealthCode:
+      type: string
+      description: |
+        What is wrong. `indexer_failing`: an enabled indexer did not answer
+        its last search as its protocol says. `no_indexer_enabled`: none is enabled.
+        `download_client_unreachable`: an enabled download client refused
+        the login or did not answer. `no_download_client_enabled`: none is enabled.
+        `root_folder_unreachable`: a root folder is not a folder sorraa can
+        reach. `root_folder_low_space`: its disk has less than 5 GiB
+        available.
+        `files_missing`: files the library holds are gone from disk.
+        `indexer_paused` (`info`): an enabled indexer is
+        left alone for a while, its call limit being reached.
+        `files_orphaned` (`info`): video files under a root folder belong to
+        no media. A client shows any value, including those a later version
+        adds.
+      enum:
+        - indexer_failing
+        - no_indexer_enabled
+        - download_client_unreachable
+        - no_download_client_enabled
+        - root_folder_unreachable
+        - root_folder_low_space
+        - files_missing
+        - files_orphaned
+        - indexer_paused
+    HealthIssue:
+      type: object
+      required: [code, severity, since]
+      properties:
+        code:
+          $ref: "#/components/schemas/HealthCode"
+        severity:
+          $ref: "#/components/schemas/HealthSeverity"
+        subjectKind:
+          type: string
+          description: What the problem is about, `indexer`, `download_client` or `root_folder`; absent when it is about none in particular.
+        subjectId:
+          type: integer
+          format: int64
+        subjectName:
+          type: string
+          description: The name of the indexer or the download client, the path of the root folder.
+        detail:
+          type: string
+          description: What is wrong, for a person.
+        since:
+          type: string
+          format: date-time
+          description: When the problem was first seen.
+    SystemHealth:
+      type: object
+      required: [status, issues]
+      properties:
+        status:
+          $ref: "#/components/schemas/SystemHealthStatus"
+        checkedAt:
+          type: string
+          format: date-time
+          description: When the last check ended; absent while none ran since the service started.
+        issues:
+          type: array
+          description: The problems, the most severe first.
+          items:
+            $ref: "#/components/schemas/HealthIssue"
     Problem:
       type: object
       required: [type, title, status, code]

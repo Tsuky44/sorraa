@@ -26,6 +26,15 @@ export function t(key: MessageKey): string {
   return languages[language][key]
 }
 
+/**
+ * The text of a key that may not exist: the engine and the services add
+ * reasons, problems and states after the interface was written, and a screen
+ * shows those it has no text for too.
+ */
+export function lookup(key: string): string | undefined {
+  return (languages[language] as Record<string, string>)[key]
+}
+
 type PluralBase = {
   [K in MessageKey]: K extends `${infer Base}.one` ? (`${Base}.other` extends MessageKey ? Base : never) : never
 }[MessageKey]

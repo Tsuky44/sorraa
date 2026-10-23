@@ -11,12 +11,13 @@ import (
 	"github.com/Tsuky44/sorraa/internal/store/sqlcgen"
 )
 
-// RecordEvent adds an event to the history of its media. An event about a
-// media that is gone is dropped: it has no history any more.
+// RecordEvent adds an event to the history of its media, or to the general
+// history for MediaID 0 (health changes). An event about a media that is
+// gone is dropped: it has no history any more.
 func (s *Store) RecordEvent(ctx context.Context, event core.Event) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
 		err := sqlcgen.New(tx).InsertEvent(ctx, sqlcgen.InsertEventParams{
-			MediaID:            event.MediaID,
+			MediaID:            sql.NullInt64{Int64: event.MediaID, Valid: event.MediaID != 0},
 			UnitID:             sql.NullInt64{Int64: event.UnitID, Valid: event.UnitID != 0},
 			Kind:               string(event.Kind),
 			ReleaseName:        event.ReleaseName,
@@ -52,7 +53,7 @@ func (s *Store) Events(ctx context.Context, mediaID, beforeID int64, limit int) 
 	for _, row := range rows {
 		events = append(events, core.Event{
 			ID:             row.Event.ID,
-			MediaID:        row.Event.MediaID,
+			MediaID:        row.Event.MediaID.Int64,
 			MediaTitle:     row.MediaTitle,
 			UnitID:         row.Event.UnitID.Int64,
 			Kind:           core.EventKind(row.Event.Kind),

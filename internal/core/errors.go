@@ -102,6 +102,8 @@ var (
 	ErrWebhookNotFound = errors.New("webhook not found")
 	// ErrWebhookExists reports a name another webhook has.
 	ErrWebhookExists = errors.New("webhook name already used")
+	// ErrDecisionNotFound reports a unit the engine never looked for.
+	ErrDecisionNotFound = errors.New("no decision recorded for the unit")
 	// ErrWebhookDelivery reports a delivery the receiver did not accept or
 	// that did not reach it.
 	ErrWebhookDelivery = errors.New("webhook delivery failed")

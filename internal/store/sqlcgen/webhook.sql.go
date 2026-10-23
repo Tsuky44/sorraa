@@ -110,7 +110,7 @@ const listEventsAfter = `-- name: ListEventsAfter :many
 SELECT events.id, events.media_id, events.unit_id, events.kind, events.release_name, events.quality, events.indexer_name, events.download_client_name, events.message, events.at, media.title AS media_title, media.kind AS media_kind, media.tmdb_id AS media_tmdb_id,
        units.kind AS unit_kind, units.season_number AS season_number, units.episode_number AS episode_number
 FROM events
-JOIN media ON media.id = events.media_id
+LEFT JOIN media ON media.id = events.media_id
 LEFT JOIN units ON units.id = events.unit_id
 WHERE events.id > ?1
 ORDER BY events.id
@@ -124,9 +124,9 @@ type ListEventsAfterParams struct {
 
 type ListEventsAfterRow struct {
 	Event         Event
-	MediaTitle    string
-	MediaKind     string
-	MediaTmdbID   int64
+	MediaTitle    sql.NullString
+	MediaKind     sql.NullString
+	MediaTmdbID   sql.NullInt64
 	UnitKind      sql.NullString
 	SeasonNumber  sql.NullInt64
 	EpisodeNumber sql.NullInt64

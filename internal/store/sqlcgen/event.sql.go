@@ -16,7 +16,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertEventParams struct {
-	MediaID            int64
+	MediaID            sql.NullInt64
 	UnitID             sql.NullInt64
 	Kind               string
 	ReleaseName        string

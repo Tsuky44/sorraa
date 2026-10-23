@@ -79,7 +79,12 @@ type Services struct {
 	HubLinks        HubLinks
 	Removal         Removal
 	APIKeys         KeyRing
-	Accounts        SignIn
+	// Decisions, Wanted and Health are what lets a person see why the
+	// library is as it is.
+	Decisions UnitDecisions
+	Wanted    WantedUnits
+	Health    SystemHealth
+	Accounts  SignIn
 }
 
 type server struct {

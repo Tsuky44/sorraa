@@ -60,3 +60,51 @@ func TestEntries(t *testing.T) {
 		t.Errorf("Entries(a folder that is not there) error = %v", err)
 	}
 }
+
+func TestExists(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	file := filepath.Join(dir, "film.mkv")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, tt := range map[string]struct {
+		path string
+		want bool
+	}{"a file": {file, true}, "a folder": {dir, true}, "nothing": {filepath.Join(dir, "absent.mkv"), false}} {
+		if got, err := (fileops.Dirs{}).Exists(tt.path); err != nil || got != tt.want {
+			t.Errorf("Exists(%s) = %v, %v; want %v", name, got, err, tt.want)
+		}
+	}
+}
+
+func TestVideoFilesSkipsWhatIsNotTheLibrary(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	for _, path := range []string{
+		"The Matrix (1999)/The Matrix.mkv", "The Matrix (1999)/poster.jpg", "The Matrix (1999)/info.nfo",
+		"Show/Season 01/Show - S01E01.mp4", ".hidden/secret.mkv", fileops.TrashFolder + "/old.mkv", "loose.avi",
+	} {
+		full := filepath.Join(root, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	files, truncated, err := (fileops.Dirs{}).VideoFiles(root, 100)
+	want := []string{"Show/Season 01/Show - S01E01.mp4", "The Matrix (1999)/The Matrix.mkv", "loose.avi"}
+	if err != nil || truncated || !reflect.DeepEqual(files, want) {
+		t.Errorf("VideoFiles() = %v, %v, %v; want %v: no picture, no trash, no hidden folder", files, truncated, err, want)
+	}
+
+	if files, truncated, err = (fileops.Dirs{}).VideoFiles(root, 2); err != nil || !truncated || len(files) != 2 {
+		t.Errorf("VideoFiles(limit 2) = %v, %v, %v; want two files and that there are more", files, truncated, err)
+	}
+	if _, _, err = (fileops.Dirs{}).VideoFiles(filepath.Join(root, "absent"), 10); err == nil {
+		t.Error("VideoFiles() of a folder that is not there error = nil, want an error")
+	}
+}
