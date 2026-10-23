@@ -341,16 +341,12 @@ func (f folderList) List(context.Context) ([]core.RootFolder, error) { return f,
 
 type disks struct {
 	missing map[string]bool
-	space   map[string][2]uint64
+	space   map[string]int64
 }
 
 func (d disks) IsDir(path string) (bool, error) { return !d.missing[path], nil }
 
-func (d disks) FreeSpace(path string) (uint64, uint64, error) {
-	space := d.space[path]
-
-	return space[0], space[1], nil
-}
+func (d disks) Free(path string) (int64, error) { return d.space[path], nil }
 
 func TestRootFolderCheckLooksAtTheFolderAndItsDisk(t *testing.T) {
 	t.Parallel()
@@ -360,7 +356,7 @@ func TestRootFolderCheckLooksAtTheFolderAndItsDisk(t *testing.T) {
 		Folders: folderList{{ID: 1, Path: "/gone"}, {ID: 2, Path: "/full"}, {ID: 3, Path: "/fine"}},
 		Disks: disks{
 			missing: map[string]bool{"/gone": true},
-			space:   map[string][2]uint64{"/full": {2 * gib, 500 * gib}, "/fine": {300 * gib, 500 * gib}},
+			space:   map[string]int64{"/full": 2 * gib, "/fine": 300 * gib},
 		},
 	}
 	issues, err := check.Check(context.Background(), nil)
@@ -430,5 +426,66 @@ func TestFilesCheckComparesTheLibraryWithTheDisk(t *testing.T) {
 	kept, err := check.Check(context.Background(), previous)
 	if err != nil || len(kept) != 2 {
 		t.Errorf("Check() ten minutes later = %+v, %v; want the same two issues without looking again", kept, err)
+	}
+}
+
+func TestIndexerCheckSaysWhichIndexersAreLeftAlone(t *testing.T) {
+	t.Parallel()
+
+	list := indexerList{{Indexer: core.Indexer{ID: 1, Name: "Busy", Enabled: true}, LimitedUntil: visibilityNow.Add(time.Hour)}}
+	check := app.IndexerCheck{Indexers: list, Outcomes: outcomes{1: {Failure: core.IndexerFailureLimited}}, Now: func() time.Time { return visibilityNow }}
+	issues, err := check.Check(context.Background(), nil)
+	if err != nil || len(issues) != 1 || issues[0].Code != core.HealthIndexerPaused || issues[0].Severity != core.HealthInfo {
+		t.Fatalf("Check() = %+v, %v; want information that the indexer is paused, not a problem", issues, err)
+	}
+	if core.NewHealth(issues, visibilityNow).Status != core.HealthOK {
+		t.Error("a paused indexer degrades the installation, want healthy")
+	}
+}
+
+type whyStore struct {
+	searches map[int64]core.UnitSearch
+	queued   time.Time
+}
+
+func (w whyStore) SaveUnitDecision(context.Context, core.UnitDecision) error { return nil }
+
+func (w whyStore) UnitDecision(context.Context, int64, int64) (core.UnitDecision, error) {
+	return core.UnitDecision{}, core.ErrDecisionNotFound
+}
+
+func (w whyStore) QueuedJobAt(context.Context, string, string) (time.Time, bool, error) {
+	return w.queued, !w.queued.IsZero(), nil
+}
+
+func (w whyStore) UnitSearches(context.Context, int64) (map[int64]core.UnitSearch, error) {
+	return w.searches, nil
+}
+
+type oneMedia core.Media
+
+func (m oneMedia) Media(context.Context, int64) (core.Media, error) { return core.Media(m), nil }
+
+func TestWhyTakesTheEarlierOfTheActiveSearchAndTheQueuedOne(t *testing.T) {
+	t.Parallel()
+	media := oneMedia{ID: 1, Monitored: true, Units: []core.Unit{{ID: 7, Kind: core.UnitKindMovie, Monitored: true, Status: core.UnitStatusMissing}}}
+	later, sooner := visibilityNow.Add(6*time.Hour), visibilityNow.Add(time.Hour)
+
+	for name, tt := range map[string]struct {
+		store whyStore
+		want  time.Time
+		tries int
+	}{
+		"nothing known":        {whyStore{}, time.Time{}, 0},
+		"only the active one":  {whyStore{searches: map[int64]core.UnitSearch{7: {UnitID: 7, Attempts: 3, NextAt: later}}}, later, 3},
+		"only the queued one":  {whyStore{queued: sooner}, sooner, 0},
+		"the queued is sooner": {whyStore{searches: map[int64]core.UnitSearch{7: {UnitID: 7, Attempts: 2, NextAt: later}}, queued: sooner}, sooner, 2},
+		"the active is sooner": {whyStore{searches: map[int64]core.UnitSearch{7: {UnitID: 7, NextAt: sooner}}, queued: later}, sooner, 0},
+	} {
+		decisions := app.NewDecisions(nil, tt.store, media, func() time.Time { return visibilityNow }, discard())
+		why, err := decisions.Why(context.Background(), 1, 7)
+		if err != nil || !why.NextAttempt.Equal(tt.want) || why.Attempts != tt.tries || why.Decision != nil {
+			t.Errorf("%s: Why() = %+v, %v; want next attempt %v after %d tries", name, why, err, tt.want, tt.tries)
+		}
 	}
 }

@@ -79,6 +79,9 @@ const (
 	// HealthIndexerFailing: an enabled indexer did not answer its last
 	// search as its protocol says.
 	HealthIndexerFailing HealthCode = "indexer_failing"
+	// HealthIndexerPaused: an enabled indexer is left alone for a while, its
+	// call limit being reached; information only.
+	HealthIndexerPaused HealthCode = "indexer_paused"
 	// HealthNoIndexer: no indexer is enabled, nothing can be searched.
 	HealthNoIndexer HealthCode = "no_indexer_enabled"
 	// HealthDownloadClientUnreachable: an enabled download client refused
@@ -237,20 +240,13 @@ func DiffHealth(previous, current []HealthIssue) HealthChange {
 	return change
 }
 
-// The disk space under which a root folder is nearly full: a twentieth of
-// the disk, but never less than 5 GiB nor more than 50 GiB, so that a small
-// disk is not blamed for being small and a large one is not blamed while
-// it still holds weeks of downloads.
-const (
-	lowSpaceFloor   = 5 << 30
-	lowSpaceCeiling = 50 << 30
-	lowSpaceDivisor = 20
-)
+// LowSpaceBytes is the room under which a root folder is nearly full.
+const LowSpaceBytes = 5 << 30
 
-// LowDiskSpace reports whether a disk with free of total bytes free is
-// nearly full.
-func LowDiskSpace(free, total uint64) bool {
-	return free < min(max(total/lowSpaceDivisor, lowSpaceFloor), lowSpaceCeiling)
+// LowDiskSpace reports whether a volume with free bytes available is nearly
+// full: under 5 GiB.
+func LowDiskSpace(free int64) bool {
+	return free < LowSpaceBytes
 }
 
 // Events recording the health of the installation in the history. They are

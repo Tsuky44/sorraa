@@ -119,6 +119,9 @@ func toProfileDraft(body apigen.QualityProfileDraft) app.QualityProfileDraft {
 	if body.Languages != nil {
 		draft.Languages = *body.Languages
 	}
+	if body.SubtitleLanguages != nil {
+		draft.SubtitleLanguages = *body.SubtitleLanguages
+	}
 	if body.LanguageRequired != nil {
 		draft.LanguageRequired = *body.LanguageRequired
 	}
@@ -130,6 +133,13 @@ func toProfileDraft(body apigen.QualityProfileDraft) app.QualityProfileDraft {
 	}
 	if body.MinFormatScore != nil {
 		draft.MinFormatScore = *body.MinFormatScore
+	}
+	if body.Rules != nil {
+		rules := toReleaseRules(*body.Rules)
+		draft.Rules = &rules
+	}
+	if body.DelayHours != nil {
+		draft.DelayHours = *body.DelayHours
 	}
 
 	return draft
@@ -144,9 +154,13 @@ func toQualityProfile(profile core.QualityProfile) apigen.QualityProfile {
 		UpgradesAllowed: profile.UpgradesAllowed,
 		Languages:       profile.Languages,
 
+		SubtitleLanguages: profile.SubtitleLanguages,
+
 		LanguageRequired: profile.LanguageRequired,
 		FormatScores:     make([]apigen.FormatScore, 0, len(profile.FormatScores)),
 		MinFormatScore:   profile.MinFormatScore,
+		Rules:            fromReleaseRules(profile.Rules),
+		DelayHours:       profile.DelayHours,
 		DefaultFor:       make([]apigen.MediaKind, 0, len(profile.DefaultFor)),
 	}
 	for _, quality := range profile.Qualities {
@@ -158,6 +172,36 @@ func toQualityProfile(profile core.QualityProfile) apigen.QualityProfile {
 	// By format, for an answer that does not change from a call to the next.
 	for _, formatID := range slices.Sorted(maps.Keys(profile.FormatScores)) {
 		out.FormatScores = append(out.FormatScores, apigen.FormatScore{FormatId: formatID, Score: profile.FormatScores[formatID]})
+	}
+
+	return out
+}
+
+func toReleaseRules(body apigen.ReleaseRules) core.ReleaseRules {
+	rules := core.ReleaseRules{
+		SizeLimits:             make([]core.SizeLimit, 0, len(body.SizeLimits)),
+		MinSeeders:             body.MinSeeders,
+		RejectUndersized:       body.RejectUndersized,
+		PackUpgradeMinEpisodes: body.PackUpgradeMinEpisodes,
+		UpgradePauseHours:      body.UpgradePauseHours,
+	}
+	for _, limit := range body.SizeLimits {
+		rules.SizeLimits = append(rules.SizeLimits, core.SizeLimit{Quality: core.Quality(limit.Quality), MinPerMinute: limit.MinPerMinute, MaxPerMinute: limit.MaxPerMinute})
+	}
+
+	return rules
+}
+
+func fromReleaseRules(rules core.ReleaseRules) apigen.ReleaseRules {
+	out := apigen.ReleaseRules{
+		SizeLimits:             make([]apigen.SizeLimit, 0, len(rules.SizeLimits)),
+		MinSeeders:             rules.MinSeeders,
+		RejectUndersized:       rules.RejectUndersized,
+		PackUpgradeMinEpisodes: rules.PackUpgradeMinEpisodes,
+		UpgradePauseHours:      rules.UpgradePauseHours,
+	}
+	for _, limit := range rules.SizeLimits {
+		out.SizeLimits = append(out.SizeLimits, apigen.SizeLimit{Quality: string(limit.Quality), MinPerMinute: limit.MinPerMinute, MaxPerMinute: limit.MaxPerMinute})
 	}
 
 	return out

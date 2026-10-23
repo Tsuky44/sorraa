@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { fill, releaseFacts } from './decision'
+import { fill, rejectionValues, releaseFacts } from './decision'
 
 describe('fill', () => {
   it('puts each value in its place', () => {
@@ -27,6 +27,7 @@ describe('releaseFacts', () => {
       videoCodec: 'h264',
       hdr: [],
       languages: ['fr', 'multi'],
+      subtitleLanguages: [],
       group: 'GRP',
       proper: true,
       repack: false,
@@ -44,5 +45,22 @@ describe('releaseFacts', () => {
       ['group', 'GRP'],
       ['revision', '2'],
     ])
+  })
+})
+
+describe('rejectionValues', () => {
+  it('rounds measures and writes the pause', () => {
+    const values = rejectionValues(
+      { reason: 'upgrade_paused', until: '2026-10-10T12:00:00Z', pause: 'import_failed', actual: 2.345, limit: 5 },
+      id => id ?? '',
+      value => `on ${value}`,
+      reason => `because ${reason}`,
+    )
+    expect(values).toMatchObject({ until: 'on 2026-10-10T12:00:00Z', pause: 'because import_failed', actual: '2.3', limit: '5' })
+  })
+
+  it('leaves out what a reason does not carry', () => {
+    const values = rejectionValues({ reason: 'cutoff_met' }, id => id ?? '', String, String)
+    expect(values).toMatchObject({ actual: '', limit: '', until: '', pause: '' })
   })
 })

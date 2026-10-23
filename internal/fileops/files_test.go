@@ -303,3 +303,137 @@ func TestList(t *testing.T) {
 		t.Errorf("List(nothing) error = %v, want %v", err, fs.ErrNotExist)
 	}
 }
+
+func TestCopyNeedsRoomAndLeavesNothingWhenThereIsNone(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	files, j, downloads, library := newFiles(t)
+	files.WithSpaceProbe(func(string) (int64, error) { return 3, nil })
+	source := filepath.Join(downloads, "film.mkv")
+	write(t, source, "the film")
+
+	_, err := files.Place(ctx, core.ImportCopy, source, library, "Film/Film.mkv")
+	if !errors.Is(err, core.ErrNotEnoughSpace) {
+		t.Fatalf("Place() error = %v, want ErrNotEnoughSpace", err)
+	}
+	if _, err := os.Stat(filepath.Join(library, "Film", "Film.mkv")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the destination exists after a copy that had no room: %v", err)
+	}
+	if got := j.kinds(); len(got) != 1 || got[0] == "copy: done" {
+		t.Errorf("journal = %v, want the copy closed as failed", got)
+	}
+}
+
+func TestAHardLinkNeedsNoRoom(t *testing.T) {
+	t.Parallel()
+	files, _, downloads, library := newFiles(t)
+	files.WithSpaceProbe(func(string) (int64, error) { return 0, nil })
+	source := filepath.Join(downloads, "film.mkv")
+	write(t, source, "the film")
+
+	kind, err := files.Place(context.Background(), core.ImportHardlink, source, library, "Film/Film.mkv")
+	if err != nil {
+		// Where the volume cannot link, the copy it falls back to does need room.
+		if kind != "" || !errors.Is(err, core.ErrNotEnoughSpace) {
+			t.Fatalf("Place() = %q, %v", kind, err)
+		}
+
+		return
+	}
+	if kind != core.FileOperationLink {
+		t.Errorf("kind = %q, want a link", kind)
+	}
+}
+
+func TestFreeAndSameVolumeAnswerForPathsNotCreatedYet(t *testing.T) {
+	t.Parallel()
+	files, _, downloads, library := newFiles(t)
+
+	free, err := files.Free(filepath.Join(library, "not", "yet", "there"))
+	if err != nil || free <= 0 {
+		t.Errorf("Free() = %d, %v; want room under an existing ancestor", free, err)
+	}
+	// Two temporary folders of one test share a volume.
+	same, err := files.SameVolume(filepath.Join(downloads, "x", "y"), filepath.Join(library, "z"))
+	if err != nil || !same {
+		t.Errorf("SameVolume() = %v, %v; want true", same, err)
+	}
+}
+
+func TestRecoverFinishesWhatOnlyLackedItsEntryInTheJournal(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	files, j, downloads, library := newFiles(t)
+	plan := func(kind core.FileOperationKind, source, destination string) {
+		t.Helper()
+		if _, err := j.PlanFileOperation(ctx, core.FileOperation{Kind: kind, Source: source, Destination: destination}, time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// A move that copied the file whole but did not remove the original.
+	moveFrom, moveTo := filepath.Join(downloads, "move.mkv"), filepath.Join(library, "move.mkv")
+	write(t, moveFrom, "same")
+	write(t, moveTo, "same")
+	plan(core.FileOperationMove, moveFrom, moveTo)
+	// A copy that was renamed whole.
+	copyFrom, copyTo := filepath.Join(downloads, "copy.mkv"), filepath.Join(library, "copy.mkv")
+	write(t, copyFrom, "same")
+	write(t, copyTo, "same")
+	plan(core.FileOperationCopy, copyFrom, copyTo)
+	// A trash that went through.
+	trashFrom, trashTo := filepath.Join(library, "old.mkv"), filepath.Join(library, ".sorraa-trash", "old.mkv")
+	write(t, trashTo, "old")
+	plan(core.FileOperationTrash, trashFrom, trashTo)
+	// A copy whose destination is another file: it did not happen.
+	otherFrom, otherTo := filepath.Join(downloads, "other.mkv"), filepath.Join(library, "other.mkv")
+	write(t, otherFrom, "the new one")
+	write(t, otherTo, "an old one!!")
+	plan(core.FileOperationCopy, otherFrom, otherTo)
+
+	if err := files.Recover(ctx); err != nil {
+		t.Fatalf("Recover() error = %v", err)
+	}
+	want := []string{"move: done", "copy: done", "trash: done"}
+	got := j.kinds()
+	if len(got) != 4 || !reflect.DeepEqual(got[:3], want) || got[3] == "copy: done" || got[3] == "copy: planned" {
+		t.Errorf("journal = %v, want %v then a copy closed as failed", got, want)
+	}
+	if _, err := os.Stat(moveFrom); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the original of the finished move is still there: %v", err)
+	}
+	if read(t, moveTo) != "same" || read(t, otherFrom) != "the new one" {
+		t.Error("recovery touched a file it had no reason to")
+	}
+}
+
+func TestRestoreBringsATrashedFileBack(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	files, _, _, library := newFiles(t)
+	write(t, filepath.Join(library, "Film", "Film.mkv"), "old")
+
+	trashed, err := files.Trash(ctx, library, "Film/Film.mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := files.Restore(ctx, library, trashed, "Film/Film.mkv"); err != nil {
+		t.Fatalf("Restore() = %v", err)
+	}
+	if got := read(t, filepath.Join(library, "Film", "Film.mkv")); got != "old" {
+		t.Errorf("the library holds %q, want the old file back", got)
+	}
+
+	// Never over another file.
+	other, err := files.Trash(ctx, library, "Film/Film.mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(library, "Film", "Film.mkv"), "new")
+	if err := files.Restore(ctx, library, other, "Film/Film.mkv"); !errors.Is(err, fileops.ErrDestinationExists) {
+		t.Errorf("Restore() over a file = %v, want %v", err, fileops.ErrDestinationExists)
+	}
+	if err := files.Restore(ctx, library, "../x", "Film/Film.mkv"); !errors.Is(err, fileops.ErrOutsideRoot) {
+		t.Errorf("Restore() from outside the root = %v, want %v", err, fileops.ErrOutsideRoot)
+	}
+}

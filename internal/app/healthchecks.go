@@ -75,6 +75,16 @@ type IndexerOutcomes interface {
 type IndexerCheck struct {
 	Indexers IndexerLister
 	Outcomes IndexerOutcomes
+	// Now defaults to the clock of the machine.
+	Now func() time.Time
+}
+
+func (c IndexerCheck) now() time.Time {
+	if c.Now == nil {
+		return time.Now()
+	}
+
+	return c.Now()
 }
 
 // Check implements HealthCheck. An indexer that is limited is not failing;
@@ -96,6 +106,12 @@ func (c IndexerCheck) Check(ctx context.Context, previous map[string]core.Health
 		subject := core.HealthSubject{Kind: core.SubjectIndexer, ID: indexer.ID, Name: indexer.Name}
 		issue := core.HealthIssue{Code: core.HealthIndexerFailing, Severity: core.HealthError, Subject: subject}
 
+		if status.LimitedUntil.After(c.now()) {
+			issues = append(issues, core.HealthIssue{
+				Code: core.HealthIndexerPaused, Severity: core.HealthInfo, Subject: subject,
+				Detail: "not asked until " + status.LimitedUntil.UTC().Format(time.RFC3339),
+			})
+		}
 		outcome, asked := c.Outcomes.Last(indexer.ID)
 		switch {
 		case !asked:
@@ -184,8 +200,8 @@ func (c DownloadClientCheck) Check(ctx context.Context, _ map[string]core.Health
 // Disks is the port to the disks the root folders are on.
 type Disks interface {
 	IsDir(path string) (bool, error)
-	// FreeSpace returns the bytes free and in total on the disk of path.
-	FreeSpace(path string) (free, total uint64, err error)
+	// Free returns the bytes available on the volume of path.
+	Free(path string) (int64, error)
 }
 
 // RootFolderCheck looks at the directories the library lives in: that they
@@ -220,15 +236,15 @@ func (c RootFolderCheck) Check(ctx context.Context, _ map[string]core.HealthIssu
 			continue
 		}
 
-		free, total, err := c.Disks.FreeSpace(folder.Path)
+		free, err := c.Disks.Free(folder.Path)
 		if err != nil {
 			// The disk cannot be measured: that alone is not a problem.
 			continue
 		}
-		if core.LowDiskSpace(free, total) {
+		if core.LowDiskSpace(free) {
 			issues = append(issues, core.HealthIssue{
 				Code: core.HealthRootFolderLowSpace, Severity: core.HealthWarning, Subject: subject,
-				Detail: fmt.Sprintf("%d MiB free of %d MiB", free>>20, total>>20),
+				Detail: fmt.Sprintf("%d MiB free", free>>20),
 			})
 		}
 	}

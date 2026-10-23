@@ -107,9 +107,7 @@ func TestMissingListsWhatTheLibraryIsShortOf(t *testing.T) {
 // does not depend on the disk it runs on.
 type roomyDisks struct{ fileops.Dirs }
 
-func (roomyDisks) FreeSpace(string) (free, total uint64, err error) {
-	return 500 << 30, 1000 << 30, nil
-}
+func (roomyDisks) Free(string) (int64, error) { return 500 << 30, nil }
 
 func profileOf(unit map[string]any) string {
 	id, _ := unit["qualityProfileId"].(float64)

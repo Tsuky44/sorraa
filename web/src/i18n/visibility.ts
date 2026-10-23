@@ -82,6 +82,7 @@ export const visibilityEn = {
   'health.code.root_folder_low_space': 'A root folder is nearly full',
   'health.code.files_missing': 'Files of the library are gone from disk',
   'health.code.files_orphaned': 'Videos belong to no media',
+  'health.code.indexer_paused': 'An indexer is left alone for a while',
   'event.health_degraded': 'Health degraded',
   'event.health_restored': 'Health restored',
 } as const
@@ -165,6 +166,7 @@ export const visibilityFr: Record<keyof typeof visibilityEn, string> = {
   'health.code.root_folder_low_space': 'Un dossier racine est presque plein',
   'health.code.files_missing': 'Des fichiers de la bibliothèque ont disparu du disque',
   'health.code.files_orphaned': 'Des vidéos n’appartiennent à aucun média',
+  'health.code.indexer_paused': 'Un indexeur est laissé tranquille un moment',
   'event.health_degraded': 'Santé dégradée',
   'event.health_restored': 'Santé rétablie',
 }

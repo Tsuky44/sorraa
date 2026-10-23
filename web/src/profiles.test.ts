@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { cutoffOf, editorRows, moveQuality, toggleQuality } from './profiles'
+import { cutoffOf, editorRows, limitRows, limitsFromRows, moveQuality, toggleQuality, wholeNumber } from './profiles'
 
 describe('moveQuality', () => {
   it('moves a quality one place up or down', () => {
@@ -45,5 +45,26 @@ describe('cutoffOf', () => {
   it('falls back to the most wanted quality', () => {
     expect(cutoffOf(['a', 'b'], 'z')).toBe('a')
     expect(cutoffOf([], 'z')).toBe('')
+  })
+})
+
+describe('size limits', () => {
+  it('reads limits into rows, leaving unset bounds empty', () => {
+    expect(limitRows([{ quality: 'a', minPerMinute: 4.5, maxPerMinute: 0 }])).toEqual({ a: { min: '4.5', max: '' } })
+  })
+
+  it('keeps the limits of accepted qualities that set a bound', () => {
+    const rows = { a: { min: '4,5', max: '' }, b: { min: '', max: '' }, c: { min: 'x', max: '30' }, z: { min: '1', max: '' } }
+    expect(limitsFromRows(rows, ['c', 'b', 'a'])).toEqual([
+      { quality: 'c', minPerMinute: 0, maxPerMinute: 30 },
+      { quality: 'a', minPerMinute: 4.5, maxPerMinute: 0 },
+    ])
+  })
+
+  it('reads whole numbers within bounds', () => {
+    expect(wholeNumber('7', 1, 5, 2)).toBe(5)
+    expect(wholeNumber('0', 1, 5, 2)).toBe(1)
+    expect(wholeNumber('', 1, 5, 2)).toBe(2)
+    expect(wholeNumber('1.5', 1, 5, 2)).toBe(2)
   })
 })

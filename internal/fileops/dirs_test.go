@@ -108,15 +108,3 @@ func TestVideoFilesSkipsWhatIsNotTheLibrary(t *testing.T) {
 		t.Error("VideoFiles() of a folder that is not there error = nil, want an error")
 	}
 }
-
-func TestFreeSpaceMeasuresTheDisk(t *testing.T) {
-	t.Parallel()
-
-	free, total, err := (fileops.Dirs{}).FreeSpace(t.TempDir())
-	if err != nil || total == 0 || free > total {
-		t.Errorf("FreeSpace() = %d of %d, %v; want some room out of a real disk", free, total, err)
-	}
-	if _, _, err := (fileops.Dirs{}).FreeSpace(filepath.Join(t.TempDir(), "absent")); err == nil {
-		t.Error("FreeSpace() of a folder that is not there error = nil, want an error")
-	}
-}

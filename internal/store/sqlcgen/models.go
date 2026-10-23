@@ -8,6 +8,13 @@ import (
 	"database/sql"
 )
 
+type Account struct {
+	ID           int64
+	Username     string
+	PasswordHash string
+	CreatedAt    int64
+}
+
 type ApiKey struct {
 	ID         int64
 	Name       string
@@ -53,6 +60,21 @@ type DownloadClient struct {
 	SeriesCategory string
 }
 
+type EpisodeGroup struct {
+	MediaID int64
+	GroupID string
+	Name    string
+}
+
+type EpisodeGroupEntry struct {
+	MediaID      int64
+	GroupID      string
+	GroupSeason  int64
+	GroupEpisode int64
+	Season       int64
+	Episode      int64
+}
+
 type Event struct {
 	ID                 int64
 	MediaID            sql.NullInt64
@@ -64,6 +86,11 @@ type Event struct {
 	DownloadClientName string
 	Message            string
 	At                 int64
+}
+
+type FeedCursor struct {
+	IndexerID int64
+	NewestAt  int64
 }
 
 type FileOperation struct {
@@ -139,35 +166,49 @@ type Job struct {
 }
 
 type Media struct {
-	ID               int64
-	Kind             string
-	Title            string
-	OriginalTitle    string
-	Year             int64
-	Overview         string
-	PosterPath       string
-	TmdbID           int64
-	Monitored        int64
-	AddedAt          int64
-	RefreshedAt      int64
-	OriginalLanguage string
+	ID                int64
+	Kind              string
+	Title             string
+	OriginalTitle     string
+	Year              int64
+	Overview          string
+	PosterPath        string
+	TmdbID            int64
+	Monitored         int64
+	AddedAt           int64
+	RefreshedAt       int64
+	OriginalLanguage  string
+	AlternativeTitles string
+	RuntimeMinutes    int64
+}
+
+type MediaAlias struct {
+	MediaID int64
+	Title   string
+}
+
+type MediaEpisodeOrder struct {
+	MediaID int64
+	GroupID string
 }
 
 type MediaFile struct {
-	ID           int64
-	MediaID      int64
-	UnitID       int64
-	VersionID    int64
-	RootFolderID int64
-	Path         string
-	Size         int64
-	Quality      string
-	Revision     int64
-	Languages    string
-	FormatScore  int64
-	ReleaseName  string
-	GrabID       int64
-	ImportedAt   int64
+	ID                int64
+	MediaID           int64
+	UnitID            int64
+	VersionID         int64
+	RootFolderID      int64
+	Path              string
+	Size              int64
+	Quality           string
+	Revision          int64
+	Languages         string
+	FormatScore       int64
+	ReleaseName       string
+	GrabID            int64
+	ImportedAt        int64
+	SubtitleLanguages string
+	TracksProbed      int64
 }
 
 type PathMapping struct {
@@ -179,13 +220,16 @@ type PathMapping struct {
 }
 
 type QualityProfile struct {
-	ID               int64
-	Name             string
-	Cutoff           string
-	UpgradesAllowed  int64
-	Languages        string
-	LanguageRequired int64
-	MinFormatScore   int64
+	ID                int64
+	Name              string
+	Cutoff            string
+	UpgradesAllowed   int64
+	Languages         string
+	LanguageRequired  int64
+	MinFormatScore    int64
+	SubtitleLanguages string
+	DelayHours        int64
+	ReleaseRules      string
 }
 
 type QualityProfileDefault struct {
@@ -240,6 +284,14 @@ type RootFolderDefault struct {
 	RootFolderID int64
 }
 
+type Session struct {
+	ID        int64
+	AccountID int64
+	TokenHash string
+	CreatedAt int64
+	ExpiresAt int64
+}
+
 type Setting struct {
 	Key   string
 	Value string
@@ -264,6 +316,21 @@ type UnitDecision struct {
 	Outcome    string
 	Releases   int64
 	Candidate  string
+}
+
+type UnitSearch struct {
+	UnitID   int64
+	Attempts int64
+	LastAt   int64
+	NextAt   int64
+}
+
+type UpgradePause struct {
+	MediaID   int64
+	UnitID    int64
+	VersionID int64
+	Reason    string
+	PausedAt  int64
 }
 
 type Version struct {

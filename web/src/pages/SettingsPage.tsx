@@ -16,6 +16,7 @@ import { ApiKeysSection } from './ApiKeysSection'
 import { CustomFormatsSection } from './CustomFormatsSection'
 import { DownloadClientsSection } from './DownloadClientsSection'
 import { ImportSection } from './ImportSection'
+import { MetadataSection } from './MetadataSection'
 import { IndexersSection } from './IndexersSection'
 import { problemText } from './problem'
 import { QualityProfilesSection } from './QualityProfilesSection'
@@ -31,6 +32,7 @@ export function SettingsPage() {
   return (
     <Page title={t('settings.title')}>
       <RootFolders />
+      <MetadataSection />
       <QualityProfilesSection />
       <CustomFormatsSection />
       <IndexersSection />

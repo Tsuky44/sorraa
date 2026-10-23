@@ -82,6 +82,9 @@ var (
 	// ErrPathMappingExists reports a remote path a download client already
 	// maps.
 	ErrPathMappingExists = errors.New("remote path already mapped for this download client")
+	// ErrNotEnoughSpace reports a volume with less room than a download or
+	// an import needs.
+	ErrNotEnoughSpace = errors.New("not enough disk space")
 	// ErrGrabNotImportable reports a grab there is nothing to import of:
 	// its download is not complete, or was imported already.
 	ErrGrabNotImportable = errors.New("grab cannot be imported")
@@ -113,8 +116,14 @@ var (
 	ErrAPIKeyNotFound = errors.New("API key not found")
 	// ErrAPIKeyExists reports a name another API key has.
 	ErrAPIKeyExists = errors.New("API key name already used")
-	// ErrUnauthorized reports a call without the API key it needs.
-	ErrUnauthorized = errors.New("API key required")
+	// ErrUnauthorized reports a call without the session or the API key it
+	// needs.
+	ErrUnauthorized = errors.New("API key or sign-in required")
+	// ErrInvalidCredentials reports a username and password that match no
+	// account.
+	ErrInvalidCredentials = errors.New("invalid username or password")
+	// ErrAccountExists reports a first account asked for when one exists.
+	ErrAccountExists = errors.New("an account already exists")
 	// ErrTitleNotFound reports a title the metadata source does not know.
 	ErrTitleNotFound = errors.New("title not found in metadata source")
 	// ErrPosterNotFound reports a poster the metadata source does not have.

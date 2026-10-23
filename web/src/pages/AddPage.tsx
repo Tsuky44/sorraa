@@ -19,7 +19,7 @@ export function AddPage() {
   const [asked, setAsked] = useState<{ kind: MediaKind; query: string } | null>(null)
   // The root folder new titles go to; undefined leaves it to the default of the kind.
   const [rootFolderId, setRootFolderId] = useState<number>()
-  const [searchNow, setSearchNow] = useState(false)
+  const [searchNow, setSearchNow] = useState(true)
   const kindId = useId()
   const queryId = useId()
   const folderId = useId()

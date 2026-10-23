@@ -19,15 +19,22 @@ const maxQualityProfiles = 200
 // its kinds, taking them over from any other profile.
 func (s *Store) CreateQualityProfile(ctx context.Context, profile core.QualityProfile) (core.QualityProfile, error) {
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		rules, err := encodeRules(profile.Rules)
+		if err != nil {
+			return err
+		}
 		q := sqlcgen.New(tx)
 
 		id, err := q.InsertQualityProfile(ctx, sqlcgen.InsertQualityProfileParams{
-			Name:             profile.Name,
-			Cutoff:           string(profile.Cutoff),
-			UpgradesAllowed:  boolToInt(profile.UpgradesAllowed),
-			Languages:        strings.Join(profile.Languages, ","),
-			LanguageRequired: boolToInt(profile.LanguageRequired),
-			MinFormatScore:   int64(profile.MinFormatScore),
+			Name:              profile.Name,
+			Cutoff:            string(profile.Cutoff),
+			UpgradesAllowed:   boolToInt(profile.UpgradesAllowed),
+			Languages:         strings.Join(profile.Languages, ","),
+			LanguageRequired:  boolToInt(profile.LanguageRequired),
+			MinFormatScore:    int64(profile.MinFormatScore),
+			SubtitleLanguages: strings.Join(profile.SubtitleLanguages, ","),
+			DelayHours:        int64(profile.DelayHours),
+			ReleaseRules:      rules,
 		})
 		if isUniqueViolation(err) {
 			return core.ErrQualityProfileExists
@@ -50,16 +57,23 @@ func (s *Store) CreateQualityProfile(ctx context.Context, profile core.QualityPr
 // defaults included.
 func (s *Store) UpdateQualityProfile(ctx context.Context, profile core.QualityProfile) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
+		rules, err := encodeRules(profile.Rules)
+		if err != nil {
+			return err
+		}
 		q := sqlcgen.New(tx)
 
 		changed, err := q.UpdateQualityProfile(ctx, sqlcgen.UpdateQualityProfileParams{
-			Name:             profile.Name,
-			Cutoff:           string(profile.Cutoff),
-			UpgradesAllowed:  boolToInt(profile.UpgradesAllowed),
-			Languages:        strings.Join(profile.Languages, ","),
-			LanguageRequired: boolToInt(profile.LanguageRequired),
-			MinFormatScore:   int64(profile.MinFormatScore),
-			ID:               profile.ID,
+			Name:              profile.Name,
+			Cutoff:            string(profile.Cutoff),
+			UpgradesAllowed:   boolToInt(profile.UpgradesAllowed),
+			Languages:         strings.Join(profile.Languages, ","),
+			LanguageRequired:  boolToInt(profile.LanguageRequired),
+			MinFormatScore:    int64(profile.MinFormatScore),
+			SubtitleLanguages: strings.Join(profile.SubtitleLanguages, ","),
+			DelayHours:        int64(profile.DelayHours),
+			ReleaseRules:      rules,
+			ID:                profile.ID,
 		})
 		if isUniqueViolation(err) {
 			return core.ErrQualityProfileExists
@@ -193,20 +207,30 @@ func withProfileContent(ctx context.Context, q *sqlcgen.Queries, rows []sqlcgen.
 
 	profiles := make([]core.QualityProfile, 0, len(rows))
 	for _, row := range rows {
+		rules, err := decodeRules(row.ReleaseRules)
+		if err != nil {
+			return nil, fmt.Errorf("quality profile %d: %w", row.ID, err)
+		}
 		profile := core.QualityProfile{
-			ID:               row.ID,
-			Name:             row.Name,
-			Qualities:        []core.Quality{},
-			Cutoff:           core.Quality(row.Cutoff),
-			UpgradesAllowed:  row.UpgradesAllowed != 0,
-			Languages:        []string{},
-			LanguageRequired: row.LanguageRequired != 0,
-			FormatScores:     map[int64]int{},
-			MinFormatScore:   int(row.MinFormatScore),
-			DefaultFor:       []core.MediaKind{},
+			ID:                row.ID,
+			Name:              row.Name,
+			Qualities:         []core.Quality{},
+			Cutoff:            core.Quality(row.Cutoff),
+			UpgradesAllowed:   row.UpgradesAllowed != 0,
+			Languages:         []string{},
+			LanguageRequired:  row.LanguageRequired != 0,
+			SubtitleLanguages: []string{},
+			FormatScores:      map[int64]int{},
+			MinFormatScore:    int(row.MinFormatScore),
+			DelayHours:        int(row.DelayHours),
+			Rules:             rules,
+			DefaultFor:        []core.MediaKind{},
 		}
 		if row.Languages != "" {
 			profile.Languages = strings.Split(row.Languages, ",")
+		}
+		if row.SubtitleLanguages != "" {
+			profile.SubtitleLanguages = strings.Split(row.SubtitleLanguages, ",")
 		}
 		for _, quality := range qualities {
 			if quality.ProfileID == row.ID {

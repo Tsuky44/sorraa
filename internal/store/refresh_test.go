@@ -47,6 +47,7 @@ func TestUpdateMediaStoresARefresh(t *testing.T) {
 	}
 	refreshed.RefreshedAt = time.Date(2026, 10, 10, 8, 0, 0, 0, time.UTC)
 
+	refreshed.AlternativeTitles = []string{"Breaking Bad : Le Chimiste"}
 	updated, err := s.UpdateMedia(ctx, refreshed)
 	if err != nil {
 		t.Fatalf("UpdateMedia() error = %v", err)
@@ -67,6 +68,9 @@ func TestUpdateMediaStoresARefresh(t *testing.T) {
 	want.Units[3].Monitored = false
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Media() after UpdateMedia() =\n%+v\nwant\n%+v", got, want)
+	}
+	if !slices.Equal(got.AlternativeTitles, []string{"Breaking Bad : Le Chimiste"}) {
+		t.Errorf("Media() alternative titles = %q, want the one a refresh stored", got.AlternativeTitles)
 	}
 	if got.Overview != "A chemistry teacher." || len(got.Units) != 10 || !got.RefreshedAt.Equal(refreshed.RefreshedAt) {
 		t.Errorf("Media() = %+v, want the new overview, 10 units and the refresh time", got)

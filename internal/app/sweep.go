@@ -1,0 +1,384 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Tsuky44/sorraa/internal/core"
+)
+
+// The active search of what the feeds did not bring (EF-10): a pass looks,
+// unit by unit, for the films and episodes that are out and wanted.
+const (
+	// JobSweepSearches runs a pass. Its key is empty for the periodic pass
+	// and SweepGapKey after a feed dropped releases.
+	JobSweepSearches = "searches.sweep"
+	// SweepInterval is how often a pass runs.
+	SweepInterval = 15 * time.Minute
+	// SweepGapKey asks for a pass that forgets the waits: releases were
+	// missed, whenever the units were last looked for.
+	SweepGapKey = "gap"
+
+	// JobSearchUnit looks for one unit, once it is out. Its key is
+	// "<media id>:<unit id>".
+	JobSearchUnit = "unit.search"
+
+	// maxSweepSearches bounds the units one pass looks for: every one is a
+	// call to each indexer, which have limits of their own on top.
+	maxSweepSearches = 30
+	sweepPageSize    = 200
+)
+
+// Why a unit is looked for, as the history says it.
+const (
+	triggerScheduled = "scheduled search"
+	triggerFeedGap   = "feed gap"
+	triggerNewUnit   = "new episode"
+)
+
+// SweepStore is the port to what is remembered of the searches of units.
+type SweepStore interface {
+	// UnitSearches returns the searches remembered for the units of a
+	// media, by unit.
+	UnitSearches(ctx context.Context, mediaID int64) (map[int64]core.UnitSearch, error)
+	SaveUnitSearch(ctx context.Context, search core.UnitSearch) error
+	ForgetUnitSearch(ctx context.Context, unitID int64) error
+	// ResetUnitSearches makes every unit wait no longer than until at.
+	ResetUnitSearches(ctx context.Context, at time.Time) error
+}
+
+// SweepLibrary is the port to the media of the library.
+type SweepLibrary interface {
+	// ListMedia returns up to limit media whose id is above afterID, with
+	// their units, files and versions.
+	ListMedia(ctx context.Context, kind core.MediaKind, search string, afterID int64, limit int) ([]core.Media, error)
+	QualityProfiles(ctx context.Context) ([]core.QualityProfile, error)
+}
+
+// Sweeper looks for the films and episodes that are out and that the library
+// does not hold (or holds below the cutoff of its profile), by itself, so
+// that nothing depends on the feeds alone (EF-10). A unit that is not found
+// is looked for less and less often.
+type Sweeper struct {
+	grabs   *Grabs
+	library SweepLibrary
+	state   SweepStore
+	now     func() time.Time
+	logger  *slog.Logger
+}
+
+// NewSweeper wires the sweeping of searches to its ports.
+func NewSweeper(grabs *Grabs, library SweepLibrary, state SweepStore, now func() time.Time, logger *slog.Logger) *Sweeper {
+	return &Sweeper{grabs: grabs, library: library, state: state, now: now, logger: logger}
+}
+
+// QueueUnitSearch asks for a unit to be looked for from the moment it is out
+// (at, or right away when it already is).
+func QueueUnitSearch(ctx context.Context, queue JobQueue, mediaID, unitID int64, at, now time.Time) error {
+	if at.Before(now) {
+		at = now
+	}
+	key := strconv.FormatInt(mediaID, 10) + ":" + strconv.FormatInt(unitID, 10)
+	if err := queue.EnqueueJob(ctx, JobSearchUnit, key, at); err != nil {
+		return fmt.Errorf("queue the search of unit %d: %w", unitID, err)
+	}
+
+	return nil
+}
+
+// candidate is a unit a pass may look for.
+type candidate struct {
+	mediaID, versionID int64
+	target             core.ActiveTarget
+}
+
+// SweepJob is the handler of JobSweepSearches.
+func (s *Sweeper) SweepJob(ctx context.Context, key string) error {
+	trigger := triggerScheduled
+	if key == SweepGapKey {
+		trigger = triggerFeedGap
+		if err := s.state.ResetUnitSearches(ctx, s.now()); err != nil {
+			return fmt.Errorf("sweep searches: %w", err)
+		}
+	}
+
+	return s.Sweep(ctx, trigger)
+}
+
+// Sweep looks for the units that are due, at most maxSweepSearches of them,
+// one media after the other so that none starves the rest. It stops early
+// when the indexers cannot be asked.
+func (s *Sweeper) Sweep(ctx context.Context, trigger string) error {
+	queues, err := s.collect(ctx)
+	if err != nil {
+		return fmt.Errorf("sweep searches: %w", err)
+	}
+
+	searched := 0
+	for searched < maxSweepSearches {
+		progressed := false
+		for i := range queues {
+			if len(queues[i]) == 0 {
+				continue
+			}
+			if searched == maxSweepSearches {
+				break
+			}
+			next := queues[i][0]
+			queues[i] = queues[i][1:]
+			progressed = true
+
+			counted, err := s.search(ctx, next, trigger)
+			if err != nil {
+				return err
+			}
+			if !counted {
+				// Nothing could be asked: the next ones would not be either.
+				return nil
+			}
+			searched++
+		}
+		if !progressed {
+			break
+		}
+	}
+	if searched > 0 {
+		s.logger.InfoContext(ctx, "active search pass done", "trigger", trigger, "units", searched)
+	}
+
+	return nil
+}
+
+// collect returns, for each media with something to look for, its units in
+// the order they are looked for.
+func (s *Sweeper) collect(ctx context.Context) ([][]candidate, error) {
+	now := s.now()
+	profiles, err := s.profiles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var queues [][]candidate
+
+	var after int64
+	for {
+		page, err := s.library.ListMedia(ctx, "", "", after, sweepPageSize)
+		if err != nil {
+			return nil, err
+		}
+		for _, media := range page {
+			queue, err := s.candidates(ctx, media.WithProfiles(profileList(profiles)), profiles, now)
+			if err != nil {
+				return nil, err
+			}
+			if len(queue) > 0 {
+				queues = append(queues, queue)
+			}
+		}
+		if len(page) < sweepPageSize {
+			return queues, nil
+		}
+		after = page[len(page)-1].ID
+	}
+}
+
+func (s *Sweeper) candidates(ctx context.Context, media core.Media, profiles map[int64]core.QualityProfile, now time.Time) ([]candidate, error) {
+	if !media.Monitored || len(media.Versions) == 0 {
+		return nil, nil
+	}
+	version := media.Versions[0]
+	profile, known := profiles[version.EffectiveQualityProfileID]
+	if !known {
+		return nil, nil
+	}
+
+	// Cheap first: most media have nothing to look for.
+	if len(media.ActiveTargets(version.ID, profile, nil, nil, now)) == 0 {
+		return nil, nil
+	}
+	searches, err := s.state.UnitSearches(ctx, media.ID)
+	if err != nil {
+		return nil, err
+	}
+	busy, err := s.grabs.busyUnits(ctx, media.ID, version.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	var queue []candidate
+	for _, target := range media.ActiveTargets(version.ID, profile, busy, searches, now) {
+		queue = append(queue, candidate{mediaID: media.ID, versionID: version.ID, target: target})
+	}
+
+	return queue, nil
+}
+
+// profiles returns the quality profiles by identifier.
+func (s *Sweeper) profiles(ctx context.Context) (map[int64]core.QualityProfile, error) {
+	list, err := s.library.QualityProfiles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[int64]core.QualityProfile, len(list))
+	for _, profile := range list {
+		byID[profile.ID] = profile
+	}
+
+	return byID, nil
+}
+
+func profileList(byID map[int64]core.QualityProfile) []core.QualityProfile {
+	list := make([]core.QualityProfile, 0, len(byID))
+	for _, profile := range byID {
+		list = append(list, profile)
+	}
+
+	return list
+}
+
+// busyUnits lists the units a download is under way or waits to be imported
+// for.
+func (g *Grabs) busyUnits(ctx context.Context, mediaID, versionID int64) ([]int64, error) {
+	grabs, err := g.store.Grabs(ctx, mediaID, 0, false, maxTracked)
+	if err != nil {
+		return nil, err
+	}
+	var busy []int64
+	for _, grab := range grabs {
+		if grab.VersionID == versionID && (grab.Status.Active() || grab.Status.Importable()) {
+			busy = append(busy, grab.UnitID)
+		}
+	}
+
+	return busy, nil
+}
+
+// search looks for one unit. It reports false when the search could not be
+// made at all (no indexer to ask, none answering, no download client): that
+// is not the unit's doing, so it counts as no attempt.
+func (s *Sweeper) search(ctx context.Context, c candidate, trigger string) (bool, error) {
+	request := ReleaseSearchRequest{MediaID: c.mediaID, UnitID: c.target.UnitID, VersionID: c.versionID}
+	found, err := s.grabs.found.Search(ctx, request)
+	switch {
+	case ctx.Err() != nil:
+		return false, ctx.Err()
+	case errors.Is(err, core.ErrMediaNotFound), errors.Is(err, core.ErrUnitNotFound),
+		errors.Is(err, core.ErrVersionNotFound), errors.Is(err, core.ErrQualityProfileNotFound):
+		// What was to be looked for is gone: the next unit may still be there.
+		return true, nil
+	case err != nil:
+		return false, fmt.Errorf("sweep searches: %w", err)
+	}
+	if !answered(found.Indexers) {
+		s.logger.InfoContext(ctx, "active search paused: no indexer could be asked", "trigger", trigger)
+
+		return false, nil
+	}
+
+	reason := reasonOf(trigger, c.target.Upgrade)
+	if len(found.Releases) > 0 && found.Releases[0].Decision.Accepted {
+		best := found.Releases[0]
+		grab, err := s.grabs.take(ctx, best)
+		switch {
+		case errors.Is(err, core.ErrNoDownloadClient):
+			s.logger.WarnContext(ctx, "active search paused: no download client", "trigger", trigger)
+
+			return false, nil
+		case ctx.Err() != nil:
+			return false, ctx.Err()
+		case err != nil:
+			s.logger.WarnContext(ctx, "release not taken", "media_id", c.mediaID, "unit_id", c.target.UnitID, "error", err)
+			s.failed(ctx, c, reason, "the release could not be taken")
+		default:
+			s.logger.InfoContext(ctx, "release taken", "media_id", c.mediaID, "unit_id", c.target.UnitID, "trigger", trigger, "release", grab.ReleaseName)
+			if err := s.state.ForgetUnitSearch(ctx, c.target.UnitID); err != nil {
+				s.logger.WarnContext(ctx, "search memory not cleared", "unit_id", c.target.UnitID, "error", err)
+			}
+		}
+
+		return true, nil
+	}
+
+	s.failed(ctx, c, reason, "no release the profile accepts was found")
+
+	return true, nil
+}
+
+// failed remembers a search that took nothing and says why it ran, in the
+// history.
+func (s *Sweeper) failed(ctx context.Context, c candidate, reason, outcome string) {
+	now := s.now()
+	search := (core.UnitSearch{UnitID: c.target.UnitID, Attempts: c.target.Attempts, LastAt: c.target.LastAt}).Failed(now)
+	if err := s.state.SaveUnitSearch(ctx, search); err != nil {
+		s.logger.WarnContext(ctx, "search memory not saved", "unit_id", search.UnitID, "error", err)
+	}
+	s.grabs.record(ctx, core.Event{
+		MediaID: c.mediaID, UnitID: c.target.UnitID, Kind: core.EventSearched, At: now,
+		Message: fmt.Sprintf("%s (attempt %d): %s, next try after %s", reason, search.Attempts, outcome, search.NextAt.UTC().Format(time.RFC3339)),
+	})
+}
+
+// answered reports whether at least one indexer answered the search.
+func answered(results []IndexerResult) bool {
+	for _, result := range results {
+		if result.Failure == "" {
+			return true
+		}
+	}
+
+	return false
+}
+
+// reasonOf says why a unit is looked for.
+func reasonOf(trigger string, upgrade bool) string {
+	if upgrade {
+		return trigger + ", below the cutoff"
+	}
+
+	return trigger + ", missing"
+}
+
+// SearchUnitJob is the handler of JobSearchUnit: the unit is out, it is
+// looked for at once.
+func (s *Sweeper) SearchUnitJob(ctx context.Context, key string) error {
+	mediaPart, unitPart, ok := strings.Cut(key, ":")
+	mediaID, mediaOK := mediaIDOf(mediaPart)
+	unitID, unitOK := mediaIDOf(unitPart)
+	if !ok || !mediaOK || !unitOK {
+		s.logger.WarnContext(ctx, "unit search job without a unit", "job_key", key)
+
+		return nil
+	}
+
+	media, err := s.grabs.media.Media(ctx, mediaID)
+	if errors.Is(err, core.ErrMediaNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("search unit %d: %w", unitID, err)
+	}
+	profiles, err := s.profiles(ctx)
+	if err != nil {
+		return fmt.Errorf("search unit %d: %w", unitID, err)
+	}
+	queue, err := s.candidates(ctx, media, profiles, s.now())
+	if err != nil {
+		return fmt.Errorf("search unit %d: %w", unitID, err)
+	}
+	for _, c := range queue {
+		if c.target.UnitID != unitID {
+			continue
+		}
+		_, err := s.search(ctx, c, triggerNewUnit)
+
+		return err
+	}
+
+	// Held, not monitored, not out or already waiting: nothing to do now,
+	// the periodic pass takes over.
+	return nil
+}

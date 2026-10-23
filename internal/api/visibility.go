@@ -46,6 +46,9 @@ func (s *server) GetUnitDecision(ctx context.Context, request apigen.GetUnitDeci
 		conclusion := toConclusion(*why.Decision)
 		out.Decision = &conclusion
 	}
+	if why.Attempts > 0 {
+		out.Attempts = &why.Attempts
+	}
 	if !why.NextAttempt.IsZero() {
 		out.NextAttempt = &why.NextAttempt
 	}

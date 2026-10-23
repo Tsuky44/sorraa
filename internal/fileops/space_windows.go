@@ -3,22 +3,52 @@
 package fileops
 
 import (
-	"fmt"
+	"path/filepath"
 
 	"golang.org/x/sys/windows"
 )
 
-// FreeSpace returns the bytes free to sorraa and the bytes in total of the
-// disk path is on.
-func (Dirs) FreeSpace(path string) (free, total uint64, err error) {
-	address, err := windows.UTF16PtrFromString(path)
+func freeBytes(path string) (int64, error) {
+	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
-		return 0, 0, fmt.Errorf("measure the disk of %s: %w", path, err)
+		return 0, err
 	}
-	var available, size, totalFree uint64
-	if err := windows.GetDiskFreeSpaceEx(address, &available, &size, &totalFree); err != nil {
-		return 0, 0, fmt.Errorf("measure the disk of %s: %w", path, err)
+	var available, total, free uint64
+	if err := windows.GetDiskFreeSpaceEx(name, &available, &total, &free); err != nil {
+		return 0, err
 	}
 
-	return available, size, nil
+	return int64(available), nil //nolint:gosec // a volume does not hold 8 EiB
+}
+
+// volumeOf returns the root of the volume path is on, mount points
+// included.
+func volumeOf(path string) (string, error) {
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	name, err := windows.UTF16PtrFromString(absolute)
+	if err != nil {
+		return "", err
+	}
+	buffer := make([]uint16, windows.MAX_PATH+1)
+	if err := windows.GetVolumePathName(name, &buffer[0], uint32(len(buffer))); err != nil { //nolint:gosec // small
+		return "", err
+	}
+
+	return windows.UTF16ToString(buffer), nil
+}
+
+func sameVolume(a, b string) (bool, error) {
+	volumeA, err := volumeOf(a)
+	if err != nil {
+		return false, err
+	}
+	volumeB, err := volumeOf(b)
+	if err != nil {
+		return false, err
+	}
+
+	return volumeA == volumeB, nil
 }

@@ -27,6 +27,16 @@ func TestNewDownloadClient(t *testing.T) {
 			got.Protocol(), got.CategoryFor(core.MediaKindMovie), got.CategoryFor(core.MediaKindSeries))
 	}
 
+	// The address of a web interface copied from the browser ends in a route
+	// ("/#/"): that part never reaches a server, and kept it would swallow
+	// the path of the API.
+	pasted, err := core.NewDownloadClient(core.DownloadClientDraft{
+		Name: "qBit", Kind: core.DownloadClientQBittorrent, URL: " https://qbit.example/#/ ",
+	})
+	if err != nil || pasted.URL != "https://qbit.example" {
+		t.Errorf("NewDownloadClient(pasted address) = %q, %v; want https://qbit.example", pasted.URL, err)
+	}
+
 	valid := core.DownloadClientDraft{Name: "qBit", Kind: core.DownloadClientQBittorrent, URL: "https://qbit.example", MovieCategory: "films", SeriesCategory: "séries tv", Priority: 3}
 	if client, err := core.NewDownloadClient(valid); err != nil || client.MovieCategory != "films" || client.SeriesCategory != "séries tv" || client.Priority != 3 {
 		t.Errorf("NewDownloadClient(valid) = %+v, %v; want the stated categories and priority", client, err)

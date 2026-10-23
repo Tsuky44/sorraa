@@ -18,6 +18,7 @@ type refreshStore struct {
 	fakeStore
 	updates int
 	marks   int
+	groups  []core.EpisodeGroup
 }
 
 func (f *refreshStore) UpdateMedia(_ context.Context, media core.Media) (core.Media, error) {
@@ -37,6 +38,12 @@ func (f *refreshStore) UpdateMedia(_ context.Context, media core.Media) (core.Me
 	}
 
 	return core.Media{}, core.ErrMediaNotFound
+}
+
+func (f *refreshStore) ReplaceEpisodeGroups(_ context.Context, _ int64, groups []core.EpisodeGroup) error {
+	f.groups = groups
+
+	return nil
 }
 
 func (f *refreshStore) MarkMediaRefreshed(_ context.Context, mediaID int64, at time.Time) error {
@@ -250,5 +257,32 @@ func TestRefreshJob(t *testing.T) {
 				t.Errorf("store saw %d marks, want %d", store.marks, tt.wantMarks)
 			}
 		})
+	}
+}
+
+func TestRefreshKeepsTheEpisodeGroupsOfTheSourceWhenItSaidThem(t *testing.T) {
+	t.Parallel()
+	refresher, store, _, source := newRefresher(t)
+	meta := show(pilot)
+	meta.EpisodeGroups, meta.EpisodeGroupsRead = []core.EpisodeGroup{{ID: "prod", Name: "Production order"}}, true
+	source.titles[titleKey{core.MediaKindSeries, 95396}] = meta
+
+	if _, err := refresher.Refresh(context.Background(), 1); err != nil {
+		t.Fatalf("Refresh() error = %v", err)
+	}
+	if len(store.groups) != 1 || store.groups[0].ID != "prod" {
+		t.Errorf("groups stored = %v, want the one the source listed", store.groups)
+	}
+}
+
+func TestRefreshLeavesTheEpisodeGroupsAloneWhenTheSourceCouldNotSayThem(t *testing.T) {
+	t.Parallel()
+	refresher, store, _, _ := newRefresher(t)
+
+	if _, err := refresher.Refresh(context.Background(), 1); err != nil {
+		t.Fatalf("Refresh() error = %v", err)
+	}
+	if store.groups != nil {
+		t.Errorf("groups stored = %v, want the stored ones untouched", store.groups)
 	}
 }

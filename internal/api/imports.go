@@ -189,10 +189,22 @@ func (s *server) SetImportSettings(ctx context.Context, request apigen.SetImport
 		return nil, fmt.Errorf("%w: no body", core.ErrInvalid)
 	}
 
-	settings, err := s.Importer.SetSettings(ctx, app.ImportSettings{
-		Mode:   core.ImportMode(request.Body.Mode),
-		Naming: toNaming(request.Body.Naming),
-	})
+	// What the draft leaves out stays as it is.
+	settings, err := s.Importer.Settings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	settings.Mode, settings.Naming = core.ImportMode(request.Body.Mode), toNaming(request.Body.Naming)
+	if request.Body.SeedMinRatio != nil {
+		settings.Seed.MinRatio = float64(*request.Body.SeedMinRatio)
+	}
+	if request.Body.SeedMinHours != nil {
+		settings.Seed.MinTime = time.Duration(*request.Body.SeedMinHours) * time.Hour
+	}
+	if request.Body.MinFreeGB != nil {
+		settings.MinFreeGB = *request.Body.MinFreeGB
+	}
+	settings, err = s.Importer.SetSettings(ctx, settings)
 	if err != nil {
 		return nil, err
 	}
@@ -299,6 +311,8 @@ func toImportSettings(settings app.ImportSettings) (apigen.ImportSettings, error
 		tokens = append(tokens, apigen.NamingToken(name))
 	}
 
+	seedRatio, seedHours := float32(settings.Seed.MinRatio), int(settings.Seed.MinTime.Hours())
+
 	return apigen.ImportSettings{
 		Mode: apigen.ImportMode(settings.Mode),
 		Naming: apigen.NamingTemplates{
@@ -309,7 +323,10 @@ func toImportSettings(settings app.ImportSettings) (apigen.ImportSettings, error
 			SpecialsFolder: &settings.Naming.SpecialsFolder,
 			EpisodeFile:    settings.Naming.EpisodeFile,
 		},
-		Examples: toExamples(examples),
-		Tokens:   &tokens,
+		SeedMinRatio: &seedRatio,
+		SeedMinHours: &seedHours,
+		MinFreeGB:    &settings.MinFreeGB,
+		Examples:     toExamples(examples),
+		Tokens:       &tokens,
 	}, nil
 }

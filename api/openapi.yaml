@@ -19,6 +19,7 @@ tags:
   - name: media
   - name: titles
   - name: settings
+  - name: auth
   - name: releases
   - name: requests
 paths:
@@ -45,6 +46,11 @@ paths:
           description: Keep one kind of media; every kind when absent.
           schema:
             $ref: "#/components/schemas/MediaKind"
+        - name: q
+          in: query
+          description: Keep the media whose title or original title contains this text, whatever the case.
+          schema:
+            type: string
         - name: limit
           in: query
           description: Maximum number of media in the page.
@@ -1028,6 +1034,46 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /settings/metadata:
+    get:
+      operationId: getMetadataSettings
+      summary: In which language titles and episode names are written
+      tags: [settings]
+      responses:
+        "200":
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetadataSettings"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: setMetadataSettings
+      summary: Change the language of titles and episode names
+      description: >-
+        Every title of the library is queued for a refresh, which rewrites
+        its title, its overview and the names of its episodes in the new
+        language. The other names a title goes by are kept, so releases
+        named in any language are still recognised.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MetadataSettings"
+      responses:
+        "200":
+          description: The settings after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetadataSettings"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /naming-previews:
     post:
       operationId: previewNaming
@@ -1275,6 +1321,91 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReleaseSearch"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /media/{mediaId}/aliases:
+    parameters:
+      - $ref: "#/components/parameters/MediaId"
+    post:
+      operationId: addMediaAlias
+      summary: Add a title a media goes by
+      description: |
+        Releases are recognised by this title as well as by the title of the
+        media, its original title and the alternative titles of the metadata
+        source. Adding a title the media already goes by changes nothing.
+      tags: [media]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MediaAlias"
+      responses:
+        "200":
+          description: The media after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Media"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: removeMediaAlias
+      summary: Remove a title added by hand
+      description: Titles that come from the metadata source cannot be removed; they follow it.
+      tags: [media]
+      parameters:
+        - name: title
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+      responses:
+        "200":
+          description: The media after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Media"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /media/{mediaId}/episode-order:
+    parameters:
+      - $ref: "#/components/parameters/MediaId"
+    put:
+      operationId: setEpisodeOrder
+      summary: Choose the order the episodes of a series are numbered in
+      description: |
+        Release groups of some series number episodes by another order than
+        the aired one (production order, a single run for anime...). Choose
+        one of the episode groups of the media, or an empty `groupId` for the
+        aired order.
+      tags: [media]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EpisodeOrder"
+      responses:
+        "200":
+          description: The media after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Media"
         "400":
           $ref: "#/components/responses/Problem"
         "404":
@@ -2197,6 +2328,83 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /auth/status:
+    get:
+      operationId: getAuthStatus
+      summary: Tell whether this caller has to sign in, and whether it has
+      description: |
+        Needs no key and no session. `required` is true for a caller from
+        beyond the local machine while a sign-in or a key is compulsory.
+      tags: [auth]
+      responses:
+        "200":
+          description: The sign-in state of this caller.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthStatus"
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/setup:
+    post:
+      operationId: setupAccount
+      summary: Make the first account, and sign it in
+      description: |
+        Only while there is no account: 409 `account_exists` after. Making it
+        also makes a sign-in or a key compulsory beyond the local machine.
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "204":
+          description: The account is made and signed in; the session is in the cookie.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/login:
+    post:
+      operationId: login
+      summary: Sign in with a username and a password
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "204":
+          description: Signed in; the session is in the cookie.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+        "401":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: Sign out
+      tags: [auth]
+      responses:
+        "204":
+          description: Signed out; the cookie is emptied.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+        default:
+          $ref: "#/components/responses/Problem"
   /posters/{file}:
     get:
       operationId: getPoster
@@ -2339,6 +2547,11 @@ components:
         type: integer
         minimum: 1
         maximum: 200
+  headers:
+    SessionCookie:
+      description: The session cookie (HttpOnly, SameSite=Strict); emptied on sign-out.
+      schema:
+        type: string
   responses:
     Problem:
       description: The request failed; the body says why.
@@ -2488,6 +2701,42 @@ components:
           description: What the versions hold; at most one file per unit and version.
           items:
             $ref: "#/components/schemas/MediaFile"
+        aliases:
+          type: array
+          description: The other titles the media goes by, from the metadata source and added by hand.
+          items:
+            type: string
+        episodeGroups:
+          type: array
+          description: The other orders the metadata source numbers a series in.
+          items:
+            $ref: "#/components/schemas/EpisodeGroup"
+        episodeGroupId:
+          type: string
+          description: The episode group releases of the series follow; absent for the aired order.
+    MediaAlias:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+    EpisodeGroup:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    EpisodeOrder:
+      type: object
+      required: [groupId]
+      properties:
+        groupId:
+          type: string
+          description: An episode group of the media, or empty for the aired order.
     MediaRefresh:
       type: object
       required: [media, changes]
@@ -2979,6 +3228,18 @@ components:
         special:
           type: string
           description: An episode of season 0.
+    MetadataSettings:
+      type: object
+      required: [language]
+      properties:
+        language:
+          type: string
+          pattern: "^[a-z]{2}(-[A-Z]{2})?$"
+          example: fr-FR
+          description: >-
+            The language of titles, episode names and overviews, as a TMDb
+            language code: an ISO 639-1 code, optionally with an ISO 3166-1
+            region.
     ImportSettingsDraft:
       type: object
       required: [mode, naming]
@@ -2987,6 +3248,28 @@ components:
           $ref: "#/components/schemas/ImportMode"
         naming:
           $ref: "#/components/schemas/NamingTemplates"
+        seedMinRatio:
+          type: number
+          minimum: 0
+          maximum: 1000
+          description: |
+            The share ratio a torrent has to reach before the mode `move` may
+            take its files; until then they are linked or copied and the
+            download is left whole. 0 asks for none. Left out, the stored
+            value stays.
+        seedMinHours:
+          type: integer
+          minimum: 0
+          maximum: 8760
+          description: How many hours a torrent has to seed (either rule is enough). 0 asks for none. Left out, the stored value stays.
+        minFreeGB:
+          type: integer
+          minimum: 0
+          maximum: 1048576
+          description: |
+            The room, in GiB, to keep free on the volume of a root folder: a
+            release is not taken, and a download is not imported, when it
+            would eat into it. 0 keeps none. Left out, the stored value stays.
     ImportSettings:
       type: object
       required: [mode, naming, examples]
@@ -2995,6 +3278,15 @@ components:
           $ref: "#/components/schemas/ImportMode"
         naming:
           $ref: "#/components/schemas/NamingTemplates"
+        seedMinRatio:
+          type: number
+          description: The share ratio a torrent has to reach before `move` may take its files; 0 asks for none.
+        seedMinHours:
+          type: integer
+          description: How many hours a torrent has to seed; 0 asks for none.
+        minFreeGB:
+          type: integer
+          description: The room, in GiB, kept free on the volumes sorraa writes to; 0 keeps none.
         examples:
           $ref: "#/components/schemas/NamingExamples"
         tokens:
@@ -3572,6 +3864,32 @@ components:
           maxItems: 100
           items:
             $ref: "#/components/schemas/ApiKey"
+    AuthStatus:
+      type: object
+      required: [required, accountExists, signedIn]
+      properties:
+        required:
+          type: boolean
+          description: Whether this caller has to sign in (or present a key) to use the API.
+        accountExists:
+          type: boolean
+          description: Whether an account exists; false means the first one is still to be made.
+        signedIn:
+          type: boolean
+          description: Whether this caller carries a live session.
+    Credentials:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 100
+        password:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: At least 8 characters when the account is made.
     ApiAccess:
       type: object
       required: [required]
@@ -3875,6 +4193,16 @@ components:
           maxItems: 10
           items:
             type: string
+        subtitleLanguages:
+          type: array
+          description: |
+            The wanted subtitle languages, as ISO 639-1 codes; none when
+            absent. Subtitles are judged apart from the audio: with both
+            `languages` and `subtitleLanguages`, a file needs both (a VOSTFR
+            release has French subtitles, not French audio).
+          maxItems: 10
+          items:
+            type: string
         languageRequired:
           type: boolean
           description: |
@@ -3895,15 +4223,29 @@ components:
           minimum: -1000000
           maximum: 1000000
           description: The least the custom formats of a release must add up to for it to be taken; 0 when absent.
+        delayHours:
+          type: integer
+          minimum: 0
+          maximum: 720
+          description: |
+            Hours to wait, counted from the oldest release accepted for a
+            film, season or episode, for a wanted language or a better
+            quality before taking one; the best release available at the end
+            of the delay is taken. A release that reaches the cutoff in a
+            wanted language is taken at once. 0 when absent.
         defaultFor:
           type: array
           description: Exactly the kinds of media that use this profile when they are given none.
           items:
             $ref: "#/components/schemas/MediaKind"
+        rules:
+          allOf:
+            - $ref: "#/components/schemas/ReleaseRules"
+          description: The rules about the size and the health of releases and about upgrades; the defaults of `ReleaseRules` when absent.
     QualityProfile:
       type: object
       required:
-        [id, name, qualities, cutoff, upgradesAllowed, languages, languageRequired, formatScores, minFormatScore, defaultFor]
+        [id, name, qualities, cutoff, upgradesAllowed, languages, subtitleLanguages, languageRequired, formatScores, minFormatScore, delayHours, rules, defaultFor]
       properties:
         id:
           type: integer
@@ -3924,6 +4266,11 @@ components:
           description: The wanted audio languages, as ISO 639-1 codes; empty when the profile does not look at languages.
           items:
             type: string
+        subtitleLanguages:
+          type: array
+          description: The wanted subtitle languages, as ISO 639-1 codes; empty when the profile does not look at subtitles.
+          items:
+            type: string
         languageRequired:
           type: boolean
           description: Whether the profile takes nothing in another language while waiting for a wanted one.
@@ -3934,10 +4281,88 @@ components:
             $ref: "#/components/schemas/FormatScore"
         minFormatScore:
           type: integer
+        rules:
+          $ref: "#/components/schemas/ReleaseRules"
+        delayHours:
+          type: integer
+          description: Hours the profile waits for a wanted language or a better quality before taking a release; 0 takes at once.
         defaultFor:
           type: array
           items:
             $ref: "#/components/schemas/MediaKind"
+    SizeLimit:
+      type: object
+      description: The size the releases of one quality may have, per minute of content. A bound of 0 is not set.
+      required: [quality, minPerMinute, maxPerMinute]
+      properties:
+        quality:
+          type: string
+          description: The identifier of an accepted quality.
+        minPerMinute:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100000
+          description: The least megabytes per minute.
+        maxPerMinute:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100000
+          description: The most megabytes per minute.
+    ReleaseRules:
+      type: object
+      description: |
+        The rules of a quality profile about the releases themselves. The
+        size rules are ignored for a release whose content length is not
+        known from the metadata.
+      required: [sizeLimits, minSeeders, rejectUndersized, packUpgradeMinEpisodes, upgradePauseHours]
+      properties:
+        sizeLimits:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/SizeLimit"
+        minSeeders:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          description: The least seeders of a torrent; 0 asks for none. A release that tells nothing of its seeders passes.
+        rejectUndersized:
+          type: boolean
+          description: Turn away the releases too small for the quality they announce.
+        packUpgradeMinEpisodes:
+          type: integer
+          minimum: 1
+          maximum: 500
+          description: How many of the held episodes of a season a season pack has to improve to be taken.
+        upgradePauseHours:
+          type: integer
+          minimum: 0
+          maximum: 2160
+          description: How long a unit rests after an upgrade failed, could not be imported or gained next to nothing; 0 for no pause.
+    UpgradePauseReason:
+      type: string
+      enum: [download_failed, import_failed, marginal_gain]
+    EpisodeVerdict:
+      type: object
+      description: What a season pack does to one episode the version holds.
+      required: [episode, change, heldQuality]
+      properties:
+        episode:
+          type: integer
+        change:
+          type: string
+          description: |
+            `upgraded`: the pack's episode replaces the held one.
+            `unchanged`: the held episode stays, for `reason`.
+            `language_lost`: the pack would lose a wanted language the held
+            episode has.
+          enum: [upgraded, unchanged, language_lost]
+        heldQuality:
+          type: string
+        reason:
+          $ref: "#/components/schemas/RejectionReason"
     QualityProfileList:
       type: object
       required: [items]
@@ -4087,7 +4512,15 @@ components:
           description: The score the custom formats of what is held add up to; 0 when absent.
         heldLanguages:
           type: array
-          description: The audio languages of what is held, as ISO 639-1 codes, and `multi`.
+          description: |
+            The audio languages of what is held, as ISO 639-1 codes, and
+            `multi`. The tracks read in the file when it was probed, else
+            what its release name states.
+          items:
+            type: string
+        heldSubtitleLanguages:
+          type: array
+          description: The subtitle languages of what is held, as ISO 639-1 codes.
           items:
             type: string
     ReleaseEvaluation:
@@ -4101,7 +4534,7 @@ components:
     ReleaseInfo:
       type: object
       description: What the name of a release says. What it is silent about is absent or empty.
-      required: [title, seasons, episodes, quality, remux, hdr, languages, proper, repack, revision]
+      required: [title, seasons, episodes, quality, remux, hdr, languages, subtitleLanguages, proper, repack, revision]
       properties:
         title:
           type: string
@@ -4143,6 +4576,11 @@ components:
           description: The audio languages stated, as ISO 639-1 codes, and `multi`.
           items:
             type: string
+        subtitleLanguages:
+          type: array
+          description: The subtitle languages stated (VOSTFR, SUBFRENCH), as ISO 639-1 codes. They say nothing of the audio.
+          items:
+            type: string
         edition:
           type: string
         group:
@@ -4171,7 +4609,16 @@ components:
         not be read. `wrong_year`: it is a film of that title from another
         year. `wrong_unit`: it does not hold the wanted film, season or
         episode. `blocklisted`: it failed for this media before and is on
-        its blocklist.
+        its blocklist. `size_too_small`, `size_too_large`: the release is smaller
+        or larger, per minute of content, than the profile takes for its
+        quality (`actual` and `limit` in megabytes per minute).
+        `undersized_for_quality`: it is too small to be of the quality it
+        announces (`actual`, `limit`). `seeders_too_low`: the torrent has
+        `actual` seeders, fewer than the `limit` of the profile.
+        `pack_not_enough_upgrades`: the season pack improves `score` of the
+        held episodes, fewer than the `minimum` the profile asks for.
+        `upgrade_paused`: an upgrade of this unit went wrong (`pause`) and it
+        is left alone until `until`.
       enum:
         - quality_not_accepted
         - upgrades_not_allowed
@@ -4184,6 +4631,12 @@ components:
         - wrong_year
         - wrong_unit
         - blocklisted
+        - size_too_small
+        - size_too_large
+        - undersized_for_quality
+        - seeders_too_low
+        - pack_not_enough_upgrades
+        - upgrade_paused
     LanguageMatch:
       type: string
       description: |
@@ -4205,10 +4658,26 @@ components:
           description: The identifier of the cutoff quality of the profile, for `cutoff_met`.
         score:
           type: integer
-          description: The score of the release, for `format_score_too_low`.
+          description: The score of the release, for `format_score_too_low`, or the episodes the pack improves, for `pack_not_enough_upgrades`.
         minimum:
           type: integer
-          description: The least score the profile takes, for `format_score_too_low`.
+          description: The least score the profile takes, for `format_score_too_low`, or the episodes a pack had to improve, for `pack_not_enough_upgrades`.
+        actual:
+          type: number
+          format: double
+          description: What was measured, for the size and the seeders reasons.
+        limit:
+          type: number
+          format: double
+          description: The bound it crossed.
+        until:
+          type: string
+          format: date-time
+          description: When the upgrade can be tried again, for `upgrade_paused`.
+        pause:
+          allOf:
+            - $ref: "#/components/schemas/UpgradePauseReason"
+          description: Why the unit rests, for `upgrade_paused`.
     Decision:
       type: object
       description: What the engine concludes about a release, with everything it weighed.
@@ -4247,6 +4716,11 @@ components:
           description: Every reason not to take the release; empty when it is accepted.
           items:
             $ref: "#/components/schemas/Rejection"
+        episodes:
+          type: array
+          description: For a season pack weighed against held episodes, what it does to each of them; absent otherwise.
+          items:
+            $ref: "#/components/schemas/EpisodeVerdict"
     RootFolder:
       type: object
       required: [id, path, defaultFor]
@@ -4467,7 +4941,14 @@ components:
         nextAttempt:
           type: string
           format: date-time
-          description: When the search that is queued for the media runs; absent when none is.
+          description: |
+            When the unit is looked for next: the earlier of the moment the
+            active search allows (a unit that is never found is asked about
+            less and less often) and the one a queued search runs; absent
+            when neither is known.
+        attempts:
+          type: integer
+          description: How many searches found nothing to take; absent when none did.
     WantedUnit:
       type: object
       required: [mediaId, mediaTitle, mediaKind, unitId, unitKind, versionId, versionName]
@@ -4547,9 +5028,11 @@ components:
         `download_client_unreachable`: an enabled download client refused
         the login or did not answer. `no_download_client_enabled`: none is enabled.
         `root_folder_unreachable`: a root folder is not a folder sorraa can
-        reach. `root_folder_low_space`: its disk has less than a twentieth
-        of its size free, but never under 5 GiB nor over 50 GiB.
+        reach. `root_folder_low_space`: its disk has less than 5 GiB
+        available.
         `files_missing`: files the library holds are gone from disk.
+        `indexer_paused` (`info`): an enabled indexer is
+        left alone for a while, its call limit being reached.
         `files_orphaned` (`info`): video files under a root folder belong to
         no media. A client shows any value, including those a later version
         adds.
@@ -4562,6 +5045,7 @@ components:
         - root_folder_low_space
         - files_missing
         - files_orphaned
+        - indexer_paused
     HealthIssue:
       type: object
       required: [code, severity, since]
@@ -4660,7 +5144,10 @@ components:
             - api_key_not_found
             - api_key_exists
             - api_key_required
+            - invalid_credentials
+            - account_exists
             - title_not_found
             - poster_not_found
             - metadata_unavailable
+            - insufficient_space
             - internal_error

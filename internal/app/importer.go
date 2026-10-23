@@ -7,7 +7,9 @@ import (
 	"io/fs"
 	"log/slog"
 	"path"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +29,16 @@ const (
 	settingSeasonFolder = "naming.season_folder"
 	settingSpecials     = "naming.specials_folder"
 	settingEpisodeFile  = "naming.episode_file"
+	// The torrents the "move" mode leaves alone until they have seeded.
+	settingSeedRatio = "import.seed_min_ratio"
+	settingSeedHours = "import.seed_min_hours"
+)
+
+// Bounds of the seed rules, to refuse a value nothing could mean.
+const (
+	maxSeedRatio = 1000
+	maxSeedHours = 24 * 365
+	maxFreeGB    = 1 << 20
 )
 
 // LibraryFiles is the port to the files themselves: the only way into the
@@ -44,6 +56,8 @@ type LibraryFiles interface {
 	PlaceFromRemote(
 		ctx context.Context, remote core.RemoteFS, mode core.ImportMode, source string, size int64, root, relative string,
 	) (core.FileOperationKind, error)
+	// Restore brings back from the trash a file that was trashed.
+	Restore(ctx context.Context, root, trashed, relative string) error
 }
 
 // ImportStore is the port to what an import reads and writes.
@@ -56,6 +70,8 @@ type ImportStore interface {
 	// MediaFilesAt counts the units whose file is at a path of a root
 	// folder.
 	MediaFilesAt(ctx context.Context, rootFolderID int64, path string) (int, error)
+	// PauseUpgrade makes a unit rest after an upgrade went wrong.
+	PauseUpgrade(ctx context.Context, pause core.UpgradePause) error
 	// RecordEvent adds an event to the history of its media (EF-41).
 	RecordEvent(ctx context.Context, event core.Event) error
 }
@@ -71,6 +87,13 @@ type SettingStore interface {
 type ImportSettings struct {
 	Mode   core.ImportMode
 	Naming core.NamingTemplates
+	// Seed says how far a torrent has to seed before "move" may take its
+	// files; until then they are linked or copied and the torrent keeps
+	// them.
+	Seed core.SeedRules
+	// MinFreeGB is the room, in GiB, kept free on the volumes sorraa
+	// writes to; 0 keeps none.
+	MinFreeGB int
 }
 
 // NamingExamples shows what templates give on a film and on episodes.
@@ -94,6 +117,11 @@ type ImportedFile struct {
 	Replaced string
 	// Quality is the quality of the file.
 	Quality core.Quality
+	// Upgraded tells a file that replaced what the version held; Marginal,
+	// one that replaced files of the very same quality: the upgrade gained
+	// next to nothing.
+	Upgraded bool
+	Marginal bool
 }
 
 // ImportResult is the outcome of an import.
@@ -101,6 +129,10 @@ type ImportResult struct {
 	Grab     core.Grab
 	Imported []ImportedFile
 	Skipped  []core.SkippedFile
+	// Seeding tells that the mode "move" was held back, a torrent having
+	// to seed on: the files were linked or copied and the download left
+	// whole.
+	Seeding bool
 }
 
 // Importer is the use cases around bringing completed downloads into the
@@ -112,8 +144,12 @@ type Importer struct {
 	profiles ProfileReader
 	formats  FormatLister
 	files    LibraryFiles
+	prober   TrackProber
+	tracks   TrackStore
 	now      func() time.Time
 	logger   *slog.Logger
+	space    *SpaceGuard
+	seed     SeedSource
 }
 
 // NewImporter wires the import use cases to their ports.
@@ -122,6 +158,14 @@ func NewImporter(
 	now func() time.Time, logger *slog.Logger,
 ) *Importer {
 	return &Importer{store: store, settings: settings, media: media, profiles: profiles, formats: formats, files: files, now: now, logger: logger}
+}
+
+// WithGuards makes imports refuse what a volume has no room for, and keep
+// a torrent whole until it has seeded as the settings ask.
+func (i *Importer) WithGuards(space *SpaceGuard, seed SeedSource) *Importer {
+	i.space, i.seed = space, seed
+
+	return i
 }
 
 // Settings returns the settings of the import: what was chosen or, for
@@ -157,6 +201,9 @@ func (i *Importer) Settings(ctx context.Context) (ImportSettings, error) {
 	if found && core.ImportMode(mode).Valid() {
 		settings.Mode = core.ImportMode(mode)
 	}
+	if err := i.readNumbers(ctx, &settings); err != nil {
+		return ImportSettings{}, fmt.Errorf("import settings: %w", err)
+	}
 	// Templates stored by a version that accepted more than this one does
 	// are not used to name files.
 	if settings.Naming.Validate() != nil {
@@ -176,6 +223,14 @@ func (i *Importer) SetSettings(ctx context.Context, settings ImportSettings) (Im
 	if err := settings.Naming.Validate(); err != nil {
 		return ImportSettings{}, fmt.Errorf("import settings: %w", err)
 	}
+	hours := settings.Seed.MinTime.Hours()
+	if settings.Seed.MinRatio < 0 || settings.Seed.MinRatio > maxSeedRatio || hours < 0 || hours > maxSeedHours ||
+		settings.MinFreeGB < 0 || settings.MinFreeGB > maxFreeGB {
+		return ImportSettings{}, fmt.Errorf("%w: seed ratio 0 to %d, seed time 0 to %d hours, free room 0 to %d GiB",
+			core.ErrInvalid, maxSeedRatio, maxSeedHours, maxFreeGB)
+	}
+	// Whole hours are what is kept.
+	settings.Seed.MinTime = time.Duration(int(hours)) * time.Hour
 
 	values := map[string]string{
 		settingImportMode:   string(settings.Mode),
@@ -185,6 +240,9 @@ func (i *Importer) SetSettings(ctx context.Context, settings ImportSettings) (Im
 		settingSeasonFolder: settings.Naming.SeasonFolder,
 		settingSpecials:     settings.Naming.SpecialsFolder,
 		settingEpisodeFile:  settings.Naming.EpisodeFile,
+		settingSeedRatio:    strconv.FormatFloat(settings.Seed.MinRatio, 'f', -1, 64),
+		settingSeedHours:    strconv.Itoa(int(settings.Seed.MinTime.Hours())),
+		settingMinFreeGB:    strconv.Itoa(settings.MinFreeGB),
 	}
 	for key, value := range values {
 		if err := i.settings.SetSetting(ctx, key, value); err != nil {
@@ -193,6 +251,28 @@ func (i *Importer) SetSettings(ctx context.Context, settings ImportSettings) (Im
 	}
 
 	return settings, nil
+}
+
+// readNumbers reads the seed rules and the room kept free; a value this
+// version cannot read asks for nothing.
+func (i *Importer) readNumbers(ctx context.Context, settings *ImportSettings) error {
+	if value, found, err := i.settings.Setting(ctx, settingSeedRatio); err != nil {
+		return err
+	} else if ratio, parseErr := strconv.ParseFloat(value, 64); found && parseErr == nil && ratio >= 0 && ratio <= maxSeedRatio {
+		settings.Seed.MinRatio = ratio
+	}
+	if value, found, err := i.settings.Setting(ctx, settingSeedHours); err != nil {
+		return err
+	} else if hours, parseErr := strconv.Atoi(value); found && parseErr == nil && hours >= 0 && hours <= maxSeedHours {
+		settings.Seed.MinTime = time.Duration(hours) * time.Hour
+	}
+	if value, found, err := i.settings.Setting(ctx, settingMinFreeGB); err != nil {
+		return err
+	} else if gib, parseErr := strconv.Atoi(value); found && parseErr == nil && gib >= 0 && gib <= maxFreeGB {
+		settings.MinFreeGB = gib
+	}
+
+	return nil
 }
 
 func trimmed(naming core.NamingTemplates) core.NamingTemplates {
@@ -298,6 +378,7 @@ func (i *Importer) Import(ctx context.Context, grabID int64) (ImportResult, erro
 		grab.Status, grab.Message = core.GrabImportFailed, reason
 		i.logger.WarnContext(ctx, "import failed", "grab_id", grab.ID, "release", grab.ReleaseName, "reason", reason)
 		i.record(ctx, grab.Event(core.EventImportFailed, reason, grab.UpdatedAt))
+		i.pauseFailedUpgrade(ctx, grab)
 	} else {
 		grab.Status, grab.Message = core.GrabImported, ""
 		i.logger.InfoContext(ctx, "download imported", "grab_id", grab.ID, "release", grab.ReleaseName, "files", len(result.Imported))
@@ -314,6 +395,7 @@ func (i *Importer) Import(ctx context.Context, grabID int64) (ImportResult, erro
 		}
 		i.record(ctx, event)
 	}
+	i.pauseMarginalUpgrade(ctx, grab, result)
 	if updateErr := i.store.UpdateGrabState(context.WithoutCancel(ctx), grab); updateErr != nil {
 		return ImportResult{}, errors.Join(err, fmt.Errorf("import grab %d: %w", grabID, updateErr))
 	}
@@ -409,9 +491,18 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 	if err != nil {
 		return result, "", err
 	}
+	settings.Mode, result.Seeding = i.modeFor(ctx, grab, settings)
+	if i.space != nil {
+		if err := i.space.check(ctx, root.Path, i.space.needed(settings.Mode, root, matches)); err != nil {
+			return result, fmt.Sprintf("not enough room in %q, free some space then import again: %v", root.Path, err), nil
+		}
+	}
 
 	for _, match := range matches {
 		imported, err := i.place(ctx, remote, grab, media, version, root, settings, target, release, match)
+		if errors.Is(err, errNotVerified) {
+			return result, err.Error(), nil
+		}
 		if err != nil {
 			return result, "", err
 		}
@@ -419,6 +510,29 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 	}
 
 	return result, "", nil
+}
+
+// modeFor returns how the files of a grab are brought in: the mode
+// of the settings, except that "move" gives way to a link (a copy across
+// volumes) while the torrent has not seeded as asked, or while that cannot
+// be known: taking the files from a torrent would end its seeding.
+func (i *Importer) modeFor(ctx context.Context, grab core.Grab, settings ImportSettings) (core.ImportMode, bool) {
+	if settings.Mode != core.ImportMove || grab.Protocol != core.DownloadTorrent || !settings.Seed.Enabled() || i.seed == nil {
+		return settings.Mode, false
+	}
+	state, known, err := i.seed.SeedState(ctx, grab)
+	switch {
+	case err != nil:
+		i.logger.WarnContext(ctx, "seeding state unknown, the download is left whole", "grab_id", grab.ID, "error", err)
+	case !known:
+		// The client no longer has the torrent: nothing is seeding.
+		return settings.Mode, false
+	case settings.Seed.Met(state):
+		return settings.Mode, false
+	}
+	i.logger.InfoContext(ctx, "torrent still seeding, the download is left whole", "grab_id", grab.ID, "ratio", state.Ratio, "seeded", state.Time.String())
+
+	return core.ImportHardlink, true
 }
 
 // target returns what the format score of an imported file is worked out
@@ -475,6 +589,9 @@ func (i *Importer) place(
 	if len(info.Languages) == 0 {
 		info.Languages = release.Languages
 	}
+	if len(info.SubtitleLanguages) == 0 {
+		info.SubtitleLanguages = release.SubtitleLanguages
+	}
 	if info.Group == "" {
 		info.Group = release.Group
 	}
@@ -498,6 +615,9 @@ func (i *Importer) place(
 			replaced = append(replaced, held.Path)
 		}
 	}
+	// madeRoom is where the file that stood under the name of the new one
+	// went, to bring it back should the new one not hold.
+	var madeRoom string
 	// A lesser file under the very name of the new one makes room first.
 	if slices.Contains(replaced, destination) && match.File.Size != heldSize(media, match.Units, version.ID) {
 		trashed, err := i.files.Trash(ctx, root.Path, destination)
@@ -505,6 +625,7 @@ func (i *Importer) place(
 			return ImportedFile{}, err
 		}
 		imported.Replaced = trashed
+		madeRoom = trashed
 	}
 
 	var (
@@ -516,14 +637,37 @@ func (i *Importer) place(
 	} else {
 		kind, err = i.files.Place(ctx, settings.Mode, match.File.Source, root.Path, destination)
 	}
+	if err == nil {
+		err = i.verify(root.Path, destination, match.File.Size)
+	}
 	if err != nil {
+		i.putBack(ctx, root, destination, madeRoom)
+
 		return ImportedFile{}, err
 	}
 	imported.Kind = kind
 
+	// The tracks of the file, when they can be read, say more than the name
+	// of its release: a MULTi release may hold no French track.
+	tracks, probed := i.readTracks(ctx, root.Path, destination)
+	if probed {
+		info.Languages, info.SubtitleLanguages = tracks.Audio, tracks.Subtitles
+	}
+
 	score := core.Decide(target, info).FormatScore
+	imported.Marginal = true
+	for _, unit := range match.Units {
+		if held, found := media.FileOf(unit.ID, version.ID); found {
+			imported.Upgraded = true
+			if held.Quality != info.Quality() {
+				imported.Marginal = false
+			}
+		}
+	}
+	imported.Marginal = imported.Marginal && imported.Upgraded
 	for _, unit := range match.Units {
 		_, err := i.store.SaveMediaFile(ctx, core.MediaFile{
+			SubtitleLanguages: info.SubtitleLanguages, TracksProbed: probed,
 			MediaID: media.ID, UnitID: unit.ID, VersionID: version.ID, RootFolderID: root.ID, Path: destination, Size: match.File.Size,
 			Quality: info.Quality(), Revision: info.Revision, Languages: info.Languages, FormatScore: score,
 			ReleaseName: grab.ReleaseName, GrabID: grab.ID, ImportedAt: i.now(),
@@ -587,4 +731,81 @@ func (i *Importer) list(ctx context.Context, remote core.RemoteFS, shareID int64
 	}
 
 	return i.files.List(folder)
+}
+
+// errNotVerified: the file placed in the library is not the one that was
+// meant to be. It is an outcome of the import, not a breakage.
+var errNotVerified = errors.New("the file placed in the library is not the downloaded one")
+
+// verify checks that the file placed at the relative path of a root folder
+// is there and as big as the file it comes from, before anything it
+// replaces is let go.
+func (i *Importer) verify(root, relative string, size int64) error {
+	placed, err := i.files.List(filepath.Join(root, filepath.FromSlash(relative)))
+	if err != nil || len(placed) != 1 || placed[0].Size != size {
+		return fmt.Errorf("%w: %s is missing or not whole", errNotVerified, relative)
+	}
+
+	return nil
+}
+
+// putBack undoes a placement that did not hold: the file it left at the
+// destination goes to the trash and the file it displaced, if any, comes
+// back, so that the library is as it was.
+func (i *Importer) putBack(ctx context.Context, root core.RootFolder, destination, displaced string) {
+	ctx = context.WithoutCancel(ctx)
+	if displaced == "" {
+		return
+	}
+	if _, err := i.files.Trash(ctx, root.Path, destination); err != nil {
+		i.logger.WarnContext(ctx, "the file that did not hold was not removed", "path", destination, "error", err)
+	}
+	if err := i.files.Restore(ctx, root.Path, displaced, destination); err != nil {
+		i.logger.ErrorContext(ctx, "the replaced file was not brought back", "trashed", displaced, "path", destination, "error", err)
+	}
+}
+
+// pauseFailedUpgrade makes the unit of an import that failed rest, when it
+// was an upgrade: trying again at once would fail the same way.
+func (i *Importer) pauseFailedUpgrade(ctx context.Context, grab core.Grab) {
+	media, err := i.media.Media(ctx, grab.MediaID)
+	if err != nil || !media.HoldsUnit(grab.UnitID, grab.VersionID) {
+		return
+	}
+	i.pause(ctx, core.UpgradePause{
+		MediaID: grab.MediaID, UnitID: grab.UnitID, VersionID: grab.VersionID, Reason: core.PauseImportFailed, PausedAt: i.now(),
+	})
+}
+
+// pauseMarginalUpgrade makes the units that were upgraded for next to
+// nothing rest, and the season too when a whole pack was.
+func (i *Importer) pauseMarginalUpgrade(ctx context.Context, grab core.Grab, result ImportResult) {
+	replaced, marginal := 0, 0
+	for _, imported := range result.Imported {
+		if !imported.Upgraded {
+			continue
+		}
+		replaced++
+		if !imported.Marginal {
+			continue
+		}
+		marginal++
+		for _, unit := range imported.Units {
+			i.pause(ctx, core.UpgradePause{
+				MediaID: grab.MediaID, UnitID: unit.ID, VersionID: grab.VersionID, Reason: core.PauseMarginalGain, PausedAt: i.now(),
+			})
+		}
+	}
+	if replaced > 0 && replaced == marginal && grab.UnitID != 0 {
+		i.pause(ctx, core.UpgradePause{
+			MediaID: grab.MediaID, UnitID: grab.UnitID, VersionID: grab.VersionID, Reason: core.PauseMarginalGain, PausedAt: i.now(),
+		})
+	}
+}
+
+// pause writes a pause; failing to write it never undoes the import.
+func (i *Importer) pause(ctx context.Context, pause core.UpgradePause) {
+	if err := i.store.PauseUpgrade(context.WithoutCancel(ctx), pause); err != nil {
+		i.logger.WarnContext(ctx, "upgrade pause not recorded", "media_id", pause.MediaID, "unit_id", pause.UnitID, "error", err)
+	}
 }

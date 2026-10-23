@@ -25,7 +25,7 @@ const (
 	requestTimeout = 30 * time.Second
 	maxBodyBytes   = 16 << 20
 	// pageSize is how many releases one search asks for.
-	pageSize = 100
+	pageSize = core.FeedPageSize
 	// maxDescription bounds what is quoted of an indexer's own message.
 	maxDescription = 200
 	// maxTorrentBytes bounds a torrent file; maxRedirects how far a

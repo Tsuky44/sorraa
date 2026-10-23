@@ -21,6 +21,10 @@ type DecisionStore interface {
 	UnitDecision(ctx context.Context, mediaID, unitID int64) (core.UnitDecision, error)
 	// QueuedJobAt returns when the queued job of a kind and key runs.
 	QueuedJobAt(ctx context.Context, kind, key string) (time.Time, bool, error)
+	// UnitSearches returns what the active search remembers of the units
+	// of a media: how many times each was looked for and when it may be
+	// looked for again (EF-10).
+	UnitSearches(ctx context.Context, mediaID int64) (map[int64]core.UnitSearch, error)
 }
 
 // Decisions remembers what the engine concluded in every automatic search
@@ -98,9 +102,12 @@ type Why struct {
 	// FromSeason tells that the decision is the one of the whole season
 	// the episode was looked for with.
 	FromSeason bool
-	// NextAttempt is when the search that is queued runs; zero when none
-	// is.
+	// NextAttempt is when the unit is looked for next: the earlier of the
+	// moment the active search allows and the one a queued search runs;
+	// zero when neither is known.
 	NextAttempt time.Time
+	// Attempts counts the searches that found nothing to take.
+	Attempts int
 }
 
 // Why returns what is known of why a unit of a media is as it is: its
@@ -147,6 +154,16 @@ func (d *Decisions) Why(ctx context.Context, mediaID, unitID int64) (Why, error)
 	}
 	if queued {
 		why.NextAttempt = at
+	}
+	searches, err := d.store.UnitSearches(ctx, mediaID)
+	if err != nil {
+		return Why{}, fmt.Errorf("why unit %d: %w", unitID, err)
+	}
+	if search, known := searches[unitID]; known {
+		why.Attempts = search.Attempts
+		if why.NextAttempt.IsZero() || search.NextAt.Before(why.NextAttempt) {
+			why.NextAttempt = search.NextAt
+		}
 	}
 
 	return why, nil

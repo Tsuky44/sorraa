@@ -37,7 +37,8 @@ func TestQualityProfilesLifeCycle(t *testing.T) {
 		`{"name":"Mine","qualities":["webdl-1080p","hdtv-720p"],"defaultFor":["movie"]}`)
 	want := map[string]any{
 		"id": float64(4), "name": "Mine", "qualities": []any{"webdl-1080p", "hdtv-720p"},
-		"cutoff": "webdl-1080p", "upgradesAllowed": true, "languages": []any{}, "languageRequired": false, "formatScores": []any{}, "minFormatScore": 0.0, "defaultFor": []any{"movie"},
+		"cutoff": "webdl-1080p", "upgradesAllowed": true, "languages": []any{}, "subtitleLanguages": []any{}, "languageRequired": false, "formatScores": []any{}, "minFormatScore": 0.0, "delayHours": 0.0, "defaultFor": []any{"movie"},
+		"rules": map[string]any{"sizeLimits": []any{}, "minSeeders": 0.0, "rejectUndersized": false, "packUpgradeMinEpisodes": 2.0, "upgradePauseHours": 24.0},
 	}
 	if resp.StatusCode != http.StatusCreated || !reflect.DeepEqual(created, want) {
 		t.Fatalf("POST: status %d, body %v\nwant %v", resp.StatusCode, created, want)
@@ -47,10 +48,15 @@ func TestQualityProfilesLifeCycle(t *testing.T) {
 	}
 
 	resp, replaced := call(t, srv, http.MethodPut, "/api/v1/quality-profiles/4",
-		`{"name":"Mine","qualities":["bluray-1080p","webdl-1080p","dvd"],"cutoff":"webdl-1080p","upgradesAllowed":false,"languages":["fr"],"languageRequired":true,"defaultFor":[]}`)
+		`{"name":"Mine","qualities":["bluray-1080p","webdl-1080p","dvd"],"cutoff":"webdl-1080p","upgradesAllowed":false,"languages":["fr"],"languageRequired":true,"delayHours":36,"defaultFor":[],
+		"rules":{"sizeLimits":[{"quality":"webdl-1080p","minPerMinute":4.5,"maxPerMinute":40}],"minSeeders":3,"rejectUndersized":true,"packUpgradeMinEpisodes":4,"upgradePauseHours":6}}`)
 	want = map[string]any{
 		"id": float64(4), "name": "Mine", "qualities": []any{"bluray-1080p", "webdl-1080p", "dvd"},
-		"cutoff": "webdl-1080p", "upgradesAllowed": false, "languages": []any{"fr"}, "languageRequired": true, "formatScores": []any{}, "minFormatScore": 0.0, "defaultFor": []any{},
+		"cutoff": "webdl-1080p", "upgradesAllowed": false, "languages": []any{"fr"}, "subtitleLanguages": []any{}, "languageRequired": true, "formatScores": []any{}, "minFormatScore": 0.0, "delayHours": 36.0, "defaultFor": []any{},
+		"rules": map[string]any{
+			"sizeLimits": []any{map[string]any{"quality": "webdl-1080p", "minPerMinute": 4.5, "maxPerMinute": 40.0}},
+			"minSeeders": 3.0, "rejectUndersized": true, "packUpgradeMinEpisodes": 4.0, "upgradePauseHours": 6.0,
+		},
 	}
 	if resp.StatusCode != http.StatusOK || !reflect.DeepEqual(replaced, want) {
 		t.Errorf("PUT: status %d, body %v\nwant %v", resp.StatusCode, replaced, want)

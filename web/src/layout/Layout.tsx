@@ -1,8 +1,11 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useId, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 
+import { getAuthStatus, logout } from '../api/client'
 import { t } from '../i18n'
 import { THEMES, type Theme, applyTheme, storedTheme } from '../theme'
+import { AUTH } from './AuthGate'
 import { HealthBadge } from './HealthBadge'
 import { Icon } from './Icon'
 
@@ -16,6 +19,9 @@ export function Layout() {
   // The page of a media belongs to the library.
   const inLibrary = pathname === '/' || pathname.startsWith('/media/')
   const close = () => setOpen(false)
+  const queryClient = useQueryClient()
+  const auth = useQuery({ queryKey: AUTH, queryFn: getAuthStatus })
+  const signOut = useMutation({ mutationFn: logout, onSuccess: () => queryClient.invalidateQueries() })
 
   // On a phone the menu covers the page: Escape puts it away.
   useEffect(() => {
@@ -112,6 +118,11 @@ export function Layout() {
               </option>
             ))}
           </select>
+          {auth.data?.signedIn === true && (
+            <button type="button" className="quiet" onClick={() => signOut.mutate()}>
+              {t('auth.signOut')}
+            </button>
+          )}
         </div>
       </nav>
       {open && <button type="button" className="scrim" aria-label={t('nav.close')} onClick={close} />}

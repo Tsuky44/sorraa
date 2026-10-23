@@ -21,6 +21,7 @@ import (
 	"github.com/Tsuky44/sorraa/internal/connector/indexer/newznab"
 	"github.com/Tsuky44/sorraa/internal/connector/metadata/tmdb"
 	"github.com/Tsuky44/sorraa/internal/connector/notify/webhook"
+	"github.com/Tsuky44/sorraa/internal/connector/probe/ffprobe"
 	"github.com/Tsuky44/sorraa/internal/connector/remotefs/ftp"
 	"github.com/Tsuky44/sorraa/internal/connector/remotefs/sftp"
 	"github.com/Tsuky44/sorraa/internal/connector/remotefs/smb"
@@ -110,7 +111,20 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	if cfg.tmdbToken == "" {
 		logger.Warn("SORRAA_TMDB_TOKEN is not set: titles cannot be added until it is")
 	}
-	metadata := tmdb.New(tmdb.Config{Token: cfg.tmdbToken}, nil)
+	metadataConfig := app.NewMetadataConfig(db, db, db, time.Now)
+	metadata := tmdb.New(tmdb.Config{
+		Token: cfg.tmdbToken,
+		Language: func(ctx context.Context) string {
+			language, err := metadataConfig.Language(ctx)
+			if err != nil {
+				logger.WarnContext(ctx, "read the metadata language", "error", err)
+
+				return ""
+			}
+
+			return language
+		},
+	}, nil)
 	rootFolders := app.NewRootFolders(db, fileops.Dirs{})
 	library := app.NewLibrary(metadata, db, rootFolders, db, time.Now)
 
@@ -129,7 +143,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	indexerClient := newznab.New(nil)
 	indexers := app.NewIndexers(db, indexerClient, secrets, time.Now, logger)
 	indexerWatch := app.NewIndexerWatch(indexers, time.Now)
-	releases := app.NewReleases(db, db, library, indexerWatch, db, db, time.Now)
+	releases := app.NewReleases(db, db, library, indexerWatch, db, db, time.Now).WithFeedWatch(db, db, logger)
 	downloadClients := app.NewDownloadClients(db, qbittorrent.New(nil), secrets)
 	decisions := app.NewDecisions(releases, db, library, time.Now, logger)
 	grabs := app.NewGrabs(decisions, indexerClient, downloadClients, db, db, library, time.Now, logger)
@@ -137,6 +151,9 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	runner.Handle(app.JobRetryGrab, grabs.RetryJob)
 	runner.Handle(app.JobSearchMedia, grabs.SearchJob)
 	runner.Every(app.JobSyncFeeds, app.FeedInterval, grabs.SyncFeedsJob)
+	sweeper := app.NewSweeper(grabs, db, db, time.Now, logger)
+	runner.Every(app.JobSweepSearches, app.SweepInterval, sweeper.SweepJob)
+	runner.Handle(app.JobSearchUnit, sweeper.SearchUnitJob)
 
 	remoteShares := app.NewRemoteShares(db, map[core.RemoteShareProtocol]app.RemoteConnector{
 		core.RemoteShareSFTP: sftp.New(),
@@ -150,7 +167,13 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	if err := files.Recover(ctx); err != nil {
 		return err
 	}
-	importer := app.NewImporter(db, db, library, db, db, files, time.Now, logger)
+	// A release is taken, and a download imported, only where the volume
+	// has the room; a torrent that has to seed is not emptied by a move.
+	space := app.NewSpaceGuard(files, db, db, logger)
+	grabs.WithSpaceGuard(space)
+	importer := app.NewImporter(db, db, library, db, db, files, time.Now, logger).
+		WithTrackProber(ffprobe.New(""), db).
+		WithGuards(space, app.ClientSeed{Clients: downloadClients})
 	runner.Handle(app.JobImportGrab, importer.ImportJob)
 	requests := app.NewRequests(db, library, grabs, time.Now, logger)
 	webhooks := app.NewWebhooks(db, webhook.New(nil), requests, secrets, time.Now, logger)
@@ -160,10 +183,17 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	health := app.NewHealth(db, []app.HealthCheck{
 		app.IndexerCheck{Indexers: indexers, Outcomes: indexerWatch},
 		app.DownloadClientCheck{Clients: downloadClients},
-		app.RootFolderCheck{Folders: rootFolders, Disks: fileops.Dirs{}},
+		app.RootFolderCheck{Folders: rootFolders, Disks: struct {
+			fileops.Dirs
+			*fileops.Files
+		}{fileops.Dirs{}, files}},
 		&app.FilesCheck{Folders: rootFolders, Index: db, Disk: fileops.Dirs{}, Now: time.Now},
 	}, time.Now, logger)
 	runner.Every(app.JobCheckHealth, app.HealthInterval, health.CheckJob)
+	accounts, err := app.NewAccounts(db, time.Now)
+	if err != nil {
+		return err
+	}
 	services := api.Services{
 		Library:     library,
 		Refresher:   refresher,
@@ -178,6 +208,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Grabs:           grabs,
 		Blocklist:       app.NewBlocklist(db),
 		Importer:        importer,
+		Metadata:        metadataConfig,
 		FolderImporter:  app.NewFolderImporter(db, fileops.Dirs{}, files, metadata, library, db, db, time.Now, logger),
 		PathMappings:    app.NewPathMappings(db),
 		RemoteShares:    remoteShares,
@@ -191,6 +222,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Decisions:       decisions,
 		Wanted:          app.NewWanted(db, app.NewQualityProfiles(db), time.Now),
 		Health:          health,
+		Accounts:        accounts,
 	}
 
 	mux := http.NewServeMux()

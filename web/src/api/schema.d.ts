@@ -669,6 +669,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** In which language titles and episode names are written */
+        get: operations["getMetadataSettings"];
+        /**
+         * Change the language of titles and episode names
+         * @description Every title of the library is queued for a refresh, which rewrites its title, its overview and the names of its episodes in the new language. The other names a title goes by are kept, so releases named in any language are still recognised.
+         */
+        put: operations["setMetadataSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/naming-previews": {
         parameters: {
             query?: never;
@@ -842,6 +863,59 @@ export interface paths {
          *     The calls are counted against the limits of the indexers.
          */
         post: operations["searchReleases"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/{mediaId}/aliases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a title a media goes by
+         * @description Releases are recognised by this title as well as by the title of the
+         *     media, its original title and the alternative titles of the metadata
+         *     source. Adding a title the media already goes by changes nothing.
+         */
+        post: operations["addMediaAlias"];
+        /**
+         * Remove a title added by hand
+         * @description Titles that come from the metadata source cannot be removed; they follow it.
+         */
+        delete: operations["removeMediaAlias"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/{mediaId}/episode-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose the order the episodes of a series are numbered in
+         * @description Release groups of some series number episodes by another order than
+         *     the aired one (production order, a single run for anime...). Choose
+         *     one of the episode groups of the media, or an empty `groupId` for the
+         *     aired order.
+         */
+        put: operations["setEpisodeOrder"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1375,6 +1449,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tell whether this caller has to sign in, and whether it has
+         * @description Needs no key and no session. `required` is true for a caller from
+         *     beyond the local machine while a sign-in or a key is compulsory.
+         */
+        get: operations["getAuthStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make the first account, and sign it in
+         * @description Only while there is no account: 409 `account_exists` after. Making it
+         *     also makes a sign-in or a key compulsory beyond the local machine.
+         */
+        post: operations["setupAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign in with a username and a password */
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign out */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/posters/{file}": {
         parameters: {
             query?: never;
@@ -1491,6 +1641,23 @@ export interface components {
             versions: components["schemas"]["Version"][];
             /** @description What the versions hold; at most one file per unit and version. */
             files?: components["schemas"]["MediaFile"][];
+            /** @description The other titles the media goes by, from the metadata source and added by hand. */
+            aliases?: string[];
+            /** @description The other orders the metadata source numbers a series in. */
+            episodeGroups?: components["schemas"]["EpisodeGroup"][];
+            /** @description The episode group releases of the series follow; absent for the aired order. */
+            episodeGroupId?: string;
+        };
+        MediaAlias: {
+            title: string;
+        };
+        EpisodeGroup: {
+            id: string;
+            name: string;
+        };
+        EpisodeOrder: {
+            /** @description An episode group of the media, or empty for the aired order. */
+            groupId: string;
         };
         MediaRefresh: {
             media: components["schemas"]["Media"];
@@ -1788,13 +1955,41 @@ export interface components {
             /** @description An episode of season 0. */
             special?: string;
         };
+        MetadataSettings: {
+            /**
+             * @description The language of titles, episode names and overviews, as a TMDb language code: an ISO 639-1 code, optionally with an ISO 3166-1 region.
+             * @example fr-FR
+             */
+            language: string;
+        };
         ImportSettingsDraft: {
             mode: components["schemas"]["ImportMode"];
             naming: components["schemas"]["NamingTemplates"];
+            /**
+             * @description The share ratio a torrent has to reach before the mode `move` may
+             *     take its files; until then they are linked or copied and the
+             *     download is left whole. 0 asks for none. Left out, the stored
+             *     value stays.
+             */
+            seedMinRatio?: number;
+            /** @description How many hours a torrent has to seed (either rule is enough). 0 asks for none. Left out, the stored value stays. */
+            seedMinHours?: number;
+            /**
+             * @description The room, in GiB, to keep free on the volume of a root folder: a
+             *     release is not taken, and a download is not imported, when it
+             *     would eat into it. 0 keeps none. Left out, the stored value stays.
+             */
+            minFreeGB?: number;
         };
         ImportSettings: {
             mode: components["schemas"]["ImportMode"];
             naming: components["schemas"]["NamingTemplates"];
+            /** @description The share ratio a torrent has to reach before `move` may take its files; 0 asks for none. */
+            seedMinRatio?: number;
+            /** @description How many hours a torrent has to seed; 0 asks for none. */
+            seedMinHours?: number;
+            /** @description The room, in GiB, kept free on the volumes sorraa writes to; 0 keeps none. */
+            minFreeGB?: number;
             examples: components["schemas"]["NamingExamples"];
             /** @description The tokens a template may use, in the order to show them. */
             tokens?: components["schemas"]["NamingToken"][];
@@ -2136,6 +2331,19 @@ export interface components {
         ApiKeyList: {
             items: components["schemas"]["ApiKey"][];
         };
+        AuthStatus: {
+            /** @description Whether this caller has to sign in (or present a key) to use the API. */
+            required: boolean;
+            /** @description Whether an account exists; false means the first one is still to be made. */
+            accountExists: boolean;
+            /** @description Whether this caller carries a live session. */
+            signedIn: boolean;
+        };
+        Credentials: {
+            username: string;
+            /** @description At least 8 characters when the account is made. */
+            password: string;
+        };
         ApiAccess: {
             /** @description Whether a call from beyond the local machine needs an API key. */
             required: boolean;
@@ -2310,6 +2518,13 @@ export interface components {
              */
             languages?: string[];
             /**
+             * @description The wanted subtitle languages, as ISO 639-1 codes; none when
+             *     absent. Subtitles are judged apart from the audio: with both
+             *     `languages` and `subtitleLanguages`, a file needs both (a VOSTFR
+             *     release has French subtitles, not French audio).
+             */
+            subtitleLanguages?: string[];
+            /**
              * @description Wait for a wanted language: a release in none of them is not
              *     taken at all, even when nothing is held. False when absent;
              *     refused without a wanted language.
@@ -2323,8 +2538,18 @@ export interface components {
             formatScores?: components["schemas"]["FormatScore"][];
             /** @description The least the custom formats of a release must add up to for it to be taken; 0 when absent. */
             minFormatScore?: number;
+            /**
+             * @description Hours to wait, counted from the oldest release accepted for a
+             *     film, season or episode, for a wanted language or a better
+             *     quality before taking one; the best release available at the end
+             *     of the delay is taken. A release that reaches the cutoff in a
+             *     wanted language is taken at once. 0 when absent.
+             */
+            delayHours?: number;
             /** @description Exactly the kinds of media that use this profile when they are given none. */
             defaultFor?: components["schemas"]["MediaKind"][];
+            /** @description The rules about the size and the health of releases and about upgrades; the defaults of `ReleaseRules` when absent. */
+            rules?: components["schemas"]["ReleaseRules"];
         };
         QualityProfile: {
             /** Format: int64 */
@@ -2336,12 +2561,64 @@ export interface components {
             upgradesAllowed: boolean;
             /** @description The wanted audio languages, as ISO 639-1 codes; empty when the profile does not look at languages. */
             languages: string[];
+            /** @description The wanted subtitle languages, as ISO 639-1 codes; empty when the profile does not look at subtitles. */
+            subtitleLanguages: string[];
             /** @description Whether the profile takes nothing in another language while waiting for a wanted one. */
             languageRequired: boolean;
             /** @description The score of each custom format the profile counts, by format. */
             formatScores: components["schemas"]["FormatScore"][];
             minFormatScore: number;
+            rules: components["schemas"]["ReleaseRules"];
+            /** @description Hours the profile waits for a wanted language or a better quality before taking a release; 0 takes at once. */
+            delayHours: number;
             defaultFor: components["schemas"]["MediaKind"][];
+        };
+        /** @description The size the releases of one quality may have, per minute of content. A bound of 0 is not set. */
+        SizeLimit: {
+            /** @description The identifier of an accepted quality. */
+            quality: string;
+            /**
+             * Format: double
+             * @description The least megabytes per minute.
+             */
+            minPerMinute: number;
+            /**
+             * Format: double
+             * @description The most megabytes per minute.
+             */
+            maxPerMinute: number;
+        };
+        /**
+         * @description The rules of a quality profile about the releases themselves. The
+         *     size rules are ignored for a release whose content length is not
+         *     known from the metadata.
+         */
+        ReleaseRules: {
+            sizeLimits: components["schemas"]["SizeLimit"][];
+            /** @description The least seeders of a torrent; 0 asks for none. A release that tells nothing of its seeders passes. */
+            minSeeders: number;
+            /** @description Turn away the releases too small for the quality they announce. */
+            rejectUndersized: boolean;
+            /** @description How many of the held episodes of a season a season pack has to improve to be taken. */
+            packUpgradeMinEpisodes: number;
+            /** @description How long a unit rests after an upgrade failed, could not be imported or gained next to nothing; 0 for no pause. */
+            upgradePauseHours: number;
+        };
+        /** @enum {string} */
+        UpgradePauseReason: "download_failed" | "import_failed" | "marginal_gain";
+        /** @description What a season pack does to one episode the version holds. */
+        EpisodeVerdict: {
+            episode: number;
+            /**
+             * @description `upgraded`: the pack's episode replaces the held one.
+             *     `unchanged`: the held episode stays, for `reason`.
+             *     `language_lost`: the pack would lose a wanted language the held
+             *     episode has.
+             * @enum {string}
+             */
+            change: "upgraded" | "unchanged" | "language_lost";
+            heldQuality: string;
+            reason?: components["schemas"]["RejectionReason"];
         };
         QualityProfileList: {
             items: components["schemas"]["QualityProfile"][];
@@ -2438,8 +2715,14 @@ export interface components {
             originalLanguage?: string;
             /** @description The score the custom formats of what is held add up to; 0 when absent. */
             heldFormatScore?: number;
-            /** @description The audio languages of what is held, as ISO 639-1 codes, and `multi`. */
+            /**
+             * @description The audio languages of what is held, as ISO 639-1 codes, and
+             *     `multi`. The tracks read in the file when it was probed, else
+             *     what its release name states.
+             */
             heldLanguages?: string[];
+            /** @description The subtitle languages of what is held, as ISO 639-1 codes. */
+            heldSubtitleLanguages?: string[];
         };
         ReleaseEvaluation: {
             release: components["schemas"]["ReleaseInfo"];
@@ -2466,6 +2749,8 @@ export interface components {
             hdr: string[];
             /** @description The audio languages stated, as ISO 639-1 codes, and `multi`. */
             languages: string[];
+            /** @description The subtitle languages stated (VOSTFR, SUBFRENCH), as ISO 639-1 codes. They say nothing of the audio. */
+            subtitleLanguages: string[];
             edition?: string;
             group?: string;
             proper: boolean;
@@ -2488,10 +2773,19 @@ export interface components {
          *     not be read. `wrong_year`: it is a film of that title from another
          *     year. `wrong_unit`: it does not hold the wanted film, season or
          *     episode. `blocklisted`: it failed for this media before and is on
-         *     its blocklist.
+         *     its blocklist. `size_too_small`, `size_too_large`: the release is smaller
+         *     or larger, per minute of content, than the profile takes for its
+         *     quality (`actual` and `limit` in megabytes per minute).
+         *     `undersized_for_quality`: it is too small to be of the quality it
+         *     announces (`actual`, `limit`). `seeders_too_low`: the torrent has
+         *     `actual` seeders, fewer than the `limit` of the profile.
+         *     `pack_not_enough_upgrades`: the season pack improves `score` of the
+         *     held episodes, fewer than the `minimum` the profile asks for.
+         *     `upgrade_paused`: an upgrade of this unit went wrong (`pause`) and it
+         *     is left alone until `until`.
          * @enum {string}
          */
-        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "language_required" | "format_score_too_low" | "wrong_title" | "wrong_year" | "wrong_unit" | "blocklisted";
+        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "language_required" | "format_score_too_low" | "wrong_title" | "wrong_year" | "wrong_unit" | "blocklisted" | "size_too_small" | "size_too_large" | "undersized_for_quality" | "seeders_too_low" | "pack_not_enough_upgrades" | "upgrade_paused";
         /**
          * @description `wanted`: the release is in a language the profile wants, or has
          *     several audio tracks. `other`: it is in another language, or states
@@ -2505,10 +2799,27 @@ export interface components {
             quality?: string;
             /** @description The identifier of the cutoff quality of the profile, for `cutoff_met`. */
             cutoff?: string;
-            /** @description The score of the release, for `format_score_too_low`. */
+            /** @description The score of the release, for `format_score_too_low`, or the episodes the pack improves, for `pack_not_enough_upgrades`. */
             score?: number;
-            /** @description The least score the profile takes, for `format_score_too_low`. */
+            /** @description The least score the profile takes, for `format_score_too_low`, or the episodes a pack had to improve, for `pack_not_enough_upgrades`. */
             minimum?: number;
+            /**
+             * Format: double
+             * @description What was measured, for the size and the seeders reasons.
+             */
+            actual?: number;
+            /**
+             * Format: double
+             * @description The bound it crossed.
+             */
+            limit?: number;
+            /**
+             * Format: date-time
+             * @description When the upgrade can be tried again, for `upgrade_paused`.
+             */
+            until?: string;
+            /** @description Why the unit rests, for `upgrade_paused`. */
+            pause?: components["schemas"]["UpgradePauseReason"];
         };
         /** @description What the engine concludes about a release, with everything it weighed. */
         Decision: {
@@ -2530,6 +2841,8 @@ export interface components {
             formatScore: number;
             /** @description Every reason not to take the release; empty when it is accepted. */
             rejections: components["schemas"]["Rejection"][];
+            /** @description For a season pack weighed against held episodes, what it does to each of them; absent otherwise. */
+            episodes?: components["schemas"]["EpisodeVerdict"][];
         };
         RootFolder: {
             /** Format: int64 */
@@ -2659,9 +2972,14 @@ export interface components {
             decisionFromSeason: boolean;
             /**
              * Format: date-time
-             * @description When the search that is queued for the media runs; absent when none is.
+             * @description When the unit is looked for next: the earlier of the moment the
+             *     active search allows (a unit that is never found is asked about
+             *     less and less often) and the one a queued search runs; absent
+             *     when neither is known.
              */
             nextAttempt?: string;
+            /** @description How many searches found nothing to take; absent when none did. */
+            attempts?: number;
         };
         WantedUnit: {
             /** Format: int64 */
@@ -2717,15 +3035,17 @@ export interface components {
          *     `download_client_unreachable`: an enabled download client refused
          *     the login or did not answer. `no_download_client_enabled`: none is enabled.
          *     `root_folder_unreachable`: a root folder is not a folder sorraa can
-         *     reach. `root_folder_low_space`: its disk has less than a twentieth
-         *     of its size free, but never under 5 GiB nor over 50 GiB.
+         *     reach. `root_folder_low_space`: its disk has less than 5 GiB
+         *     available.
          *     `files_missing`: files the library holds are gone from disk.
+         *     `indexer_paused` (`info`): an enabled indexer is
+         *     left alone for a while, its call limit being reached.
          *     `files_orphaned` (`info`): video files under a root folder belong to
          *     no media. A client shows any value, including those a later version
          *     adds.
          * @enum {string}
          */
-        HealthCode: "indexer_failing" | "no_indexer_enabled" | "download_client_unreachable" | "no_download_client_enabled" | "root_folder_unreachable" | "root_folder_low_space" | "files_missing" | "files_orphaned";
+        HealthCode: "indexer_failing" | "no_indexer_enabled" | "download_client_unreachable" | "no_download_client_enabled" | "root_folder_unreachable" | "root_folder_low_space" | "files_missing" | "files_orphaned" | "indexer_paused";
         HealthIssue: {
             code: components["schemas"]["HealthCode"];
             severity: components["schemas"]["HealthSeverity"];
@@ -2766,7 +3086,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "hub_not_linked" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "hub_not_linked" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
         };
     };
     responses: {
@@ -2804,7 +3124,10 @@ export interface components {
         WantedLimit: number;
     };
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description The session cookie (HttpOnly, SameSite=Strict); emptied on sign-out. */
+        SessionCookie: string;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -2834,6 +3157,8 @@ export interface operations {
             query?: {
                 /** @description Keep one kind of media; every kind when absent. */
                 kind?: components["schemas"]["MediaKind"];
+                /** @description Keep the media whose title or original title contains this text, whatever the case. */
+                q?: string;
                 /** @description Maximum number of media in the page. */
                 limit?: number;
                 /** @description The `nextCursor` of the previous page. */
@@ -3844,6 +4169,53 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    getMetadataSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataSettings"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setMetadataSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetadataSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
     previewNaming: {
         parameters: {
             query?: never;
@@ -4093,6 +4465,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReleaseSearch"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    addMediaAlias: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaAlias"];
+            };
+        };
+        responses: {
+            /** @description The media after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Media"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeMediaAlias: {
+        parameters: {
+            query: {
+                title: string;
+            };
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The media after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Media"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    setEpisodeOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EpisodeOrder"];
+            };
+        };
+        responses: {
+            /** @description The media after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Media"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -5003,6 +5459,98 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getAuthStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sign-in state of this caller. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthStatus"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setupAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Credentials"];
+            };
+        };
+        responses: {
+            /** @description The account is made and signed in; the session is in the cookie. */
+            204: {
+                headers: {
+                    "Set-Cookie": components["headers"]["SessionCookie"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Credentials"];
+            };
+        };
+        responses: {
+            /** @description Signed in; the session is in the cookie. */
+            204: {
+                headers: {
+                    "Set-Cookie": components["headers"]["SessionCookie"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed out; the cookie is emptied. */
+            204: {
+                headers: {
+                    "Set-Cookie": components["headers"]["SessionCookie"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             default: components["responses"]["Problem"];
         };
     };

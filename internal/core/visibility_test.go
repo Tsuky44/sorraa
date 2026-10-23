@@ -97,19 +97,16 @@ func TestLowDiskSpace(t *testing.T) {
 	const gib = 1 << 30
 
 	for name, tt := range map[string]struct {
-		free, total uint64
-		want        bool
+		free int64
+		want bool
 	}{
-		"plenty of a small disk":     {100 * gib, 200 * gib, false},
-		"under 5 GiB of a small one": {4 * gib, 100 * gib, true},
-		"5% of a mid-size disk":      {49 * gib, 1000 * gib, true},
-		"a large disk with 60 GiB":   {60 * gib, 4000 * gib, false},
-		"a large disk with 40 GiB":   {40 * gib, 4000 * gib, true},
-		"a tiny disk, mostly free":   {3 * gib, 4 * gib, true},
-		"a disk of unknown size":     {10 * gib, 0, false},
+		"plenty":       {100 * gib, false},
+		"just enough":  {5 * gib, false},
+		"under 5 GiB":  {4 * gib, true},
+		"nothing left": {0, true},
 	} {
-		if got := core.LowDiskSpace(tt.free, tt.total); got != tt.want {
-			t.Errorf("%s: LowDiskSpace(%d GiB of %d GiB) = %v, want %v", name, tt.free/gib, tt.total/gib, got, tt.want)
+		if got := core.LowDiskSpace(tt.free); got != tt.want {
+			t.Errorf("%s: LowDiskSpace(%d GiB) = %v, want %v", name, tt.free/gib, got, tt.want)
 		}
 	}
 }
