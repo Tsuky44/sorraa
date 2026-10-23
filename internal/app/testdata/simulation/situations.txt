@@ -1,0 +1,15 @@
+# What a version already holds when a release is weighed, one per line.
+#   nothing
+#   <quality>[, rev=<revision>][, lang=<a+b>][, score=<points>]
+# Any line may add ", original=<code>": the language the title was made in.
+
+nothing
+nothing, original=ja
+WEB-DL 720p
+WEB-DL 1080p
+WEB-DL 1080p, rev=2
+Bluray 1080p
+Bluray 1080p, lang=fr
+WEB-DL 1080p, lang=en, original=en
+Remux 1080p
+Cam

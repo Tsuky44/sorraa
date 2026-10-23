@@ -17,7 +17,7 @@ OnyxHub (ADR 0017, 0021, 0022) and any other tool talk to the API. Until now not
 ## Consequences
 
 - Behind a reverse proxy on the same machine every call looks local: the proxy has to carry the protection itself.
-- The interface served to another machine cannot reach the API once keys are required, since it has no key to present. Keys are for tools; opening the interface to the network stays a separate decision.
+- The interface served to another machine (or through a container's network, where every call looks remote) is one more caller: it asks for a key when the API refuses it and keeps it in the browser, sent as `X-Api-Key`. A login for people stays left for later.
 - The listening guard (`SORRAA_ALLOW_REMOTE`) stays: keys make remote use safe, they do not turn it on.
 
 ## Alternatives considered

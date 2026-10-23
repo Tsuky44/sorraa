@@ -91,6 +91,7 @@ func describe(release parser.Release) string {
 	add("year", number(release.Year))
 	add("seasons", numbers(release.Seasons))
 	add("episodes", numbers(release.Episodes))
+	add("abs", numbers(release.Absolute))
 	add("source", string(release.Source))
 	flag("remux", release.Remux)
 	add("res", number(release.Resolution))
@@ -104,6 +105,7 @@ func describe(release parser.Release) string {
 	}
 	add("hdr", strings.Join(hdr, ","))
 	add("lang", strings.Join(release.Languages, ","))
+	add("subs", strings.Join(release.SubtitleLanguages, ","))
 	add("edition", quoted(release.Edition))
 	flag("proper", release.Proper)
 	flag("repack", release.Repack)

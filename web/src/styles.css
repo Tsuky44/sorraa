@@ -280,6 +280,15 @@ button:disabled {
   align-items: center;
 }
 
+.library-search {
+  flex: 1 1 14rem;
+  max-width: 22rem;
+}
+
+.library-search input {
+  width: 100%;
+}
+
 .with-icon {
   display: inline-flex;
   align-items: center;
@@ -1127,4 +1136,12 @@ th[aria-sort] button.sort {
 
 .tokens .meta {
   font-size: 0.85rem;
+}
+
+.sign-in {
+  max-width: 24rem;
+  margin: 10vh auto 0;
+  padding: 0 var(--gutter, 1rem);
+  display: grid;
+  gap: 0.75rem;
 }

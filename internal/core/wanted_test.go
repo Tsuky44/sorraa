@@ -15,6 +15,9 @@ func TestDecideRejectsAReleaseThatIsNotWhatIsWanted(t *testing.T) {
 
 	film := core.Wanted{Kind: core.MediaKindMovie, Titles: []string{"Amélie", "Le Fabuleux Destin d'Amélie Poulain"}, Year: 2001}
 	series := core.Wanted{Kind: core.MediaKindSeries, Titles: []string{"Marvel's Agents of S.H.I.E.L.D."}, Year: 2013}
+	dubbed := core.Wanted{
+		Kind: core.MediaKindSeries, Titles: []string{"The Simpsons", "The Simpsons", "Les Simpson"}, Year: 1989, Season: number(37),
+	}
 	episode := series
 	episode.Season, episode.Episode = number(2), number(5)
 	season := series
@@ -36,6 +39,11 @@ func TestDecideRejectsAReleaseThatIsNotWhatIsWanted(t *testing.T) {
 			"an episode when a film is wanted", film,
 			core.ReleaseInfo{Title: "Amelie", Seasons: []int{1}, Episodes: []int{1}},
 			[]core.RejectionReason{core.RejectWrongUnit},
+		},
+		{
+			"a season under the title of another country, followed by the year", dubbed,
+			core.ReleaseInfo{Title: "Les Simpson 1989", Seasons: []int{37}},
+			nil,
 		},
 
 		{"the episode", episode, core.ReleaseInfo{Title: "Marvels Agents of S H I E L D", Seasons: []int{2}, Episodes: []int{5}}, nil},

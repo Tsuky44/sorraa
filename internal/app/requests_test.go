@@ -132,6 +132,22 @@ func TestCreateRequestForSomeSeasonsWantsOnlyThose(t *testing.T) {
 	})
 }
 
+func TestCreateRequestForSomeSeasonsQueuesTheSearchOfThoseOnly(t *testing.T) {
+	t.Parallel()
+	f := newRequests(t)
+	ctx := context.Background()
+
+	view, _, err := f.requests.Create(ctx, app.NewRequest{Kind: core.MediaKindSeries, TMDBID: 1396, Seasons: []int{2}, RequesterName: "Ana"})
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	// Other seasons the library watches must not take the place of the one
+	// asked for in a search that is capped.
+	if want := []queuedJob{{app.JobSearchMedia, strconv.FormatInt(view.MediaID, 10) + ":2", now}}; !reflect.DeepEqual(f.queue.jobs, want) {
+		t.Errorf("queued jobs = %v, want %v", f.queue.jobs, want)
+	}
+}
+
 func TestCreateRequestWithoutSeasonsAsksForAllButSpecials(t *testing.T) {
 	t.Parallel()
 	f := newRequests(t)

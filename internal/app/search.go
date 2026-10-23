@@ -232,7 +232,7 @@ func versionOf(media core.Media, id int64) (core.Version, error) {
 // wantedOf says what releases have to be to serve a unit of a media, or
 // the whole media for unit 0.
 func wantedOf(media core.Media, unitID int64) (core.Wanted, error) {
-	wanted := core.Wanted{Kind: media.Kind, Titles: []string{media.Title, media.OriginalTitle}, Year: media.Year}
+	wanted := core.Wanted{Kind: media.Kind, Titles: media.Titles(), Year: media.Year}
 	if unitID == 0 {
 		return wanted, nil
 	}
@@ -241,11 +241,19 @@ func wantedOf(media core.Media, unitID int64) (core.Wanted, error) {
 		if unit.ID != unitID {
 			continue
 		}
+		// Releases number a unit by the order the media is followed in.
+		season, episode := media.ReleaseNumbers(unit)
+		if unit.Kind == core.UnitKindSeason {
+			season = unit.SeasonNumber
+		}
 		if unit.Kind == core.UnitKindSeason || unit.Kind == core.UnitKindEpisode {
-			wanted.Season = &unit.SeasonNumber
+			wanted.Season = &season
 		}
 		if unit.Kind == core.UnitKindEpisode {
-			wanted.Episode = &unit.EpisodeNumber
+			wanted.Episode = &episode
+			if absolute, ok := media.AbsoluteNumber(unit); ok {
+				wanted.Absolute = &absolute
+			}
 		}
 
 		return wanted, nil

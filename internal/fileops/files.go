@@ -53,6 +53,9 @@ type Files struct {
 	journal Journal
 	now     func() time.Time
 	shares  ShareOpener
+	// probe replaces the question to the operating system about free
+	// space; tests set it.
+	probe func(path string) (int64, error)
 }
 
 // New returns the file operations, journaled in journal.
@@ -90,20 +93,20 @@ func (f *Files) Place(ctx context.Context, mode core.ImportMode, source, root, r
 			// Another volume, or a file system without hard links.
 			kind = core.FileOperationCopy
 
-			return copyFile(ctx, source, destination)
+			return f.copyFile(ctx, source, destination)
 		case core.ImportMove:
 			if os.Rename(source, destination) == nil {
 				return nil
 			}
 			// Another volume: the file is copied whole, then the
 			// original goes.
-			if err := copyFile(ctx, source, destination); err != nil {
+			if err := f.copyFile(ctx, source, destination); err != nil {
 				return err
 			}
 
 			return os.Remove(source)
 		default:
-			return copyFile(ctx, source, destination)
+			return f.copyFile(ctx, source, destination)
 		}
 	})
 	if err != nil {
@@ -154,8 +157,11 @@ func (f *Files) Trash(ctx context.Context, root, relative string) (string, error
 }
 
 // Recover settles the operations a stop of the service interrupted: what
-// they left half-written is removed and they are closed as failed. What
-// planned them runs again.
+// they left half-written is removed, and each is closed as what it came to.
+// An operation whose result is whole at its destination was finished but not
+// written down: it is closed as done, and a move that only lacked removing
+// its original gets it. The others are closed as failed, and what planned
+// them runs again.
 func (f *Files) Recover(ctx context.Context) error {
 	planned, err := f.journal.PlannedFileOperations(ctx)
 	if err != nil {
@@ -165,12 +171,64 @@ func (f *Files) Recover(ctx context.Context) error {
 		if err := os.Remove(operation.Destination + partialSuffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("recover file operation %d: %w", operation.ID, err)
 		}
-		if err := f.journal.CloseFileOperation(ctx, operation.ID, "interrupted by a stop of the service", f.now()); err != nil {
+		failure, err := f.settle(operation)
+		if err != nil {
+			return fmt.Errorf("recover file operation %d: %w", operation.ID, err)
+		}
+		if err := f.journal.CloseFileOperation(ctx, operation.ID, failure, f.now()); err != nil {
 			return fmt.Errorf("recover file operation %d: %w", operation.ID, err)
 		}
 	}
 
 	return nil
+}
+
+// interrupted is why an operation that has to run again was closed.
+const interrupted = "interrupted by a stop of the service"
+
+// settle looks at what an interrupted operation left and returns why it
+// failed, or "" when it turns out to have been done.
+func (f *Files) settle(operation core.FileOperation) (string, error) {
+	there, err := os.Stat(operation.Destination)
+	if errors.Is(err, fs.ErrNotExist) {
+		return interrupted, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	switch operation.Kind {
+	case core.FileOperationTrash:
+		// The original is gone: the rename happened.
+		if _, err := os.Stat(operation.Source); errors.Is(err, fs.ErrNotExist) {
+			return "", nil
+		}
+
+		return interrupted, nil
+	case core.FileOperationLink, core.FileOperationCopy, core.FileOperationMove:
+		from, err := os.Stat(operation.Source)
+		if errors.Is(err, fs.ErrNotExist) {
+			// Only the destination is left: a move that went through.
+			return "", nil
+		}
+		if err != nil {
+			return "", err
+		}
+		if os.SameFile(from, there) || from.Size() == there.Size() {
+			// A copy is whole, its partial name having been renamed; a
+			// move still has its original to remove.
+			if operation.Kind == core.FileOperationMove && !os.SameFile(from, there) {
+				if err := os.Remove(operation.Source); err != nil {
+					return "", err
+				}
+			}
+
+			return "", nil
+		}
+
+		return interrupted, nil
+	}
+
+	return interrupted, nil
 }
 
 // maxEntries bounds the files listed under one path.
@@ -289,12 +347,18 @@ func sameContent(source, destination string) (bool, error) {
 
 // copyFile copies source beside destination under a temporary name, then
 // renames it: destination is whole or absent.
-func copyFile(ctx context.Context, source, destination string) error {
+func (f *Files) copyFile(ctx context.Context, source, destination string) error {
 	in, err := os.Open(source) //nolint:gosec // the path of a download, given by the import
 	if err != nil {
 		return fmt.Errorf("open source: %w", err)
 	}
 	defer func() { _ = in.Close() }()
+
+	if info, err := in.Stat(); err == nil {
+		if err := f.room(filepath.Dir(destination), info.Size()); err != nil {
+			return err
+		}
+	}
 
 	return writeWhole(ctx, in, destination)
 }

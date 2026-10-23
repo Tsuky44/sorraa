@@ -88,17 +88,25 @@ func toAPIKey(key core.APIKey) apigen.ApiKey {
 	return out
 }
 
-// guard refuses a call from beyond the local machine that carries no valid
-// API key, while keys are required (ADR 0023). A call from the machine
-// itself always passes, and so does the health check.
-func guard(keys KeyRing, logger *slog.Logger, next http.Handler) http.Handler {
+// guard refuses a call from beyond the local machine that carries neither a
+// valid session nor a valid API key, while one is required (ADR 0023, 0024).
+// A call from the machine itself always passes, and so do the health check
+// and the calls that sign in. It tells the handlers who called.
+func guard(keys KeyRing, accounts SignIn, logger *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if fromThisMachine(r) || r.URL.Path == BasePath+"/health" {
+		who := caller{local: fromThisMachine(r), secure: r.TLS != nil}
+		if cookie, err := r.Cookie(sessionCookie); err == nil {
+			who.session = cookie.Value
+		}
+		ctx := context.WithValue(r.Context(), callerKey{}, who)
+		r = r.WithContext(ctx)
+
+		if who.local || isOpenPath(r.URL.Path) {
 			next.ServeHTTP(w, r)
 
 			return
 		}
-		enforced, err := keys.Enforced(r.Context())
+		enforced, err := keys.Enforced(ctx)
 		if err != nil {
 			writeProblem(logger, w, r, err)
 
@@ -110,11 +118,19 @@ func guard(keys KeyRing, logger *slog.Logger, next http.Handler) http.Handler {
 			return
 		}
 
-		valid, err := keys.Authenticate(r.Context(), presentedKey(r))
+		signedIn, err := accounts.Authenticate(ctx, who.session)
 		if err != nil {
 			writeProblem(logger, w, r, err)
 
 			return
+		}
+		valid := signedIn
+		if !valid {
+			if valid, err = keys.Authenticate(ctx, presentedKey(r)); err != nil {
+				writeProblem(logger, w, r, err)
+
+				return
+			}
 		}
 		if !valid {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="sorraa"`)
@@ -124,6 +140,17 @@ func guard(keys KeyRing, logger *slog.Logger, next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// isOpenPath tells the calls that need neither a session nor a key: the
+// health check and the ones that sign in.
+func isOpenPath(path string) bool {
+	switch strings.TrimPrefix(path, BasePath) {
+	case "/health", "/auth/status", "/auth/setup", "/auth/login", "/auth/logout":
+		return true
+	}
+
+	return false
 }
 
 // presentedKey is the key a call carries: a bearer token or X-Api-Key.

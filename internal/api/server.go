@@ -33,7 +33,10 @@ type Library interface {
 	SetUnitMonitored(ctx context.Context, mediaID, unitID int64, monitored bool) (core.Media, error)
 	SetVersionQualityProfile(ctx context.Context, mediaID, versionID, profileID int64) (core.Media, error)
 	SetVersionRootFolder(ctx context.Context, mediaID, versionID, rootFolderID int64) (core.Media, error)
-	ListMedia(ctx context.Context, kind core.MediaKind, afterID int64, limit int) (app.MediaPage, error)
+	AddAlias(ctx context.Context, mediaID int64, title string) (core.Media, error)
+	RemoveAlias(ctx context.Context, mediaID int64, title string) (core.Media, error)
+	SetEpisodeOrder(ctx context.Context, mediaID int64, groupID string) (core.Media, error)
+	ListMedia(ctx context.Context, kind core.MediaKind, search string, afterID int64, limit int) (app.MediaPage, error)
 }
 
 // Refresher is the port to the metadata refresh use case.
@@ -65,6 +68,7 @@ type Services struct {
 	Grabs           Grabs
 	Blocklist       Blocklist
 	Importer        Importer
+	Metadata        MetadataConfig
 	FolderImporter  FolderImporter
 	PathMappings    PathMappings
 	RemoteShares    RemoteShares
@@ -75,6 +79,7 @@ type Services struct {
 	HubLinks        HubLinks
 	Removal         Removal
 	APIKeys         KeyRing
+	Accounts        SignIn
 }
 
 type server struct {
@@ -100,7 +105,7 @@ func NewHandler(services Services, version string, logger *slog.Logger) http.Han
 		apigen.StrictHTTPServerOptions{RequestErrorHandlerFunc: onBadRequest, ResponseErrorHandlerFunc: onError},
 	)
 
-	return guard(services.APIKeys, logger, apigen.HandlerWithOptions(strict, apigen.StdHTTPServerOptions{
+	return guard(services.APIKeys, services.Accounts, logger, apigen.HandlerWithOptions(strict, apigen.StdHTTPServerOptions{
 		BaseURL:          BasePath,
 		ErrorHandlerFunc: onBadRequest,
 	}))
@@ -249,6 +254,41 @@ func (s *server) SetVersionRootFolder(
 	return apigen.SetVersionRootFolder200JSONResponse(toMedia(media)), nil
 }
 
+func (s *server) AddMediaAlias(ctx context.Context, request apigen.AddMediaAliasRequestObject) (apigen.AddMediaAliasResponseObject, error) {
+	if request.Body == nil {
+		return nil, fmt.Errorf("%w: no title", core.ErrInvalid)
+	}
+	media, err := s.Library.AddAlias(ctx, request.MediaId, request.Body.Title)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.AddMediaAlias200JSONResponse(toMedia(media)), nil
+}
+
+func (s *server) RemoveMediaAlias(
+	ctx context.Context, request apigen.RemoveMediaAliasRequestObject,
+) (apigen.RemoveMediaAliasResponseObject, error) {
+	media, err := s.Library.RemoveAlias(ctx, request.MediaId, request.Params.Title)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.RemoveMediaAlias200JSONResponse(toMedia(media)), nil
+}
+
+func (s *server) SetEpisodeOrder(ctx context.Context, request apigen.SetEpisodeOrderRequestObject) (apigen.SetEpisodeOrderResponseObject, error) {
+	if request.Body == nil {
+		return nil, fmt.Errorf("%w: no episode group", core.ErrInvalid)
+	}
+	media, err := s.Library.SetEpisodeOrder(ctx, request.MediaId, request.Body.GroupId)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.SetEpisodeOrder200JSONResponse(toMedia(media)), nil
+}
+
 func (s *server) ResetVersionQualityProfile(
 	ctx context.Context, request apigen.ResetVersionQualityProfileRequestObject,
 ) (apigen.ResetVersionQualityProfileResponseObject, error) {
@@ -281,7 +321,12 @@ func (s *server) ListMedia(ctx context.Context, request apigen.ListMediaRequestO
 		}
 	}
 
-	page, err := s.Library.ListMedia(ctx, kind, afterID, limit)
+	var search string
+	if request.Params.Q != nil {
+		search = *request.Params.Q
+	}
+
+	page, err := s.Library.ListMedia(ctx, kind, search, afterID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -368,6 +413,19 @@ func toMedia(media core.Media) apigen.Media {
 	}
 	if media.Year != 0 {
 		out.Year = &media.Year
+	}
+	if len(media.Aliases) > 0 {
+		out.Aliases = &media.Aliases
+	}
+	if len(media.EpisodeGroups) > 0 {
+		groups := make([]apigen.EpisodeGroup, 0, len(media.EpisodeGroups))
+		for _, group := range media.EpisodeGroups {
+			groups = append(groups, apigen.EpisodeGroup{Id: group.ID, Name: group.Name})
+		}
+		out.EpisodeGroups = &groups
+	}
+	if media.EpisodeGroupID != "" {
+		out.EpisodeGroupId = &media.EpisodeGroupID
 	}
 	for _, unit := range media.Units {
 		out.Units = append(out.Units, toUnit(unit))

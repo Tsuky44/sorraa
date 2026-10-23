@@ -1,7 +1,7 @@
 -- name: InsertMedia :one
 INSERT INTO media (kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at,
-                   original_language)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   original_language, alternative_titles)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id;
 
 -- name: InsertUnit :one
@@ -15,21 +15,16 @@ VALUES (?, ?, ?)
 RETURNING id;
 
 -- name: GetMedia :one
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles
 FROM media
 WHERE id = ?;
 
 -- name: ListMedia :many
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles
 FROM media
-WHERE id > sqlc.arg(after_id)
-ORDER BY id
-LIMIT sqlc.arg(page_size);
-
--- name: ListMediaByKind :many
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language
-FROM media
-WHERE kind = sqlc.arg(kind) AND id > sqlc.arg(after_id)
+WHERE (sqlc.arg(kind) = '' OR kind = sqlc.arg(kind))
+  AND (sqlc.arg(search) = '' OR instr(lower(title), sqlc.arg(search)) > 0 OR instr(lower(original_title), sqlc.arg(search)) > 0)
+  AND id > sqlc.arg(after_id)
 ORDER BY id
 LIMIT sqlc.arg(page_size);
 
@@ -57,7 +52,8 @@ WHERE id = ? AND media_id = ?;
 
 -- name: UpdateMediaDetails :execrows
 UPDATE media
-SET title = ?, original_title = ?, year = ?, overview = ?, poster_path = ?, refreshed_at = ?, original_language = ?
+SET title = ?, original_title = ?, year = ?, overview = ?, poster_path = ?, refreshed_at = ?, original_language = ?,
+    alternative_titles = ?
 WHERE id = ?;
 
 -- name: UpdateUnitDetails :execrows
@@ -88,7 +84,7 @@ SET root_folder_id = ?
 WHERE id = ? AND media_id = ?;
 
 -- name: ListMediaTitles :many
-SELECT id, kind, title, original_title, year
+SELECT id, kind, title, original_title, alternative_titles, year
 FROM media
 ORDER BY id
 LIMIT sqlc.arg(page_size);
@@ -111,3 +107,55 @@ LIMIT sqlc.arg(page_size);
 SELECT id
 FROM media
 WHERE kind = ? AND tmdb_id = ?;
+
+-- name: ListAllMediaAliases :many
+SELECT media_id, title
+FROM media_aliases
+ORDER BY media_id, title;
+
+-- name: ListMediaAliases :many
+SELECT title
+FROM media_aliases
+WHERE media_id = ?
+ORDER BY title;
+
+-- name: InsertMediaAlias :exec
+INSERT OR IGNORE INTO media_aliases (media_id, title) VALUES (?, ?);
+
+-- name: DeleteMediaAlias :execrows
+DELETE FROM media_aliases WHERE media_id = ? AND title = ?;
+
+-- name: DeleteEpisodeGroups :exec
+DELETE FROM episode_groups WHERE media_id = ?;
+
+-- name: InsertEpisodeGroup :exec
+INSERT INTO episode_groups (media_id, group_id, name) VALUES (?, ?, ?);
+
+-- name: InsertEpisodeGroupEntry :exec
+INSERT OR IGNORE INTO episode_group_entries (media_id, group_id, group_season, group_episode, season, episode)
+VALUES (?, ?, ?, ?, ?, ?);
+
+-- name: ListEpisodeGroups :many
+SELECT group_id, name FROM episode_groups WHERE media_id = ? ORDER BY name, group_id;
+
+-- name: ListEpisodeGroupEntries :many
+SELECT group_id, group_season, group_episode, season, episode
+FROM episode_group_entries
+WHERE media_id = ?
+ORDER BY group_id, group_season, group_episode;
+
+-- name: GetEpisodeOrder :one
+SELECT group_id FROM media_episode_order WHERE media_id = ?;
+
+-- name: SetEpisodeOrder :exec
+INSERT INTO media_episode_order (media_id, group_id) VALUES (?, ?)
+ON CONFLICT (media_id) DO UPDATE SET group_id = excluded.group_id;
+
+-- name: ClearEpisodeOrder :exec
+DELETE FROM media_episode_order WHERE media_id = ?;
+
+-- name: HasEpisodeGroup :one
+SELECT count(*) FROM episode_groups WHERE media_id = ? AND group_id = ?;
+
+-- name: GetMediaTitleKind :one
+SELECT kind FROM media WHERE id = ?;

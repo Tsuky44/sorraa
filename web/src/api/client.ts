@@ -27,6 +27,7 @@ export type Grab = components['schemas']['Grab']
 export type ImportMonitoring = components['schemas']['ImportMonitoring']
 export type ImportResult = components['schemas']['ImportResult']
 export type ImportSettings = components['schemas']['ImportSettings']
+export type MetadataSettings = components['schemas']['MetadataSettings']
 export type NamingExamples = components['schemas']['NamingExamples']
 export type NamingTemplates = components['schemas']['NamingTemplates']
 export type NamingToken = components['schemas']['NamingToken']
@@ -53,9 +54,20 @@ export type RootFolder = components['schemas']['RootFolder']
 export type Title = components['schemas']['Title']
 export type Unit = components['schemas']['Unit']
 export type Version = components['schemas']['Version']
+export type AuthStatus = components['schemas']['AuthStatus']
 
 /** The typed client of the sorraa API; its types come from the contract. */
 export const api = createClient<paths>({ baseUrl: '/api/v1' })
+
+/** Told when the server refuses a call for want of a session, so the sign-in state is asked for again. */
+export const UNAUTHORIZED_EVENT = 'sorraa:unauthorized'
+
+api.use({
+  onResponse({ response }) {
+    // Signing in itself answers 401 to a wrong password: that is not a lost session.
+    if (response.status === 401 && !response.url.includes('/auth/')) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
+  },
+})
 
 /** A failed API call, carrying the problem document the server answered. */
 export class ApiError extends Error {
@@ -75,8 +87,8 @@ export async function getHealth(): Promise<Health> {
   return data
 }
 
-/** One page of the library, of one kind when given, after cursor when given. */
-export async function listMedia(page: { kind?: MediaKind; cursor?: string }): Promise<MediaPage> {
+/** One page of the library, of one kind and with titles containing q when given, after cursor when given. */
+export async function listMedia(page: { kind?: MediaKind; q?: string; cursor?: string }): Promise<MediaPage> {
   const { data, error } = await api.GET('/media', { params: { query: page } })
   if (error) throw new ApiError(error)
 
@@ -96,6 +108,14 @@ export async function refreshMedia(mediaId: number): Promise<MediaRefresh> {
   if (error) throw new ApiError(error)
 
   return data
+}
+
+/** Takes a media out of the library; with `deleteFiles`, its files go to the trash of their root folder. */
+export async function removeMedia(removal: { mediaId: number; deleteFiles: boolean }): Promise<void> {
+  const { error } = await api.DELETE('/media/{mediaId}', {
+    params: { path: { mediaId: removal.mediaId }, query: { deleteFiles: removal.deleteFiles } },
+  })
+  if (error) throw new ApiError(error)
 }
 
 /** Monitors a media or not; its units keep their own monitoring. */
@@ -524,6 +544,21 @@ export async function setImportSettings(settings: components['schemas']['ImportS
   return data
 }
 
+export async function getMetadataSettings(): Promise<MetadataSettings> {
+  const { data, error } = await api.GET('/settings/metadata')
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Changes the language of titles; every title of the library is queued for a refresh. */
+export async function setMetadataSettings(settings: MetadataSettings): Promise<MetadataSettings> {
+  const { data, error } = await api.PUT('/settings/metadata', { body: settings })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
 /** What naming templates give on a film and on episodes; nothing is saved. */
 export async function previewNaming(naming: NamingTemplates): Promise<NamingExamples> {
   const { data, error } = await api.POST('/naming-previews', { body: naming })
@@ -571,4 +606,28 @@ export async function getCalendar(span: { from: string; to: string }): Promise<C
   if (error) throw new ApiError(error)
 
   return data
+}
+
+/** Whether this browser has to sign in, whether there is an account, and whether it is signed in. */
+export async function getAuthStatus(): Promise<AuthStatus> {
+  const { data, error } = await api.GET('/auth/status')
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Makes the first account and signs it in. */
+export async function setupAccount(credentials: { username: string; password: string }): Promise<void> {
+  const { error } = await api.POST('/auth/setup', { body: credentials })
+  if (error) throw new ApiError(error)
+}
+
+export async function login(credentials: { username: string; password: string }): Promise<void> {
+  const { error } = await api.POST('/auth/login', { body: credentials })
+  if (error) throw new ApiError(error)
+}
+
+export async function logout(): Promise<void> {
+  const { error } = await api.POST('/auth/logout')
+  if (error) throw new ApiError(error)
 }

@@ -145,7 +145,7 @@ func TestCreateMediaRefusesADuplicateAndKeepsNothingOfIt(t *testing.T) {
 		t.Fatalf("CreateMedia() error = %v, want %v", err, core.ErrMediaExists)
 	}
 
-	all, err := s.ListMedia(ctx, "", 0, 10)
+	all, err := s.ListMedia(ctx, "", "", 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func TestListMediaPagesById(t *testing.T) {
 		}
 	}
 
-	page, err := s.ListMedia(ctx, "", 1, 1)
+	page, err := s.ListMedia(ctx, "", "", 1, 1)
 	if err != nil {
 		t.Fatalf("ListMedia() error = %v", err)
 	}
@@ -192,7 +192,7 @@ func TestListMediaKeepsOneKind(t *testing.T) {
 		}
 	}
 
-	films, err := s.ListMedia(ctx, core.MediaKindMovie, 1, 10)
+	films, err := s.ListMedia(ctx, core.MediaKindMovie, "", 1, 10)
 	if err != nil {
 		t.Fatalf("ListMedia() error = %v", err)
 	}
@@ -200,12 +200,42 @@ func TestListMediaKeepsOneKind(t *testing.T) {
 		t.Errorf("ListMedia(movies after 1) = %+v, want the second film only", films)
 	}
 
-	shows, err := s.ListMedia(ctx, core.MediaKindSeries, 0, 10)
+	shows, err := s.ListMedia(ctx, core.MediaKindSeries, "", 0, 10)
 	if err != nil {
 		t.Fatalf("ListMedia() error = %v", err)
 	}
 	if len(shows) != 1 || shows[0].Title != "Breaking Bad" || len(shows[0].Units) != 7 {
 		t.Errorf("ListMedia(series) = %+v, want the series with its units", shows)
+	}
+}
+
+func TestListMediaSearchesTheTitles(t *testing.T) {
+	t.Parallel()
+	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
+	ctx := context.Background()
+	for i, title := range []string{"The Matrix", "Alien", "100% Wolf", "Snake_Eyes"} {
+		if _, err := s.CreateMedia(ctx, movie(t, int64(603+i), title)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for search, want := range map[string]string{
+		"matrix":  "The Matrix",
+		"  ALIEN": "Alien",
+		"%":       "100% Wolf",
+		"_":       "Snake_Eyes",
+	} {
+		found, err := s.ListMedia(ctx, "", search, 0, 10)
+		if err != nil {
+			t.Fatalf("ListMedia(%q) error = %v", search, err)
+		}
+		if len(found) != 1 || found[0].Title != want {
+			t.Errorf("ListMedia(%q) = %+v, want %q only", search, found, want)
+		}
+	}
+
+	if found, err := s.ListMedia(ctx, core.MediaKindSeries, "matrix", 0, 10); err != nil || len(found) != 0 {
+		t.Errorf("ListMedia(series, matrix) = %+v, %v, want nothing", found, err)
 	}
 }
 
@@ -288,7 +318,7 @@ func TestOpenTwiceKeepsDataAndAppliesMigrationsOnce(t *testing.T) {
 	}
 
 	second := open(t, path)
-	all, err := second.ListMedia(ctx, "", 0, 10)
+	all, err := second.ListMedia(ctx, "", "", 0, 10)
 	if err != nil {
 		t.Fatalf("ListMedia() error = %v", err)
 	}
