@@ -174,10 +174,29 @@ func toDecision(decision core.Decision) apigen.Decision {
 			Quality: optional(string(rejection.Quality)),
 			Cutoff:  optional(string(rejection.Cutoff)),
 		}
-		if rejection.Reason == core.RejectFormatScoreTooLow {
+		switch rejection.Reason {
+		case core.RejectFormatScoreTooLow, core.RejectPackNotEnoughUpgrades:
 			reason.Score, reason.Minimum = &rejection.Score, &rejection.Minimum
+		case core.RejectSizeTooSmall, core.RejectSizeTooLarge, core.RejectUndersizedForQuality, core.RejectSeedersTooLow:
+			reason.Actual, reason.Limit = &rejection.Actual, &rejection.Limit
+		case core.RejectUpgradePaused:
+			pause := apigen.UpgradePauseReason(rejection.Pause)
+			reason.Until, reason.Pause = &rejection.Until, &pause
 		}
 		out.Rejections = append(out.Rejections, reason)
+	}
+
+	if len(decision.Episodes) > 0 {
+		episodes := make([]apigen.EpisodeVerdict, 0, len(decision.Episodes))
+		for _, verdict := range decision.Episodes {
+			entry := apigen.EpisodeVerdict{Episode: verdict.Episode, Change: apigen.EpisodeVerdictChange(verdict.Change), HeldQuality: string(verdict.Held)}
+			if verdict.Reason != "" {
+				reason := apigen.RejectionReason(verdict.Reason)
+				entry.Reason = &reason
+			}
+			episodes = append(episodes, entry)
+		}
+		out.Episodes = &episodes
 	}
 
 	return out

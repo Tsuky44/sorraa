@@ -151,7 +151,7 @@ func TestTitle(t *testing.T) {
 				Kind:          core.MediaKindMovie,
 				TMDBID:        603,
 				Title:         "The Matrix",
-				OriginalTitle: "The Matrix", OriginalLanguage: "en",
+				OriginalTitle: "The Matrix", OriginalLanguage: "en", RuntimeMinutes: 136,
 				Overview:    "A hacker learns that the world he lives in is a simulation and joins the people fighting it.",
 				PosterPath:  "/poster603.jpg",
 				ReleaseDate: date(1999, 3, 31),

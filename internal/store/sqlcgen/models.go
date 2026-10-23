@@ -140,6 +140,7 @@ type Media struct {
 	AddedAt          int64
 	RefreshedAt      int64
 	OriginalLanguage string
+	RuntimeMinutes   int64
 }
 
 type MediaFile struct {
@@ -175,6 +176,7 @@ type QualityProfile struct {
 	Languages        string
 	LanguageRequired int64
 	MinFormatScore   int64
+	ReleaseRules     string
 }
 
 type QualityProfileDefault struct {
@@ -244,6 +246,14 @@ type Unit struct {
 	Title         string
 	ReleaseDate   string
 	Monitored     int64
+}
+
+type UpgradePause struct {
+	MediaID   int64
+	UnitID    int64
+	VersionID int64
+	Reason    string
+	PausedAt  int64
 }
 
 type Version struct {

@@ -26,6 +26,7 @@ func (s *Store) CreateMedia(ctx context.Context, media core.Media) (core.Media, 
 			OriginalTitle: media.OriginalTitle,
 
 			OriginalLanguage: media.OriginalLanguage,
+			RuntimeMinutes:   int64(media.RuntimeMinutes),
 			Year:             int64(media.Year),
 			Overview:         media.Overview,
 			PosterPath:       media.PosterPath,
@@ -129,6 +130,7 @@ func (s *Store) UpdateMedia(ctx context.Context, media core.Media) (core.Media, 
 			OriginalTitle: media.OriginalTitle,
 
 			OriginalLanguage: media.OriginalLanguage,
+			RuntimeMinutes:   int64(media.RuntimeMinutes),
 			Year:             int64(media.Year),
 			Overview:         media.Overview,
 			PosterPath:       media.PosterPath,
@@ -415,6 +417,7 @@ func withChildren(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Media) (c
 		OriginalTitle: row.OriginalTitle,
 
 		OriginalLanguage: row.OriginalLanguage,
+		RuntimeMinutes:   int(row.RuntimeMinutes),
 		Year:             int(row.Year),
 		Overview:         row.Overview,
 		PosterPath:       row.PosterPath,

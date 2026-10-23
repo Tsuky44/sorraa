@@ -59,6 +59,8 @@ type GrabStore interface {
 	Grab(ctx context.Context, id int64) (core.Grab, error)
 	// BlockRelease puts a release on the blocklist of its media, once.
 	BlockRelease(ctx context.Context, blocked core.BlockedRelease) error
+	// PauseUpgrade makes a unit rest after an upgrade went wrong.
+	PauseUpgrade(ctx context.Context, pause core.UpgradePause) error
 	// RecordEvent adds an event to the history of its media (EF-41).
 	RecordEvent(ctx context.Context, event core.Event) error
 }
@@ -350,6 +352,7 @@ func (g *Grabs) failed(ctx context.Context, grab core.Grab) error {
 	if err != nil {
 		return fmt.Errorf("block release of grab %d: %w", grab.ID, err)
 	}
+	g.pauseFailedUpgrade(ctx, grab, now)
 	if err := g.queue.EnqueueJob(ctx, JobRetryGrab, strconv.FormatInt(grab.ID, 10), now); err != nil {
 		return fmt.Errorf("queue the retry of grab %d: %w", grab.ID, err)
 	}
@@ -583,4 +586,18 @@ func (g *Grabs) SyncFeeds(ctx context.Context) ([]core.Grab, error) {
 	}
 
 	return taken, nil
+}
+
+// pauseFailedUpgrade makes the unit of a download that failed rest, when
+// the download was an upgrade: another release of the same unit is not
+// looked for at once, a failing swarm or indexer would only be hit again.
+func (g *Grabs) pauseFailedUpgrade(ctx context.Context, grab core.Grab, now time.Time) {
+	media, err := g.media.Media(ctx, grab.MediaID)
+	if err != nil || !media.HoldsUnit(grab.UnitID, grab.VersionID) {
+		return
+	}
+	pause := core.UpgradePause{MediaID: grab.MediaID, UnitID: grab.UnitID, VersionID: grab.VersionID, Reason: core.PauseDownloadFailed, PausedAt: now}
+	if err := g.store.PauseUpgrade(ctx, pause); err != nil {
+		g.logger.WarnContext(ctx, "upgrade pause not recorded", "media_id", grab.MediaID, "unit_id", grab.UnitID, "error", err)
+	}
 }

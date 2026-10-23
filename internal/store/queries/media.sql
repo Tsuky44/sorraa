@@ -1,7 +1,7 @@
 -- name: InsertMedia :one
 INSERT INTO media (kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at,
-                   original_language)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   original_language, runtime_minutes)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id;
 
 -- name: InsertUnit :one
@@ -15,19 +15,19 @@ VALUES (?, ?, ?)
 RETURNING id;
 
 -- name: GetMedia :one
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, runtime_minutes
 FROM media
 WHERE id = ?;
 
 -- name: ListMedia :many
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, runtime_minutes
 FROM media
 WHERE id > sqlc.arg(after_id)
 ORDER BY id
 LIMIT sqlc.arg(page_size);
 
 -- name: ListMediaByKind :many
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, runtime_minutes
 FROM media
 WHERE kind = sqlc.arg(kind) AND id > sqlc.arg(after_id)
 ORDER BY id
@@ -57,7 +57,7 @@ WHERE id = ? AND media_id = ?;
 
 -- name: UpdateMediaDetails :execrows
 UPDATE media
-SET title = ?, original_title = ?, year = ?, overview = ?, poster_path = ?, refreshed_at = ?, original_language = ?
+SET title = ?, original_title = ?, year = ?, overview = ?, poster_path = ?, refreshed_at = ?, original_language = ?, runtime_minutes = ?
 WHERE id = ?;
 
 -- name: UpdateUnitDetails :execrows

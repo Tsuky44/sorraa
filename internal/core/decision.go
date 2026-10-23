@@ -1,6 +1,9 @@
 package core
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
 
 // ReleaseInfo is what is known of a release from its name: the facts the
 // decision is made on.
@@ -34,6 +37,13 @@ type ReleaseInfo struct {
 	Repack bool
 	// Revision is 1 for a first release, more for a proper or a repack.
 	Revision int
+
+	// Size, Seeders and SeedersKnown are what the indexer says of the
+	// release, not its name: Size is in bytes, 0 when unknown, and Seeders
+	// counts for torrents that told it.
+	Size         int64
+	Seeders      int
+	SeedersKnown bool
 }
 
 // Quality names the quality of the release.
@@ -52,6 +62,13 @@ type HeldFile struct {
 	FormatScore int
 }
 
+// HeldEpisode is the file a version holds for one episode of a season, as a
+// season pack is weighed against it.
+type HeldEpisode struct {
+	Episode int
+	File    HeldFile
+}
+
 // Target is what a release is weighed against: the profile of a version,
 // the custom formats it scores, and what the version already holds.
 type Target struct {
@@ -62,6 +79,16 @@ type Target struct {
 	// Held is what the version holds for the unit the release is for, or
 	// nil when it holds nothing.
 	Held *HeldFile
+	// HeldEpisodes lists, for a season pack, the episodes of the season the
+	// version already holds. The pack is weighed against them one by one;
+	// Held is then not looked at.
+	HeldEpisodes []HeldEpisode
+	// Minutes is the length of the content the release holds, in minutes,
+	// or 0 when the metadata do not say: the size rules are then ignored.
+	Minutes int
+	// Pause is the pause the unit is under after an upgrade went wrong, or
+	// nil. It keeps a held unit from being replaced meanwhile.
+	Pause *PauseNotice
 	// OriginalLanguage is the ISO 639-1 code of the language the title was
 	// made in, or empty when unknown: a release or a file that states no
 	// language is taken to be in it.
@@ -137,6 +164,29 @@ const (
 	// RejectBlocklisted: the release failed for this media before and is
 	// on its blocklist.
 	RejectBlocklisted RejectionReason = "blocklisted"
+	// RejectSizeTooSmall: the release is smaller, per minute of content,
+	// than the profile takes for its quality. Rejection.Actual and Limit
+	// say how much, in megabytes per minute.
+	RejectSizeTooSmall RejectionReason = "size_too_small"
+	// RejectSizeTooLarge: the release is larger, per minute of content,
+	// than the profile takes for its quality. Rejection.Actual and Limit
+	// say how much, in megabytes per minute.
+	RejectSizeTooLarge RejectionReason = "size_too_large"
+	// RejectUndersizedForQuality: the release is too small to be of the
+	// quality it announces. Rejection.Actual and Limit say how much, in
+	// megabytes per minute.
+	RejectUndersizedForQuality RejectionReason = "undersized_for_quality"
+	// RejectSeedersTooLow: the torrent has fewer seeders than the profile
+	// asks for. Rejection.Actual and Limit say how many.
+	RejectSeedersTooLow RejectionReason = "seeders_too_low"
+	// RejectPackNotEnoughUpgrades: the season pack improves fewer of the
+	// held episodes than the profile asks for. Rejection.Score is how many
+	// it improves and Minimum how many it has to.
+	RejectPackNotEnoughUpgrades RejectionReason = "pack_not_enough_upgrades"
+	// RejectUpgradePaused: an upgrade of this unit went wrong a short
+	// while ago and it is left alone until Rejection.Until, for
+	// Rejection.Pause.
+	RejectUpgradePaused RejectionReason = "upgrade_paused"
 )
 
 // Rejection is one reason a release is not taken, with the facts behind it.
@@ -150,6 +200,39 @@ type Rejection struct {
 	// profile takes, for RejectFormatScoreTooLow.
 	Score   int
 	Minimum int
+	// Actual and Limit are what was measured and the bound it crossed, for
+	// the size and the seeders reasons.
+	Actual float64
+	Limit  float64
+	// Until and Pause say when a paused upgrade can be tried again and
+	// why it rests, for RejectUpgradePaused.
+	Until time.Time
+	Pause UpgradePauseReason
+}
+
+// EpisodeChange says what a season pack brings for one episode the version
+// holds.
+type EpisodeChange string
+
+// What a season pack does to a held episode.
+const (
+	// EpisodeUpgraded: the pack's episode replaces the held one.
+	EpisodeUpgraded EpisodeChange = "upgraded"
+	// EpisodeUnchanged: the held episode stays; Reason says why.
+	EpisodeUnchanged EpisodeChange = "unchanged"
+	// EpisodeLanguageLost: the pack would lose a wanted language the held
+	// episode has.
+	EpisodeLanguageLost EpisodeChange = "language_lost"
+)
+
+// EpisodeVerdict is the outcome of a season pack for one held episode.
+type EpisodeVerdict struct {
+	Episode int
+	Change  EpisodeChange
+	// Held is the quality of the episode held.
+	Held Quality
+	// Reason is why an unchanged or degraded episode is not replaced.
+	Reason RejectionReason
 }
 
 // Decision is what the engine concludes about one release, with everything
@@ -177,6 +260,9 @@ type Decision struct {
 	// revision.
 	Formats     []FormatMatch
 	FormatScore int
+	// Episodes tells, for a season pack weighed against held episodes,
+	// what it does to each of them, in episode order; empty otherwise.
+	Episodes []EpisodeVerdict
 	// Rejections lists every reason not to take the release; empty when
 	// it is accepted.
 	Rejections []Rejection
@@ -257,8 +343,9 @@ func Decide(target Target, release ReleaseInfo) Decision {
 		held = nil
 	}
 
-	replaces := held != nil
-	if held != nil {
+	// againstHeld says why a release does not replace a held file, if it
+	// does not.
+	againstHeld := func(held HeldFile) (Rejection, bool) {
 		// Of the quality held, a better score replaces the file; at the
 		// same score, a proper or a repack does.
 		revised := quality == held.Quality && (decision.FormatScore > held.FormatScore ||
@@ -266,17 +353,38 @@ func Decide(target Target, release ReleaseInfo) Decision {
 		heldWanted := profile.wantsLanguages(spoken(held.Languages))
 		switch {
 		case !profile.UpgradesAllowed:
-			reject(Rejection{Reason: RejectUpgradesNotAllowed, Quality: held.Quality})
+			return Rejection{Reason: RejectUpgradesNotAllowed, Quality: held.Quality}, true
 		case wanted && !heldWanted:
 			// The language alone is worth the replacement.
 		case !wanted && heldWanted:
-			reject(Rejection{Reason: RejectLanguageNotWanted, Quality: held.Quality})
+			return Rejection{Reason: RejectLanguageNotWanted, Quality: held.Quality}, true
 		case revised:
 		case profile.CutoffMet(held.Quality):
-			reject(Rejection{Reason: RejectCutoffMet, Quality: held.Quality, Cutoff: profile.Cutoff})
+			return Rejection{Reason: RejectCutoffMet, Quality: held.Quality, Cutoff: profile.Cutoff}, true
 		case accepted && profile.rank(quality) >= profile.rank(held.Quality):
-			reject(Rejection{Reason: RejectNotAnUpgrade, Quality: held.Quality})
+			return Rejection{Reason: RejectNotAnUpgrade, Quality: held.Quality}, true
 		}
+
+		return Rejection{}, false
+	}
+
+	for _, rejection := range profile.Rules.sizeRejections(release, quality, target.Minutes) {
+		reject(rejection)
+	}
+
+	replaces := held != nil
+	pack := held == nil && isSeasonPack(release) && len(target.HeldEpisodes) > 0
+	switch {
+	case held != nil:
+		if rejection, rejected := againstHeld(*held); rejected {
+			reject(rejection)
+		}
+	case pack:
+		replaces = true
+		decision.Episodes, decision.Rejections = weighPack(target, profile, againstHeld, decision.Rejections)
+	}
+	if replaces && target.Pause != nil {
+		reject(Rejection{Reason: RejectUpgradePaused, Until: target.Pause.Until, Pause: target.Pause.Reason})
 	}
 
 	decision.Accepted = len(decision.Rejections) == 0

@@ -155,6 +155,7 @@ type searchResponse struct {
 }
 
 type movieResponse struct {
+	Runtime       int    `json:"runtime"`
 	ID            int64  `json:"id"`
 	Title         string `json:"title"`
 	OriginalTitle string `json:"original_title"`
@@ -177,6 +178,7 @@ func (c *Client) movie(ctx context.Context, tmdbID int64) (core.TitleMetadata, e
 		OriginalTitle: body.OriginalTitle,
 
 		OriginalLanguage: body.Language,
+		RuntimeMinutes:   body.Runtime,
 		Overview:         body.Overview,
 		PosterPath:       body.PosterPath,
 		ReleaseDate:      parseDate(body.ReleaseDate),
@@ -184,6 +186,10 @@ func (c *Client) movie(ctx context.Context, tmdbID int64) (core.TitleMetadata, e
 }
 
 type seriesResponse struct {
+	EpisodeRunTime []int `json:"episode_run_time"`
+	LastEpisode    *struct {
+		Runtime int `json:"runtime"`
+	} `json:"last_episode_to_air"`
 	ID           int64  `json:"id"`
 	Name         string `json:"name"`
 	OriginalName string `json:"original_name"`
@@ -223,6 +229,7 @@ func (c *Client) series(ctx context.Context, tmdbID int64) (core.TitleMetadata, 
 		OriginalTitle: body.OriginalName,
 
 		OriginalLanguage: body.Language,
+		RuntimeMinutes:   seriesRuntime(body),
 		Overview:         body.Overview,
 		PosterPath:       body.PosterPath,
 		ReleaseDate:      parseDate(body.FirstAirDate),
@@ -383,4 +390,19 @@ func (c *Client) get(ctx context.Context, into any, query url.Values, path ...st
 	}
 
 	return nil
+}
+
+// seriesRuntime returns the length of an episode of a series: the one the
+// series states, else the one of its latest episode, else 0.
+func seriesRuntime(body seriesResponse) int {
+	for _, minutes := range body.EpisodeRunTime {
+		if minutes > 0 {
+			return minutes
+		}
+	}
+	if body.LastEpisode != nil {
+		return max(body.LastEpisode.Runtime, 0)
+	}
+
+	return 0
 }

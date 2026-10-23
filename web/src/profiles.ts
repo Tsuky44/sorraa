@@ -41,3 +41,47 @@ export function editorRows(accepted: Accepted, reference: readonly string[]): Ed
 export function cutoffOf(accepted: Accepted, cutoff: string): string {
   return accepted.includes(cutoff) ? cutoff : (accepted[0] ?? '')
 }
+
+/** A size limit of a quality, per minute of content, in megabytes. 0 is no limit. */
+export interface SizeLimitValue {
+  quality: string
+  minPerMinute: number
+  maxPerMinute: number
+}
+
+/** A size limit as typed in the editor: empty means no limit. */
+export interface LimitRow {
+  min: string
+  max: string
+}
+
+/** The limits of a profile as typed rows, by quality. */
+export function limitRows(limits: readonly SizeLimitValue[]): Record<string, LimitRow> {
+  const text = (value: number) => (value > 0 ? String(value) : '')
+
+  return Object.fromEntries(limits.map(limit => [limit.quality, { min: text(limit.minPerMinute), max: text(limit.maxPerMinute) }]))
+}
+
+/** A typed non-negative number, or 0 for what is empty or not one. */
+function positive(text: string | undefined): number {
+  const value = Number((text ?? '').replace(',', '.'))
+
+  return Number.isFinite(value) && value > 0 ? value : 0
+}
+
+/** The limits to save: those of accepted qualities that set a bound, in the order of the qualities. */
+export function limitsFromRows(rows: Readonly<Record<string, LimitRow>>, accepted: Accepted): SizeLimitValue[] {
+  return accepted.flatMap(quality => {
+    const minPerMinute = positive(rows[quality]?.min)
+    const maxPerMinute = positive(rows[quality]?.max)
+
+    return minPerMinute === 0 && maxPerMinute === 0 ? [] : [{ quality, minPerMinute, maxPerMinute }]
+  })
+}
+
+/** A typed whole number clamped to [min, max]; the fallback for what is not one. */
+export function wholeNumber(text: string, min: number, max: number, fallback: number): number {
+  const value = Number(text)
+
+  return text.trim() !== '' && Number.isInteger(value) ? Math.min(Math.max(value, min), max) : fallback
+}

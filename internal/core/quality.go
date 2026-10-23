@@ -183,6 +183,9 @@ type QualityProfile struct {
 	// MinFormatScore is the least the custom formats of a release must
 	// add up to for it to be taken.
 	MinFormatScore int
+	// Rules are the rules about the size and the health of releases, and
+	// about how an upgrade is handled.
+	Rules ReleaseRules
 	// DefaultFor lists, sorted, the kinds of media that use this profile
 	// when they are given none.
 	DefaultFor []MediaKind
@@ -292,6 +295,7 @@ func NewQualityProfile(name string, qualities []Quality, cutoff Quality, upgrade
 		UpgradesAllowed: upgradesAllowed,
 		Languages:       []string{},
 		FormatScores:    map[int64]int{},
+		Rules:           DefaultReleaseRules(),
 		DefaultFor:      kinds,
 	}, nil
 }

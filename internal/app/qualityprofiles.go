@@ -37,7 +37,10 @@ type QualityProfileDraft struct {
 	FormatScores map[int64]int
 	// MinFormatScore is the least the formats of a release must add up to.
 	MinFormatScore int
-	DefaultFor     []core.MediaKind
+	// Rules are the rules about the size and the health of releases and
+	// about upgrades; nil for the defaults.
+	Rules      *core.ReleaseRules
+	DefaultFor []core.MediaKind
 }
 
 // profile checks a draft and builds the profile it describes.
@@ -51,7 +54,14 @@ func (d QualityProfileDraft) profile() (core.QualityProfile, error) {
 		return core.QualityProfile{}, err
 	}
 
-	return profile.WithFormatScores(d.FormatScores, d.MinFormatScore)
+	if profile, err = profile.WithFormatScores(d.FormatScores, d.MinFormatScore); err != nil {
+		return core.QualityProfile{}, err
+	}
+	if d.Rules == nil {
+		return profile, nil
+	}
+
+	return profile.WithRules(*d.Rules)
 }
 
 // QualityProfiles is the use cases around quality profiles (EF-11): one set

@@ -15,7 +15,7 @@ import {
 } from '../api/client'
 import { plural, t } from '../i18n'
 import { LANGUAGES, languageName } from '../languages'
-import { cutoffOf, editorRows, moveQuality, toggleQuality } from '../profiles'
+import { cutoffOf, editorRows, limitRows, limitsFromRows, moveQuality, toggleQuality, wholeNumber } from '../profiles'
 import { problemText } from './problem'
 
 /** The query key of the quality profiles, shared by every screen that lists them. */
@@ -177,6 +177,15 @@ function ProfileEditor({
   )
   const [minScore, setMinScore] = useState(String(profile?.minFormatScore ?? 0))
   const minScoreId = useId()
+  const seedersId = useId()
+  const packId = useId()
+  const pauseId = useId()
+  const rules = profile?.rules
+  const [limits, setLimits] = useState(limitRows(rules?.sizeLimits ?? []))
+  const [minSeeders, setMinSeeders] = useState(String(rules?.minSeeders ?? 0))
+  const [rejectUndersized, setRejectUndersized] = useState(rules?.rejectUndersized ?? false)
+  const [packEpisodes, setPackEpisodes] = useState(String(rules?.packUpgradeMinEpisodes ?? 2))
+  const [pauseHours, setPauseHours] = useState(String(rules?.upgradePauseHours ?? 24))
   const formats = useQuery({ queryKey: CUSTOM_FORMATS, queryFn: listCustomFormats })
   const nameId = useId()
   const cutoffId = useId()
@@ -215,6 +224,13 @@ function ProfileEditor({
         return (scores[format.id] ?? '').trim() === '' || !Number.isInteger(score) ? [] : [{ formatId: format.id, score }]
       }),
       minFormatScore: Number.isInteger(Number(minScore)) ? Number(minScore) : 0,
+      rules: {
+        sizeLimits: limitsFromRows(limits, accepted),
+        minSeeders: wholeNumber(minSeeders, 0, 100000, 0),
+        rejectUndersized,
+        packUpgradeMinEpisodes: wholeNumber(packEpisodes, 1, 500, 2),
+        upgradePauseHours: wholeNumber(pauseHours, 0, 2160, 24),
+      },
       defaultFor: profile?.defaultFor ?? [],
     })
   }
@@ -361,6 +377,63 @@ function ProfileEditor({
             value={minScore}
             onChange={event => setMinScore(event.target.value)}
           />
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>{t('settings.profiles.rules')}</legend>
+        <p className="meta">{t('settings.profiles.rules.hint')}</p>
+        {accepted.length > 0 && (
+          <table>
+            <caption className="meta">{t('settings.profiles.rules.size')}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t('settings.profiles.qualities')}</th>
+                <th scope="col">{t('settings.profiles.rules.min')}</th>
+                <th scope="col">{t('settings.profiles.rules.max')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {accepted.map(id => (
+                <tr key={id}>
+                  <th scope="row">{nameOf(id)}</th>
+                  {(['min', 'max'] as const).map(bound => (
+                    <td key={bound}>
+                      <input
+                        type="number"
+                        step="any"
+                        min={0}
+                        max={100000}
+                        placeholder="—"
+                        aria-label={`${nameOf(id)} : ${t(`settings.profiles.rules.${bound}`)}`}
+                        value={limits[id]?.[bound] ?? ''}
+                        onChange={event =>
+                          setLimits({ ...limits, [id]: { min: '', max: '', ...limits[id], [bound]: event.target.value } })
+                        }
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <span className="checks">
+          <label>
+            <input type="checkbox" checked={rejectUndersized} onChange={event => setRejectUndersized(event.target.checked)} />
+            {t('settings.profiles.rules.undersized')}
+          </label>
+        </span>
+        <div className="field">
+          <label htmlFor={seedersId}>{t('settings.profiles.rules.seeders')}</label>
+          <input id={seedersId} type="number" step={1} min={0} max={100000} value={minSeeders} onChange={event => setMinSeeders(event.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor={packId}>{t('settings.profiles.rules.pack')}</label>
+          <input id={packId} type="number" step={1} min={1} max={500} value={packEpisodes} onChange={event => setPackEpisodes(event.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor={pauseId}>{t('settings.profiles.rules.pause')}</label>
+          <input id={pauseId} type="number" step={1} min={0} max={2160} value={pauseHours} onChange={event => setPauseHours(event.target.value)} />
         </div>
       </fieldset>
       <p className="meta">

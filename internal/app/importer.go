@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -44,6 +45,8 @@ type LibraryFiles interface {
 	PlaceFromRemote(
 		ctx context.Context, remote core.RemoteFS, mode core.ImportMode, source string, size int64, root, relative string,
 	) (core.FileOperationKind, error)
+	// Restore brings back from the trash a file that was trashed.
+	Restore(ctx context.Context, root, trashed, relative string) error
 }
 
 // ImportStore is the port to what an import reads and writes.
@@ -56,6 +59,8 @@ type ImportStore interface {
 	// MediaFilesAt counts the units whose file is at a path of a root
 	// folder.
 	MediaFilesAt(ctx context.Context, rootFolderID int64, path string) (int, error)
+	// PauseUpgrade makes a unit rest after an upgrade went wrong.
+	PauseUpgrade(ctx context.Context, pause core.UpgradePause) error
 	// RecordEvent adds an event to the history of its media (EF-41).
 	RecordEvent(ctx context.Context, event core.Event) error
 }
@@ -94,6 +99,11 @@ type ImportedFile struct {
 	Replaced string
 	// Quality is the quality of the file.
 	Quality core.Quality
+	// Upgraded tells a file that replaced what the version held; Marginal,
+	// one that replaced files of the very same quality: the upgrade gained
+	// next to nothing.
+	Upgraded bool
+	Marginal bool
 }
 
 // ImportResult is the outcome of an import.
@@ -298,6 +308,7 @@ func (i *Importer) Import(ctx context.Context, grabID int64) (ImportResult, erro
 		grab.Status, grab.Message = core.GrabImportFailed, reason
 		i.logger.WarnContext(ctx, "import failed", "grab_id", grab.ID, "release", grab.ReleaseName, "reason", reason)
 		i.record(ctx, grab.Event(core.EventImportFailed, reason, grab.UpdatedAt))
+		i.pauseFailedUpgrade(ctx, grab)
 	} else {
 		grab.Status, grab.Message = core.GrabImported, ""
 		i.logger.InfoContext(ctx, "download imported", "grab_id", grab.ID, "release", grab.ReleaseName, "files", len(result.Imported))
@@ -314,6 +325,7 @@ func (i *Importer) Import(ctx context.Context, grabID int64) (ImportResult, erro
 		}
 		i.record(ctx, event)
 	}
+	i.pauseMarginalUpgrade(ctx, grab, result)
 	if updateErr := i.store.UpdateGrabState(context.WithoutCancel(ctx), grab); updateErr != nil {
 		return ImportResult{}, errors.Join(err, fmt.Errorf("import grab %d: %w", grabID, updateErr))
 	}
@@ -412,6 +424,9 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 
 	for _, match := range matches {
 		imported, err := i.place(ctx, remote, grab, media, version, root, settings, target, release, match)
+		if errors.Is(err, errNotVerified) {
+			return result, err.Error(), nil
+		}
 		if err != nil {
 			return result, "", err
 		}
@@ -498,6 +513,9 @@ func (i *Importer) place(
 			replaced = append(replaced, held.Path)
 		}
 	}
+	// madeRoom is where the file that stood under the name of the new one
+	// went, to bring it back should the new one not hold.
+	var madeRoom string
 	// A lesser file under the very name of the new one makes room first.
 	if slices.Contains(replaced, destination) && match.File.Size != heldSize(media, match.Units, version.ID) {
 		trashed, err := i.files.Trash(ctx, root.Path, destination)
@@ -505,6 +523,7 @@ func (i *Importer) place(
 			return ImportedFile{}, err
 		}
 		imported.Replaced = trashed
+		madeRoom = trashed
 	}
 
 	var (
@@ -516,12 +535,27 @@ func (i *Importer) place(
 	} else {
 		kind, err = i.files.Place(ctx, settings.Mode, match.File.Source, root.Path, destination)
 	}
+	if err == nil {
+		err = i.verify(root.Path, destination, match.File.Size)
+	}
 	if err != nil {
+		i.putBack(ctx, root, destination, madeRoom)
+
 		return ImportedFile{}, err
 	}
 	imported.Kind = kind
 
 	score := core.Decide(target, info).FormatScore
+	imported.Marginal = true
+	for _, unit := range match.Units {
+		if held, found := media.FileOf(unit.ID, version.ID); found {
+			imported.Upgraded = true
+			if held.Quality != info.Quality() {
+				imported.Marginal = false
+			}
+		}
+	}
+	imported.Marginal = imported.Marginal && imported.Upgraded
 	for _, unit := range match.Units {
 		_, err := i.store.SaveMediaFile(ctx, core.MediaFile{
 			MediaID: media.ID, UnitID: unit.ID, VersionID: version.ID, RootFolderID: root.ID, Path: destination, Size: match.File.Size,
@@ -587,4 +621,81 @@ func (i *Importer) list(ctx context.Context, remote core.RemoteFS, shareID int64
 	}
 
 	return i.files.List(folder)
+}
+
+// errNotVerified: the file placed in the library is not the one that was
+// meant to be. It is an outcome of the import, not a breakage.
+var errNotVerified = errors.New("the file placed in the library is not the downloaded one")
+
+// verify checks that the file placed at the relative path of a root folder
+// is there and as big as the file it comes from, before anything it
+// replaces is let go.
+func (i *Importer) verify(root, relative string, size int64) error {
+	placed, err := i.files.List(filepath.Join(root, filepath.FromSlash(relative)))
+	if err != nil || len(placed) != 1 || placed[0].Size != size {
+		return fmt.Errorf("%w: %s is missing or not whole", errNotVerified, relative)
+	}
+
+	return nil
+}
+
+// putBack undoes a placement that did not hold: the file it left at the
+// destination goes to the trash and the file it displaced, if any, comes
+// back, so that the library is as it was.
+func (i *Importer) putBack(ctx context.Context, root core.RootFolder, destination, displaced string) {
+	ctx = context.WithoutCancel(ctx)
+	if displaced == "" {
+		return
+	}
+	if _, err := i.files.Trash(ctx, root.Path, destination); err != nil {
+		i.logger.WarnContext(ctx, "the file that did not hold was not removed", "path", destination, "error", err)
+	}
+	if err := i.files.Restore(ctx, root.Path, displaced, destination); err != nil {
+		i.logger.ErrorContext(ctx, "the replaced file was not brought back", "trashed", displaced, "path", destination, "error", err)
+	}
+}
+
+// pauseFailedUpgrade makes the unit of an import that failed rest, when it
+// was an upgrade: trying again at once would fail the same way.
+func (i *Importer) pauseFailedUpgrade(ctx context.Context, grab core.Grab) {
+	media, err := i.media.Media(ctx, grab.MediaID)
+	if err != nil || !media.HoldsUnit(grab.UnitID, grab.VersionID) {
+		return
+	}
+	i.pause(ctx, core.UpgradePause{
+		MediaID: grab.MediaID, UnitID: grab.UnitID, VersionID: grab.VersionID, Reason: core.PauseImportFailed, PausedAt: i.now(),
+	})
+}
+
+// pauseMarginalUpgrade makes the units that were upgraded for next to
+// nothing rest, and the season too when a whole pack was.
+func (i *Importer) pauseMarginalUpgrade(ctx context.Context, grab core.Grab, result ImportResult) {
+	replaced, marginal := 0, 0
+	for _, imported := range result.Imported {
+		if !imported.Upgraded {
+			continue
+		}
+		replaced++
+		if !imported.Marginal {
+			continue
+		}
+		marginal++
+		for _, unit := range imported.Units {
+			i.pause(ctx, core.UpgradePause{
+				MediaID: grab.MediaID, UnitID: unit.ID, VersionID: grab.VersionID, Reason: core.PauseMarginalGain, PausedAt: i.now(),
+			})
+		}
+	}
+	if replaced > 0 && replaced == marginal && grab.UnitID != 0 {
+		i.pause(ctx, core.UpgradePause{
+			MediaID: grab.MediaID, UnitID: grab.UnitID, VersionID: grab.VersionID, Reason: core.PauseMarginalGain, PausedAt: i.now(),
+		})
+	}
+}
+
+// pause writes a pause; failing to write it never undoes the import.
+func (i *Importer) pause(ctx context.Context, pause core.UpgradePause) {
+	if err := i.store.PauseUpgrade(context.WithoutCancel(ctx), pause); err != nil {
+		i.logger.WarnContext(ctx, "upgrade pause not recorded", "media_id", pause.MediaID, "unit_id", pause.UnitID, "error", err)
+	}
 }
