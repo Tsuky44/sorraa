@@ -232,6 +232,35 @@ func TestALoginAnsweredWithoutContentIsASuccess(t *testing.T) {
 	}
 }
 
+func TestTheSessionCookieIsKeptWhateverItsName(t *testing.T) {
+	t.Parallel()
+
+	// qBittorrent 5 answers 204 and names its cookie after the port; the
+	// calls that follow are refused without it.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/auth/login") {
+			http.SetCookie(w, &http.Cookie{Name: "QBT_SID_8080", Value: "abc123", Path: "/", HttpOnly: true})
+			w.WriteHeader(http.StatusNoContent)
+
+			return
+		}
+		if cookie, err := r.Cookie("QBT_SID_8080"); err != nil || cookie.Value != "abc123" {
+			w.WriteHeader(http.StatusForbidden)
+
+			return
+		}
+		_, _ = w.Write([]byte("v5.1.0"))
+	}))
+	t.Cleanup(srv.Close)
+
+	client := core.DownloadClient{
+		Name: "Qbit", Kind: core.DownloadClientQBittorrent, URL: srv.URL, Username: "admin", Password: "secret",
+	}
+	if version, err := qbittorrent.New(nil).Test(context.Background(), client); err != nil || version != "v5.1.0" {
+		t.Errorf("Test() = %q, %v; want the version", version, err)
+	}
+}
+
 func TestAClientWithoutCredentialsIsNotLoggedInto(t *testing.T) {
 	t.Parallel()
 

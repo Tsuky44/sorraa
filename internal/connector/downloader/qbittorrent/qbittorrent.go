@@ -223,15 +223,15 @@ func (c *Client) login(ctx context.Context, client core.DownloadClient) (string,
 	case resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent:
 		return "", fmt.Errorf("%w: it answered HTTP %d to the login", core.ErrDownloadClientUnreachable, resp.StatusCode)
 	case strings.HasPrefix(string(body), "Fails"):
-		return "", core.ErrDownloadClientUnauthorized
+		return "", fmt.Errorf("%w: it answered that the user name or the password is wrong", core.ErrDownloadClientUnauthorized)
 	}
+	// Version 5 names the cookie after the port ("QBT_SID_8080") and answers
+	// 204 without a body: the session is the cookie with SID in its name.
 	for _, cookie := range resp.Cookies() {
-		if cookie.Name == sessionCookie {
+		if strings.Contains(cookie.Name, sessionCookie) {
 			return cookie.Name + "=" + cookie.Value, nil
 		}
 	}
-	// Newer versions name the cookie after the port; any cookie of a
-	// successful login is the session.
 	if cookies := resp.Cookies(); len(cookies) > 0 && strings.HasPrefix(string(body), "Ok") {
 		return cookies[0].Name + "=" + cookies[0].Value, nil
 	}
@@ -268,6 +268,13 @@ func (c *Client) call(
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusUnauthorized, http.StatusForbidden:
+		if client.Username != "" {
+			// The login went through: a refusal now is the session not being
+			// accepted (a cookie a proxy dropped), not the credentials.
+			return "", fmt.Errorf("%w: it answered HTTP %d after accepting the login, so the session was not kept",
+				core.ErrDownloadClientUnauthorized, resp.StatusCode)
+		}
+
 		return "", core.ErrDownloadClientUnauthorized
 	case http.StatusUnsupportedMediaType:
 		// What qBittorrent answers to a torrent file it cannot read.

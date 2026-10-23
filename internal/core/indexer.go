@@ -133,7 +133,11 @@ func NewIndexer(draft IndexerDraft) (Indexer, error) {
 // "an indexer") and returns it without the trailing slash. The address is
 // never quoted in an error: administrators paste URLs that hold their key.
 func serviceURL(what, raw string) (string, error) {
-	raw = strings.TrimRight(strings.TrimSpace(raw), "/")
+	// What follows a "#" is the route of a web interface, as in the address
+	// copied from a browser ("/#/"): no server ever receives it, and kept it
+	// would swallow the path of the API.
+	raw, _, _ = strings.Cut(strings.TrimSpace(raw), "#")
+	raw = strings.TrimRight(raw, "/")
 	if raw == "" || len(raw) > maxServiceURLLength {
 		return "", fmt.Errorf("%w: %s needs a URL of at most %d characters", ErrInvalid, what, maxServiceURLLength)
 	}
@@ -141,8 +145,8 @@ func serviceURL(what, raw string) (string, error) {
 	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
 		return "", fmt.Errorf("%w: the URL of %s starts with http:// or https:// and names a host", ErrInvalid, what)
 	}
-	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
-		return "", fmt.Errorf("%w: the URL of %s carries no credentials, query or fragment: they have their own fields", ErrInvalid, what)
+	if parsed.User != nil || parsed.RawQuery != "" {
+		return "", fmt.Errorf("%w: the URL of %s carries no credentials or query: they have their own fields", ErrInvalid, what)
 	}
 
 	return raw, nil
