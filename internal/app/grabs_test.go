@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -415,6 +416,53 @@ func TestSearchMediaTakesWhatIsMissing(t *testing.T) {
 	finder.byUnit[other.Units[0].ID] = app.ReleaseSearch{Releases: []app.FoundRelease{found("The.Matrix", packHash, other.Units[0].ID, nil)}}
 	if none, err := grabs.SearchMedia(ctx, other.ID); err != nil || len(none) != 0 {
 		t.Errorf("SearchMedia() without a download client took %+v, %v; want nothing and no error", none, err)
+	}
+}
+
+func TestSearchMediaOfSomeSeasonsLeavesTheOthersAlone(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "sorraa.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	})
+	noon := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
+	aired := noon.AddDate(-1, 0, 0)
+	// More single-episode seasons than one search takes.
+	var seasons []core.SeasonMetadata
+	for number := 1; number <= 15; number++ {
+		seasons = append(seasons, core.SeasonMetadata{Number: number, Title: "Season", Episodes: []core.EpisodeMetadata{{Number: 1, ReleaseDate: aired}}})
+	}
+	media, err := db.CreateMedia(ctx, mustMedia(t, core.TitleMetadata{Kind: core.MediaKindSeries, TMDBID: 456, Title: "The Simpsons", ReleaseDate: aired, Seasons: seasons}, noon))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last core.Unit
+	var all []int64
+	for _, unit := range media.Units {
+		all = append(all, unit.ID)
+		if unit.Kind == core.UnitKindEpisode && unit.SeasonNumber == 15 {
+			last = unit
+		}
+	}
+	if err := db.SetUnitsMonitored(ctx, media.ID, all, true); err != nil {
+		t.Fatal(err)
+	}
+	finder := &fakeFinder{byUnit: map[int64]app.ReleaseSearch{}}
+	clients := &fakeClients{clients: map[int64]core.DownloadClient{1: {ID: 1, Name: "qBit", SeriesCategory: "series"}}}
+	grabs := app.NewGrabs(finder, magnets{}, clients, db, db, storedLibrary{db}, (&clock{at: noon}).now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	if err := grabs.SearchJob(ctx, strconv.FormatInt(media.ID, 10)+":15"); err != nil {
+		t.Fatalf("SearchJob() error = %v", err)
+	}
+	if len(finder.asked) != 1 || finder.asked[0].UnitID != last.ID {
+		t.Errorf("SearchJob(season 15) searched %+v, want only the episode of season 15", finder.asked)
 	}
 }
 
