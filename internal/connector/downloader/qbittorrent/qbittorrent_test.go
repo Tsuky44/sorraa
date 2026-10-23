@@ -261,6 +261,41 @@ func TestTheSessionCookieIsKeptWhateverItsName(t *testing.T) {
 	}
 }
 
+func TestAddReadsTheAnswerOfEveryVersion(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		answer string
+		want   error
+	}{
+		{"Ok. of version 4", "Ok.", nil},
+		{"an empty answer", "", nil},
+		{"a JSON count of version 5.1", `{"success_count":1,"failure_count":0,"pending_count":0,"added_torrent_ids":["abc"]}`, nil},
+		{"a JSON count of a torrent pending", `{"success_count":0,"failure_count":0,"pending_count":1}`, nil},
+		{"Fails.", "Fails.", core.ErrDownloadClientRejected},
+		{"a JSON count of a failure", `{"success_count":0,"failure_count":1,"pending_count":0}`, core.ErrDownloadClientRejected},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasSuffix(r.URL.Path, "/torrents/add") {
+					_, _ = w.Write([]byte(tt.answer))
+				}
+			}))
+			t.Cleanup(srv.Close)
+
+			client := core.DownloadClient{Name: "Qbit", Kind: core.DownloadClientQBittorrent, URL: srv.URL}
+			download := core.Download{File: core.ReleaseFile{Magnet: "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"}, Category: "films"}
+			if err := qbittorrent.New(nil).Add(context.Background(), client, download); !errors.Is(err, tt.want) {
+				t.Errorf("Add() error = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestAClientWithoutCredentialsIsNotLoggedInto(t *testing.T) {
 	t.Parallel()
 

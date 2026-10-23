@@ -102,11 +102,30 @@ func (c *Client) Add(ctx context.Context, client core.DownloadClient, download c
 	if err != nil {
 		return fmt.Errorf("add to download client %q: %w", client.Name, err)
 	}
-	if !strings.HasPrefix(answer, "Ok") {
+	if refused(answer) {
 		return fmt.Errorf("add to download client %q: %w", client.Name, core.ErrDownloadClientRejected)
 	}
 
 	return nil
+}
+
+// refused tells whether the answer to an add is a refusal. Version 4 says
+// "Ok." or "Fails."; version 5.1 counts the torrents it took, took later
+// ("pending") or failed to take, and 5.0 may say nothing.
+func refused(answer string) bool {
+	if answer == "Fails." {
+		return true
+	}
+	var counts struct {
+		Success int `json:"success_count"`
+		Failure int `json:"failure_count"`
+		Pending int `json:"pending_count"`
+	}
+	if json.Unmarshal([]byte(answer), &counts) != nil {
+		return false
+	}
+
+	return counts.Failure > 0 && counts.Success == 0 && counts.Pending == 0
 }
 
 // torrent is what qBittorrent says of one torrent.
