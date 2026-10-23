@@ -66,11 +66,26 @@ type VersionStore interface {
 	SetVersionRootFolder(ctx context.Context, mediaID, versionID, rootFolderID int64) error
 }
 
+// NumberingStore is the port to the titles and the episode order releases
+// are recognised by (EF-05).
+type NumberingStore interface {
+	// AddAlias returns core.ErrMediaNotFound for an unknown media.
+	AddAlias(ctx context.Context, mediaID int64, title string) error
+	// RemoveAlias removes an alias added by hand and reports whether the
+	// media had it.
+	RemoveAlias(ctx context.Context, mediaID int64, title string) (bool, error)
+	// SetEpisodeOrder chooses an episode group, or the aired order with an
+	// empty id. It returns core.ErrInvalid for a group the media does not
+	// have.
+	SetEpisodeOrder(ctx context.Context, mediaID int64, groupID string) error
+}
+
 // LibraryStore is everything the library use cases persist.
 type LibraryStore interface {
 	MediaStore
 	MonitoringStore
 	VersionStore
+	NumberingStore
 }
 
 // ProfileLister is the port to the quality profiles a media may use.
@@ -209,6 +224,47 @@ func (l *Library) SetVersionQualityProfile(ctx context.Context, mediaID, version
 	}
 	if err := l.store.SetVersionQualityProfile(ctx, mediaID, versionID, profileID); err != nil {
 		return core.Media{}, fmt.Errorf("profile of version %d: %w", versionID, err)
+	}
+
+	return l.Media(ctx, mediaID)
+}
+
+// maxAliasLength bounds a title added by hand.
+const maxAliasLength = 200
+
+// AddAlias adds a title a media goes by, so that releases under it are
+// recognised.
+func (l *Library) AddAlias(ctx context.Context, mediaID int64, title string) (core.Media, error) {
+	title = strings.Join(strings.Fields(title), " ")
+	if title == "" || len(title) > maxAliasLength {
+		return core.Media{}, fmt.Errorf("%w: a title of 1 to %d characters", core.ErrInvalid, maxAliasLength)
+	}
+	if err := l.store.AddAlias(ctx, mediaID, title); err != nil {
+		return core.Media{}, fmt.Errorf("add alias to media %d: %w", mediaID, err)
+	}
+
+	return l.Media(ctx, mediaID)
+}
+
+// RemoveAlias removes a title added by hand. A title the media does not
+// have by hand is core.ErrInvalid: those of the metadata source follow it.
+func (l *Library) RemoveAlias(ctx context.Context, mediaID int64, title string) (core.Media, error) {
+	removed, err := l.store.RemoveAlias(ctx, mediaID, strings.Join(strings.Fields(title), " "))
+	if err != nil {
+		return core.Media{}, fmt.Errorf("remove alias of media %d: %w", mediaID, err)
+	}
+	if !removed {
+		return core.Media{}, fmt.Errorf("%w: media %d has no title %q added by hand", core.ErrInvalid, mediaID, title)
+	}
+
+	return l.Media(ctx, mediaID)
+}
+
+// SetEpisodeOrder chooses the order releases number the episodes of a
+// series in: one of its episode groups, or the aired order with an empty id.
+func (l *Library) SetEpisodeOrder(ctx context.Context, mediaID int64, groupID string) (core.Media, error) {
+	if err := l.store.SetEpisodeOrder(ctx, mediaID, groupID); err != nil {
+		return core.Media{}, fmt.Errorf("episode order of media %d: %w", mediaID, err)
 	}
 
 	return l.Media(ctx, mediaID)

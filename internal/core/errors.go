@@ -82,6 +82,9 @@ var (
 	// ErrPathMappingExists reports a remote path a download client already
 	// maps.
 	ErrPathMappingExists = errors.New("remote path already mapped for this download client")
+	// ErrNotEnoughSpace reports a volume with less room than a download or
+	// an import needs.
+	ErrNotEnoughSpace = errors.New("not enough disk space")
 	// ErrGrabNotImportable reports a grab there is nothing to import of:
 	// its download is not complete, or was imported already.
 	ErrGrabNotImportable = errors.New("grab cannot be imported")

@@ -1,0 +1,51 @@
+# Quality profiles the releases are replayed against (see README.md).
+#
+# A custom format is "format: <name> | <kind> = <value> [| <kind> != <value>]".
+# A profile starts with "profile: <name>"; a blank line ends it. Its lines:
+#   qualities: <quality>, <quality>, ...   the most wanted first (names as in the UI)
+#   cutoff: <quality>                      optional, the most wanted one by default
+#   upgrades: yes|no                       default yes
+
+#   language-required: yes|no              default no
+#   score: <format name> = <points>        a custom format the profile counts
+#   min-score: <points>                    default 0
+
+format: x265 | video_codec = h265
+format: HDR | hdr = hdr10 | hdr = dv
+format: Remux | source = remux
+format: Bad group | group = BADGRP
+format: Lossless audio | audio_codec = truehd | audio_codec = dts-hd
+
+profile: web-1080p
+qualities: WEB-DL 1080p, WEBRip 1080p, WEB-DL 720p, WEBRip 720p
+cutoff: WEB-DL 1080p
+
+profile: any-hd-no-upgrade
+qualities: Bluray 1080p, WEB-DL 1080p, HDTV 1080p, WEB-DL 720p, HDTV 720p
+upgrades: no
+
+profile: best-quality
+qualities: Remux 2160p, Bluray 2160p, WEB-DL 2160p, Remux 1080p, Bluray 1080p, WEB-DL 1080p
+score: x265 = 20
+score: HDR = 50
+score: Lossless audio = 30
+score: Bad group = -1000
+min-score: -100
+
+profile: french-audio
+qualities: Bluray 1080p, WEB-DL 1080p, HDTV 1080p, WEB-DL 720p
+cutoff: WEB-DL 1080p
+languages: fr
+language-required: yes
+
+profile: french-preferred
+qualities: Bluray 1080p, WEB-DL 1080p, WEBRip 1080p, WEB-DL 720p
+cutoff: Bluray 1080p
+languages: fr
+
+profile: small-files
+qualities: WEB-DL 720p, WEBRip 720p, HDTV 720p, WEB-DL 480p, DVD
+cutoff: WEB-DL 720p
+score: x265 = 30
+score: Bad group = -1000
+min-score: 0

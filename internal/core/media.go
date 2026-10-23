@@ -74,7 +74,16 @@ type Media struct {
 	// RefreshedAt is when the metadata were last read from the source.
 	RefreshedAt time.Time
 	Units       []Unit
-	Versions    []Version
+	// Aliases lists the other titles the media goes by that were added by
+	// hand; releases are recognised by them as by AlternativeTitles, which
+	// come from the metadata source.
+	Aliases []string
+	// EpisodeGroups lists the other orders the metadata source numbers the
+	// series in; EpisodeGroupID is the one releases follow, or empty for
+	// the aired order.
+	EpisodeGroups  []EpisodeGroup
+	EpisodeGroupID string
+	Versions       []Version
 	// Files lists what the versions hold: at most one file per unit and
 	// version. Nil when nothing is held.
 	Files []MediaFile
@@ -256,6 +265,11 @@ type TitleMetadata struct {
 	ReleaseDate time.Time
 	// Seasons is empty for a film.
 	Seasons []SeasonMetadata
+	// EpisodeGroups lists the other orders a series is numbered in.
+	EpisodeGroups []EpisodeGroup
+	// EpisodeGroupsRead tells that EpisodeGroups was read: when the source
+	// could not say, they are not "none".
+	EpisodeGroupsRead bool
 }
 
 // SeasonMetadata is one season of a series at a metadata source. Season 0
@@ -322,6 +336,7 @@ func NewMedia(meta TitleMetadata, now time.Time) (Media, error) {
 		AddedAt:           now.UTC(),
 		RefreshedAt:       now.UTC(),
 		Units:             units,
+		EpisodeGroups:     meta.EpisodeGroups,
 		Versions:          []Version{{Name: DefaultVersionName}},
 	}, nil
 }

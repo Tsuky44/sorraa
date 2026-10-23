@@ -39,9 +39,6 @@ func NewLibraryIndex(titles []MediaTitle) LibraryIndex {
 			}
 		}
 		for _, key := range keys {
-			if key == "" {
-				continue
-			}
 			index.byTitle[key] = append(index.byTitle[key], media)
 			if media.Year != 0 {
 				dated := key + strconv.Itoa(media.Year)
@@ -64,7 +61,7 @@ func (i LibraryIndex) Match(release ReleaseInfo) []MediaTitle {
 		return nil
 	}
 	kind := MediaKindMovie
-	if len(release.Seasons) > 0 {
+	if len(release.Seasons) > 0 || len(release.Absolute) > 0 {
 		kind = MediaKindSeries
 	}
 
@@ -124,18 +121,34 @@ func (m Media) UnitFor(release ReleaseInfo) (Unit, bool) {
 
 		return Unit{}, false
 	}
+	if len(release.Seasons) == 0 && len(release.Absolute) > 0 {
+		return m.unitAbsolute(release.Absolute[0])
+	}
 	if len(release.Seasons) != 1 {
 		return Unit{}, false
 	}
 
+	// A release numbers by the order of the media: the aired one unless an
+	// episode group is chosen.
+	season, episode := release.Seasons[0], 0
+	if len(release.Episodes) > 0 {
+		var listed bool
+		if season, episode, listed = m.airedEpisode(season, release.Episodes[0]); !listed {
+			return Unit{}, false
+		}
+	} else if aired, ok := m.airedSeason(season); ok {
+		season = aired
+	} else {
+		return Unit{}, false
+	}
 	for _, unit := range m.Units {
-		if unit.SeasonNumber != release.Seasons[0] {
+		if unit.SeasonNumber != season {
 			continue
 		}
 		if len(release.Episodes) == 0 && unit.Kind == UnitKindSeason {
 			return unit, true
 		}
-		if len(release.Episodes) > 0 && unit.Kind == UnitKindEpisode && unit.EpisodeNumber == release.Episodes[0] {
+		if len(release.Episodes) > 0 && unit.Kind == UnitKindEpisode && unit.EpisodeNumber == episode {
 			return unit, true
 		}
 	}

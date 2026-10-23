@@ -77,6 +77,9 @@ type Release struct {
 	// Episodes lists the episodes covered in the one season of Seasons;
 	// empty for whole seasons.
 	Episodes []int
+	// Absolute lists the episodes counted from the first of the series, as
+	// anime releases number them; empty when the name gives none.
+	Absolute []int
 
 	Source Source
 	// Remux tells an untouched copy of the disc's video.

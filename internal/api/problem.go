@@ -74,6 +74,7 @@ var problems = []struct {
 	{core.ErrInvalidCredentials, http.StatusUnauthorized, apigen.InvalidCredentials, "Invalid username or password"},
 	{core.ErrAccountExists, http.StatusConflict, apigen.AccountExists, "An account already exists"},
 	{core.ErrHubNotLinked, http.StatusNotFound, apigen.HubNotLinked, "OnyxHub not linked"},
+	{core.ErrNotEnoughSpace, http.StatusInsufficientStorage, apigen.InsufficientSpace, "Not enough disk space"},
 	{core.ErrMetadataUnavailable, http.StatusServiceUnavailable, apigen.MetadataUnavailable, "Metadata source unavailable"},
 }
 

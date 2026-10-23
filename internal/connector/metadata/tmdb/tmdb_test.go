@@ -35,6 +35,14 @@ var recorded = map[string]string{
 	"/tv/77/season/0": "testdata/tv_1396_season_0.json",
 	"/tv/77/season/1": "testdata/tv_1396_season_1.json",
 
+	// A series with other titles and another episode order.
+	"/tv/2000?append_to_response=alternative_titles%2Ctranslations": "testdata/tv_1396.json",
+	"/tv/2000/season/0":       "testdata/tv_1396_season_0.json",
+	"/tv/2000/season/1":       "testdata/tv_1396_season_1.json",
+	"/tv/2000/season/2":       "testdata/tv_1396_season_2.json",
+	"/tv/2000/episode_groups": "testdata/tv_2000_episode_groups.json",
+	"/tv/episode_group/grp1":  "testdata/episode_group_grp1.json",
+
 	"/search/movie?query=the+matrix": "testdata/search_movie_matrix.json",
 	"/search/tv?query=breaking":      "testdata/search_tv_breaking.json",
 	"/search/tv?query=the+matrix":    "testdata/search_empty.json",
@@ -410,6 +418,38 @@ func TestTitleUnreachableDoesNotLeakTheToken(t *testing.T) {
 	}
 	if message := err.Error(); strings.Contains(message, token) || strings.Contains(message, srv.URL) {
 		t.Errorf("Title() error %q leaks the token or the request URL", message)
+	}
+}
+
+func TestTitleReadsTheEpisodeGroups(t *testing.T) {
+	t.Parallel()
+	srv := serve(t)
+
+	series, err := newClient(srv, token).Title(context.Background(), core.MediaKindSeries, 2000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantGroups := []core.EpisodeGroup{{ID: "grp1", Name: "Production order", Entries: []core.EpisodeMapping{
+		{GroupSeason: 1, GroupEpisode: 1, Season: 1, Episode: 1},
+		{GroupSeason: 1, GroupEpisode: 2, Season: 1, Episode: 2},
+		{GroupSeason: 2, GroupEpisode: 1, Season: 2, Episode: 1},
+	}}}
+	if !series.EpisodeGroupsRead || !reflect.DeepEqual(series.EpisodeGroups, wantGroups) {
+		t.Errorf("EpisodeGroups = %+v (read %v), want %+v", series.EpisodeGroups, series.EpisodeGroupsRead, wantGroups)
+	}
+}
+
+func TestTitleWithoutEpisodeGroupsIsNotWithoutAnyOrder(t *testing.T) {
+	t.Parallel()
+	srv := serve(t)
+
+	// TMDb cannot say now: the library must not take it for "none".
+	series, err := newClient(srv, token).Title(context.Background(), core.MediaKindSeries, 1396)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if series.EpisodeGroupsRead || series.EpisodeGroups != nil {
+		t.Errorf("EpisodeGroupsRead = %v, EpisodeGroups = %v; want unread", series.EpisodeGroupsRead, series.EpisodeGroups)
 	}
 }
 

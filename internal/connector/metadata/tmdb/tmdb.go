@@ -102,6 +102,9 @@ func (c *Client) Title(ctx context.Context, kind core.MediaKind, tmdbID int64) (
 	if err != nil {
 		return core.TitleMetadata{}, fmt.Errorf("tmdb %s %d: %w", kind, tmdbID, err)
 	}
+	if err := c.readEpisodeGroups(ctx, tmdbID, &meta); err != nil {
+		return core.TitleMetadata{}, fmt.Errorf("tmdb %s %d: %w", kind, tmdbID, err)
+	}
 
 	return meta, nil
 }

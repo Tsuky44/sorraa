@@ -107,3 +107,55 @@ LIMIT sqlc.arg(page_size);
 SELECT id
 FROM media
 WHERE kind = ? AND tmdb_id = ?;
+
+-- name: ListAllMediaAliases :many
+SELECT media_id, title
+FROM media_aliases
+ORDER BY media_id, title;
+
+-- name: ListMediaAliases :many
+SELECT title
+FROM media_aliases
+WHERE media_id = ?
+ORDER BY title;
+
+-- name: InsertMediaAlias :exec
+INSERT OR IGNORE INTO media_aliases (media_id, title) VALUES (?, ?);
+
+-- name: DeleteMediaAlias :execrows
+DELETE FROM media_aliases WHERE media_id = ? AND title = ?;
+
+-- name: DeleteEpisodeGroups :exec
+DELETE FROM episode_groups WHERE media_id = ?;
+
+-- name: InsertEpisodeGroup :exec
+INSERT INTO episode_groups (media_id, group_id, name) VALUES (?, ?, ?);
+
+-- name: InsertEpisodeGroupEntry :exec
+INSERT OR IGNORE INTO episode_group_entries (media_id, group_id, group_season, group_episode, season, episode)
+VALUES (?, ?, ?, ?, ?, ?);
+
+-- name: ListEpisodeGroups :many
+SELECT group_id, name FROM episode_groups WHERE media_id = ? ORDER BY name, group_id;
+
+-- name: ListEpisodeGroupEntries :many
+SELECT group_id, group_season, group_episode, season, episode
+FROM episode_group_entries
+WHERE media_id = ?
+ORDER BY group_id, group_season, group_episode;
+
+-- name: GetEpisodeOrder :one
+SELECT group_id FROM media_episode_order WHERE media_id = ?;
+
+-- name: SetEpisodeOrder :exec
+INSERT INTO media_episode_order (media_id, group_id) VALUES (?, ?)
+ON CONFLICT (media_id) DO UPDATE SET group_id = excluded.group_id;
+
+-- name: ClearEpisodeOrder :exec
+DELETE FROM media_episode_order WHERE media_id = ?;
+
+-- name: HasEpisodeGroup :one
+SELECT count(*) FROM episode_groups WHERE media_id = ? AND group_id = ?;
+
+-- name: GetMediaTitleKind :one
+SELECT kind FROM media WHERE id = ?;

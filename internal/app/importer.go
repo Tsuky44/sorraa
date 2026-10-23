@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +28,16 @@ const (
 	settingSeasonFolder = "naming.season_folder"
 	settingSpecials     = "naming.specials_folder"
 	settingEpisodeFile  = "naming.episode_file"
+	// The torrents the "move" mode leaves alone until they have seeded.
+	settingSeedRatio = "import.seed_min_ratio"
+	settingSeedHours = "import.seed_min_hours"
+)
+
+// Bounds of the seed rules, to refuse a value nothing could mean.
+const (
+	maxSeedRatio = 1000
+	maxSeedHours = 24 * 365
+	maxFreeGB    = 1 << 20
 )
 
 // LibraryFiles is the port to the files themselves: the only way into the
@@ -71,6 +82,13 @@ type SettingStore interface {
 type ImportSettings struct {
 	Mode   core.ImportMode
 	Naming core.NamingTemplates
+	// Seed says how far a torrent has to seed before "move" may take its
+	// files; until then they are linked or copied and the torrent keeps
+	// them.
+	Seed core.SeedRules
+	// MinFreeGB is the room, in GiB, kept free on the volumes sorraa
+	// writes to; 0 keeps none.
+	MinFreeGB int
 }
 
 // NamingExamples shows what templates give on a film and on episodes.
@@ -101,6 +119,10 @@ type ImportResult struct {
 	Grab     core.Grab
 	Imported []ImportedFile
 	Skipped  []core.SkippedFile
+	// Seeding tells that the mode "move" was held back, a torrent having
+	// to seed on: the files were linked or copied and the download left
+	// whole.
+	Seeding bool
 }
 
 // Importer is the use cases around bringing completed downloads into the
@@ -116,6 +138,8 @@ type Importer struct {
 	tracks   TrackStore
 	now      func() time.Time
 	logger   *slog.Logger
+	space    *SpaceGuard
+	seed     SeedSource
 }
 
 // NewImporter wires the import use cases to their ports.
@@ -124,6 +148,14 @@ func NewImporter(
 	now func() time.Time, logger *slog.Logger,
 ) *Importer {
 	return &Importer{store: store, settings: settings, media: media, profiles: profiles, formats: formats, files: files, now: now, logger: logger}
+}
+
+// WithGuards makes imports refuse what a volume has no room for, and keep
+// a torrent whole until it has seeded as the settings ask.
+func (i *Importer) WithGuards(space *SpaceGuard, seed SeedSource) *Importer {
+	i.space, i.seed = space, seed
+
+	return i
 }
 
 // Settings returns the settings of the import: what was chosen or, for
@@ -159,6 +191,9 @@ func (i *Importer) Settings(ctx context.Context) (ImportSettings, error) {
 	if found && core.ImportMode(mode).Valid() {
 		settings.Mode = core.ImportMode(mode)
 	}
+	if err := i.readNumbers(ctx, &settings); err != nil {
+		return ImportSettings{}, fmt.Errorf("import settings: %w", err)
+	}
 	// Templates stored by a version that accepted more than this one does
 	// are not used to name files.
 	if settings.Naming.Validate() != nil {
@@ -178,6 +213,14 @@ func (i *Importer) SetSettings(ctx context.Context, settings ImportSettings) (Im
 	if err := settings.Naming.Validate(); err != nil {
 		return ImportSettings{}, fmt.Errorf("import settings: %w", err)
 	}
+	hours := settings.Seed.MinTime.Hours()
+	if settings.Seed.MinRatio < 0 || settings.Seed.MinRatio > maxSeedRatio || hours < 0 || hours > maxSeedHours ||
+		settings.MinFreeGB < 0 || settings.MinFreeGB > maxFreeGB {
+		return ImportSettings{}, fmt.Errorf("%w: seed ratio 0 to %d, seed time 0 to %d hours, free room 0 to %d GiB",
+			core.ErrInvalid, maxSeedRatio, maxSeedHours, maxFreeGB)
+	}
+	// Whole hours are what is kept.
+	settings.Seed.MinTime = time.Duration(int(hours)) * time.Hour
 
 	values := map[string]string{
 		settingImportMode:   string(settings.Mode),
@@ -187,6 +230,9 @@ func (i *Importer) SetSettings(ctx context.Context, settings ImportSettings) (Im
 		settingSeasonFolder: settings.Naming.SeasonFolder,
 		settingSpecials:     settings.Naming.SpecialsFolder,
 		settingEpisodeFile:  settings.Naming.EpisodeFile,
+		settingSeedRatio:    strconv.FormatFloat(settings.Seed.MinRatio, 'f', -1, 64),
+		settingSeedHours:    strconv.Itoa(int(settings.Seed.MinTime.Hours())),
+		settingMinFreeGB:    strconv.Itoa(settings.MinFreeGB),
 	}
 	for key, value := range values {
 		if err := i.settings.SetSetting(ctx, key, value); err != nil {
@@ -195,6 +241,28 @@ func (i *Importer) SetSettings(ctx context.Context, settings ImportSettings) (Im
 	}
 
 	return settings, nil
+}
+
+// readNumbers reads the seed rules and the room kept free; a value this
+// version cannot read asks for nothing.
+func (i *Importer) readNumbers(ctx context.Context, settings *ImportSettings) error {
+	if value, found, err := i.settings.Setting(ctx, settingSeedRatio); err != nil {
+		return err
+	} else if ratio, parseErr := strconv.ParseFloat(value, 64); found && parseErr == nil && ratio >= 0 && ratio <= maxSeedRatio {
+		settings.Seed.MinRatio = ratio
+	}
+	if value, found, err := i.settings.Setting(ctx, settingSeedHours); err != nil {
+		return err
+	} else if hours, parseErr := strconv.Atoi(value); found && parseErr == nil && hours >= 0 && hours <= maxSeedHours {
+		settings.Seed.MinTime = time.Duration(hours) * time.Hour
+	}
+	if value, found, err := i.settings.Setting(ctx, settingMinFreeGB); err != nil {
+		return err
+	} else if gib, parseErr := strconv.Atoi(value); found && parseErr == nil && gib >= 0 && gib <= maxFreeGB {
+		settings.MinFreeGB = gib
+	}
+
+	return nil
 }
 
 func trimmed(naming core.NamingTemplates) core.NamingTemplates {
@@ -411,6 +479,12 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 	if err != nil {
 		return result, "", err
 	}
+	settings.Mode, result.Seeding = i.modeFor(ctx, grab, settings)
+	if i.space != nil {
+		if err := i.space.check(ctx, root.Path, i.space.needed(settings.Mode, root, matches)); err != nil {
+			return result, fmt.Sprintf("not enough room in %q, free some space then import again: %v", root.Path, err), nil
+		}
+	}
 
 	for _, match := range matches {
 		imported, err := i.place(ctx, remote, grab, media, version, root, settings, target, release, match)
@@ -421,6 +495,29 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 	}
 
 	return result, "", nil
+}
+
+// modeFor returns how the files of a grab are brought in: the mode
+// of the settings, except that "move" gives way to a link (a copy across
+// volumes) while the torrent has not seeded as asked, or while that cannot
+// be known: taking the files from a torrent would end its seeding.
+func (i *Importer) modeFor(ctx context.Context, grab core.Grab, settings ImportSettings) (core.ImportMode, bool) {
+	if settings.Mode != core.ImportMove || grab.Protocol != core.DownloadTorrent || !settings.Seed.Enabled() || i.seed == nil {
+		return settings.Mode, false
+	}
+	state, known, err := i.seed.SeedState(ctx, grab)
+	switch {
+	case err != nil:
+		i.logger.WarnContext(ctx, "seeding state unknown, the download is left whole", "grab_id", grab.ID, "error", err)
+	case !known:
+		// The client no longer has the torrent: nothing is seeding.
+		return settings.Mode, false
+	case settings.Seed.Met(state):
+		return settings.Mode, false
+	}
+	i.logger.InfoContext(ctx, "torrent still seeding, the download is left whole", "grab_id", grab.ID, "ratio", state.Ratio, "seeded", state.Time.String())
+
+	return core.ImportHardlink, true
 }
 
 // target returns what the format score of an imported file is worked out

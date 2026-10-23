@@ -475,6 +475,7 @@ export const en = {
   'grab.status.imported': 'Imported',
   'grab.status.import_failed': 'Import failed',
   'problem.grab_not_importable': 'This download is not complete, or is imported already.',
+  'problem.insufficient_space': 'There is not enough free disk space for this release: free some room, or lower the room kept free in the import settings.',
   'problem.path_mapping_not_found': 'This path mapping no longer exists.',
   'problem.path_mapping_exists': 'This client already has a mapping for this folder.',
   'activity.giveup': 'Give up',

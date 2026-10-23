@@ -129,6 +129,7 @@ func ReadReleaseName(name string) core.ReleaseInfo {
 		Year:              parsed.Year,
 		Seasons:           parsed.Seasons,
 		Episodes:          parsed.Episodes,
+		Absolute:          parsed.Absolute,
 		Source:            core.Source(parsed.Source),
 		Remux:             parsed.Remux,
 		Resolution:        parsed.Resolution,
