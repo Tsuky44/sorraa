@@ -44,6 +44,7 @@ type Releases struct {
 	blocked  BlockedNames
 	library  LibraryTitles
 	now      func() time.Time
+	watch    *feedWatch
 
 	// found remembers for a while what searches found (ADR 0015).
 	mu    sync.Mutex

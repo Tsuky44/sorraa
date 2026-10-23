@@ -128,13 +128,16 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 
 	indexerClient := newznab.New(nil)
 	indexers := app.NewIndexers(db, indexerClient, secrets, time.Now, logger)
-	releases := app.NewReleases(db, db, library, indexers, db, db, time.Now)
+	releases := app.NewReleases(db, db, library, indexers, db, db, time.Now).WithFeedWatch(db, db, logger)
 	downloadClients := app.NewDownloadClients(db, qbittorrent.New(nil), secrets)
 	grabs := app.NewGrabs(releases, indexerClient, downloadClients, db, db, library, time.Now, logger)
 	runner.Every(app.JobTrackDownloads, app.TrackInterval, grabs.TrackJob)
 	runner.Handle(app.JobRetryGrab, grabs.RetryJob)
 	runner.Handle(app.JobSearchMedia, grabs.SearchJob)
 	runner.Every(app.JobSyncFeeds, app.FeedInterval, grabs.SyncFeedsJob)
+	sweeper := app.NewSweeper(grabs, db, db, time.Now, logger)
+	runner.Every(app.JobSweepSearches, app.SweepInterval, sweeper.SweepJob)
+	runner.Handle(app.JobSearchUnit, sweeper.SearchUnitJob)
 
 	remoteShares := app.NewRemoteShares(db, map[core.RemoteShareProtocol]app.RemoteConnector{
 		core.RemoteShareSFTP: sftp.New(),
