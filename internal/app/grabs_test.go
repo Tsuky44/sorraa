@@ -533,3 +533,67 @@ func TestSyncFeedsTakesTheBestReleaseOfEachUnit(t *testing.T) {
 		t.Errorf("SyncFeeds() without a download client = %+v, %v; want nothing and no error", none, err)
 	}
 }
+
+func TestSearchMediaFallsBackToEpisodesWithoutSeasonPack(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "sorraa.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	})
+	noon := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
+	aired := noon.AddDate(0, 0, -7)
+	show, err := core.NewMedia(core.TitleMetadata{
+		Kind: core.MediaKindSeries, TMDBID: 1397, Title: "Airing Show", ReleaseDate: aired,
+		Seasons: []core.SeasonMetadata{
+			{Number: 1, Title: "Season 1", Episodes: []core.EpisodeMetadata{
+				{Number: 1, Title: "One", ReleaseDate: aired},
+				{Number: 2, Title: "Two", ReleaseDate: aired},
+				{Number: 3, Title: "Later", ReleaseDate: noon.AddDate(0, 0, 7)},
+			}},
+		},
+	}, noon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	media, err := db.CreateMedia(ctx, show)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Units: season 1, its three episodes.
+	season, first, second := media.Units[0], media.Units[1], media.Units[2]
+	version := media.Versions[0].ID
+
+	const firstHash, secondHash = "3333333333333333333333333333333333333333", "4444444444444444444444444444444444444444"
+	found := func(name, hash string, unitID int64, episode int) app.FoundRelease {
+		return app.FoundRelease{
+			ID: name, MediaID: media.ID, MediaKind: core.MediaKindSeries, UnitID: unitID, VersionID: version, Indexer: "Tracker",
+			Release:  core.Release{IndexerID: 1, Protocol: core.DownloadTorrent, Name: name, DownloadURL: "magnet:?xt=urn:btih:" + hash},
+			Info:     core.ReleaseInfo{Name: name, Seasons: []int{1}, Episodes: []int{episode}},
+			Decision: core.Decision{Accepted: true},
+		}
+	}
+	finder := &fakeFinder{byUnit: map[int64]app.ReleaseSearch{
+		// No pack: the search for the season accepts nothing.
+		season.ID: {},
+		first.ID:  {Releases: []app.FoundRelease{found("Airing.Show.S01E01", firstHash, first.ID, 1)}},
+		second.ID: {Releases: []app.FoundRelease{found("Airing.Show.S01E02", secondHash, second.ID, 2)}},
+	}}
+	clients := &fakeClients{clients: map[int64]core.DownloadClient{1: {ID: 1, Name: "qBit", SeriesCategory: "series"}}}
+	now := &clock{at: noon}
+	grabs := app.NewGrabs(finder, magnets{}, clients, db, db, storedLibrary{db}, now.now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	taken, err := grabs.SearchMedia(ctx, media.ID)
+	if err != nil {
+		t.Fatalf("SearchMedia() error = %v", err)
+	}
+	if len(taken) != 2 || taken[0].DownloadID != firstHash || taken[1].DownloadID != secondHash {
+		t.Fatalf("SearchMedia() took %+v; want the two aired episodes one by one", taken)
+	}
+}

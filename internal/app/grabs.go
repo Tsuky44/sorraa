@@ -559,7 +559,9 @@ func (g *Grabs) searchSeasons(ctx context.Context, mediaID int64, seasons []int)
 	}
 
 	var taken []core.Grab
-	for _, target := range media.SearchTargets(version.ID, busy, g.now(), maxSearchTargets) {
+	targets := media.SearchTargets(version.ID, busy, g.now(), maxSearchTargets)
+	for i := 0; i < len(targets); i++ {
+		target := targets[i]
 		grab, err := g.TakeBest(ctx, ReleaseSearchRequest{MediaID: mediaID, UnitID: target.UnitID, VersionID: version.ID}, target.Season)
 		switch {
 		case errors.Is(err, core.ErrNoDownloadClient), errors.Is(err, core.ErrQualityProfileNotFound):
@@ -575,6 +577,15 @@ func (g *Grabs) searchSeasons(ctx context.Context, mediaID int64, seasons []int)
 		case grab != nil:
 			g.logger.InfoContext(ctx, "release taken", "media_id", mediaID, "unit_id", target.UnitID, "release", grab.ReleaseName)
 			taken = append(taken, *grab)
+		case target.Season:
+			// No release holds the whole season: look for its episodes
+			// one by one.
+			g.logger.InfoContext(ctx, "no season pack, looking for episodes", "media_id", mediaID, "unit_id", target.UnitID)
+			for _, unit := range media.Units {
+				if unit.ID == target.UnitID {
+					targets = append(targets, media.SeasonEpisodes(unit.SeasonNumber, version.ID, busy, g.now())...)
+				}
+			}
 		default:
 			g.record(ctx, core.Event{
 				MediaID: mediaID, UnitID: target.UnitID, Kind: core.EventSearched, Message: "no release the profile accepts was found", At: g.now(),
