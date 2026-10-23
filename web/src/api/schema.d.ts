@@ -2424,6 +2424,8 @@ export interface components {
             delayHours?: number;
             /** @description Exactly the kinds of media that use this profile when they are given none. */
             defaultFor?: components["schemas"]["MediaKind"][];
+            /** @description The rules about the size and the health of releases and about upgrades; the defaults of `ReleaseRules` when absent. */
+            rules?: components["schemas"]["ReleaseRules"];
         };
         QualityProfile: {
             /** Format: int64 */
@@ -2442,9 +2444,57 @@ export interface components {
             /** @description The score of each custom format the profile counts, by format. */
             formatScores: components["schemas"]["FormatScore"][];
             minFormatScore: number;
+            rules: components["schemas"]["ReleaseRules"];
             /** @description Hours the profile waits for a wanted language or a better quality before taking a release; 0 takes at once. */
             delayHours: number;
             defaultFor: components["schemas"]["MediaKind"][];
+        };
+        /** @description The size the releases of one quality may have, per minute of content. A bound of 0 is not set. */
+        SizeLimit: {
+            /** @description The identifier of an accepted quality. */
+            quality: string;
+            /**
+             * Format: double
+             * @description The least megabytes per minute.
+             */
+            minPerMinute: number;
+            /**
+             * Format: double
+             * @description The most megabytes per minute.
+             */
+            maxPerMinute: number;
+        };
+        /**
+         * @description The rules of a quality profile about the releases themselves. The
+         *     size rules are ignored for a release whose content length is not
+         *     known from the metadata.
+         */
+        ReleaseRules: {
+            sizeLimits: components["schemas"]["SizeLimit"][];
+            /** @description The least seeders of a torrent; 0 asks for none. A release that tells nothing of its seeders passes. */
+            minSeeders: number;
+            /** @description Turn away the releases too small for the quality they announce. */
+            rejectUndersized: boolean;
+            /** @description How many of the held episodes of a season a season pack has to improve to be taken. */
+            packUpgradeMinEpisodes: number;
+            /** @description How long a unit rests after an upgrade failed, could not be imported or gained next to nothing; 0 for no pause. */
+            upgradePauseHours: number;
+        };
+        /** @enum {string} */
+        UpgradePauseReason: "download_failed" | "import_failed" | "marginal_gain";
+        /** @description What a season pack does to one episode the version holds. */
+        EpisodeVerdict: {
+            episode: number;
+            /**
+             * @description `upgraded`: the pack's episode replaces the held one.
+             *     `unchanged`: the held episode stays, for `reason`.
+             *     `language_lost`: the pack would lose a wanted language the held
+             *     episode has.
+             * @enum {string}
+             */
+            change: "upgraded" | "unchanged" | "language_lost";
+            heldQuality: string;
+            reason?: components["schemas"]["RejectionReason"];
         };
         QualityProfileList: {
             items: components["schemas"]["QualityProfile"][];
@@ -2599,10 +2649,19 @@ export interface components {
          *     not be read. `wrong_year`: it is a film of that title from another
          *     year. `wrong_unit`: it does not hold the wanted film, season or
          *     episode. `blocklisted`: it failed for this media before and is on
-         *     its blocklist.
+         *     its blocklist. `size_too_small`, `size_too_large`: the release is smaller
+         *     or larger, per minute of content, than the profile takes for its
+         *     quality (`actual` and `limit` in megabytes per minute).
+         *     `undersized_for_quality`: it is too small to be of the quality it
+         *     announces (`actual`, `limit`). `seeders_too_low`: the torrent has
+         *     `actual` seeders, fewer than the `limit` of the profile.
+         *     `pack_not_enough_upgrades`: the season pack improves `score` of the
+         *     held episodes, fewer than the `minimum` the profile asks for.
+         *     `upgrade_paused`: an upgrade of this unit went wrong (`pause`) and it
+         *     is left alone until `until`.
          * @enum {string}
          */
-        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "language_required" | "format_score_too_low" | "wrong_title" | "wrong_year" | "wrong_unit" | "blocklisted";
+        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "language_required" | "format_score_too_low" | "wrong_title" | "wrong_year" | "wrong_unit" | "blocklisted" | "size_too_small" | "size_too_large" | "undersized_for_quality" | "seeders_too_low" | "pack_not_enough_upgrades" | "upgrade_paused";
         /**
          * @description `wanted`: the release is in a language the profile wants, or has
          *     several audio tracks. `other`: it is in another language, or states
@@ -2616,10 +2675,27 @@ export interface components {
             quality?: string;
             /** @description The identifier of the cutoff quality of the profile, for `cutoff_met`. */
             cutoff?: string;
-            /** @description The score of the release, for `format_score_too_low`. */
+            /** @description The score of the release, for `format_score_too_low`, or the episodes the pack improves, for `pack_not_enough_upgrades`. */
             score?: number;
-            /** @description The least score the profile takes, for `format_score_too_low`. */
+            /** @description The least score the profile takes, for `format_score_too_low`, or the episodes a pack had to improve, for `pack_not_enough_upgrades`. */
             minimum?: number;
+            /**
+             * Format: double
+             * @description What was measured, for the size and the seeders reasons.
+             */
+            actual?: number;
+            /**
+             * Format: double
+             * @description The bound it crossed.
+             */
+            limit?: number;
+            /**
+             * Format: date-time
+             * @description When the upgrade can be tried again, for `upgrade_paused`.
+             */
+            until?: string;
+            /** @description Why the unit rests, for `upgrade_paused`. */
+            pause?: components["schemas"]["UpgradePauseReason"];
         };
         /** @description What the engine concludes about a release, with everything it weighed. */
         Decision: {
@@ -2641,6 +2717,8 @@ export interface components {
             formatScore: number;
             /** @description Every reason not to take the release; empty when it is accepted. */
             rejections: components["schemas"]["Rejection"][];
+            /** @description For a season pack weighed against held episodes, what it does to each of them; absent otherwise. */
+            episodes?: components["schemas"]["EpisodeVerdict"][];
         };
         RootFolder: {
             /** Format: int64 */

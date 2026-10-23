@@ -74,6 +74,7 @@ func (m Media) Refresh(meta TitleMetadata) (Media, []Change, error) {
 	}
 	m.Title, m.OriginalTitle, m.Year = fresh.Title, fresh.OriginalTitle, fresh.Year
 	m.OriginalLanguage, m.AlternativeTitles = fresh.OriginalLanguage, fresh.AlternativeTitles
+	m.RuntimeMinutes = fresh.RuntimeMinutes
 	m.Overview, m.PosterPath = fresh.Overview, fresh.PosterPath
 
 	known := make(map[unitKey]Unit, len(m.Units))

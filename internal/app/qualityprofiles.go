@@ -40,6 +40,9 @@ type QualityProfileDraft struct {
 	FormatScores map[int64]int
 	// MinFormatScore is the least the formats of a release must add up to.
 	MinFormatScore int
+	// Rules are the rules about the size and the health of releases and
+	// about upgrades; nil for the defaults.
+	Rules *core.ReleaseRules
 	// DelayHours is how long to wait for a wanted language or a better
 	// quality before taking a release; 0 takes at once.
 	DelayHours int
@@ -63,6 +66,11 @@ func (d QualityProfileDraft) profile() (core.QualityProfile, error) {
 
 	if profile, err = profile.WithFormatScores(d.FormatScores, d.MinFormatScore); err != nil {
 		return core.QualityProfile{}, err
+	}
+	if d.Rules != nil {
+		if profile, err = profile.WithRules(*d.Rules); err != nil {
+			return core.QualityProfile{}, err
+		}
 	}
 
 	return profile.WithDelay(d.DelayHours)

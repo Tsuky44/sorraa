@@ -2,8 +2,8 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { type FormEvent, useId, useState } from 'react'
 
 import { type Rejection, evaluateRelease, listQualities, listQualityProfiles } from '../api/client'
-import { fill, releaseFacts } from '../decision'
-import { t } from '../i18n'
+import { fill, rejectionValues, releaseFacts } from '../decision'
+import { type MessageKey, formatDateTime, t } from '../i18n'
 import { LANGUAGES, MULTI, languageName } from '../languages'
 import { problemText } from './problem'
 import { QUALITY_PROFILES } from './QualityProfilesSection'
@@ -45,12 +45,7 @@ export function ReleaseTester() {
   }
 
   const reasonText = (rejection: Rejection) =>
-    fill(t(`reject.${rejection.reason}`), {
-      quality: nameOf(rejection.quality),
-      cutoff: nameOf(rejection.cutoff),
-      score: String(rejection.score ?? ''),
-      minimum: String(rejection.minimum ?? ''),
-    })
+    fill(t(`reject.${rejection.reason}`), rejectionValues(rejection, nameOf, formatDateTime, reason => t(`pause.${reason}` as MessageKey)))
 
   return (
     <section aria-labelledby="release-tester-title">

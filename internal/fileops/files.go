@@ -156,6 +156,38 @@ func (f *Files) Trash(ctx context.Context, root, relative string) (string, error
 	return trashed, nil
 }
 
+// Restore brings a file back from the trash of root to the relative path it
+// was trashed from, as when an import that replaced it did not hold. A
+// destination that holds a file is never overwritten: ErrDestinationExists.
+func (f *Files) Restore(ctx context.Context, root, trashed, relative string) error {
+	source, err := within(root, trashed)
+	if err != nil {
+		return err
+	}
+	destination, err := within(root, relative)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(destination); err == nil {
+		return fmt.Errorf("restore %s: %w", relative, ErrDestinationExists)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("restore %s: %w", relative, err)
+	}
+
+	err = f.journaled(ctx, core.FileOperation{Kind: core.FileOperationMove, Source: source, Destination: destination}, func() error {
+		if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil { //nolint:gosec // as the library
+			return fmt.Errorf("create folder: %w", err)
+		}
+
+		return os.Rename(source, destination)
+	})
+	if err != nil {
+		return fmt.Errorf("restore %s: %w", relative, err)
+	}
+
+	return nil
+}
+
 // Recover settles the operations a stop of the service interrupted: what
 // they left half-written is removed, and each is closed as what it came to.
 // An operation whose result is whole at its destination was finished but not

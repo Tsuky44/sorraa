@@ -1,4 +1,4 @@
-import type { ReleaseInfo } from './api/client'
+import type { Rejection, ReleaseInfo } from './api/client'
 
 /** Replaces each `{name}` of a text by its value; a name without a value stays. */
 export function fill(text: string, values: Readonly<Record<string, string>>): string {
@@ -44,4 +44,29 @@ export function releaseFacts(release: ReleaseInfo): [FactName, string][] {
   return facts.flatMap(([name, value]) =>
     value === undefined || value === '' ? [] : [[name, String(value)] as [FactName, string]],
   )
+}
+
+/**
+ * The values a rejection message is filled with. Sizes and counts are shown
+ * as they are measured; the date of a pause is written by the caller's
+ * `date`, the reason of the pause by its `pause`.
+ */
+export function rejectionValues(
+  rejection: Rejection,
+  nameOf: (qualityId: string | undefined) => string,
+  date: (value: string) => string,
+  pause: (reason: string) => string,
+): Record<string, string> {
+  const measure = (value: number | undefined) => (value === undefined ? '' : String(Math.round(value * 10) / 10))
+
+  return {
+    quality: nameOf(rejection.quality),
+    cutoff: nameOf(rejection.cutoff),
+    score: String(rejection.score ?? ''),
+    minimum: String(rejection.minimum ?? ''),
+    actual: measure(rejection.actual),
+    limit: measure(rejection.limit),
+    until: rejection.until === undefined ? '' : date(rejection.until),
+    pause: rejection.pause === undefined ? '' : pause(rejection.pause),
+  }
 }

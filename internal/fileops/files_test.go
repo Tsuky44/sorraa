@@ -406,3 +406,34 @@ func TestRecoverFinishesWhatOnlyLackedItsEntryInTheJournal(t *testing.T) {
 		t.Error("recovery touched a file it had no reason to")
 	}
 }
+
+func TestRestoreBringsATrashedFileBack(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	files, _, _, library := newFiles(t)
+	write(t, filepath.Join(library, "Film", "Film.mkv"), "old")
+
+	trashed, err := files.Trash(ctx, library, "Film/Film.mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := files.Restore(ctx, library, trashed, "Film/Film.mkv"); err != nil {
+		t.Fatalf("Restore() = %v", err)
+	}
+	if got := read(t, filepath.Join(library, "Film", "Film.mkv")); got != "old" {
+		t.Errorf("the library holds %q, want the old file back", got)
+	}
+
+	// Never over another file.
+	other, err := files.Trash(ctx, library, "Film/Film.mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(library, "Film", "Film.mkv"), "new")
+	if err := files.Restore(ctx, library, other, "Film/Film.mkv"); !errors.Is(err, fileops.ErrDestinationExists) {
+		t.Errorf("Restore() over a file = %v, want %v", err, fileops.ErrDestinationExists)
+	}
+	if err := files.Restore(ctx, library, "../x", "Film/Film.mkv"); !errors.Is(err, fileops.ErrOutsideRoot) {
+		t.Errorf("Restore() from outside the root = %v, want %v", err, fileops.ErrOutsideRoot)
+	}
+}

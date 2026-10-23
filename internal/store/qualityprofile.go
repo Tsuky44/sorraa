@@ -19,6 +19,10 @@ const maxQualityProfiles = 200
 // its kinds, taking them over from any other profile.
 func (s *Store) CreateQualityProfile(ctx context.Context, profile core.QualityProfile) (core.QualityProfile, error) {
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		rules, err := encodeRules(profile.Rules)
+		if err != nil {
+			return err
+		}
 		q := sqlcgen.New(tx)
 
 		id, err := q.InsertQualityProfile(ctx, sqlcgen.InsertQualityProfileParams{
@@ -30,6 +34,7 @@ func (s *Store) CreateQualityProfile(ctx context.Context, profile core.QualityPr
 			MinFormatScore:    int64(profile.MinFormatScore),
 			SubtitleLanguages: strings.Join(profile.SubtitleLanguages, ","),
 			DelayHours:        int64(profile.DelayHours),
+			ReleaseRules:      rules,
 		})
 		if isUniqueViolation(err) {
 			return core.ErrQualityProfileExists
@@ -52,6 +57,10 @@ func (s *Store) CreateQualityProfile(ctx context.Context, profile core.QualityPr
 // defaults included.
 func (s *Store) UpdateQualityProfile(ctx context.Context, profile core.QualityProfile) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
+		rules, err := encodeRules(profile.Rules)
+		if err != nil {
+			return err
+		}
 		q := sqlcgen.New(tx)
 
 		changed, err := q.UpdateQualityProfile(ctx, sqlcgen.UpdateQualityProfileParams{
@@ -63,6 +72,7 @@ func (s *Store) UpdateQualityProfile(ctx context.Context, profile core.QualityPr
 			MinFormatScore:    int64(profile.MinFormatScore),
 			SubtitleLanguages: strings.Join(profile.SubtitleLanguages, ","),
 			DelayHours:        int64(profile.DelayHours),
+			ReleaseRules:      rules,
 			ID:                profile.ID,
 		})
 		if isUniqueViolation(err) {
@@ -197,6 +207,10 @@ func withProfileContent(ctx context.Context, q *sqlcgen.Queries, rows []sqlcgen.
 
 	profiles := make([]core.QualityProfile, 0, len(rows))
 	for _, row := range rows {
+		rules, err := decodeRules(row.ReleaseRules)
+		if err != nil {
+			return nil, fmt.Errorf("quality profile %d: %w", row.ID, err)
+		}
 		profile := core.QualityProfile{
 			ID:                row.ID,
 			Name:              row.Name,
@@ -209,6 +223,7 @@ func withProfileContent(ctx context.Context, q *sqlcgen.Queries, rows []sqlcgen.
 			FormatScores:      map[int64]int{},
 			MinFormatScore:    int(row.MinFormatScore),
 			DelayHours:        int(row.DelayHours),
+			Rules:             rules,
 			DefaultFor:        []core.MediaKind{},
 		}
 		if row.Languages != "" {

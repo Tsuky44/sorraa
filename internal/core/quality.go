@@ -187,6 +187,9 @@ type QualityProfile struct {
 	// MinFormatScore is the least the custom formats of a release must
 	// add up to for it to be taken.
 	MinFormatScore int
+	// Rules are the rules about the size and the health of releases, and
+	// about how an upgrade is handled.
+	Rules ReleaseRules
 	// DelayHours is how long to wait, counted from the oldest release
 	// accepted for a unit, for a wanted language or a better quality before
 	// taking one; 0 takes at once. A release that reaches the cutoff in a
@@ -336,6 +339,7 @@ func NewQualityProfile(name string, qualities []Quality, cutoff Quality, upgrade
 		Languages:         []string{},
 		SubtitleLanguages: []string{},
 		FormatScores:      map[int64]int{},
+		Rules:             DefaultReleaseRules(),
 		DefaultFor:        kinds,
 	}, nil
 }

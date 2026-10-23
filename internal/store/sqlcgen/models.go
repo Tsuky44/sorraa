@@ -163,6 +163,7 @@ type Media struct {
 	RefreshedAt       int64
 	OriginalLanguage  string
 	AlternativeTitles string
+	RuntimeMinutes    int64
 }
 
 type MediaAlias struct {
@@ -212,6 +213,7 @@ type QualityProfile struct {
 	MinFormatScore    int64
 	SubtitleLanguages string
 	DelayHours        int64
+	ReleaseRules      string
 }
 
 type QualityProfileDefault struct {
@@ -289,6 +291,14 @@ type Unit struct {
 	Title         string
 	ReleaseDate   string
 	Monitored     int64
+}
+
+type UpgradePause struct {
+	MediaID   int64
+	UnitID    int64
+	VersionID int64
+	Reason    string
+	PausedAt  int64
 }
 
 type Version struct {

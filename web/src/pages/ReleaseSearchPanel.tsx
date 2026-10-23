@@ -6,6 +6,7 @@ import {
   type Grab,
   type IndexerAnswer,
   type Media,
+  type EpisodeVerdict,
   type Rejection,
   type ReleaseSearch,
   grabRelease,
@@ -14,8 +15,8 @@ import {
   searchMedia,
   searchReleases,
 } from '../api/client'
-import { fill } from '../decision'
-import { formatDateTime, plural, t } from '../i18n'
+import { fill, rejectionValues } from '../decision'
+import { type MessageKey, formatDateTime, plural, t } from '../i18n'
 import { seasonsOf } from '../library'
 import { type ReleaseSort, BEST_FIRST, ageOf, filterReleases, formatSize, nextOrder, percent, searchChoices, sortReleases } from '../search'
 import { GrabStatus } from './ActivityPage'
@@ -124,11 +125,12 @@ export function ReleaseResults({ mediaId, result }: { mediaId: number; result: R
 
   const nameOf = (qualityId: string | undefined) => qualities.data?.find(quality => quality.id === qualityId)?.name ?? qualityId ?? ''
   const reasonText = (rejection: Rejection) =>
-    fill(t(`reject.${rejection.reason}`), {
-      quality: nameOf(rejection.quality),
-      cutoff: nameOf(rejection.cutoff),
-      score: String(rejection.score ?? ''),
-      minimum: String(rejection.minimum ?? ''),
+    fill(t(`reject.${rejection.reason}`), rejectionValues(rejection, nameOf, formatDateTime, reason => t(`pause.${reason}` as MessageKey)))
+  const episodeText = (verdict: EpisodeVerdict) =>
+    fill(t(`decision.episode.${verdict.change}`), {
+      episode: String(verdict.episode),
+      quality: nameOf(verdict.heldQuality),
+      reason: verdict.reason === undefined ? '' : t(`reject.${verdict.reason}`),
     })
   const accepted = result.releases.filter(found => found.decision.accepted).length
   const places = useMemo(() => new Map(result.releases.map((found, place) => [found, place])), [result.releases])
@@ -206,6 +208,7 @@ export function ReleaseResults({ mediaId, result }: { mediaId: number; result: R
                     quality={nameOf(found.decision.quality)}
                     age={ageOf(found.publishedAt, now)}
                     reasonText={reasonText}
+                    episodeText={episodeText}
                     grabbed={grabbed[found.id]}
                     grabbing={grab.isPending && grab.variables === found.id}
                     busy={grab.isPending}
@@ -272,6 +275,7 @@ function ReleaseRow({
   quality,
   age,
   reasonText,
+  episodeText,
   grabbed,
   grabbing,
   busy,
@@ -282,6 +286,7 @@ function ReleaseRow({
   /** How long ago the release was published, when its indexer says. */
   age: ReturnType<typeof ageOf>
   reasonText: (rejection: Rejection) => string
+  episodeText: (verdict: EpisodeVerdict) => string
   /** The grab made of this release since the search, if any. */
   grabbed: Grab | undefined
   grabbing: boolean
@@ -311,6 +316,18 @@ function ReleaseRow({
               <li key={rejection.reason}>{reasonText(rejection)}</li>
             ))}
           </ul>
+        )}
+        {decision.episodes !== undefined && decision.episodes.length > 0 && (
+          <>
+            <span className="meta">{t('decision.episodes')}</span>
+            <ul className="reasons meta">
+              {decision.episodes.map(verdict => (
+                <li key={verdict.episode}>
+                  {episodeText(verdict)}
+                </li>
+              ))}
+            </ul>
+          </>
         )}
         {decision.formats.length > 0 && (
           <span className="meta">

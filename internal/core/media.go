@@ -61,6 +61,9 @@ type Media struct {
 	// OriginalLanguage is the ISO 639-1 code of the language the title was
 	// made in, or empty when unknown.
 	OriginalLanguage string
+	// RuntimeMinutes is the length of the film, or of an episode of the
+	// series, in minutes; 0 when the metadata do not say.
+	RuntimeMinutes int
 	// AlternativeTitles are the other names the title goes by, in other
 	// languages or countries: what a release may be named after.
 	AlternativeTitles []string
@@ -255,6 +258,9 @@ type TitleMetadata struct {
 	OriginalTitle string
 	// OriginalLanguage is an ISO 639-1 code, or empty when unknown.
 	OriginalLanguage string
+	// RuntimeMinutes is the length of a film, or of an episode of a series,
+	// or 0 when the source does not say.
+	RuntimeMinutes int
 	// AlternativeTitles are the translations and the other titles the
 	// source lists.
 	AlternativeTitles []string
@@ -327,6 +333,7 @@ func NewMedia(meta TitleMetadata, now time.Time) (Media, error) {
 		OriginalTitle: strings.TrimSpace(meta.OriginalTitle),
 
 		OriginalLanguage:  strings.ToLower(strings.TrimSpace(meta.OriginalLanguage)),
+		RuntimeMinutes:    max(meta.RuntimeMinutes, 0),
 		AlternativeTitles: otherTitles(meta.AlternativeTitles, title, meta.OriginalTitle),
 		Year:              year,
 		Overview:          meta.Overview,
