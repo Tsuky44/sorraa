@@ -37,7 +37,7 @@ func TestQualityProfilesLifeCycle(t *testing.T) {
 		`{"name":"Mine","qualities":["webdl-1080p","hdtv-720p"],"defaultFor":["movie"]}`)
 	want := map[string]any{
 		"id": float64(4), "name": "Mine", "qualities": []any{"webdl-1080p", "hdtv-720p"},
-		"cutoff": "webdl-1080p", "upgradesAllowed": true, "languages": []any{}, "languageRequired": false, "formatScores": []any{}, "minFormatScore": 0.0, "defaultFor": []any{"movie"},
+		"cutoff": "webdl-1080p", "upgradesAllowed": true, "languages": []any{}, "subtitleLanguages": []any{}, "languageRequired": false, "formatScores": []any{}, "minFormatScore": 0.0, "defaultFor": []any{"movie"},
 	}
 	if resp.StatusCode != http.StatusCreated || !reflect.DeepEqual(created, want) {
 		t.Fatalf("POST: status %d, body %v\nwant %v", resp.StatusCode, created, want)
@@ -50,7 +50,7 @@ func TestQualityProfilesLifeCycle(t *testing.T) {
 		`{"name":"Mine","qualities":["bluray-1080p","webdl-1080p","dvd"],"cutoff":"webdl-1080p","upgradesAllowed":false,"languages":["fr"],"languageRequired":true,"defaultFor":[]}`)
 	want = map[string]any{
 		"id": float64(4), "name": "Mine", "qualities": []any{"bluray-1080p", "webdl-1080p", "dvd"},
-		"cutoff": "webdl-1080p", "upgradesAllowed": false, "languages": []any{"fr"}, "languageRequired": true, "formatScores": []any{}, "minFormatScore": 0.0, "defaultFor": []any{},
+		"cutoff": "webdl-1080p", "upgradesAllowed": false, "languages": []any{"fr"}, "subtitleLanguages": []any{}, "languageRequired": true, "formatScores": []any{}, "minFormatScore": 0.0, "defaultFor": []any{},
 	}
 	if resp.StatusCode != http.StatusOK || !reflect.DeepEqual(replaced, want) {
 		t.Errorf("PUT: status %d, body %v\nwant %v", resp.StatusCode, replaced, want)

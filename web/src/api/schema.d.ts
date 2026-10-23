@@ -2303,6 +2303,13 @@ export interface components {
              */
             languages?: string[];
             /**
+             * @description The wanted subtitle languages, as ISO 639-1 codes; none when
+             *     absent. Subtitles are judged apart from the audio: with both
+             *     `languages` and `subtitleLanguages`, a file needs both (a VOSTFR
+             *     release has French subtitles, not French audio).
+             */
+            subtitleLanguages?: string[];
+            /**
              * @description Wait for a wanted language: a release in none of them is not
              *     taken at all, even when nothing is held. False when absent;
              *     refused without a wanted language.
@@ -2329,6 +2336,8 @@ export interface components {
             upgradesAllowed: boolean;
             /** @description The wanted audio languages, as ISO 639-1 codes; empty when the profile does not look at languages. */
             languages: string[];
+            /** @description The wanted subtitle languages, as ISO 639-1 codes; empty when the profile does not look at subtitles. */
+            subtitleLanguages: string[];
             /** @description Whether the profile takes nothing in another language while waiting for a wanted one. */
             languageRequired: boolean;
             /** @description The score of each custom format the profile counts, by format. */
@@ -2431,8 +2440,14 @@ export interface components {
             originalLanguage?: string;
             /** @description The score the custom formats of what is held add up to; 0 when absent. */
             heldFormatScore?: number;
-            /** @description The audio languages of what is held, as ISO 639-1 codes, and `multi`. */
+            /**
+             * @description The audio languages of what is held, as ISO 639-1 codes, and
+             *     `multi`. The tracks read in the file when it was probed, else
+             *     what its release name states.
+             */
             heldLanguages?: string[];
+            /** @description The subtitle languages of what is held, as ISO 639-1 codes. */
+            heldSubtitleLanguages?: string[];
         };
         ReleaseEvaluation: {
             release: components["schemas"]["ReleaseInfo"];
@@ -2459,6 +2474,8 @@ export interface components {
             hdr: string[];
             /** @description The audio languages stated, as ISO 639-1 codes, and `multi`. */
             languages: string[];
+            /** @description The subtitle languages stated (VOSTFR, SUBFRENCH), as ISO 639-1 codes. They say nothing of the audio. */
+            subtitleLanguages: string[];
             edition?: string;
             group?: string;
             proper: boolean;

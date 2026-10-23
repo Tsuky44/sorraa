@@ -463,6 +463,9 @@ func (f *FolderImporter) register(
 	if len(info.Languages) == 0 {
 		info.Languages = named.Languages
 	}
+	if len(info.SubtitleLanguages) == 0 {
+		info.SubtitleLanguages = named.SubtitleLanguages
+	}
 	info.Revision = max(info.Revision, 1)
 
 	registered := RegisteredFile{Path: relative, Quality: info.Quality()}
@@ -472,7 +475,8 @@ func (f *FolderImporter) register(
 			continue
 		}
 		_, err := f.store.SaveMediaFile(ctx, core.MediaFile{
-			MediaID: media.ID, UnitID: unit.ID, VersionID: version.ID, RootFolderID: root.ID, Path: relative, Size: match.File.Size,
+			SubtitleLanguages: info.SubtitleLanguages,
+			MediaID:           media.ID, UnitID: unit.ID, VersionID: version.ID, RootFolderID: root.ID, Path: relative, Size: match.File.Size,
 			Quality: info.Quality(), Revision: info.Revision, Languages: info.Languages, FormatScore: score, ImportedAt: f.now(),
 		})
 		if err != nil {

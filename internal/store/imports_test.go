@@ -60,7 +60,7 @@ func TestMediaFilesAreWhatAVersionHolds(t *testing.T) {
 	file := func(unit core.Unit, path string, quality core.Quality) core.MediaFile {
 		return core.MediaFile{
 			MediaID: show.ID, UnitID: unit.ID, VersionID: show.Versions[0].ID, RootFolderID: 7, Path: path, Size: 1 << 30,
-			Quality: quality, Revision: 2, Languages: []string{"fr", "en"}, FormatScore: 50, ReleaseName: "Breaking.Bad.S01-GRP", GrabID: 3, ImportedAt: at,
+			Quality: quality, Revision: 2, Languages: []string{"fr", "en"}, SubtitleLanguages: []string{}, FormatScore: 50, ReleaseName: "Breaking.Bad.S01-GRP", GrabID: 3, ImportedAt: at,
 		}
 	}
 

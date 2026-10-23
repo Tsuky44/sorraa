@@ -30,6 +30,9 @@ type QualityProfileDraft struct {
 	UpgradesAllowed bool
 	// Languages lists the wanted audio languages, as ISO 639-1 codes.
 	Languages []string
+	// SubtitleLanguages lists the wanted subtitle languages, as ISO 639-1
+	// codes.
+	SubtitleLanguages []string
 	// LanguageRequired tells to take nothing in another language.
 	LanguageRequired bool
 	// FormatScores gives the score of each custom format the profile
@@ -48,6 +51,10 @@ func (d QualityProfileDraft) profile() (core.QualityProfile, error) {
 	}
 
 	if profile, err = profile.WithLanguages(d.Languages, d.LanguageRequired); err != nil {
+		return core.QualityProfile{}, err
+	}
+
+	if profile, err = profile.WithSubtitleLanguages(d.SubtitleLanguages); err != nil {
 		return core.QualityProfile{}, err
 	}
 

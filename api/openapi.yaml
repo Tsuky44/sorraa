@@ -3856,6 +3856,16 @@ components:
           maxItems: 10
           items:
             type: string
+        subtitleLanguages:
+          type: array
+          description: |
+            The wanted subtitle languages, as ISO 639-1 codes; none when
+            absent. Subtitles are judged apart from the audio: with both
+            `languages` and `subtitleLanguages`, a file needs both (a VOSTFR
+            release has French subtitles, not French audio).
+          maxItems: 10
+          items:
+            type: string
         languageRequired:
           type: boolean
           description: |
@@ -3884,7 +3894,7 @@ components:
     QualityProfile:
       type: object
       required:
-        [id, name, qualities, cutoff, upgradesAllowed, languages, languageRequired, formatScores, minFormatScore, defaultFor]
+        [id, name, qualities, cutoff, upgradesAllowed, languages, subtitleLanguages, languageRequired, formatScores, minFormatScore, defaultFor]
       properties:
         id:
           type: integer
@@ -3903,6 +3913,11 @@ components:
         languages:
           type: array
           description: The wanted audio languages, as ISO 639-1 codes; empty when the profile does not look at languages.
+          items:
+            type: string
+        subtitleLanguages:
+          type: array
+          description: The wanted subtitle languages, as ISO 639-1 codes; empty when the profile does not look at subtitles.
           items:
             type: string
         languageRequired:
@@ -4068,7 +4083,15 @@ components:
           description: The score the custom formats of what is held add up to; 0 when absent.
         heldLanguages:
           type: array
-          description: The audio languages of what is held, as ISO 639-1 codes, and `multi`.
+          description: |
+            The audio languages of what is held, as ISO 639-1 codes, and
+            `multi`. The tracks read in the file when it was probed, else
+            what its release name states.
+          items:
+            type: string
+        heldSubtitleLanguages:
+          type: array
+          description: The subtitle languages of what is held, as ISO 639-1 codes.
           items:
             type: string
     ReleaseEvaluation:
@@ -4082,7 +4105,7 @@ components:
     ReleaseInfo:
       type: object
       description: What the name of a release says. What it is silent about is absent or empty.
-      required: [title, seasons, episodes, quality, remux, hdr, languages, proper, repack, revision]
+      required: [title, seasons, episodes, quality, remux, hdr, languages, subtitleLanguages, proper, repack, revision]
       properties:
         title:
           type: string
@@ -4122,6 +4145,11 @@ components:
         languages:
           type: array
           description: The audio languages stated, as ISO 639-1 codes, and `multi`.
+          items:
+            type: string
+        subtitleLanguages:
+          type: array
+          description: The subtitle languages stated (VOSTFR, SUBFRENCH), as ISO 639-1 codes. They say nothing of the audio.
           items:
             type: string
         edition:

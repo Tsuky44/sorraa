@@ -151,20 +151,22 @@ type Media struct {
 }
 
 type MediaFile struct {
-	ID           int64
-	MediaID      int64
-	UnitID       int64
-	VersionID    int64
-	RootFolderID int64
-	Path         string
-	Size         int64
-	Quality      string
-	Revision     int64
-	Languages    string
-	FormatScore  int64
-	ReleaseName  string
-	GrabID       int64
-	ImportedAt   int64
+	ID                int64
+	MediaID           int64
+	UnitID            int64
+	VersionID         int64
+	RootFolderID      int64
+	Path              string
+	Size              int64
+	Quality           string
+	Revision          int64
+	Languages         string
+	FormatScore       int64
+	ReleaseName       string
+	GrabID            int64
+	ImportedAt        int64
+	SubtitleLanguages string
+	TracksProbed      int64
 }
 
 type PathMapping struct {
@@ -176,13 +178,14 @@ type PathMapping struct {
 }
 
 type QualityProfile struct {
-	ID               int64
-	Name             string
-	Cutoff           string
-	UpgradesAllowed  int64
-	Languages        string
-	LanguageRequired int64
-	MinFormatScore   int64
+	ID                int64
+	Name              string
+	Cutoff            string
+	UpgradesAllowed   int64
+	Languages         string
+	LanguageRequired  int64
+	MinFormatScore    int64
+	SubtitleLanguages string
 }
 
 type QualityProfileDefault struct {

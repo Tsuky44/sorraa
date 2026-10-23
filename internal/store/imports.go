@@ -95,6 +95,9 @@ func (s *Store) SaveMediaFile(ctx context.Context, file core.MediaFile) (core.Me
 			ReleaseName:  file.ReleaseName,
 			GrabID:       file.GrabID,
 			ImportedAt:   file.ImportedAt.Unix(),
+
+			SubtitleLanguages: strings.Join(file.SubtitleLanguages, ","),
+			TracksProbed:      boolToInt(file.TracksProbed),
 		})
 		if isForeignKeyViolation(err) {
 			return core.ErrMediaNotFound
@@ -111,6 +114,49 @@ func (s *Store) SaveMediaFile(ctx context.Context, file core.MediaFile) (core.Me
 	}
 
 	return file, nil
+}
+
+// maxMediaFilePage bounds the files read at once when the library is walked.
+const maxMediaFilePage = 500
+
+// MediaFilesAfter returns the files of the library whose identifier is
+// above the given one, in identifier order, one page at a time.
+func (s *Store) MediaFilesAfter(ctx context.Context, afterID int64) ([]core.MediaFile, error) {
+	rows, err := s.reader().ListMediaFilesAfter(ctx, sqlcgen.ListMediaFilesAfterParams{ID: afterID, PageSize: maxMediaFilePage})
+	if err != nil {
+		return nil, fmt.Errorf("select media files after %d: %w", afterID, err)
+	}
+
+	files := make([]core.MediaFile, 0, len(rows))
+	for _, row := range rows {
+		files = append(files, toMediaFile(row))
+	}
+
+	return files, nil
+}
+
+// SaveMediaFileTracks records the audio and subtitle languages read in a
+// file, in place of those it held. It returns core.ErrMediaNotFound when
+// the file is gone.
+func (s *Store) SaveMediaFileTracks(ctx context.Context, file core.MediaFile) error {
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		changed, err := sqlcgen.New(tx).UpdateMediaFileTracks(ctx, sqlcgen.UpdateMediaFileTracksParams{
+			Languages:         strings.Join(file.Languages, ","),
+			SubtitleLanguages: strings.Join(file.SubtitleLanguages, ","),
+			TracksProbed:      boolToInt(file.TracksProbed),
+			ID:                file.ID,
+		})
+		if err != nil {
+			return fmt.Errorf("update tracks of media file %d: %w", file.ID, err)
+		}
+		if changed == 0 {
+			return core.ErrMediaNotFound
+		}
+
+		return nil
+	})
+
+	return err
 }
 
 // MediaFilesAt counts the units whose file is at a path of a root folder:
@@ -130,21 +176,28 @@ func toMediaFile(row sqlcgen.MediaFile) core.MediaFile {
 		languages = strings.Split(row.Languages, ",")
 	}
 
+	subtitles := []string{}
+	if row.SubtitleLanguages != "" {
+		subtitles = strings.Split(row.SubtitleLanguages, ",")
+	}
+
 	return core.MediaFile{
-		ID:           row.ID,
-		MediaID:      row.MediaID,
-		UnitID:       row.UnitID,
-		VersionID:    row.VersionID,
-		RootFolderID: row.RootFolderID,
-		Path:         row.Path,
-		Size:         row.Size,
-		Quality:      core.Quality(row.Quality),
-		Revision:     int(row.Revision),
-		Languages:    languages,
-		FormatScore:  int(row.FormatScore),
-		ReleaseName:  row.ReleaseName,
-		GrabID:       row.GrabID,
-		ImportedAt:   time.Unix(row.ImportedAt, 0).UTC(),
+		SubtitleLanguages: subtitles,
+		TracksProbed:      row.TracksProbed != 0,
+		ID:                row.ID,
+		MediaID:           row.MediaID,
+		UnitID:            row.UnitID,
+		VersionID:         row.VersionID,
+		RootFolderID:      row.RootFolderID,
+		Path:              row.Path,
+		Size:              row.Size,
+		Quality:           core.Quality(row.Quality),
+		Revision:          int(row.Revision),
+		Languages:         languages,
+		FormatScore:       int(row.FormatScore),
+		ReleaseName:       row.ReleaseName,
+		GrabID:            row.GrabID,
+		ImportedAt:        time.Unix(row.ImportedAt, 0).UTC(),
 	}
 }
 

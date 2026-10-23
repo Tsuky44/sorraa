@@ -94,6 +94,10 @@ type Release struct {
 	// Languages lists the audio languages stated, as ISO 639-1 codes and
 	// LanguageMulti, in alphabetical order.
 	Languages []string
+	// SubtitleLanguages lists the languages of the subtitles stated
+	// (VOSTFR, SUBFRENCH), as ISO 639-1 codes, in alphabetical order. They
+	// say nothing of the audio.
+	SubtitleLanguages []string
 
 	// Edition is the cut of a film ("extended", "director's cut"…).
 	Edition string
