@@ -110,6 +110,14 @@ export async function refreshMedia(mediaId: number): Promise<MediaRefresh> {
   return data
 }
 
+/** Takes a media out of the library; with `deleteFiles`, its files go to the trash of their root folder. */
+export async function removeMedia(removal: { mediaId: number; deleteFiles: boolean }): Promise<void> {
+  const { error } = await api.DELETE('/media/{mediaId}', {
+    params: { path: { mediaId: removal.mediaId }, query: { deleteFiles: removal.deleteFiles } },
+  })
+  if (error) throw new ApiError(error)
+}
+
 /** Monitors a media or not; its units keep their own monitoring. */
 export async function setMediaMonitored(change: { mediaId: number; monitored: boolean }): Promise<Media> {
   const { data, error } = await api.PATCH('/media/{mediaId}', {
