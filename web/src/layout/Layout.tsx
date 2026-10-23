@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router'
 
 import { t } from '../i18n'
 import { THEMES, type Theme, applyTheme, storedTheme } from '../theme'
+import { AccessKeyPrompt } from './AccessKeyPrompt'
 import { Icon, type IconName } from './Icon'
 
 // Sections of the product that are not built yet: shown so the menu keeps
@@ -124,6 +125,7 @@ export function Layout() {
       {open && <button type="button" className="scrim" aria-label={t('nav.close')} onClick={close} />}
 
       <div className="content">
+        <AccessKeyPrompt />
         <main>
           <Outlet />
         </main>

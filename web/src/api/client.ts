@@ -1,5 +1,6 @@
 import createClient from 'openapi-fetch'
 
+import { ACCESS_KEY_EVENT, isKeyRefusal, storedAccessKey } from './accessKey'
 import type { components, paths } from './schema'
 
 export type BlockedRelease = components['schemas']['BlockedRelease']
@@ -56,6 +57,20 @@ export type Version = components['schemas']['Version']
 
 /** The typed client of the sorraa API; its types come from the contract. */
 export const api = createClient<paths>({ baseUrl: '/api/v1' })
+
+// Once the server requires keys, this browser is one more caller: it presents
+// the key kept for it and asks for one when the server refuses.
+api.use({
+  onRequest({ request }) {
+    const key = storedAccessKey()
+    if (key !== '') request.headers.set('X-Api-Key', key)
+
+    return request
+  },
+  onResponse({ response }) {
+    if (isKeyRefusal(response.status)) window.dispatchEvent(new Event(ACCESS_KEY_EVENT))
+  },
+})
 
 /** A failed API call, carrying the problem document the server answered. */
 export class ApiError extends Error {

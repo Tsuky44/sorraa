@@ -478,6 +478,10 @@ export const en = {
   'problem.api_key_not_found': 'That API key no longer exists.',
   'problem.api_key_exists': 'Another API key already has this name.',
   'problem.api_key_required': 'An API key is required to reach sorraa from another machine.',
+  'accessKey.needed': 'sorraa requires an API key from this browser, since it does not come from the server itself.',
+  'accessKey.refused': 'sorraa refused the API key kept in this browser. Enter a valid one.',
+  'accessKey.label': 'API key',
+  'accessKey.use': 'Use this key',
   'settings.apikeys.title': 'API keys',
   'settings.apikeys.hint':
     'A tool such as OnyxHub talks to the API with a key, sent as Authorization: Bearer followed by the key. A key is shown once, when it is made: copy it then.',

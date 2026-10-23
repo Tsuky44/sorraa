@@ -481,6 +481,10 @@ export const fr: Messages = {
   'problem.api_key_not_found': 'Cette clé d’API n’existe plus.',
   'problem.api_key_exists': 'Une autre clé d’API porte déjà ce nom.',
   'problem.api_key_required': 'Une clé d’API est requise pour joindre sorraa depuis une autre machine.',
+  'accessKey.needed': 'sorraa exige une clé d’API de ce navigateur, car il ne vient pas du serveur lui-même.',
+  'accessKey.refused': 'sorraa a refusé la clé d’API gardée dans ce navigateur. Saisissez-en une valide.',
+  'accessKey.label': 'Clé d’API',
+  'accessKey.use': 'Utiliser cette clé',
   'settings.apikeys.title': 'Clés d’API',
   'settings.apikeys.hint':
     'Un outil comme OnyxHub parle à l’API avec une clé, envoyée dans l’en-tête Authorization: Bearer suivi de la clé. Une clé n’est montrée qu’une fois, à sa création : copiez-la alors.',
