@@ -90,6 +90,9 @@ export function QualityProfilesSection() {
                       ? t('settings.profiles.languages.any')
                       : profile.languages.map(languageName).join(', ')}
                     {profile.languageRequired && <span className="meta"> · {t('settings.profiles.languages.required.short')}</span>}
+                    {profile.delayHours > 0 && (
+                      <span className="meta"> · {t('settings.profiles.delay.short')} {profile.delayHours} h</span>
+                    )}
                   </td>
                   <td className="meta">{profile.qualities.map(nameOf).join(', ')}</td>
                   <td>
@@ -177,6 +180,8 @@ function ProfileEditor({
   )
   const [minScore, setMinScore] = useState(String(profile?.minFormatScore ?? 0))
   const minScoreId = useId()
+  const [delayHours, setDelayHours] = useState(String(profile?.delayHours ?? 0))
+  const delayId = useId()
   const formats = useQuery({ queryKey: CUSTOM_FORMATS, queryFn: listCustomFormats })
   const nameId = useId()
   const cutoffId = useId()
@@ -215,6 +220,7 @@ function ProfileEditor({
         return (scores[format.id] ?? '').trim() === '' || !Number.isInteger(score) ? [] : [{ formatId: format.id, score }]
       }),
       minFormatScore: Number.isInteger(Number(minScore)) ? Number(minScore) : 0,
+      delayHours: Number.isInteger(Number(delayHours)) ? Math.min(Math.max(Number(delayHours), 0), 720) : 0,
       defaultFor: profile?.defaultFor ?? [],
     })
   }
@@ -363,6 +369,19 @@ function ProfileEditor({
           />
         </div>
       </fieldset>
+      <div className="field">
+        <label htmlFor={delayId}>{t('settings.profiles.delay')}</label>
+        <input
+          id={delayId}
+          type="number"
+          step={1}
+          min={0}
+          max={720}
+          value={delayHours}
+          onChange={event => setDelayHours(event.target.value)}
+        />
+        <p className="meta">{t('settings.profiles.delay.hint')}</p>
+      </div>
       <p className="meta">
         {accepted.length} {plural(accepted.length, 'settings.profiles.count')}
       </p>

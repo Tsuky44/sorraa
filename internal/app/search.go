@@ -313,6 +313,8 @@ func (r *Releases) Recent(ctx context.Context) ([]FoundRelease, error) {
 		}
 	}
 
+	found = r.withoutDelayed(found, known)
+
 	slices.SortStableFunc(found, func(a, b FoundRelease) int {
 		return cmp.Or(
 			core.CompareDecisions(a.Decision, b.Decision),
@@ -324,6 +326,31 @@ func (r *Releases) Recent(ctx context.Context) ([]FoundRelease, error) {
 	r.remember(found)
 
 	return found, nil
+}
+
+// withoutDelayed leaves out the releases a quality profile holds back (EF-11):
+// those for a unit it waits to see a better release for. Nothing is stored:
+// the feed is read again at each pass, the delay counted from the oldest
+// release still in it, and once it is over the best release of the moment is
+// among those kept.
+func (r *Releases) withoutDelayed(found []FoundRelease, known map[int64]*feedMedia) []FoundRelease {
+	type unit struct{ mediaID, unitID, versionID int64 }
+	candidates := map[unit][]core.DelayCandidate{}
+	for _, release := range found {
+		key := unit{release.MediaID, release.UnitID, release.VersionID}
+		candidates[key] = append(candidates[key], core.DelayCandidate{Decision: release.Decision, PublishedAt: release.Release.PublishedAt})
+	}
+	now := r.now()
+	kept := found[:0]
+	for _, release := range found {
+		key := unit{release.MediaID, release.UnitID, release.VersionID}
+		if until := known[release.MediaID].profile.DelayUntil(candidates[key], now); !until.IsZero() {
+			continue
+		}
+		kept = append(kept, release)
+	}
+
+	return kept
 }
 
 // feedMedia is a media of the library as a feed is read against it.

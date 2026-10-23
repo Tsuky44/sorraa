@@ -28,6 +28,7 @@ func (s *Store) CreateQualityProfile(ctx context.Context, profile core.QualityPr
 			Languages:        strings.Join(profile.Languages, ","),
 			LanguageRequired: boolToInt(profile.LanguageRequired),
 			MinFormatScore:   int64(profile.MinFormatScore),
+			DelayHours:       int64(profile.DelayHours),
 		})
 		if isUniqueViolation(err) {
 			return core.ErrQualityProfileExists
@@ -59,6 +60,7 @@ func (s *Store) UpdateQualityProfile(ctx context.Context, profile core.QualityPr
 			Languages:        strings.Join(profile.Languages, ","),
 			LanguageRequired: boolToInt(profile.LanguageRequired),
 			MinFormatScore:   int64(profile.MinFormatScore),
+			DelayHours:       int64(profile.DelayHours),
 			ID:               profile.ID,
 		})
 		if isUniqueViolation(err) {
@@ -203,6 +205,7 @@ func withProfileContent(ctx context.Context, q *sqlcgen.Queries, rows []sqlcgen.
 			LanguageRequired: row.LanguageRequired != 0,
 			FormatScores:     map[int64]int{},
 			MinFormatScore:   int(row.MinFormatScore),
+			DelayHours:       int(row.DelayHours),
 			DefaultFor:       []core.MediaKind{},
 		}
 		if row.Languages != "" {

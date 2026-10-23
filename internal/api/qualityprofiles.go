@@ -131,6 +131,9 @@ func toProfileDraft(body apigen.QualityProfileDraft) app.QualityProfileDraft {
 	if body.MinFormatScore != nil {
 		draft.MinFormatScore = *body.MinFormatScore
 	}
+	if body.DelayHours != nil {
+		draft.DelayHours = *body.DelayHours
+	}
 
 	return draft
 }
@@ -147,6 +150,7 @@ func toQualityProfile(profile core.QualityProfile) apigen.QualityProfile {
 		LanguageRequired: profile.LanguageRequired,
 		FormatScores:     make([]apigen.FormatScore, 0, len(profile.FormatScores)),
 		MinFormatScore:   profile.MinFormatScore,
+		DelayHours:       profile.DelayHours,
 		DefaultFor:       make([]apigen.MediaKind, 0, len(profile.DefaultFor)),
 	}
 	for _, quality := range profile.Qualities {

@@ -37,7 +37,10 @@ type QualityProfileDraft struct {
 	FormatScores map[int64]int
 	// MinFormatScore is the least the formats of a release must add up to.
 	MinFormatScore int
-	DefaultFor     []core.MediaKind
+	// DelayHours is how long to wait for a wanted language or a better
+	// quality before taking a release; 0 takes at once.
+	DelayHours int
+	DefaultFor []core.MediaKind
 }
 
 // profile checks a draft and builds the profile it describes.
@@ -51,7 +54,11 @@ func (d QualityProfileDraft) profile() (core.QualityProfile, error) {
 		return core.QualityProfile{}, err
 	}
 
-	return profile.WithFormatScores(d.FormatScores, d.MinFormatScore)
+	if profile, err = profile.WithFormatScores(d.FormatScores, d.MinFormatScore); err != nil {
+		return core.QualityProfile{}, err
+	}
+
+	return profile.WithDelay(d.DelayHours)
 }
 
 // QualityProfiles is the use cases around quality profiles (EF-11): one set

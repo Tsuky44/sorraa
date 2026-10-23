@@ -238,6 +238,10 @@ export const en = {
   'settings.formats.not': 'not',
   'settings.formats.condition.add': 'Add a condition',
   'settings.profiles.scores.hint': 'The score of each format for this profile. Empty: the format is not counted.',
+  'settings.profiles.delay': 'Wait for a better release (hours)',
+  'settings.profiles.delay.hint':
+    'Hours to wait, from the oldest release found, for a wanted language or a better quality. A release that reaches the cutoff in a wanted language is taken at once. 0 takes the first acceptable release.',
+  'settings.profiles.delay.short': 'waits',
   'settings.profiles.scores.minimum': 'Least score to accept a release',
   'condition.name': 'Words of the name (regular expression)',
   'condition.source': 'Source',

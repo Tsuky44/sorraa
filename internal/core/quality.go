@@ -183,6 +183,11 @@ type QualityProfile struct {
 	// MinFormatScore is the least the custom formats of a release must
 	// add up to for it to be taken.
 	MinFormatScore int
+	// DelayHours is how long to wait, counted from the oldest release
+	// accepted for a unit, for a wanted language or a better quality before
+	// taking one; 0 takes at once. A release that reaches the cutoff in a
+	// wanted language is never waited for.
+	DelayHours int
 	// DefaultFor lists, sorted, the kinds of media that use this profile
 	// when they are given none.
 	DefaultFor []MediaKind

@@ -175,6 +175,7 @@ type QualityProfile struct {
 	Languages        string
 	LanguageRequired int64
 	MinFormatScore   int64
+	DelayHours       int64
 }
 
 type QualityProfileDefault struct {
