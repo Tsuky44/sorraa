@@ -75,6 +75,7 @@ type Services struct {
 	HubLinks        HubLinks
 	Removal         Removal
 	APIKeys         KeyRing
+	Accounts        SignIn
 }
 
 type server struct {
@@ -100,7 +101,7 @@ func NewHandler(services Services, version string, logger *slog.Logger) http.Han
 		apigen.StrictHTTPServerOptions{RequestErrorHandlerFunc: onBadRequest, ResponseErrorHandlerFunc: onError},
 	)
 
-	return guard(services.APIKeys, logger, apigen.HandlerWithOptions(strict, apigen.StdHTTPServerOptions{
+	return guard(services.APIKeys, services.Accounts, logger, apigen.HandlerWithOptions(strict, apigen.StdHTTPServerOptions{
 		BaseURL:          BasePath,
 		ErrorHandlerFunc: onBadRequest,
 	}))

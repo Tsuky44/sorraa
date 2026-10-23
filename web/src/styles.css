@@ -1129,16 +1129,10 @@ th[aria-sort] button.sort {
   font-size: 0.85rem;
 }
 
-.access-key {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.75rem;
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--border, currentColor);
-}
-
-.access-key p {
-  flex-basis: 100%;
-  margin: 0;
+.sign-in {
+  max-width: 24rem;
+  margin: 10vh auto 0;
+  padding: 0 var(--gutter, 1rem);
+  display: grid;
+  gap: 0.75rem;
 }

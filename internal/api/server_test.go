@@ -129,6 +129,10 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 	downloadClients := app.NewDownloadClients(db, qbittorrent.New(nil), testSecrets(t))
 	grabs := app.NewGrabs(releases, newznab.New(nil), downloadClients, db, db, library, clock, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	requests := app.NewRequests(db, library, grabs, clock, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	accounts, err := app.NewAccounts(db, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
 	services := api.Services{
 		Library:     library,
 		Refresher:   app.NewRefresher(source, db, db, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
@@ -153,6 +157,7 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 		Requests:     requests,
 		Webhooks:     app.NewWebhooks(db, webhook.New(nil), requests, testSecrets(t), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		APIKeys:      app.NewAPIKeys(db, clock),
+		Accounts:     accounts,
 	}
 
 	srv := httptest.NewServer(api.NewHandler(services, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))

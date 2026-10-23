@@ -1,6 +1,5 @@
 import createClient from 'openapi-fetch'
 
-import { ACCESS_KEY_EVENT, isKeyRefusal, storedAccessKey } from './accessKey'
 import type { components, paths } from './schema'
 
 export type BlockedRelease = components['schemas']['BlockedRelease']
@@ -54,21 +53,18 @@ export type RootFolder = components['schemas']['RootFolder']
 export type Title = components['schemas']['Title']
 export type Unit = components['schemas']['Unit']
 export type Version = components['schemas']['Version']
+export type AuthStatus = components['schemas']['AuthStatus']
 
 /** The typed client of the sorraa API; its types come from the contract. */
 export const api = createClient<paths>({ baseUrl: '/api/v1' })
 
-// Once the server requires keys, this browser is one more caller: it presents
-// the key kept for it and asks for one when the server refuses.
-api.use({
-  onRequest({ request }) {
-    const key = storedAccessKey()
-    if (key !== '') request.headers.set('X-Api-Key', key)
+/** Told when the server refuses a call for want of a session, so the sign-in state is asked for again. */
+export const UNAUTHORIZED_EVENT = 'sorraa:unauthorized'
 
-    return request
-  },
+api.use({
   onResponse({ response }) {
-    if (isKeyRefusal(response.status)) window.dispatchEvent(new Event(ACCESS_KEY_EVENT))
+    // Signing in itself answers 401 to a wrong password: that is not a lost session.
+    if (response.status === 401 && !response.url.includes('/auth/')) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
   },
 })
 
@@ -586,4 +582,28 @@ export async function getCalendar(span: { from: string; to: string }): Promise<C
   if (error) throw new ApiError(error)
 
   return data
+}
+
+/** Whether this browser has to sign in, whether there is an account, and whether it is signed in. */
+export async function getAuthStatus(): Promise<AuthStatus> {
+  const { data, error } = await api.GET('/auth/status')
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Makes the first account and signs it in. */
+export async function setupAccount(credentials: { username: string; password: string }): Promise<void> {
+  const { error } = await api.POST('/auth/setup', { body: credentials })
+  if (error) throw new ApiError(error)
+}
+
+export async function login(credentials: { username: string; password: string }): Promise<void> {
+  const { error } = await api.POST('/auth/login', { body: credentials })
+  if (error) throw new ApiError(error)
+}
+
+export async function logout(): Promise<void> {
+  const { error } = await api.POST('/auth/logout')
+  if (error) throw new ApiError(error)
 }

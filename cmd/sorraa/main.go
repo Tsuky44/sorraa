@@ -155,6 +155,10 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	runner.Every(app.JobDeliverWebhooks, app.WebhookInterval, webhooks.DeliverJob)
 	hubLinks := app.NewHubLinks(db, webhook.New(nil), webhooks, secrets, time.Now, logger)
 	runner.Every(app.JobPushHub, app.HubInterval, hubLinks.PushJob)
+	accounts, err := app.NewAccounts(db, time.Now)
+	if err != nil {
+		return err
+	}
 	services := api.Services{
 		Library:     library,
 		Refresher:   refresher,
@@ -179,6 +183,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		HubLinks:        hubLinks,
 		Removal:         app.NewLibraryRemoval(db, files),
 		APIKeys:         app.NewAPIKeys(db, time.Now),
+		Accounts:        accounts,
 	}
 
 	mux := http.NewServeMux()

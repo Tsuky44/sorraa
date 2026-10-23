@@ -8,6 +8,13 @@ import (
 	"database/sql"
 )
 
+type Account struct {
+	ID           int64
+	Username     string
+	PasswordHash string
+	CreatedAt    int64
+}
+
 type ApiKey struct {
 	ID         int64
 	Name       string
@@ -227,6 +234,14 @@ type RootFolder struct {
 type RootFolderDefault struct {
 	Kind         string
 	RootFolderID int64
+}
+
+type Session struct {
+	ID        int64
+	AccountID int64
+	TokenHash string
+	CreatedAt int64
+	ExpiresAt int64
 }
 
 type Setting struct {

@@ -70,7 +70,9 @@ var problems = []struct {
 	{core.ErrWebhookExists, http.StatusConflict, apigen.WebhookExists, "Webhook name already used"},
 	{core.ErrAPIKeyNotFound, http.StatusNotFound, apigen.ApiKeyNotFound, "API key not found"},
 	{core.ErrAPIKeyExists, http.StatusConflict, apigen.ApiKeyExists, "API key name already used"},
-	{core.ErrUnauthorized, http.StatusUnauthorized, apigen.ApiKeyRequired, "API key required"},
+	{core.ErrUnauthorized, http.StatusUnauthorized, apigen.ApiKeyRequired, "API key or sign-in required"},
+	{core.ErrInvalidCredentials, http.StatusUnauthorized, apigen.InvalidCredentials, "Invalid username or password"},
+	{core.ErrAccountExists, http.StatusConflict, apigen.AccountExists, "An account already exists"},
 	{core.ErrHubNotLinked, http.StatusNotFound, apigen.HubNotLinked, "OnyxHub not linked"},
 	{core.ErrMetadataUnavailable, http.StatusServiceUnavailable, apigen.MetadataUnavailable, "Metadata source unavailable"},
 }

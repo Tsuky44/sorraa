@@ -19,6 +19,7 @@ tags:
   - name: media
   - name: titles
   - name: settings
+  - name: auth
   - name: releases
   - name: requests
 paths:
@@ -2073,6 +2074,83 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /auth/status:
+    get:
+      operationId: getAuthStatus
+      summary: Tell whether this caller has to sign in, and whether it has
+      description: |
+        Needs no key and no session. `required` is true for a caller from
+        beyond the local machine while a sign-in or a key is compulsory.
+      tags: [auth]
+      responses:
+        "200":
+          description: The sign-in state of this caller.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthStatus"
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/setup:
+    post:
+      operationId: setupAccount
+      summary: Make the first account, and sign it in
+      description: |
+        Only while there is no account: 409 `account_exists` after. Making it
+        also makes a sign-in or a key compulsory beyond the local machine.
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "204":
+          description: The account is made and signed in; the session is in the cookie.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/login:
+    post:
+      operationId: login
+      summary: Sign in with a username and a password
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "204":
+          description: Signed in; the session is in the cookie.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+        "401":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: Sign out
+      tags: [auth]
+      responses:
+        "204":
+          description: Signed out; the cookie is emptied.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+        default:
+          $ref: "#/components/responses/Problem"
   /posters/{file}:
     get:
       operationId: getPoster
@@ -2158,6 +2236,11 @@ components:
         type: integer
         format: int64
         minimum: 1
+  headers:
+    SessionCookie:
+      description: The session cookie (HttpOnly, SameSite=Strict); emptied on sign-out.
+      schema:
+        type: string
   responses:
     Problem:
       description: The request failed; the body says why.
@@ -3387,6 +3470,32 @@ components:
           maxItems: 100
           items:
             $ref: "#/components/schemas/ApiKey"
+    AuthStatus:
+      type: object
+      required: [required, accountExists, signedIn]
+      properties:
+        required:
+          type: boolean
+          description: Whether this caller has to sign in (or present a key) to use the API.
+        accountExists:
+          type: boolean
+          description: Whether an account exists; false means the first one is still to be made.
+        signedIn:
+          type: boolean
+          description: Whether this caller carries a live session.
+    Credentials:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 100
+        password:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: At least 8 characters when the account is made.
     ApiAccess:
       type: object
       required: [required]
@@ -4281,6 +4390,8 @@ components:
             - api_key_not_found
             - api_key_exists
             - api_key_required
+            - invalid_credentials
+            - account_exists
             - title_not_found
             - poster_not_found
             - metadata_unavailable
