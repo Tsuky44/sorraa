@@ -244,7 +244,7 @@ func (w *Webhooks) deliver(ctx context.Context, hook core.Webhook) error {
 		}
 		for _, event := range events {
 			if hook.Wants(event.Kind) {
-				if err := w.send(ctx, hook, w.payload(ctx, event)); err != nil {
+				if err := w.send(ctx, hook, w.Payload(ctx, event)); err != nil {
 					// The place is kept, with the reason.
 					if advanceErr := w.store.AdvanceWebhook(context.WithoutCancel(ctx), hook.ID, cursor, err.Error()); advanceErr != nil {
 						return advanceErr
@@ -289,10 +289,10 @@ func (w *Webhooks) send(ctx context.Context, hook core.Webhook, payload WebhookP
 	}, body)
 }
 
-// payload describes an event, with the requests for its media as they stand
+// Payload describes an event, with the requests for its media as they stand
 // now. Requests that cannot be read leave the payload without them: the
 // event is still worth delivering.
-func (w *Webhooks) payload(ctx context.Context, event core.DeliveredEvent) WebhookPayload {
+func (w *Webhooks) Payload(ctx context.Context, event core.DeliveredEvent) WebhookPayload {
 	payload := WebhookPayload{
 		ID:      event.ID,
 		Event:   event.Kind,

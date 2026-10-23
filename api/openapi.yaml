@@ -126,6 +126,25 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+    delete:
+      operationId: removeMedia
+      summary: Remove a media from the library
+      description: |
+        Removes the media with its requests, its grabs and its history, and
+        the search for it. With `deleteFiles` the files it holds go to the
+        trash of their root folder (`.sorraa-trash`), where they can be
+        recovered; without, they stay where they are, no longer known.
+      tags: [media]
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+        - $ref: "#/components/parameters/DeleteFiles"
+      responses:
+        "204":
+          description: The media is removed.
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
     patch:
       operationId: updateMedia
       summary: Change how a media is monitored
@@ -150,6 +169,36 @@ paths:
                 $ref: "#/components/schemas/Media"
         "400":
           $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /media/{mediaId}/seasons/{season}:
+    delete:
+      operationId: removeSeason
+      summary: Remove a season of a series
+      description: |
+        The library stops looking for the season, and the season leaves the
+        requests of the series, which go with their last season. With
+        `deleteFiles` the files of its episodes go to the trash of their root
+        folder. The series and its other seasons stay.
+      tags: [media]
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+        - name: season
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+        - $ref: "#/components/parameters/DeleteFiles"
+      responses:
+        "200":
+          description: The media after the change, with all its units.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Media"
         "404":
           $ref: "#/components/responses/Problem"
         default:
@@ -679,6 +728,123 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /remote-shares:
+    get:
+      operationId: listRemoteShares
+      summary: List the remote shares
+      description: |
+        A remote share is a place on another machine (a seedbox, a NAS) that
+        a download is read from. sorraa connects to it only while an import
+        needs it, and nothing has to be mounted. A path mapping that names a
+        share means its local folder is on that share. The password is never
+        returned: `hasPassword` tells whether one is set.
+      tags: [settings]
+      responses:
+        "200":
+          description: The remote shares, by name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RemoteShareList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: addRemoteShare
+      summary: Declare a remote share
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemoteShareDraft"
+      responses:
+        "201":
+          description: The remote share was declared.
+          headers:
+            Location:
+              description: The URL of the new remote share.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RemoteShare"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /remote-shares/{remoteShareId}:
+    parameters:
+      - $ref: "#/components/parameters/RemoteShareId"
+    put:
+      operationId: replaceRemoteShare
+      summary: Replace the settings of a remote share
+      description: |
+        The password stays as it is when `password` is absent; an empty one
+        removes it. The pinned host key is forgotten when the protocol, the
+        host or the port changes.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemoteShareDraft"
+      responses:
+        "200":
+          description: The remote share after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RemoteShare"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: removeRemoteShare
+      summary: Forget a remote share
+      description: A share a path mapping still names cannot be forgotten (409).
+      tags: [settings]
+      responses:
+        "204":
+          description: The remote share was forgotten.
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /remote-shares/{remoteShareId}/test:
+    parameters:
+      - $ref: "#/components/parameters/RemoteShareId"
+    post:
+      operationId: testRemoteShare
+      summary: Connect to a remote share
+      description: |
+        Proves the address and the credentials of a remote share. A share
+        that fails the test is an outcome, answered with 200: `failure`
+        names why. The first successful connection to an SFTP host pins its
+        key (`hostKey`).
+      tags: [settings]
+      responses:
+        "200":
+          description: The outcome of the test.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RemoteShareTest"
+        "404":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -1579,14 +1745,36 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: cancelRequest
-      summary: Withdraw a request
+      summary: Withdraw a request, or some of its seasons
       description: |
-        Forgets the request. The media stays in the library and keeps being
-        monitored as it is.
+        Forgets the request, or only the `seasons` named, the request going
+        with its last season. The media stays in the library with what it
+        holds. By default it keeps being monitored as it is; with
+        `stopSearching` the library stops looking for what was withdrawn (the
+        film, or the seasons), unless another request still asks for it.
       tags: [requests]
+      parameters:
+        - name: seasons
+          in: query
+          description: The seasons of a series to withdraw; all of the request when absent.
+          style: form
+          explode: false
+          schema:
+            type: array
+            maxItems: 200
+            items:
+              type: integer
+              minimum: 0
+        - name: stopSearching
+          in: query
+          description: Stop looking for what is withdrawn. False when absent.
+          schema:
+            type: boolean
       responses:
         "204":
           description: The request is withdrawn.
+        "400":
+          $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
         default:
@@ -1710,6 +1898,181 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /hub-link:
+    get:
+      operationId: getHubLink
+      summary: Read the link to OnyxHub
+      description: |
+        sorraa reports to OnyxHub through its API, with no webhook in between:
+        the events of the history in order (as `WebhookPayload`, none
+        skipped, tried again from the same event when OnyxHub does not
+        answer) to `/api/integration/sorraa/events`, and how far the downloads
+        under way are, when it changes and at least every minute, to
+        `/api/integration/sorraa/downloads`. Both are `POST` of JSON with
+        `Authorization: Bearer <integration key of OnyxHub>`. The key is
+        never returned.
+      tags: [settings]
+      responses:
+        "200":
+          description: The link; `linked` is false when there is none.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HubLink"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: setHubLink
+      summary: Link sorraa to an OnyxHub
+      description: OnyxHub is told what happens from now on, and the downloads under way at once.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HubLinkDraft"
+      responses:
+        "200":
+          description: The link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HubLink"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: clearHubLink
+      summary: Unlink OnyxHub
+      tags: [settings]
+      responses:
+        "204":
+          description: OnyxHub is no longer told anything.
+        default:
+          $ref: "#/components/responses/Problem"
+  /hub-link/test:
+    post:
+      operationId: testHubLink
+      summary: Prove the link to OnyxHub
+      description: |
+        Posts an empty list of events to OnyxHub, which proves its address
+        and the key. A refusal is an outcome, answered with 200: `detail`
+        says why.
+      tags: [settings]
+      responses:
+        "200":
+          description: The outcome of the test.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookTest"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api-keys:
+    get:
+      operationId: listAPIKeys
+      summary: List the API keys
+      description: |
+        A tool such as OnyxHub talks to the API with a key, sent as
+        `Authorization: Bearer <key>` (or `X-Api-Key`). The key itself is
+        shown once, when it is made; only its beginning is listed.
+      tags: [settings]
+      responses:
+        "200":
+          description: The keys, by name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createAPIKey
+      summary: Make an API key
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApiKeyDraft"
+      responses:
+        "201":
+          description: The key was made. `key` is the only time it is shown.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyCreated"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api-keys/{apiKeyId}:
+    delete:
+      operationId: revokeAPIKey
+      summary: Revoke an API key
+      description: The tools that used it are refused from then on. Without any key left, the API stops requiring one.
+      tags: [settings]
+      parameters:
+        - name: apiKeyId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "204":
+          description: The key is revoked.
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /api-access:
+    get:
+      operationId: getAPIAccess
+      summary: Read whether the API requires a key
+      tags: [settings]
+      responses:
+        "200":
+          description: The access rule.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiAccess"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: setAPIAccess
+      summary: Require an API key beyond the local machine, or not
+      description: |
+        A call from the machine sorraa runs on never needs a key, so the
+        interface stays usable there. Required, every other call needs one
+        (the health check excepted). It takes at least one key to turn it on.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApiAccess"
+      responses:
+        "200":
+          description: The access rule after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiAccess"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /posters/{file}:
     get:
       operationId: getPoster
@@ -1749,6 +2112,14 @@ paths:
           $ref: "#/components/responses/Problem"
 components:
   parameters:
+    RemoteShareId:
+      name: remoteShareId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
     DownloadClientId:
       name: downloadClientId
       in: path
@@ -1773,6 +2144,12 @@ components:
         type: integer
         format: int64
         minimum: 1
+    DeleteFiles:
+      name: deleteFiles
+      in: query
+      description: Send the files to the trash of their root folder. False when absent.
+      schema:
+        type: boolean
     MediaId:
       name: mediaId
       in: path
@@ -2076,6 +2453,102 @@ components:
         states. `name`: a regular expression matched against the name of the
         release, whatever the case.
       enum: [source, resolution, video_codec, audio_codec, hdr, language, group, edition, name]
+    RemoteShareProtocol:
+      type: string
+      description: |
+        `sftp` (SSH), `ftp`, `ftps` (FTP with an explicit TLS upgrade) or
+        `smb` (a Windows or Samba network share).
+      enum: [sftp, ftp, ftps, smb]
+    RemoteShareFailure:
+      type: string
+      description: |
+        Why a remote share could not be used: `unreachable` (no answer),
+        `unauthorized` (it refused the credentials), `host_key_changed` (an
+        SSH host shows another key than the one pinned: nothing was sent to
+        it), `password_unreadable` (the stored password can no longer be
+        opened and has to be entered again).
+      enum: [unreachable, unauthorized, host_key_changed, password_unreadable]
+    RemoteShare:
+      type: object
+      required: [id, name, protocol, host, port, username, hasPassword, share, hostKey]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        protocol:
+          $ref: "#/components/schemas/RemoteShareProtocol"
+        host:
+          type: string
+        port:
+          type: integer
+        username:
+          type: string
+        hasPassword:
+          type: boolean
+          description: Whether a password is set. The password itself is never returned.
+        share:
+          type: string
+          description: The name of the share on the host (`smb` only).
+        hostKey:
+          type: string
+          description: The SSH host key fingerprint pinned on the first connection; empty before.
+    RemoteShareDraft:
+      type: object
+      required: [name, protocol, host]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        protocol:
+          $ref: "#/components/schemas/RemoteShareProtocol"
+        host:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: A name or an address, without scheme or path.
+        port:
+          type: integer
+          minimum: 0
+          maximum: 65535
+          description: The default port of the protocol when absent or 0.
+        username:
+          type: string
+          maxLength: 255
+        password:
+          type: string
+          maxLength: 255
+          writeOnly: true
+          description: Stored encrypted. Absent keeps the password there is; empty removes it.
+        share:
+          type: string
+          maxLength: 255
+          description: The name of the share on the host. Required for `smb`, ignored otherwise.
+    RemoteShareList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/RemoteShare"
+    RemoteShareTest:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+        failure:
+          $ref: "#/components/schemas/RemoteShareFailure"
+        detail:
+          type: string
+          description: A human-readable explanation of the failure.
+        hostKey:
+          type: string
+          description: The SSH host key fingerprint the host showed.
     DownloadClientKind:
       type: string
       enum: [qbittorrent]
@@ -2365,7 +2838,17 @@ components:
           type: string
           minLength: 1
           maxLength: 1000
-          description: The same folder as sorraa sees it.
+          description: |
+            The same folder as sorraa sees it; with `remoteShareId`, a path
+            on that share starting with `/`.
+        remoteShareId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: |
+            Says `localPath` is on that remote share, connected to only
+            while an import needs it. Absent for a folder of the disk
+            sorraa runs on.
     PathMapping:
       type: object
       required: [id, downloadClientId, remotePath, localPath]
@@ -2380,6 +2863,10 @@ components:
           type: string
         localPath:
           type: string
+        remoteShareId:
+          type: integer
+          format: int64
+          description: The remote share `localPath` is on; absent for a local folder.
     PathMappingList:
       type: object
       required: [items]
@@ -2827,6 +3314,86 @@ components:
         detail:
           type: string
           description: Why the delivery failed; absent when it did not.
+    HubLink:
+      type: object
+      required: [linked]
+      properties:
+        linked:
+          type: boolean
+        url:
+          type: string
+          description: The address of OnyxHub; absent when not linked.
+        lastError:
+          type: string
+          description: Why the last push failed; absent when it did not.
+    HubLinkDraft:
+      type: object
+      required: [url, key]
+      properties:
+        url:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: The http or https address of OnyxHub, without credentials, query or fragment.
+        key:
+          type: string
+          minLength: 1
+          maxLength: 200
+          writeOnly: true
+          description: The integration key of OnyxHub. Stored encrypted.
+    ApiKey:
+      type: object
+      required: [id, name, prefix, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        prefix:
+          type: string
+          description: The beginning of the key, to tell keys apart.
+        createdAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          type: string
+          format: date-time
+          description: Absent for a key that was never used.
+    ApiKeyDraft:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: What the key is for, like OnyxHub.
+    ApiKeyCreated:
+      type: object
+      required: [apiKey, key]
+      properties:
+        apiKey:
+          $ref: "#/components/schemas/ApiKey"
+        key:
+          type: string
+          description: The key. It is not shown again.
+    ApiKeyList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/ApiKey"
+    ApiAccess:
+      type: object
+      required: [required]
+      properties:
+        required:
+          type: boolean
+          description: Whether a call from beyond the local machine needs an API key.
     WebhookPayload:
       type: object
       description: |
@@ -3701,11 +4268,19 @@ components:
             - grab_not_importable
             - path_mapping_not_found
             - path_mapping_exists
+            - remote_share_not_found
+            - remote_share_exists
+            - remote_share_in_use
+            - remote_share_unavailable
             - version_not_found
             - media_exists
             - request_not_found
             - webhook_not_found
             - webhook_exists
+            - hub_not_linked
+            - api_key_not_found
+            - api_key_exists
+            - api_key_required
             - title_not_found
             - poster_not_found
             - metadata_unavailable

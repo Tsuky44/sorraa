@@ -37,6 +37,13 @@ type LibraryFiles interface {
 	List(path string) ([]core.DownloadedFile, error)
 	Place(ctx context.Context, mode core.ImportMode, source, root, relative string) (core.FileOperationKind, error)
 	Trash(ctx context.Context, root, relative string) (string, error)
+	// OpenShare, ListRemote and PlaceFromRemote reach a download kept on a
+	// remote share (ADR 0019); the connection is closed by the caller.
+	OpenShare(ctx context.Context, id int64) (core.RemoteFS, error)
+	ListRemote(ctx context.Context, remote core.RemoteFS, shareID int64, folder string) ([]core.DownloadedFile, error)
+	PlaceFromRemote(
+		ctx context.Context, remote core.RemoteFS, mode core.ImportMode, source string, size int64, root, relative string,
+	) (core.FileOperationKind, error)
 }
 
 // ImportStore is the port to what an import reads and writes.
@@ -358,8 +365,19 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 	if grab.DownloadPath == "" {
 		return result, "the download client did not say where the download is", nil
 	}
-	local := core.MapPath(mappings, grab.DownloadClientID, grab.DownloadPath)
-	downloaded, err := i.files.List(local)
+	local, shareID := core.ResolvePath(mappings, grab.DownloadClientID, grab.DownloadPath)
+	var remote core.RemoteFS
+	if shareID != 0 {
+		remote, err = i.files.OpenShare(ctx, shareID)
+		if core.RemoteShareFailureOf(err) != "" {
+			return result, fmt.Sprintf("the remote share of the download cannot be opened: %v", err), nil
+		}
+		if err != nil {
+			return result, "", err
+		}
+		defer func() { _ = remote.Close() }()
+	}
+	downloaded, err := i.list(ctx, remote, shareID, local)
 	if errors.Is(err, fs.ErrNotExist) {
 		return result, fmt.Sprintf("nothing at %q, where the download client says the download is (%q): add a path mapping if sorraa sees that folder under another name",
 			local, grab.DownloadPath), nil
@@ -372,7 +390,7 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 	for _, file := range downloaded {
 		base := path.Base(file.Path)
 		candidates = append(candidates, core.CandidateFile{
-			Path: file.Path, Source: file.Source, Size: file.Size,
+			Path: file.Path, Source: file.Source, Size: file.Size, RemoteShareID: file.RemoteShareID,
 			Info: ReadReleaseName(strings.TrimSuffix(base, path.Ext(base))),
 		})
 	}
@@ -393,7 +411,7 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 	}
 
 	for _, match := range matches {
-		imported, err := i.place(ctx, grab, media, version, root, settings, target, release, match)
+		imported, err := i.place(ctx, remote, grab, media, version, root, settings, target, release, match)
 		if err != nil {
 			return result, "", err
 		}
@@ -436,7 +454,7 @@ func scoreTarget(ctx context.Context, profiles ProfileReader, lister FormatListe
 // place brings one matched file into the library and records what the
 // version now holds.
 func (i *Importer) place(
-	ctx context.Context, grab core.Grab, media core.Media, version core.Version, root core.RootFolder,
+	ctx context.Context, remote core.RemoteFS, grab core.Grab, media core.Media, version core.Version, root core.RootFolder,
 	settings ImportSettings, target core.Target, release core.ReleaseInfo, match core.FileMatch,
 ) (ImportedFile, error) {
 	// What the file says of itself counts; what it is silent about is
@@ -489,7 +507,15 @@ func (i *Importer) place(
 		imported.Replaced = trashed
 	}
 
-	kind, err := i.files.Place(ctx, settings.Mode, match.File.Source, root.Path, destination)
+	var (
+		kind core.FileOperationKind
+		err  error
+	)
+	if remote != nil && match.File.RemoteShareID != 0 {
+		kind, err = i.files.PlaceFromRemote(ctx, remote, settings.Mode, match.File.Source, match.File.Size, root.Path, destination)
+	} else {
+		kind, err = i.files.Place(ctx, settings.Mode, match.File.Source, root.Path, destination)
+	}
 	if err != nil {
 		return ImportedFile{}, err
 	}
@@ -551,4 +577,14 @@ func versionByID(media core.Media, id int64) (core.Version, bool) {
 	}
 
 	return core.Version{}, false
+}
+
+// list returns the files of a download, on the disk of sorraa or, when
+// remote is open, on the remote share.
+func (i *Importer) list(ctx context.Context, remote core.RemoteFS, shareID int64, folder string) ([]core.DownloadedFile, error) {
+	if remote != nil {
+		return i.files.ListRemote(ctx, remote, shareID, folder)
+	}
+
+	return i.files.List(folder)
 }

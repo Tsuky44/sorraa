@@ -17,6 +17,9 @@ type PathMapping struct {
 	// sorraa sees it.
 	Remote string
 	Local  string
+	// RemoteShareID, when not 0, says the local folder is on that remote
+	// share, opened when an import needs it (ADR 0019).
+	RemoteShareID int64
 }
 
 // NewPathMapping validates a mapping. It returns an error wrapping
@@ -62,6 +65,14 @@ func windowsPath(path string) bool {
 // one when several do, has its local folder put in its place. Without one,
 // the path is returned as it is.
 func MapPath(mappings []PathMapping, clientID int64, remote string) string {
+	local, _ := ResolvePath(mappings, clientID, remote)
+
+	return local
+}
+
+// ResolvePath is MapPath that also says which remote share the path is on:
+// 0 for a path of the disk sorraa runs on.
+func ResolvePath(mappings []PathMapping, clientID int64, remote string) (string, int64) {
 	var (
 		best PathMapping
 		rest string
@@ -75,7 +86,7 @@ func MapPath(mappings []PathMapping, clientID int64, remote string) string {
 		}
 	}
 	if best.Remote == "" {
-		return remote
+		return remote, 0
 	}
 
 	separator := "/"
@@ -84,10 +95,10 @@ func MapPath(mappings []PathMapping, clientID int64, remote string) string {
 	}
 	local := strings.TrimRight(best.Local, `/\`)
 	if rest == "" {
-		return cmp.Or(local, best.Local)
+		return cmp.Or(local, best.Local), best.RemoteShareID
 	}
 
-	return local + separator + strings.Join(strings.FieldsFunc(rest, isSeparator), separator)
+	return local + separator + strings.Join(strings.FieldsFunc(rest, isSeparator), separator), best.RemoteShareID
 }
 
 func isSeparator(r rune) bool { return r == '/' || r == '\\' }
@@ -150,6 +161,9 @@ type DownloadedFile struct {
 	// Source is where the file is, as sorraa sees it.
 	Source string
 	Size   int64
+	// RemoteShareID is the remote share the file is on; 0 for the disk of
+	// sorraa.
+	RemoteShareID int64
 }
 
 // CandidateFile is a file of a download that may go into the library.
@@ -159,6 +173,9 @@ type CandidateFile struct {
 	Path   string
 	Source string
 	Size   int64
+	// RemoteShareID is the remote share the file is on; 0 for the disk of
+	// sorraa.
+	RemoteShareID int64
 	// Info is what the name of the file says.
 	Info ReleaseInfo
 }
@@ -250,15 +267,22 @@ func matchFilm(media Media, videos []CandidateFile, skipped []SkippedFile, files
 		}
 	}
 
+	// A video named as an episode is no film, whatever its size.
+	isEpisode := func(video CandidateFile) bool {
+		return len(video.Info.Seasons) > 0 && len(video.Info.Episodes) > 0
+	}
+
 	var main *CandidateFile
 	for i := range videos {
-		if !inExtraFolder(videos[i].Path) && (main == nil || videos[i].Size > main.Size) {
+		if !inExtraFolder(videos[i].Path) && !isEpisode(videos[i]) && (main == nil || videos[i].Size > main.Size) {
 			main = &videos[i]
 		}
 	}
 	var matches []FileMatch
 	for _, video := range videos {
 		switch {
+		case isEpisode(video):
+			skipped = append(skipped, SkippedFile{Path: video.Path, Reason: SkipNoUnit})
 		case main != nil && film != nil && video.Path == main.Path:
 			matches = append(matches, FileMatch{File: video, Units: []Unit{*film}})
 		case inExtraFolder(video.Path) || main != nil:

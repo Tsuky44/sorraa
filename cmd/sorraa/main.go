@@ -21,6 +21,10 @@ import (
 	"github.com/Tsuky44/sorraa/internal/connector/indexer/newznab"
 	"github.com/Tsuky44/sorraa/internal/connector/metadata/tmdb"
 	"github.com/Tsuky44/sorraa/internal/connector/notify/webhook"
+	"github.com/Tsuky44/sorraa/internal/connector/remotefs/ftp"
+	"github.com/Tsuky44/sorraa/internal/connector/remotefs/sftp"
+	"github.com/Tsuky44/sorraa/internal/connector/remotefs/smb"
+	"github.com/Tsuky44/sorraa/internal/core"
 	"github.com/Tsuky44/sorraa/internal/fileops"
 	"github.com/Tsuky44/sorraa/internal/jobs"
 	"github.com/Tsuky44/sorraa/internal/secret"
@@ -132,7 +136,13 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	runner.Handle(app.JobSearchMedia, grabs.SearchJob)
 	runner.Every(app.JobSyncFeeds, app.FeedInterval, grabs.SyncFeedsJob)
 
-	files := fileops.New(db, time.Now)
+	remoteShares := app.NewRemoteShares(db, map[core.RemoteShareProtocol]app.RemoteConnector{
+		core.RemoteShareSFTP: sftp.New(),
+		core.RemoteShareFTP:  ftp.New(),
+		core.RemoteShareFTPS: ftp.New(),
+		core.RemoteShareSMB:  smb.New(),
+	}, secrets)
+	files := fileops.New(db, time.Now).WithShares(remoteShares)
 	// What a stop of the service interrupted is settled before anything
 	// touches the library again (ADR 0016).
 	if err := files.Recover(ctx); err != nil {
@@ -143,6 +153,8 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	requests := app.NewRequests(db, library, grabs, time.Now, logger)
 	webhooks := app.NewWebhooks(db, webhook.New(nil), requests, secrets, time.Now, logger)
 	runner.Every(app.JobDeliverWebhooks, app.WebhookInterval, webhooks.DeliverJob)
+	hubLinks := app.NewHubLinks(db, webhook.New(nil), webhooks, secrets, time.Now, logger)
+	runner.Every(app.JobPushHub, app.HubInterval, hubLinks.PushJob)
 	services := api.Services{
 		Library:     library,
 		Refresher:   refresher,
@@ -159,10 +171,14 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Importer:        importer,
 		FolderImporter:  app.NewFolderImporter(db, fileops.Dirs{}, files, metadata, library, db, db, time.Now, logger),
 		PathMappings:    app.NewPathMappings(db),
+		RemoteShares:    remoteShares,
 		History:         app.NewHistory(db),
 		Calendar:        app.NewCalendar(db, time.Now),
 		Requests:        requests,
 		Webhooks:        webhooks,
+		HubLinks:        hubLinks,
+		Removal:         app.NewLibraryRemoval(db, files),
+		APIKeys:         app.NewAPIKeys(db, time.Now),
 	}
 
 	mux := http.NewServeMux()

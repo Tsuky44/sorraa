@@ -209,6 +209,29 @@ func TestFailuresAreNamedAndKeepThePasswordOut(t *testing.T) {
 	}
 }
 
+func TestALoginAnsweredWithoutContentIsASuccess(t *testing.T) {
+	t.Parallel()
+
+	// A qBittorrent that already trusts the caller, or a proxy in front of
+	// it, answers 204 to the login; the session cookie is optional then.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/auth/login") {
+			w.WriteHeader(http.StatusNoContent)
+
+			return
+		}
+		_, _ = w.Write([]byte("v5.1.0"))
+	}))
+	t.Cleanup(srv.Close)
+
+	client := core.DownloadClient{
+		Name: "Qbit", Kind: core.DownloadClientQBittorrent, URL: srv.URL, Username: "admin", Password: "secret",
+	}
+	if version, err := qbittorrent.New(nil).Test(context.Background(), client); err != nil || version != "v5.1.0" {
+		t.Errorf("Test() = %q, %v; want the version", version, err)
+	}
+}
+
 func TestAClientWithoutCredentialsIsNotLoggedInto(t *testing.T) {
 	t.Parallel()
 

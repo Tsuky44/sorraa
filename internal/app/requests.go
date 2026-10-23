@@ -30,6 +30,9 @@ type RequestStore interface {
 	// by id; a zero filter field keeps every request.
 	ListRequests(ctx context.Context, filter core.RequestFilter, afterID int64, limit int) ([]core.Request, error)
 	DeleteRequest(ctx context.Context, id int64) error
+	// RemoveRequestSeasons takes seasons out of a request, which goes with
+	// its last one.
+	RemoveRequestSeasons(ctx context.Context, id int64, seasons []int) error
 	// MediaIDByTMDB returns 0 for a title the library does not have.
 	MediaIDByTMDB(ctx context.Context, kind core.MediaKind, tmdbID int64) (int64, error)
 	// Grabs is the port of GrabStore that tells what is being downloaded.
@@ -191,11 +194,98 @@ func (r *Requests) List(ctx context.Context, filter core.RequestFilter, afterID 
 // Cancel withdraws a request. The media stays in the library, monitored as
 // it is. It returns core.ErrRequestNotFound for an unknown request.
 func (r *Requests) Cancel(ctx context.Context, id int64) error {
-	if err := r.store.DeleteRequest(ctx, id); err != nil {
-		return fmt.Errorf("cancel request %d: %w", id, err)
+	return r.Withdraw(ctx, id, Withdrawal{})
+}
+
+// Withdrawal says how much of a request is withdrawn and what becomes of
+// the search for it.
+type Withdrawal struct {
+	// Seasons are the seasons of a series to withdraw; none withdraws the
+	// whole request.
+	Seasons []int
+	// StopSearching stops the library from looking for what was withdrawn,
+	// unless another request still asks for it. The media stays in the
+	// library, and what it holds stays.
+	StopSearching bool
+}
+
+// Withdraw withdraws a request, or some of its seasons, and with
+// StopSearching the search for what nobody else asks for. It returns
+// core.ErrRequestNotFound for an unknown request and core.ErrInvalid for a
+// season the request does not hold.
+func (r *Requests) Withdraw(ctx context.Context, id int64, w Withdrawal) error {
+	request, err := r.store.Request(ctx, id)
+	if err != nil {
+		return fmt.Errorf("withdraw request %d: %w", id, err)
+	}
+
+	gone := request.Seasons
+	if len(w.Seasons) > 0 {
+		gone = slices.Compact(slices.Sorted(slices.Values(w.Seasons)))
+		for _, season := range gone {
+			if !slices.Contains(request.Seasons, season) {
+				return fmt.Errorf("withdraw request %d: %w: season %d is not in the request", id, core.ErrInvalid, season)
+			}
+		}
+	}
+
+	if len(gone) == len(request.Seasons) {
+		err = r.store.DeleteRequest(ctx, id)
+	} else {
+		err = r.store.RemoveRequestSeasons(ctx, id, gone)
+	}
+	if err != nil {
+		return fmt.Errorf("withdraw request %d: %w", id, err)
+	}
+	if !w.StopSearching {
+		return nil
+	}
+	if err := r.stopSearching(ctx, request, gone); err != nil {
+		return fmt.Errorf("withdraw request %d: %w", id, err)
 	}
 
 	return nil
+}
+
+// stopSearching unmonitors the seasons (or the film) a withdrawn request
+// asked for, except those another request still asks for.
+func (r *Requests) stopSearching(ctx context.Context, request core.Request, gone []int) error {
+	others, err := r.store.ListRequests(ctx, core.RequestFilter{Kind: request.Kind, TMDBID: request.TMDBID}, 0, MaxPageSize)
+	if err != nil {
+		return err
+	}
+	if request.Kind == core.MediaKindMovie && len(others) > 0 {
+		return nil
+	}
+	wanted := map[int]bool{}
+	for _, other := range others {
+		for _, season := range other.Seasons {
+			wanted[season] = true
+		}
+	}
+
+	media, err := r.library.Media(ctx, request.MediaID)
+	if err != nil {
+		return err
+	}
+	var unwanted []int64
+	for _, unit := range media.Units {
+		switch {
+		case unit.Kind == core.UnitKindMovie:
+			unwanted = append(unwanted, unit.ID)
+		case unit.Kind == core.UnitKindSeason && slices.Contains(gone, unit.SeasonNumber) && !wanted[unit.SeasonNumber]:
+			ids, err := media.MonitoringScope(unit.ID)
+			if err != nil {
+				return err
+			}
+			unwanted = append(unwanted, ids...)
+		}
+	}
+	if len(unwanted) == 0 {
+		return nil
+	}
+
+	return r.store.SetUnitsMonitored(ctx, media.ID, unwanted, false)
 }
 
 // mediaFor returns the media a request is about, adding it to the library

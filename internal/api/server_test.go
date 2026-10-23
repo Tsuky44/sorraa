@@ -19,6 +19,7 @@ import (
 	"github.com/Tsuky44/sorraa/internal/connector/downloader/qbittorrent"
 	"github.com/Tsuky44/sorraa/internal/connector/indexer/newznab"
 	"github.com/Tsuky44/sorraa/internal/connector/notify/webhook"
+	"github.com/Tsuky44/sorraa/internal/connector/remotefs/sftp"
 	"github.com/Tsuky44/sorraa/internal/core"
 	"github.com/Tsuky44/sorraa/internal/fileops"
 	"github.com/Tsuky44/sorraa/internal/secret"
@@ -146,10 +147,12 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 			db, fileops.Dirs{}, fileops.New(db, clock), source, library, db, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil)),
 		),
 		PathMappings: app.NewPathMappings(db),
+		RemoteShares: app.NewRemoteShares(db, map[core.RemoteShareProtocol]app.RemoteConnector{core.RemoteShareSFTP: sftp.New()}, testSecrets(t)),
 		History:      app.NewHistory(db),
 		Calendar:     app.NewCalendar(db, clock),
 		Requests:     requests,
 		Webhooks:     app.NewWebhooks(db, webhook.New(nil), requests, testSecrets(t), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
+		APIKeys:      app.NewAPIKeys(db, clock),
 	}
 
 	srv := httptest.NewServer(api.NewHandler(services, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))

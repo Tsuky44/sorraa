@@ -11,7 +11,8 @@ import (
 type PathMappingStore interface {
 	// CreatePathMapping returns core.ErrPathMappingExists for a remote
 	// path the client already maps, and core.ErrDownloadClientNotFound for
-	// an unknown client.
+	// an unknown client., and
+	// core.ErrRemoteShareNotFound for an unknown remote share.
 	CreatePathMapping(ctx context.Context, mapping core.PathMapping) (core.PathMapping, error)
 	PathMappings(ctx context.Context) ([]core.PathMapping, error)
 	DeletePathMapping(ctx context.Context, id int64) error
@@ -39,8 +40,11 @@ func (p *PathMappings) List(ctx context.Context) ([]core.PathMapping, error) {
 }
 
 // Add declares a path mapping for a download client.
-func (p *PathMappings) Add(ctx context.Context, clientID int64, remote, local string) (core.PathMapping, error) {
+func (p *PathMappings) Add(ctx context.Context, clientID int64, remote, local string, remoteShareID int64) (core.PathMapping, error) {
 	mapping, err := core.NewPathMapping(clientID, remote, local)
+	if err == nil && remoteShareID != 0 {
+		mapping, err = mapping.OnShare(remoteShareID)
+	}
 	if err != nil {
 		return core.PathMapping{}, fmt.Errorf("add path mapping: %w", err)
 	}

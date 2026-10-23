@@ -220,7 +220,7 @@ func (c *Client) login(ctx context.Context, client core.DownloadClient) (string,
 	case resp.StatusCode == http.StatusForbidden:
 		// What qBittorrent answers once too many logins failed.
 		return "", fmt.Errorf("%w: it bans this address after too many failed logins", core.ErrDownloadClientUnauthorized)
-	case resp.StatusCode != http.StatusOK:
+	case resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent:
 		return "", fmt.Errorf("%w: it answered HTTP %d to the login", core.ErrDownloadClientUnreachable, resp.StatusCode)
 	case strings.HasPrefix(string(body), "Fails"):
 		return "", core.ErrDownloadClientUnauthorized
@@ -234,6 +234,11 @@ func (c *Client) login(ctx context.Context, client core.DownloadClient) (string,
 	// successful login is the session.
 	if cookies := resp.Cookies(); len(cookies) > 0 && strings.HasPrefix(string(body), "Ok") {
 		return cookies[0].Name + "=" + cookies[0].Value, nil
+	}
+	// An empty success: the caller is already trusted, and the next call
+	// tells if it is not.
+	if resp.StatusCode == http.StatusNoContent {
+		return "", nil
 	}
 
 	return "", fmt.Errorf("%w: a login without session", core.ErrDownloadClientInvalidResponse)

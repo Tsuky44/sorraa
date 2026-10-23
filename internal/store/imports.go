@@ -155,11 +155,19 @@ func (s *Store) CreatePathMapping(ctx context.Context, mapping core.PathMapping)
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
 		id, err := sqlcgen.New(tx).InsertPathMapping(ctx, sqlcgen.InsertPathMappingParams{
 			DownloadClientID: mapping.DownloadClientID, RemotePath: mapping.Remote, LocalPath: mapping.Local,
+			RemoteShareID: sql.NullInt64{Int64: mapping.RemoteShareID, Valid: mapping.RemoteShareID != 0},
 		})
 		switch {
 		case isUniqueViolation(err):
 			return core.ErrPathMappingExists
 		case isForeignKeyViolation(err):
+			// The client, or the share, is unknown.
+			if mapping.RemoteShareID != 0 {
+				if _, shareErr := sqlcgen.New(tx).GetRemoteShare(ctx, mapping.RemoteShareID); errors.Is(shareErr, sql.ErrNoRows) {
+					return core.ErrRemoteShareNotFound
+				}
+			}
+
 			return core.ErrDownloadClientNotFound
 		case err != nil:
 			return fmt.Errorf("insert path mapping: %w", err)
@@ -184,7 +192,7 @@ func (s *Store) PathMappings(ctx context.Context) ([]core.PathMapping, error) {
 
 	mappings := make([]core.PathMapping, 0, len(rows))
 	for _, row := range rows {
-		mappings = append(mappings, core.PathMapping{ID: row.ID, DownloadClientID: row.DownloadClientID, Remote: row.RemotePath, Local: row.LocalPath})
+		mappings = append(mappings, core.PathMapping{ID: row.ID, DownloadClientID: row.DownloadClientID, Remote: row.RemotePath, Local: row.LocalPath, RemoteShareID: row.RemoteShareID.Int64})
 	}
 
 	return mappings, nil

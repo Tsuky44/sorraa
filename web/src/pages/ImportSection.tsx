@@ -10,6 +10,7 @@ import {
   getImportSettings,
   listDownloadClients,
   listPathMappings,
+  listRemoteShares,
   previewNaming,
   removePathMapping,
   setImportSettings,
@@ -19,6 +20,7 @@ import { t } from '../i18n'
 import { insertToken } from '../naming'
 import { DOWNLOAD_CLIENTS } from './DownloadClientsSection'
 import { problemText } from './problem'
+import { REMOTE_SHARES } from './RemoteSharesSection'
 
 const IMPORT_SETTINGS = ['settings', 'import'] as const
 const PATH_MAPPINGS = ['path-mappings'] as const
@@ -178,7 +180,10 @@ function PathMappings() {
   const queryClient = useQueryClient()
   const mappings = useQuery({ queryKey: PATH_MAPPINGS, queryFn: listPathMappings })
   const clients = useQuery({ queryKey: DOWNLOAD_CLIENTS, queryFn: listDownloadClients })
+  const shares = useQuery({ queryKey: REMOTE_SHARES, queryFn: listRemoteShares })
   const [clientId, setClientId] = useState<number>()
+  // 0 is the disk sorraa runs on.
+  const [shareId, setShareId] = useState(0)
   const [remotePath, setRemotePath] = useState('')
   const [localPath, setLocalPath] = useState('')
   const id = useId()
@@ -198,10 +203,20 @@ function PathMappings() {
   const chosen = clientId ?? clients.data?.[0]?.id
   const clientName = (mapping: PathMapping) => clients.data?.find(client => client.id === mapping.downloadClientId)?.name ?? ''
 
+  const shareName = (mapping: PathMapping) =>
+    mapping.remoteShareId === undefined
+      ? t('settings.paths.disk')
+      : (shares.data?.find(share => share.id === mapping.remoteShareId)?.name ?? '')
+
   function submit(event: FormEvent) {
     event.preventDefault()
     if (chosen === undefined) return
-    add.mutate({ downloadClientId: chosen, remotePath: remotePath.trim(), localPath: localPath.trim() })
+    add.mutate({
+      downloadClientId: chosen,
+      remotePath: remotePath.trim(),
+      localPath: localPath.trim(),
+      ...(shareId === 0 ? {} : { remoteShareId: shareId }),
+    })
   }
 
   return (
@@ -218,6 +233,7 @@ function PathMappings() {
               <tr>
                 <th scope="col">{t('grabs.column.client')}</th>
                 <th scope="col">{t('settings.paths.remote')}</th>
+                <th scope="col">{t('settings.paths.on')}</th>
                 <th scope="col">{t('settings.paths.local')}</th>
                 <th scope="col" className="narrow">
                   <span className="visually-hidden">{t('settings.folders.remove')}</span>
@@ -231,6 +247,7 @@ function PathMappings() {
                   <th scope="row" className="path">
                     {mapping.remotePath}
                   </th>
+                  <td>{shareName(mapping)}</td>
                   <td className="path">{mapping.localPath}</td>
                   <td className="narrow">
                     <button
@@ -278,6 +295,17 @@ function PathMappings() {
             />
           </div>
           <div className="field">
+            <label htmlFor={`${id}-share`}>{t('settings.paths.on')}</label>
+            <select id={`${id}-share`} value={shareId} onChange={event => setShareId(Number(event.target.value))}>
+              <option value={0}>{t('settings.paths.disk')}</option>
+              {shares.data?.map(share => (
+                <option key={share.id} value={share.id}>
+                  {share.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
             <label htmlFor={`${id}-local`}>{t('settings.paths.local')}</label>
             <input
               id={`${id}-local`}
@@ -286,7 +314,7 @@ function PathMappings() {
               maxLength={1000}
               spellCheck={false}
               autoComplete="off"
-              placeholder="D:\Downloads"
+              placeholder={shareId === 0 ? 'D:\\Downloads' : '/home/user/files'}
               value={localPath}
               onChange={event => setLocalPath(event.target.value)}
             />

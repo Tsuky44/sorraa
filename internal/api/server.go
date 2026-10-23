@@ -67,10 +67,14 @@ type Services struct {
 	Importer        Importer
 	FolderImporter  FolderImporter
 	PathMappings    PathMappings
+	RemoteShares    RemoteShares
 	History         History
 	Calendar        Calendar
 	Requests        Requests
 	Webhooks        Webhooks
+	HubLinks        HubLinks
+	Removal         Removal
+	APIKeys         KeyRing
 }
 
 type server struct {
@@ -96,10 +100,10 @@ func NewHandler(services Services, version string, logger *slog.Logger) http.Han
 		apigen.StrictHTTPServerOptions{RequestErrorHandlerFunc: onBadRequest, ResponseErrorHandlerFunc: onError},
 	)
 
-	return apigen.HandlerWithOptions(strict, apigen.StdHTTPServerOptions{
+	return guard(services.APIKeys, logger, apigen.HandlerWithOptions(strict, apigen.StdHTTPServerOptions{
 		BaseURL:          BasePath,
 		ErrorHandlerFunc: onBadRequest,
-	})
+	}))
 }
 
 func (s *server) GetHealth(context.Context, apigen.GetHealthRequestObject) (apigen.GetHealthResponseObject, error) {

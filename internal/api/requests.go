@@ -15,7 +15,7 @@ type Requests interface {
 	Create(ctx context.Context, in app.NewRequest) (app.RequestView, bool, error)
 	Request(ctx context.Context, id int64) (app.RequestView, error)
 	List(ctx context.Context, filter core.RequestFilter, afterID int64, limit int) (app.RequestPage, error)
-	Cancel(ctx context.Context, id int64) error
+	Withdraw(ctx context.Context, id int64, withdrawal app.Withdrawal) error
 }
 
 func (s *server) CreateRequest(ctx context.Context, request apigen.CreateRequestRequestObject) (apigen.CreateRequestResponseObject, error) {
@@ -101,7 +101,14 @@ func (s *server) GetRequest(ctx context.Context, request apigen.GetRequestReques
 }
 
 func (s *server) CancelRequest(ctx context.Context, request apigen.CancelRequestRequestObject) (apigen.CancelRequestResponseObject, error) {
-	if err := s.Requests.Cancel(ctx, request.RequestId); err != nil {
+	withdrawal := app.Withdrawal{}
+	if request.Params.Seasons != nil {
+		withdrawal.Seasons = *request.Params.Seasons
+	}
+	if request.Params.StopSearching != nil {
+		withdrawal.StopSearching = *request.Params.StopSearching
+	}
+	if err := s.Requests.Withdraw(ctx, request.RequestId, withdrawal); err != nil {
 		return nil, err
 	}
 

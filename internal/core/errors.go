@@ -105,6 +105,14 @@ var (
 	// ErrWebhookSecretUnreadable reports a secret that can no longer be
 	// opened: the secret key changed, and the secret has to be entered again.
 	ErrWebhookSecretUnreadable = errors.New("webhook secret cannot be read: enter it again")
+	// ErrHubNotLinked reports an OnyxHub that sorraa is not linked to.
+	ErrHubNotLinked = errors.New("OnyxHub not linked")
+	// ErrAPIKeyNotFound reports an API key that does not exist.
+	ErrAPIKeyNotFound = errors.New("API key not found")
+	// ErrAPIKeyExists reports a name another API key has.
+	ErrAPIKeyExists = errors.New("API key name already used")
+	// ErrUnauthorized reports a call without the API key it needs.
+	ErrUnauthorized = errors.New("API key required")
 	// ErrTitleNotFound reports a title the metadata source does not know.
 	ErrTitleNotFound = errors.New("title not found in metadata source")
 	// ErrPosterNotFound reports a poster the metadata source does not have.

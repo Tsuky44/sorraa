@@ -1,0 +1,147 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+
+	"github.com/Tsuky44/sorraa/internal/api/apigen"
+	"github.com/Tsuky44/sorraa/internal/core"
+)
+
+// KeyRing is the port to the API key use cases.
+type KeyRing interface {
+	Create(ctx context.Context, name string) (core.APIKey, string, error)
+	List(ctx context.Context) ([]core.APIKey, error)
+	Revoke(ctx context.Context, id int64) error
+	Authenticate(ctx context.Context, token string) (bool, error)
+	Enforced(ctx context.Context) (bool, error)
+	SetEnforced(ctx context.Context, enforced bool) error
+}
+
+func (s *server) ListAPIKeys(ctx context.Context, _ apigen.ListAPIKeysRequestObject) (apigen.ListAPIKeysResponseObject, error) {
+	keys, err := s.APIKeys.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	response := apigen.ListAPIKeys200JSONResponse{Items: make([]apigen.ApiKey, 0, len(keys))}
+	for _, key := range keys {
+		response.Items = append(response.Items, toAPIKey(key))
+	}
+
+	return response, nil
+}
+
+func (s *server) CreateAPIKey(ctx context.Context, request apigen.CreateAPIKeyRequestObject) (apigen.CreateAPIKeyResponseObject, error) {
+	if request.Body == nil {
+		return nil, fmt.Errorf("%w: no body", core.ErrInvalid)
+	}
+
+	key, token, err := s.APIKeys.Create(ctx, request.Body.Name)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.CreateAPIKey201JSONResponse{ApiKey: toAPIKey(key), Key: token}, nil
+}
+
+func (s *server) RevokeAPIKey(ctx context.Context, request apigen.RevokeAPIKeyRequestObject) (apigen.RevokeAPIKeyResponseObject, error) {
+	if err := s.APIKeys.Revoke(ctx, request.ApiKeyId); err != nil {
+		return nil, err
+	}
+
+	return apigen.RevokeAPIKey204Response{}, nil
+}
+
+func (s *server) GetAPIAccess(ctx context.Context, _ apigen.GetAPIAccessRequestObject) (apigen.GetAPIAccessResponseObject, error) {
+	enforced, err := s.APIKeys.Enforced(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.GetAPIAccess200JSONResponse{Required: enforced}, nil
+}
+
+func (s *server) SetAPIAccess(ctx context.Context, request apigen.SetAPIAccessRequestObject) (apigen.SetAPIAccessResponseObject, error) {
+	if request.Body == nil {
+		return nil, fmt.Errorf("%w: no body", core.ErrInvalid)
+	}
+	if err := s.APIKeys.SetEnforced(ctx, request.Body.Required); err != nil {
+		return nil, err
+	}
+
+	return apigen.SetAPIAccess200JSONResponse{Required: request.Body.Required}, nil
+}
+
+// toAPIKey never carries the key, which is not kept.
+func toAPIKey(key core.APIKey) apigen.ApiKey {
+	out := apigen.ApiKey{Id: key.ID, Name: key.Name, Prefix: key.Prefix, CreatedAt: key.CreatedAt}
+	if !key.LastUsedAt.IsZero() {
+		lastUsed := key.LastUsedAt
+		out.LastUsedAt = &lastUsed
+	}
+
+	return out
+}
+
+// guard refuses a call from beyond the local machine that carries no valid
+// API key, while keys are required (ADR 0023). A call from the machine
+// itself always passes, and so does the health check.
+func guard(keys KeyRing, logger *slog.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if fromThisMachine(r) || r.URL.Path == BasePath+"/health" {
+			next.ServeHTTP(w, r)
+
+			return
+		}
+		enforced, err := keys.Enforced(r.Context())
+		if err != nil {
+			writeProblem(logger, w, r, err)
+
+			return
+		}
+		if !enforced {
+			next.ServeHTTP(w, r)
+
+			return
+		}
+
+		valid, err := keys.Authenticate(r.Context(), presentedKey(r))
+		if err != nil {
+			writeProblem(logger, w, r, err)
+
+			return
+		}
+		if !valid {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="sorraa"`)
+			writeProblem(logger, w, r, core.ErrUnauthorized)
+
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// presentedKey is the key a call carries: a bearer token or X-Api-Key.
+func presentedKey(r *http.Request) string {
+	if value, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+		return strings.TrimSpace(value)
+	}
+
+	return strings.TrimSpace(r.Header.Get("X-Api-Key"))
+}
+
+// fromThisMachine reports whether a call comes from the loopback address.
+func fromThisMachine(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+
+	return ip != nil && ip.IsLoopback()
+}

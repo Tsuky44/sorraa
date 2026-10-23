@@ -137,7 +137,7 @@ func (s *server) GetCalendarFeed(ctx context.Context, _ apigen.GetCalendarFeedRe
 // PathMappings is the port to the path mapping use cases.
 type PathMappings interface {
 	List(ctx context.Context) ([]core.PathMapping, error)
-	Add(ctx context.Context, clientID int64, remote, local string) (core.PathMapping, error)
+	Add(ctx context.Context, clientID int64, remote, local string, remoteShareID int64) (core.PathMapping, error)
 	Remove(ctx context.Context, id int64) error
 }
 
@@ -236,7 +236,11 @@ func (s *server) AddPathMapping(ctx context.Context, request apigen.AddPathMappi
 		return nil, fmt.Errorf("%w: no body", core.ErrInvalid)
 	}
 
-	mapping, err := s.PathMappings.Add(ctx, request.Body.DownloadClientId, request.Body.RemotePath, request.Body.LocalPath)
+	var shareID int64
+	if request.Body.RemoteShareId != nil {
+		shareID = *request.Body.RemoteShareId
+	}
+	mapping, err := s.PathMappings.Add(ctx, request.Body.DownloadClientId, request.Body.RemotePath, request.Body.LocalPath, shareID)
 	if err != nil {
 		return nil, err
 	}
@@ -253,7 +257,12 @@ func (s *server) RemovePathMapping(ctx context.Context, request apigen.RemovePat
 }
 
 func toPathMapping(mapping core.PathMapping) apigen.PathMapping {
-	return apigen.PathMapping{Id: mapping.ID, DownloadClientId: mapping.DownloadClientID, RemotePath: mapping.Remote, LocalPath: mapping.Local}
+	out := apigen.PathMapping{Id: mapping.ID, DownloadClientId: mapping.DownloadClientID, RemotePath: mapping.Remote, LocalPath: mapping.Local}
+	if mapping.RemoteShareID != 0 {
+		out.RemoteShareId = &mapping.RemoteShareID
+	}
+
+	return out
 }
 
 func toNaming(naming apigen.NamingTemplates) core.NamingTemplates {

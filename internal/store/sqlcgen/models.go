@@ -8,6 +8,15 @@ import (
 	"database/sql"
 )
 
+type ApiKey struct {
+	ID         int64
+	Name       string
+	Prefix     string
+	Hash       string
+	CreatedAt  int64
+	LastUsedAt int64
+}
+
 type BlockedRelease struct {
 	ID          int64
 	MediaID     int64
@@ -155,6 +164,7 @@ type PathMapping struct {
 	DownloadClientID int64
 	RemotePath       string
 	LocalPath        string
+	RemoteShareID    sql.NullInt64
 }
 
 type QualityProfile struct {
@@ -182,6 +192,18 @@ type QualityProfileQuality struct {
 	ProfileID int64
 	Position  int64
 	Quality   string
+}
+
+type RemoteShare struct {
+	ID       int64
+	Name     string
+	Protocol string
+	Host     string
+	Port     int64
+	Username string
+	Password string
+	Share    string
+	HostKey  string
 }
 
 type Request struct {

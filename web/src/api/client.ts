@@ -11,6 +11,12 @@ export type CustomFormatDraft = components['schemas']['CustomFormatDraft']
 export type DownloadClient = components['schemas']['DownloadClient']
 export type DownloadClientDraft = components['schemas']['DownloadClientDraft']
 export type DownloadClientTest = components['schemas']['DownloadClientTest']
+export type ApiKey = components['schemas']['ApiKey']
+export type ApiKeyCreated = components['schemas']['ApiKeyCreated']
+export type RemoteShare = components['schemas']['RemoteShare']
+export type RemoteShareDraft = components['schemas']['RemoteShareDraft']
+export type RemoteShareTest = components['schemas']['RemoteShareTest']
+export type RemoteShareProtocol = components['schemas']['RemoteShareProtocol']
 export type Event = components['schemas']['Event']
 export type ExistingFolder = components['schemas']['ExistingFolder']
 export type ExistingFolderPage = components['schemas']['ExistingFolderPage']
@@ -380,6 +386,80 @@ export async function testDownloadClient(downloadClientId: number): Promise<Down
   const { data, error } = await api.POST('/download-clients/{downloadClientId}/test', {
     params: { path: { downloadClientId } },
   })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** The API keys, by name. */
+export async function listApiKeys(): Promise<ApiKey[]> {
+  const { data, error } = await api.GET('/api-keys')
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+/** Makes a key: the key itself is in the answer and nowhere else. */
+export async function createApiKey(name: string): Promise<ApiKeyCreated> {
+  const { data, error } = await api.POST('/api-keys', { body: { name } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function revokeApiKey(apiKeyId: number): Promise<void> {
+  const { error } = await api.DELETE('/api-keys/{apiKeyId}', { params: { path: { apiKeyId } } })
+  if (error) throw new ApiError(error)
+}
+
+/** Whether calls from other machines need a key. */
+export async function getApiAccess(): Promise<boolean> {
+  const { data, error } = await api.GET('/api-access')
+  if (error) throw new ApiError(error)
+
+  return data.required
+}
+
+export async function setApiAccess(required: boolean): Promise<boolean> {
+  const { data, error } = await api.PUT('/api-access', { body: { required } })
+  if (error) throw new ApiError(error)
+
+  return data.required
+}
+
+/** The remote shares downloads are read from, by name. */
+export async function listRemoteShares(): Promise<RemoteShare[]> {
+  const { data, error } = await api.GET('/remote-shares')
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+export async function addRemoteShare(draft: RemoteShareDraft): Promise<RemoteShare> {
+  const { data, error } = await api.POST('/remote-shares', { body: draft })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function replaceRemoteShare(change: { remoteShareId: number; draft: RemoteShareDraft }): Promise<RemoteShare> {
+  const { data, error } = await api.PUT('/remote-shares/{remoteShareId}', {
+    params: { path: { remoteShareId: change.remoteShareId } },
+    body: change.draft,
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function removeRemoteShare(remoteShareId: number): Promise<void> {
+  const { error } = await api.DELETE('/remote-shares/{remoteShareId}', { params: { path: { remoteShareId } } })
+  if (error) throw new ApiError(error)
+}
+
+/** Connects to a remote share: a failure is an outcome, not an error. */
+export async function testRemoteShare(remoteShareId: number): Promise<RemoteShareTest> {
+  const { data, error } = await api.POST('/remote-shares/{remoteShareId}/test', { params: { path: { remoteShareId } } })
   if (error) throw new ApiError(error)
 
   return data

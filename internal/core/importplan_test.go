@@ -101,6 +101,24 @@ func TestMatchFilesOfAFilm(t *testing.T) {
 	}
 }
 
+func TestMatchFilesOfAFilmLeavesEpisodesAlone(t *testing.T) {
+	t.Parallel()
+
+	film := core.Media{Kind: core.MediaKindMovie, Title: "Serie noire", Units: []core.Unit{{ID: 10, Kind: core.UnitKindMovie}}}
+	episodes := []core.CandidateFile{
+		{Path: "Outer Banks/Outer Banks - S04E10.mkv", Size: 8 << 30, Info: core.ReleaseInfo{Seasons: []int{4}, Episodes: []int{10}}},
+		{Path: "Outer Banks/Outer Banks - S04E11.mkv", Size: 7 << 30, Info: core.ReleaseInfo{Seasons: []int{4}, Episodes: []int{11}}},
+	}
+
+	matches, skipped := core.MatchFiles(film, 0, core.ReleaseInfo{}, episodes)
+	if len(matches) != 0 {
+		t.Errorf("MatchFiles() = %+v, want no episode taken for a film", matches)
+	}
+	if len(skipped) != 2 || skipped[0].Reason != core.SkipNoUnit {
+		t.Errorf("MatchFiles() skipped %+v, want both episodes left out as %q", skipped, core.SkipNoUnit)
+	}
+}
+
 func TestMatchFilesOfASeries(t *testing.T) {
 	t.Parallel()
 

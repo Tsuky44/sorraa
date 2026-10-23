@@ -12,6 +12,7 @@ import {
 } from '../api/client'
 import { t } from '../i18n'
 import { Page } from '../layout/Layout'
+import { ApiKeysSection } from './ApiKeysSection'
 import { CustomFormatsSection } from './CustomFormatsSection'
 import { DownloadClientsSection } from './DownloadClientsSection'
 import { ImportSection } from './ImportSection'
@@ -19,6 +20,7 @@ import { IndexersSection } from './IndexersSection'
 import { problemText } from './problem'
 import { QualityProfilesSection } from './QualityProfilesSection'
 import { ReleaseTester } from './ReleaseTester'
+import { RemoteSharesSection } from './RemoteSharesSection'
 
 /** The query key of the root folders, shared by every screen that lists them. */
 export const ROOT_FOLDERS = ['root-folders'] as const
@@ -33,7 +35,9 @@ export function SettingsPage() {
       <CustomFormatsSection />
       <IndexersSection />
       <DownloadClientsSection />
+      <RemoteSharesSection />
       <ImportSection />
+      <ApiKeysSection />
       <ReleaseTester />
     </Page>
   )

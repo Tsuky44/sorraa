@@ -39,6 +39,9 @@ var problems = []struct {
 	{core.ErrGrabNotImportable, http.StatusConflict, apigen.GrabNotImportable, "Grab cannot be imported"},
 	{core.ErrPathMappingNotFound, http.StatusNotFound, apigen.PathMappingNotFound, "Path mapping not found"},
 	{core.ErrPathMappingExists, http.StatusConflict, apigen.PathMappingExists, "Remote path already mapped"},
+	{core.ErrRemoteShareNotFound, http.StatusNotFound, apigen.RemoteShareNotFound, "Remote share not found"},
+	{core.ErrRemoteShareExists, http.StatusConflict, apigen.RemoteShareExists, "Remote share name already used"},
+	{core.ErrRemoteShareInUse, http.StatusConflict, apigen.RemoteShareInUse, "Remote share in use"},
 	{core.ErrReleaseExpired, http.StatusGone, apigen.ReleaseExpired, "Release no longer known"},
 	// What a service sorraa calls did wrong is a bad gateway, said in the
 	// detail; the errors of the connectors carry no address and no secret.
@@ -47,6 +50,10 @@ var problems = []struct {
 	{core.ErrDownloadClientRejected, http.StatusBadGateway, apigen.DownloadClientUnavailable, "Download client unavailable"},
 	{core.ErrDownloadClientInvalidResponse, http.StatusBadGateway, apigen.DownloadClientUnavailable, "Download client unavailable"},
 	{core.ErrDownloadClientPasswordUnreadable, http.StatusBadGateway, apigen.DownloadClientUnavailable, "Download client unavailable"},
+	{core.ErrRemoteShareUnreachable, http.StatusBadGateway, apigen.RemoteShareUnavailable, "Remote share unavailable"},
+	{core.ErrRemoteShareUnauthorized, http.StatusBadGateway, apigen.RemoteShareUnavailable, "Remote share unavailable"},
+	{core.ErrRemoteShareHostKeyChanged, http.StatusBadGateway, apigen.RemoteShareUnavailable, "Remote share unavailable"},
+	{core.ErrRemoteSharePasswordUnreadable, http.StatusBadGateway, apigen.RemoteShareUnavailable, "Remote share unavailable"},
 	{core.ErrIndexerUnreachable, http.StatusBadGateway, apigen.IndexerUnavailable, "Indexer unavailable"},
 	{core.ErrIndexerUnauthorized, http.StatusBadGateway, apigen.IndexerUnavailable, "Indexer unavailable"},
 	{core.ErrIndexerLimited, http.StatusBadGateway, apigen.IndexerUnavailable, "Indexer unavailable"},
@@ -61,6 +68,10 @@ var problems = []struct {
 	{core.ErrRequestNotFound, http.StatusNotFound, apigen.RequestNotFound, "Request not found"},
 	{core.ErrWebhookNotFound, http.StatusNotFound, apigen.WebhookNotFound, "Webhook not found"},
 	{core.ErrWebhookExists, http.StatusConflict, apigen.WebhookExists, "Webhook name already used"},
+	{core.ErrAPIKeyNotFound, http.StatusNotFound, apigen.ApiKeyNotFound, "API key not found"},
+	{core.ErrAPIKeyExists, http.StatusConflict, apigen.ApiKeyExists, "API key name already used"},
+	{core.ErrUnauthorized, http.StatusUnauthorized, apigen.ApiKeyRequired, "API key required"},
+	{core.ErrHubNotLinked, http.StatusNotFound, apigen.HubNotLinked, "OnyxHub not linked"},
 	{core.ErrMetadataUnavailable, http.StatusServiceUnavailable, apigen.MetadataUnavailable, "Metadata source unavailable"},
 }
 

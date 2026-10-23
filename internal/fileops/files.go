@@ -52,6 +52,7 @@ type Journal interface {
 type Files struct {
 	journal Journal
 	now     func() time.Time
+	shares  ShareOpener
 }
 
 // New returns the file operations, journaled in journal.
@@ -288,13 +289,19 @@ func sameContent(source, destination string) (bool, error) {
 
 // copyFile copies source beside destination under a temporary name, then
 // renames it: destination is whole or absent.
-func copyFile(ctx context.Context, source, destination string) (err error) {
+func copyFile(ctx context.Context, source, destination string) error {
 	in, err := os.Open(source) //nolint:gosec // the path of a download, given by the import
 	if err != nil {
 		return fmt.Errorf("open source: %w", err)
 	}
 	defer func() { _ = in.Close() }()
 
+	return writeWhole(ctx, in, destination)
+}
+
+// writeWhole writes what in holds beside destination under a temporary
+// name, then renames it: destination is whole or absent.
+func writeWhole(ctx context.Context, in io.Reader, destination string) (err error) {
 	partial := destination + partialSuffix
 	out, err := os.OpenFile(partial, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644) //nolint:gosec // as the library
 	if err != nil {

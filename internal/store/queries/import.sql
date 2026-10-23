@@ -46,8 +46,8 @@ FROM media_files
 WHERE root_folder_id = ? AND path = ?;
 
 -- name: InsertPathMapping :one
-INSERT INTO path_mappings (download_client_id, remote_path, local_path)
-VALUES (?, ?, ?)
+INSERT INTO path_mappings (download_client_id, remote_path, local_path, remote_share_id)
+VALUES (?, ?, ?, ?)
 RETURNING id;
 
 -- name: ListPathMappings :many

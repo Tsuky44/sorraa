@@ -53,7 +53,14 @@ export interface paths {
         get: operations["getMedia"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Remove a media from the library
+         * @description Removes the media with its requests, its grabs and its history, and
+         *     the search for it. With `deleteFiles` the files it holds go to the
+         *     trash of their root folder (`.sorraa-trash`), where they can be
+         *     recovered; without, they stay where they are, no longer known.
+         */
+        delete: operations["removeMedia"];
         options?: never;
         head?: never;
         /**
@@ -62,6 +69,29 @@ export interface paths {
          *     is: the media is the switch above them.
          */
         patch: operations["updateMedia"];
+        trace?: never;
+    };
+    "/media/{mediaId}/seasons/{season}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a season of a series
+         * @description The library stops looking for the season, and the season leaves the
+         *     requests of the series, which go with their last season. With
+         *     `deleteFiles` the files of its episodes go to the trash of their root
+         *     folder. The series and its other seasons stay.
+         */
+        delete: operations["removeSeason"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/media/{mediaId}/searches": {
@@ -396,6 +426,84 @@ export interface paths {
         put?: never;
         /** Declare a path mapping */
         post: operations["addPathMapping"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/remote-shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the remote shares
+         * @description A remote share is a place on another machine (a seedbox, a NAS) that
+         *     a download is read from. sorraa connects to it only while an import
+         *     needs it, and nothing has to be mounted. A path mapping that names a
+         *     share means its local folder is on that share. The password is never
+         *     returned: `hasPassword` tells whether one is set.
+         */
+        get: operations["listRemoteShares"];
+        put?: never;
+        /** Declare a remote share */
+        post: operations["addRemoteShare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/remote-shares/{remoteShareId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                remoteShareId: components["parameters"]["RemoteShareId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the settings of a remote share
+         * @description The password stays as it is when `password` is absent; an empty one
+         *     removes it. The pinned host key is forgotten when the protocol, the
+         *     host or the port changes.
+         */
+        put: operations["replaceRemoteShare"];
+        post?: never;
+        /**
+         * Forget a remote share
+         * @description A share a path mapping still names cannot be forgotten (409).
+         */
+        delete: operations["removeRemoteShare"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/remote-shares/{remoteShareId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                remoteShareId: components["parameters"]["RemoteShareId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect to a remote share
+         * @description Proves the address and the credentials of a remote share. A share
+         *     that fails the test is an outcome, answered with 200: `failure`
+         *     names why. The first successful connection to an SFTP host pins its
+         *     key (`hostKey`).
+         */
+        post: operations["testRemoteShare"];
         delete?: never;
         options?: never;
         head?: never;
@@ -934,9 +1042,12 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Withdraw a request
-         * @description Forgets the request. The media stays in the library and keeps being
-         *     monitored as it is.
+         * Withdraw a request, or some of its seasons
+         * @description Forgets the request, or only the `seasons` named, the request going
+         *     with its last season. The media stays in the library with what it
+         *     holds. By default it keeps being monitored as it is; with
+         *     `stopSearching` the library stops looking for what was withdrawn (the
+         *     film, or the seasons), unless another request still asks for it.
          */
         delete: operations["cancelRequest"];
         options?: never;
@@ -1019,6 +1130,126 @@ export interface paths {
          *     `detail` says why.
          */
         post: operations["testWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hub-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the link to OnyxHub
+         * @description sorraa reports to OnyxHub through its API, with no webhook in between:
+         *     the events of the history in order (as `WebhookPayload`, none
+         *     skipped, tried again from the same event when OnyxHub does not
+         *     answer) to `/api/integration/sorraa/events`, and how far the downloads
+         *     under way are, when it changes and at least every minute, to
+         *     `/api/integration/sorraa/downloads`. Both are `POST` of JSON with
+         *     `Authorization: Bearer <integration key of OnyxHub>`. The key is
+         *     never returned.
+         */
+        get: operations["getHubLink"];
+        /**
+         * Link sorraa to an OnyxHub
+         * @description OnyxHub is told what happens from now on, and the downloads under way at once.
+         */
+        put: operations["setHubLink"];
+        post?: never;
+        /** Unlink OnyxHub */
+        delete: operations["clearHubLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hub-link/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prove the link to OnyxHub
+         * @description Posts an empty list of events to OnyxHub, which proves its address
+         *     and the key. A refusal is an outcome, answered with 200: `detail`
+         *     says why.
+         */
+        post: operations["testHubLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the API keys
+         * @description A tool such as OnyxHub talks to the API with a key, sent as
+         *     `Authorization: Bearer <key>` (or `X-Api-Key`). The key itself is
+         *     shown once, when it is made; only its beginning is listed.
+         */
+        get: operations["listAPIKeys"];
+        put?: never;
+        /** Make an API key */
+        post: operations["createAPIKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api-keys/{apiKeyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke an API key
+         * @description The tools that used it are refused from then on. Without any key left, the API stops requiring one.
+         */
+        delete: operations["revokeAPIKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read whether the API requires a key */
+        get: operations["getAPIAccess"];
+        /**
+         * Require an API key beyond the local machine, or not
+         * @description A call from the machine sorraa runs on never needs a key, so the
+         *     interface stays usable there. Required, every other call needs one
+         *     (the health check excepted). It takes at least one key to turn it on.
+         */
+        put: operations["setAPIAccess"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1246,6 +1477,60 @@ export interface components {
          * @enum {string}
          */
         ConditionKind: "source" | "resolution" | "video_codec" | "audio_codec" | "hdr" | "language" | "group" | "edition" | "name";
+        /**
+         * @description `sftp` (SSH), `ftp`, `ftps` (FTP with an explicit TLS upgrade) or
+         *     `smb` (a Windows or Samba network share).
+         * @enum {string}
+         */
+        RemoteShareProtocol: "sftp" | "ftp" | "ftps" | "smb";
+        /**
+         * @description Why a remote share could not be used: `unreachable` (no answer),
+         *     `unauthorized` (it refused the credentials), `host_key_changed` (an
+         *     SSH host shows another key than the one pinned: nothing was sent to
+         *     it), `password_unreadable` (the stored password can no longer be
+         *     opened and has to be entered again).
+         * @enum {string}
+         */
+        RemoteShareFailure: "unreachable" | "unauthorized" | "host_key_changed" | "password_unreadable";
+        RemoteShare: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            protocol: components["schemas"]["RemoteShareProtocol"];
+            host: string;
+            port: number;
+            username: string;
+            /** @description Whether a password is set. The password itself is never returned. */
+            hasPassword: boolean;
+            /** @description The name of the share on the host (`smb` only). */
+            share: string;
+            /** @description The SSH host key fingerprint pinned on the first connection; empty before. */
+            hostKey: string;
+        };
+        RemoteShareDraft: {
+            name: string;
+            protocol: components["schemas"]["RemoteShareProtocol"];
+            /** @description A name or an address, without scheme or path. */
+            host: string;
+            /** @description The default port of the protocol when absent or 0. */
+            port?: number;
+            username?: string;
+            /** @description Stored encrypted. Absent keeps the password there is; empty removes it. */
+            password?: string;
+            /** @description The name of the share on the host. Required for `smb`, ignored otherwise. */
+            share?: string;
+        };
+        RemoteShareList: {
+            items: components["schemas"]["RemoteShare"][];
+        };
+        RemoteShareTest: {
+            ok: boolean;
+            failure?: components["schemas"]["RemoteShareFailure"];
+            /** @description A human-readable explanation of the failure. */
+            detail?: string;
+            /** @description The SSH host key fingerprint the host showed. */
+            hostKey?: string;
+        };
         /** @enum {string} */
         DownloadClientKind: "qbittorrent";
         /**
@@ -1400,8 +1685,18 @@ export interface components {
             downloadClientId: number;
             /** @description An absolute folder as the download client names it. */
             remotePath: string;
-            /** @description The same folder as sorraa sees it. */
+            /**
+             * @description The same folder as sorraa sees it; with `remoteShareId`, a path
+             *     on that share starting with `/`.
+             */
             localPath: string;
+            /**
+             * Format: int64
+             * @description Says `localPath` is on that remote share, connected to only
+             *     while an import needs it. Absent for a folder of the disk
+             *     sorraa runs on.
+             */
+            remoteShareId?: number;
         };
         PathMapping: {
             /** Format: int64 */
@@ -1410,6 +1705,11 @@ export interface components {
             downloadClientId: number;
             remotePath: string;
             localPath: string;
+            /**
+             * Format: int64
+             * @description The remote share `localPath` is on; absent for a local folder.
+             */
+            remoteShareId?: number;
         };
         PathMappingList: {
             items: components["schemas"]["PathMapping"][];
@@ -1672,6 +1972,49 @@ export interface components {
             ok: boolean;
             /** @description Why the delivery failed; absent when it did not. */
             detail?: string;
+        };
+        HubLink: {
+            linked: boolean;
+            /** @description The address of OnyxHub; absent when not linked. */
+            url?: string;
+            /** @description Why the last push failed; absent when it did not. */
+            lastError?: string;
+        };
+        HubLinkDraft: {
+            /** @description The http or https address of OnyxHub, without credentials, query or fragment. */
+            url: string;
+            /** @description The integration key of OnyxHub. Stored encrypted. */
+            key: string;
+        };
+        ApiKey: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** @description The beginning of the key, to tell keys apart. */
+            prefix: string;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Absent for a key that was never used.
+             */
+            lastUsedAt?: string;
+        };
+        ApiKeyDraft: {
+            /** @description What the key is for, like OnyxHub. */
+            name: string;
+        };
+        ApiKeyCreated: {
+            apiKey: components["schemas"]["ApiKey"];
+            /** @description The key. It is not shown again. */
+            key: string;
+        };
+        ApiKeyList: {
+            items: components["schemas"]["ApiKey"][];
+        };
+        ApiAccess: {
+            /** @description Whether a call from beyond the local machine needs an API key. */
+            required: boolean;
         };
         /**
          * @description The body of a delivery. It changes additively. `media` and `unit` are
@@ -2165,7 +2508,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "hub_not_linked" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
         };
     };
     responses: {
@@ -2180,9 +2523,12 @@ export interface components {
         };
     };
     parameters: {
+        RemoteShareId: number;
         DownloadClientId: number;
         WebhookId: number;
         IndexerId: number;
+        /** @description Send the files to the trash of their root folder. False when absent. */
+        DeleteFiles: boolean;
         MediaId: number;
     };
     requestBodies: never;
@@ -2295,6 +2641,31 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    removeMedia: {
+        parameters: {
+            query?: {
+                /** @description Send the files to the trash of their root folder. False when absent. */
+                deleteFiles?: components["parameters"]["DeleteFiles"];
+            };
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The media is removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
     updateMedia: {
         parameters: {
             query?: never;
@@ -2320,6 +2691,34 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeSeason: {
+        parameters: {
+            query?: {
+                /** @description Send the files to the trash of their root folder. False when absent. */
+                deleteFiles?: components["parameters"]["DeleteFiles"];
+            };
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+                season: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The media after the change, with all its units. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Media"];
+                };
+            };
             404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
@@ -2835,6 +3234,133 @@ export interface operations {
             400: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listRemoteShares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The remote shares, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteShareList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    addRemoteShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoteShareDraft"];
+            };
+        };
+        responses: {
+            /** @description The remote share was declared. */
+            201: {
+                headers: {
+                    /** @description The URL of the new remote share. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteShare"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    replaceRemoteShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                remoteShareId: components["parameters"]["RemoteShareId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoteShareDraft"];
+            };
+        };
+        responses: {
+            /** @description The remote share after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteShare"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeRemoteShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                remoteShareId: components["parameters"]["RemoteShareId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The remote share was forgotten. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    testRemoteShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                remoteShareId: components["parameters"]["RemoteShareId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The outcome of the test. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteShareTest"];
+                };
+            };
+            404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
@@ -3712,7 +4238,12 @@ export interface operations {
     };
     cancelRequest: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The seasons of a series to withdraw; all of the request when absent. */
+                seasons?: number[];
+                /** @description Stop looking for what is withdrawn. False when absent. */
+                stopSearching?: boolean;
+            };
             header?: never;
             path: {
                 requestId: number;
@@ -3728,6 +4259,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
@@ -3855,6 +4387,211 @@ export interface operations {
                 };
             };
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getHubLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link; `linked` is false when there is none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HubLink"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setHubLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HubLinkDraft"];
+            };
+        };
+        responses: {
+            /** @description The link. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HubLink"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    clearHubLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OnyxHub is no longer told anything. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    testHubLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The outcome of the test. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookTest"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAPIKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The keys, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createAPIKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApiKeyDraft"];
+            };
+        };
+        responses: {
+            /** @description The key was made. `key` is the only time it is shown. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyCreated"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    revokeAPIKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                apiKeyId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The key is revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getAPIAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The access rule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiAccess"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setAPIAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApiAccess"];
+            };
+        };
+        responses: {
+            /** @description The access rule after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiAccess"];
+                };
+            };
+            400: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

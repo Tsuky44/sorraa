@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"database/sql"
 )
 
 const closeFileOperation = `-- name: CloseFileOperation :exec
@@ -102,8 +103,8 @@ func (q *Queries) InsertFileOperation(ctx context.Context, arg InsertFileOperati
 }
 
 const insertPathMapping = `-- name: InsertPathMapping :one
-INSERT INTO path_mappings (download_client_id, remote_path, local_path)
-VALUES (?, ?, ?)
+INSERT INTO path_mappings (download_client_id, remote_path, local_path, remote_share_id)
+VALUES (?, ?, ?, ?)
 RETURNING id
 `
 
@@ -111,10 +112,16 @@ type InsertPathMappingParams struct {
 	DownloadClientID int64
 	RemotePath       string
 	LocalPath        string
+	RemoteShareID    sql.NullInt64
 }
 
 func (q *Queries) InsertPathMapping(ctx context.Context, arg InsertPathMappingParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, insertPathMapping, arg.DownloadClientID, arg.RemotePath, arg.LocalPath)
+	row := q.db.QueryRowContext(ctx, insertPathMapping,
+		arg.DownloadClientID,
+		arg.RemotePath,
+		arg.LocalPath,
+		arg.RemoteShareID,
+	)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
@@ -204,7 +211,7 @@ func (q *Queries) ListMediaFolders(ctx context.Context, arg ListMediaFoldersPara
 }
 
 const listPathMappings = `-- name: ListPathMappings :many
-SELECT id, download_client_id, remote_path, local_path
+SELECT id, download_client_id, remote_path, local_path, remote_share_id
 FROM path_mappings
 ORDER BY download_client_id, remote_path
 LIMIT ?1
@@ -224,6 +231,7 @@ func (q *Queries) ListPathMappings(ctx context.Context, pageSize int64) ([]PathM
 			&i.DownloadClientID,
 			&i.RemotePath,
 			&i.LocalPath,
+			&i.RemoteShareID,
 		); err != nil {
 			return nil, err
 		}

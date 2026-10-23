@@ -3,3 +3,4 @@
 *.ico binary
 *.gen.go linguist-generated=true
 web/src/api/schema.d.ts linguist-generated=true
+graphify-out/graph.json merge=graphify
