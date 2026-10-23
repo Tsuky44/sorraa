@@ -7,7 +7,7 @@ Référence de l'étape **Placer**. Les règles d'import entre couches sont appl
 Les dépendances vont vers le bas, jamais l'inverse.
 
 ```
-web/ (React, TypeScript)        clients tiers (MediaHub…)
+web/ (React, TypeScript)        clients tiers (OnyxHub…)
             \                        /
              internal/api        HTTP, /api/v1, SSE, auth      ← contrat : api/openapi.yaml
                   |

@@ -19,7 +19,7 @@ Le projet vise une application unique qui automatise l'acquisition, l'import et 
 
 1. Un seul service, une seule interface, une seule base de données pour séries, films et, à terme, d'autres types de médias.
 2. Une configuration partagée : un profil de qualité, un format personnalisé ou un client se déclare une fois et s'applique à tous les médias.
-3. Une parité fonctionnelle avec Sonarr et Radarr avant d'ajouter les nouveautés (voir section 5).
+3. Faire mieux que Sonarr et Radarr sur tous les points : la parité fonctionnelle (section 4) est le plancher, livré en premier, pas le but ; sorraa n'est ni un clone ni une couche de compatibilité, il a son propre modèle et sa propre API (section 5).
 4. Une migration sans perte depuis les deux outils existants.
 5. Une utilisation fluide sur un petit serveur (Docker, NAS, Unraid) avec une consommation raisonnable.
 
@@ -34,7 +34,7 @@ La première version couvre uniquement la gestion automatisée de séries et de 
 | Sources | Indexeurs Usenet (Newznab) et torrent (Torznab), gestion intégrée des indexeurs | Moteur de téléchargement interne (le client reste externe) |
 | Bibliothèque | Import, renommage, déplacement, suivi des fichiers manquants | Lecteur vidéo, transcodage |
 | Interface | Application web responsive, API REST | Application mobile native |
-| Utilisateurs | Un compte administrateur ; les demandes passent par un outil externe (MediaHub) via l'API | Multi-tenant complet, gestion des demandes intégrée, recherche de sous-titres |
+| Utilisateurs | Un compte administrateur ; les demandes passent par un outil externe (OnyxHub) via l'API | Multi-tenant complet, gestion des demandes intégrée, recherche de sous-titres |
 
 **Hypothèses :**
 
@@ -50,7 +50,7 @@ Trois profils sont visés, du plus technique au plus occasionnel.
 | --- | --- | --- |
 | Administrateur (hébergeur) | Tout contrôler, automatiser, superviser | Configure indexeurs, clients et profils une fois ; surveille l'espace disque et les erreurs |
 | Utilisateur avancé | Qualité précise, règles fines | Définit des formats personnalisés (codec, langue, groupe de release) et des upgrades automatiques |
-| Demandeur (famille, amis) | Demander un titre simplement | Demande un titre dans MediaHub, qui transmet la demande à l'API ; suit l'état |
+| Demandeur (famille, amis) | Demander un titre simplement | Demande un titre dans OnyxHub, qui transmet la demande à l'API ; suit l'état |
 
 **Cas d'usage principaux :**
 
@@ -130,7 +130,7 @@ La valeur du projet tient moins à la fusion elle-même qu'à ce qu'elle permet 
 | EA-03 | Une seule version d'un média par instance, d'où des doubles installations (1080p et 4K) | Plusieurs versions d'un même média dans une seule installation, chacune avec son profil et son dossier | M |
 | EA-04 | Rejets parfois peu lisibles | Explication détaillée et chiffrée du choix : score de chaque critère, raison de chaque rejet | M |
 | EA-05 | Peu de contrôle sur l'espace disque | Estimation avant téléchargement, seuils d'alerte, règles de nettoyage et vue de l'occupation par média | S |
-| EA-06 | Pas d'API pensée pour des outils de demandes | API de demandes (créer, suivre, annuler une demande, webhooks d'état) permettant de brancher MediaHub ou un outil similaire | M |
+| EA-06 | Pas d'API pensée pour des outils de demandes | API de demandes (créer, suivre, annuler une demande, webhooks d'état) permettant de brancher OnyxHub ou un outil similaire | M |
 | EA-07 | Pas de gestion des sous-titres (application séparée) | Hors v1 : le modèle de données garde la place des pistes de sous-titres détectées (EF-34), la recherche de sous-titres viendra plus tard | C |
 | EA-08 | Configuration surtout via l'interface | Configuration exportable en fichier texte versionnable (YAML ou JSON), applicable au démarrage | S |
 | EA-09 | Pas de mode simulation | Mode « essai » : montre ce qui serait téléchargé, renommé ou supprimé, sans rien écrire | S |
@@ -175,7 +175,7 @@ Chaque intégration passe par une interface commune (un « connecteur ») pour q
 | Listes | Listes TMDb, Trakt, IMDb | Ajout automatique avec filtres |
 | Authentification | Comptes locaux, OpenID Connect | SSO pour hébergement derrière un proxy |
 
-MediaHub, l'outil de demandes développé par l'utilisateur, se branche sur l'API de demandes décrite en section 8. Les conditions d'utilisation de chaque service (clés d'API, quotas, usage commercial) sont à vérifier avant le développement ; la section 14 les liste parmi les risques.
+OnyxHub, l'outil de demandes développé par l'utilisateur (il remplace MediaHub), se branche sur l'API de demandes décrite en section 8. Les conditions d'utilisation de chaque service (clés d'API, quotas, usage commercial) sont à vérifier avant le développement ; la section 14 les liste parmi les risques.
 
 ## 8. API, webhooks et plugins
 
@@ -185,7 +185,7 @@ Toute fonction de l'interface doit exister dans l'API : l'interface web n'est qu
 - **Temps réel** : flux d'événements (WebSocket ou SSE) pour la file de téléchargement, l'activité et les notifications dans l'interface.
 - **Webhooks sortants** : événements ajout, recherche, prise, import, upgrade, échec, avec signature de la charge utile.
 - **Plugins** (phase ultérieure) : interface stable pour ajouter un indexeur, un client, une source de métadonnées ou une notification, exécutés de façon isolée du cœur.
-- **API de demandes** : points d'accès pour créer, suivre et annuler une demande de film ou de série, avec notification des changements d'état par webhook. Ils sont conçus pour MediaHub et servent aussi à tout outil de demandes similaire. Aucune compatibilité avec l'API de Sonarr et Radarr : l'API est propre au projet.
+- **API de demandes** : points d'accès pour créer, suivre et annuler une demande de film ou de série, avec notification des changements d'état par webhook. Ils sont conçus pour OnyxHub et servent aussi à tout outil de demandes similaire. Aucune compatibilité avec l'API de Sonarr et Radarr : l'API est propre au projet et se dessine pour ce que sorraa sait de plus (versions, scores, état par unité, fichiers), pas pour imiter ce que l'API des deux autres sait transporter. Les clients s'adaptent à sorraa, pas l'inverse ; OnyxHub garde Sonarr et Radarr en option, derrière son propre choix de fournisseur.
 
 ## 9. Interface utilisateur
 
@@ -285,7 +285,7 @@ Les choix ci-dessous ont été tranchés ; ils s'appliquent à tout le document.
 | Approche | Réécriture complète, sans fork de Sonarr ni de Radarr |
 | Langage du serveur | Go |
 | API | REST, propre au projet, la plus efficace et la plus complète possible, sans compatibilité avec Sonarr et Radarr |
-| Demandes | Pas de gestion intégrée en v1 ; l'API couvre les demandes pour brancher MediaHub, l'outil de demandes de l'utilisateur, qui sera mis à jour pour être compatible |
+| Demandes | Pas de gestion intégrée en v1 ; l'API couvre les demandes pour brancher OnyxHub, l'outil de demandes de l'utilisateur, qui gagne un client natif de sorraa |
 | Sous-titres | Pas indispensables en v1 (priorité C) |
 | Base de données | SQLite seule, optimisée pour un gros volume de données, en mode WAL au minimum ; PostgreSQL écarté pour la v1 |
 | Licence | Code source ouvert mais usage commercial interdit (licence « non commerciale », par exemple PolyForm Noncommercial ou CC BY-NC) ; ce n'est donc pas de l'open source au sens strict |
