@@ -122,6 +122,8 @@ func (r *Refresher) Refresh(ctx context.Context, mediaID int64) (Refresh, error)
 		r.logger.InfoContext(ctx, "metadata changed", "media_id", mediaID, "title", refreshed.Title, "changes", len(changes))
 	}
 
+	r.queueNewUnits(ctx, refreshed, changes)
+
 	refreshed, err = r.view.one(ctx, refreshed)
 	if err != nil {
 		return Refresh{}, fmt.Errorf("refresh media %d: %w", mediaID, err)
@@ -183,4 +185,30 @@ func (r *Refresher) PlanJob(ctx context.Context, _ string) error {
 	}
 
 	return nil
+}
+
+// queueNewUnits asks for the films and episodes a refresh added, or whose
+// release date moved, to be looked for as soon as they are out (EF-10). The
+// periodic pass of searches would find them too, later.
+func (r *Refresher) queueNewUnits(ctx context.Context, media core.Media, changes []core.Change) {
+	if !media.Monitored {
+		return
+	}
+	now := r.now()
+	for _, change := range changes {
+		if change.Kind != core.ChangeUnitAdded && change.Kind != core.ChangeReleaseDateChanged {
+			continue
+		}
+		if change.UnitKind == core.UnitKindSeason || change.NewReleaseDate.IsZero() {
+			continue
+		}
+		for _, unit := range media.Units {
+			if unit.Kind != change.UnitKind || unit.SeasonNumber != change.SeasonNumber || unit.EpisodeNumber != change.EpisodeNumber || !unit.Monitored {
+				continue
+			}
+			if err := QueueUnitSearch(ctx, r.queue, media.ID, unit.ID, unit.ReleaseDate, now); err != nil {
+				r.logger.WarnContext(ctx, "search of a new unit not queued", "media_id", media.ID, "unit_id", unit.ID, "error", err)
+			}
+		}
+	}
 }

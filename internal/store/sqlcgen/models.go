@@ -88,6 +88,11 @@ type Event struct {
 	At                 int64
 }
 
+type FeedCursor struct {
+	IndexerID int64
+	NewestAt  int64
+}
+
 type FileOperation struct {
 	ID          int64
 	Kind        string
@@ -291,6 +296,13 @@ type Unit struct {
 	Title         string
 	ReleaseDate   string
 	Monitored     int64
+}
+
+type UnitSearch struct {
+	UnitID   int64
+	Attempts int64
+	LastAt   int64
+	NextAt   int64
 }
 
 type UpgradePause struct {

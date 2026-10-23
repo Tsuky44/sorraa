@@ -304,6 +304,7 @@ func (r *Releases) Recent(ctx context.Context) ([]FoundRelease, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read feeds: %w", err)
 	}
+	r.watchFeeds(ctx, answers)
 	titles, err := r.library.MediaTitles(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read feeds: %w", err)
