@@ -1,6 +1,9 @@
 package core
 
-import "strconv"
+import (
+	"slices"
+	"strconv"
+)
 
 // MediaTitle is what is needed of a media to recognise the releases that
 // are for it.
@@ -9,6 +12,8 @@ type MediaTitle struct {
 	Kind          MediaKind
 	Title         string
 	OriginalTitle string
+	// AlternativeTitles are the other names the title goes by.
+	AlternativeTitles []string
 	// Year is the release year, or 0 when unknown.
 	Year int
 }
@@ -28,8 +33,10 @@ func NewLibraryIndex(titles []MediaTitle) LibraryIndex {
 	index := LibraryIndex{byTitle: map[string][]MediaTitle{}, dated: map[string][]MediaTitle{}}
 	for _, media := range titles {
 		keys := []string{titleKey(media.Title)}
-		if original := titleKey(media.OriginalTitle); original != keys[0] {
-			keys = append(keys, original)
+		for _, other := range append([]string{media.OriginalTitle}, media.AlternativeTitles...) {
+			if key := titleKey(other); !slices.Contains(keys, key) {
+				keys = append(keys, key)
+			}
 		}
 		for _, key := range keys {
 			if key == "" {

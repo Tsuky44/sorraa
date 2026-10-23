@@ -18,6 +18,7 @@ func TestLibraryIndexFindsTheMediaOfARelease(t *testing.T) {
 		{ID: 5, Kind: core.MediaKindSeries, Title: "The Matrix", Year: 2030},
 		{ID: 6, Kind: core.MediaKindMovie, Title: "Dune", Year: 1984},
 		{ID: 7, Kind: core.MediaKindMovie, Title: "Dune", Year: 2021},
+		{ID: 8, Kind: core.MediaKindSeries, Title: "The Simpsons", AlternativeTitles: []string{"Les Simpson"}, Year: 1989},
 	})
 
 	tests := []struct {
@@ -34,6 +35,7 @@ func TestLibraryIndexFindsTheMediaOfARelease(t *testing.T) {
 		{"a series named with its year", core.ReleaseInfo{Title: "Doctor Who 2005", Seasons: []int{1}}, []int64{2}},
 		{"two series of the same title and no year to tell", core.ReleaseInfo{Title: "Doctor Who", Seasons: []int{1}}, nil},
 		{"a film of another year", core.ReleaseInfo{Title: "The Matrix", Year: 2021}, nil},
+		{"a series under a title of another language", core.ReleaseInfo{Title: "Les Simpson 1989", Seasons: []int{37}}, []int64{8}},
 		{"a title the library does not have", core.ReleaseInfo{Title: "Inception", Year: 2010}, nil},
 		{"a name whose title could not be read", core.ReleaseInfo{}, nil},
 	}

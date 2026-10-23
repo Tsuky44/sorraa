@@ -11,7 +11,7 @@ import (
 )
 
 const getMedia = `-- name: GetMedia :one
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles
 FROM media
 WHERE id = ?
 `
@@ -32,6 +32,7 @@ func (q *Queries) GetMedia(ctx context.Context, id int64) (Media, error) {
 		&i.AddedAt,
 		&i.RefreshedAt,
 		&i.OriginalLanguage,
+		&i.AlternativeTitles,
 	)
 	return i, err
 }
@@ -56,23 +57,24 @@ func (q *Queries) GetMediaIDByTMDB(ctx context.Context, arg GetMediaIDByTMDBPara
 
 const insertMedia = `-- name: InsertMedia :one
 INSERT INTO media (kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at,
-                   original_language)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   original_language, alternative_titles)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id
 `
 
 type InsertMediaParams struct {
-	Kind             string
-	Title            string
-	OriginalTitle    string
-	Year             int64
-	Overview         string
-	PosterPath       string
-	TmdbID           int64
-	Monitored        int64
-	AddedAt          int64
-	RefreshedAt      int64
-	OriginalLanguage string
+	Kind              string
+	Title             string
+	OriginalTitle     string
+	Year              int64
+	Overview          string
+	PosterPath        string
+	TmdbID            int64
+	Monitored         int64
+	AddedAt           int64
+	RefreshedAt       int64
+	OriginalLanguage  string
+	AlternativeTitles string
 }
 
 func (q *Queries) InsertMedia(ctx context.Context, arg InsertMediaParams) (int64, error) {
@@ -88,6 +90,7 @@ func (q *Queries) InsertMedia(ctx context.Context, arg InsertMediaParams) (int64
 		arg.AddedAt,
 		arg.RefreshedAt,
 		arg.OriginalLanguage,
+		arg.AlternativeTitles,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -219,7 +222,7 @@ func (q *Queries) ListCalendar(ctx context.Context, arg ListCalendarParams) ([]L
 }
 
 const listMedia = `-- name: ListMedia :many
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles
 FROM media
 WHERE id > ?1
 ORDER BY id
@@ -253,6 +256,7 @@ func (q *Queries) ListMedia(ctx context.Context, arg ListMediaParams) ([]Media, 
 			&i.AddedAt,
 			&i.RefreshedAt,
 			&i.OriginalLanguage,
+			&i.AlternativeTitles,
 		); err != nil {
 			return nil, err
 		}
@@ -268,7 +272,7 @@ func (q *Queries) ListMedia(ctx context.Context, arg ListMediaParams) ([]Media, 
 }
 
 const listMediaByKind = `-- name: ListMediaByKind :many
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles
 FROM media
 WHERE kind = ?1 AND id > ?2
 ORDER BY id
@@ -303,6 +307,7 @@ func (q *Queries) ListMediaByKind(ctx context.Context, arg ListMediaByKindParams
 			&i.AddedAt,
 			&i.RefreshedAt,
 			&i.OriginalLanguage,
+			&i.AlternativeTitles,
 		); err != nil {
 			return nil, err
 		}
@@ -354,18 +359,19 @@ func (q *Queries) ListMediaDueForRefresh(ctx context.Context, arg ListMediaDueFo
 }
 
 const listMediaTitles = `-- name: ListMediaTitles :many
-SELECT id, kind, title, original_title, year
+SELECT id, kind, title, original_title, alternative_titles, year
 FROM media
 ORDER BY id
 LIMIT ?1
 `
 
 type ListMediaTitlesRow struct {
-	ID            int64
-	Kind          string
-	Title         string
-	OriginalTitle string
-	Year          int64
+	ID                int64
+	Kind              string
+	Title             string
+	OriginalTitle     string
+	AlternativeTitles string
+	Year              int64
 }
 
 func (q *Queries) ListMediaTitles(ctx context.Context, pageSize int64) ([]ListMediaTitlesRow, error) {
@@ -382,6 +388,7 @@ func (q *Queries) ListMediaTitles(ctx context.Context, pageSize int64) ([]ListMe
 			&i.Kind,
 			&i.Title,
 			&i.OriginalTitle,
+			&i.AlternativeTitles,
 			&i.Year,
 		); err != nil {
 			return nil, err
@@ -573,19 +580,21 @@ func (q *Queries) SetVersionRootFolder(ctx context.Context, arg SetVersionRootFo
 
 const updateMediaDetails = `-- name: UpdateMediaDetails :execrows
 UPDATE media
-SET title = ?, original_title = ?, year = ?, overview = ?, poster_path = ?, refreshed_at = ?, original_language = ?
+SET title = ?, original_title = ?, year = ?, overview = ?, poster_path = ?, refreshed_at = ?, original_language = ?,
+    alternative_titles = ?
 WHERE id = ?
 `
 
 type UpdateMediaDetailsParams struct {
-	Title            string
-	OriginalTitle    string
-	Year             int64
-	Overview         string
-	PosterPath       string
-	RefreshedAt      int64
-	OriginalLanguage string
-	ID               int64
+	Title             string
+	OriginalTitle     string
+	Year              int64
+	Overview          string
+	PosterPath        string
+	RefreshedAt       int64
+	OriginalLanguage  string
+	AlternativeTitles string
+	ID                int64
 }
 
 func (q *Queries) UpdateMediaDetails(ctx context.Context, arg UpdateMediaDetailsParams) (int64, error) {
@@ -597,6 +606,7 @@ func (q *Queries) UpdateMediaDetails(ctx context.Context, arg UpdateMediaDetails
 		arg.PosterPath,
 		arg.RefreshedAt,
 		arg.OriginalLanguage,
+		arg.AlternativeTitles,
 		arg.ID,
 	)
 	if err != nil {

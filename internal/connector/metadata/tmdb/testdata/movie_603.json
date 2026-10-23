@@ -1,4 +1,6 @@
 {
+  "alternative_titles": { "id": 603, "titles": [ { "iso_3166_1": "DE", "title": "Matrix", "type": "" }, { "iso_3166_1": "US", "title": "The Matrix (Remastered)", "type": "" } ] },
+  "translations": { "id": 603, "translations": [ { "iso_639_1": "fr", "data": { "title": "Matrix", "overview": "" } } ] },
   "adult": false,
   "backdrop_path": "/backdrop603.jpg",
   "budget": 63000000,

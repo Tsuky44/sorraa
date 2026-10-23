@@ -25,13 +25,13 @@ const (
 
 // recorded maps the paths TMDb answers to the file holding the answer.
 var recorded = map[string]string{
-	"/movie/603":        "testdata/movie_603.json",
-	"/tv/1396":          "testdata/tv_1396.json",
+	"/movie/603?append_to_response=alternative_titles%2Ctranslations": "testdata/movie_603.json",
+	"/tv/1396?append_to_response=alternative_titles%2Ctranslations":   "testdata/tv_1396.json",
 	"/tv/1396/season/0": "testdata/tv_1396_season_0.json",
 	"/tv/1396/season/1": "testdata/tv_1396_season_1.json",
 	"/tv/1396/season/2": "testdata/tv_1396_season_2.json",
 	// A series whose second season cannot be read.
-	"/tv/77":          "testdata/tv_1396.json",
+	"/tv/77?append_to_response=alternative_titles%2Ctranslations": "testdata/tv_1396.json",
 	"/tv/77/season/0": "testdata/tv_1396_season_0.json",
 	"/tv/77/season/1": "testdata/tv_1396_season_1.json",
 
@@ -152,9 +152,10 @@ func TestTitle(t *testing.T) {
 				TMDBID:        603,
 				Title:         "The Matrix",
 				OriginalTitle: "The Matrix", OriginalLanguage: "en",
-				Overview:    "A hacker learns that the world he lives in is a simulation and joins the people fighting it.",
-				PosterPath:  "/poster603.jpg",
-				ReleaseDate: date(1999, 3, 31),
+				AlternativeTitles: []string{"Matrix", "The Matrix (Remastered)", "Matrix"},
+				Overview:          "A hacker learns that the world he lives in is a simulation and joins the people fighting it.",
+				PosterPath:        "/poster603.jpg",
+				ReleaseDate:       date(1999, 3, 31),
 			},
 		},
 		{
@@ -166,9 +167,10 @@ func TestTitle(t *testing.T) {
 				TMDBID:        1396,
 				Title:         "Breaking Bad",
 				OriginalTitle: "Breaking Bad", OriginalLanguage: "en",
-				Overview:    "A chemistry teacher diagnosed with cancer starts making methamphetamine to provide for his family.",
-				PosterPath:  "/poster1396.jpg",
-				ReleaseDate: date(2008, 1, 20),
+				AlternativeTitles: []string{"Braking Good", "Breaking Bad : Le Chimiste"},
+				Overview:          "A chemistry teacher diagnosed with cancer starts making methamphetamine to provide for his family.",
+				PosterPath:        "/poster1396.jpg",
+				ReleaseDate:       date(2008, 1, 20),
 				Seasons: []core.SeasonMetadata{
 					{Number: 0, Title: "Specials", ReleaseDate: date(2009, 2, 17), Episodes: []core.EpisodeMetadata{
 						{Number: 1, Title: "Good Cop / Bad Cop", ReleaseDate: date(2009, 2, 17)},

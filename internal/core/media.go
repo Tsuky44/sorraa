@@ -61,6 +61,9 @@ type Media struct {
 	// OriginalLanguage is the ISO 639-1 code of the language the title was
 	// made in, or empty when unknown.
 	OriginalLanguage string
+	// AlternativeTitles are the other names the title goes by, in other
+	// languages or countries: what a release may be named after.
+	AlternativeTitles []string
 	// Year is the release year, or 0 when unknown.
 	Year       int
 	Overview   string
@@ -238,8 +241,11 @@ type TitleMetadata struct {
 	OriginalTitle string
 	// OriginalLanguage is an ISO 639-1 code, or empty when unknown.
 	OriginalLanguage string
-	Overview         string
-	PosterPath       string
+	// AlternativeTitles are the translations and the other titles the
+	// source lists.
+	AlternativeTitles []string
+	Overview          string
+	PosterPath        string
 	// ReleaseDate is the release of a film or the first airing of a series;
 	// the zero time when the source has none.
 	ReleaseDate time.Time
@@ -301,16 +307,17 @@ func NewMedia(meta TitleMetadata, now time.Time) (Media, error) {
 		Title:         title,
 		OriginalTitle: strings.TrimSpace(meta.OriginalTitle),
 
-		OriginalLanguage: strings.ToLower(strings.TrimSpace(meta.OriginalLanguage)),
-		Year:             year,
-		Overview:         meta.Overview,
-		PosterPath:       meta.PosterPath,
-		TMDBID:           meta.TMDBID,
-		Monitored:        true,
-		AddedAt:          now.UTC(),
-		RefreshedAt:      now.UTC(),
-		Units:            units,
-		Versions:         []Version{{Name: DefaultVersionName}},
+		OriginalLanguage:  strings.ToLower(strings.TrimSpace(meta.OriginalLanguage)),
+		AlternativeTitles: otherTitles(meta.AlternativeTitles, title, meta.OriginalTitle),
+		Year:              year,
+		Overview:          meta.Overview,
+		PosterPath:        meta.PosterPath,
+		TMDBID:            meta.TMDBID,
+		Monitored:         true,
+		AddedAt:           now.UTC(),
+		RefreshedAt:       now.UTC(),
+		Units:             units,
+		Versions:          []Version{{Name: DefaultVersionName}},
 	}, nil
 }
 
@@ -358,4 +365,28 @@ func seriesUnits(seasons []SeasonMetadata) ([]Unit, error) {
 	}
 
 	return units, nil
+}
+
+// maxAlternativeTitles bounds the other titles kept for a media: some films
+// are translated in a hundred languages.
+const maxAlternativeTitles = 100
+
+// otherTitles keeps the alternative titles that read differently from the
+// title and the original title and from each other, once each.
+func otherTitles(alternatives []string, known ...string) []string {
+	seen := map[string]bool{"": true}
+	for _, title := range known {
+		seen[titleKey(title)] = true
+	}
+
+	var kept []string
+	for _, title := range alternatives {
+		title = strings.TrimSpace(title)
+		if key := titleKey(title); !seen[key] && len(kept) < maxAlternativeTitles {
+			seen[key] = true
+			kept = append(kept, title)
+		}
+	}
+
+	return kept
 }

@@ -232,7 +232,7 @@ func versionOf(media core.Media, id int64) (core.Version, error) {
 // wantedOf says what releases have to be to serve a unit of a media, or
 // the whole media for unit 0.
 func wantedOf(media core.Media, unitID int64) (core.Wanted, error) {
-	wanted := core.Wanted{Kind: media.Kind, Titles: []string{media.Title, media.OriginalTitle}, Year: media.Year}
+	wanted := core.Wanted{Kind: media.Kind, Titles: slices.Concat([]string{media.Title, media.OriginalTitle}, media.AlternativeTitles), Year: media.Year}
 	if unitID == 0 {
 		return wanted, nil
 	}

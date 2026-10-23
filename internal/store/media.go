@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -25,14 +26,15 @@ func (s *Store) CreateMedia(ctx context.Context, media core.Media) (core.Media, 
 			Title:         media.Title,
 			OriginalTitle: media.OriginalTitle,
 
-			OriginalLanguage: media.OriginalLanguage,
-			Year:             int64(media.Year),
-			Overview:         media.Overview,
-			PosterPath:       media.PosterPath,
-			TmdbID:           media.TMDBID,
-			Monitored:        boolToInt(media.Monitored),
-			AddedAt:          media.AddedAt.Unix(),
-			RefreshedAt:      media.RefreshedAt.Unix(),
+			OriginalLanguage:  media.OriginalLanguage,
+			AlternativeTitles: encodeTitles(media.AlternativeTitles),
+			Year:              int64(media.Year),
+			Overview:          media.Overview,
+			PosterPath:        media.PosterPath,
+			TmdbID:            media.TMDBID,
+			Monitored:         boolToInt(media.Monitored),
+			AddedAt:           media.AddedAt.Unix(),
+			RefreshedAt:       media.RefreshedAt.Unix(),
 		})
 		if isUniqueViolation(err) {
 			return core.ErrMediaExists
@@ -128,12 +130,13 @@ func (s *Store) UpdateMedia(ctx context.Context, media core.Media) (core.Media, 
 			Title:         media.Title,
 			OriginalTitle: media.OriginalTitle,
 
-			OriginalLanguage: media.OriginalLanguage,
-			Year:             int64(media.Year),
-			Overview:         media.Overview,
-			PosterPath:       media.PosterPath,
-			RefreshedAt:      media.RefreshedAt.Unix(),
-			ID:               media.ID,
+			OriginalLanguage:  media.OriginalLanguage,
+			AlternativeTitles: encodeTitles(media.AlternativeTitles),
+			Year:              int64(media.Year),
+			Overview:          media.Overview,
+			PosterPath:        media.PosterPath,
+			RefreshedAt:       media.RefreshedAt.Unix(),
+			ID:                media.ID,
 		})
 		if err != nil {
 			return fmt.Errorf("update media %d: %w", media.ID, err)
@@ -363,7 +366,8 @@ func (s *Store) MediaTitles(ctx context.Context) ([]core.MediaTitle, error) {
 	titles := make([]core.MediaTitle, 0, len(rows))
 	for _, row := range rows {
 		titles = append(titles, core.MediaTitle{
-			ID: row.ID, Kind: core.MediaKind(row.Kind), Title: row.Title, OriginalTitle: row.OriginalTitle, Year: int(row.Year),
+			ID: row.ID, Kind: core.MediaKind(row.Kind), Title: row.Title, OriginalTitle: row.OriginalTitle,
+			AlternativeTitles: decodeTitles(row.AlternativeTitles), Year: int(row.Year),
 		})
 	}
 
@@ -414,14 +418,15 @@ func withChildren(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Media) (c
 		Title:         row.Title,
 		OriginalTitle: row.OriginalTitle,
 
-		OriginalLanguage: row.OriginalLanguage,
-		Year:             int(row.Year),
-		Overview:         row.Overview,
-		PosterPath:       row.PosterPath,
-		TMDBID:           row.TmdbID,
-		Monitored:        row.Monitored != 0,
-		AddedAt:          time.Unix(row.AddedAt, 0).UTC(),
-		RefreshedAt:      time.Unix(row.RefreshedAt, 0).UTC(),
+		OriginalLanguage:  row.OriginalLanguage,
+		AlternativeTitles: decodeTitles(row.AlternativeTitles),
+		Year:              int(row.Year),
+		Overview:          row.Overview,
+		PosterPath:        row.PosterPath,
+		TMDBID:            row.TmdbID,
+		Monitored:         row.Monitored != 0,
+		AddedAt:           time.Unix(row.AddedAt, 0).UTC(),
+		RefreshedAt:       time.Unix(row.RefreshedAt, 0).UTC(),
 	}
 
 	units, err := q.ListUnitsByMedia(ctx, row.ID)
@@ -498,4 +503,31 @@ func boolToInt(b bool) int64 {
 	}
 
 	return 0
+}
+
+// encodeTitles writes the alternative titles of a media as a JSON array.
+func encodeTitles(titles []string) string {
+	if len(titles) == 0 {
+		return "[]"
+	}
+	encoded, err := json.Marshal(titles)
+	if err != nil {
+		return "[]"
+	}
+
+	return string(encoded)
+}
+
+// decodeTitles reads what encodeTitles wrote; a column that does not read
+// holds no titles, which the next refresh writes again.
+func decodeTitles(encoded string) []string {
+	var titles []string
+	if err := json.Unmarshal([]byte(encoded), &titles); err != nil {
+		return nil
+	}
+	if len(titles) == 0 {
+		return nil
+	}
+
+	return titles
 }
