@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -114,6 +116,15 @@ type Grabs struct {
 	media   MediaReader
 	now     func() time.Time
 	logger  *slog.Logger
+	space   *SpaceGuard
+}
+
+// WithSpaceGuard makes the grabs refuse a release the root folder of its
+// version has no room for.
+func (g *Grabs) WithSpaceGuard(space *SpaceGuard) *Grabs {
+	g.space = space
+
+	return g
 }
 
 // NewGrabs wires the grab use cases to their ports.
@@ -143,6 +154,9 @@ func (g *Grabs) Grab(ctx context.Context, releaseID string) (core.Grab, error) {
 func (g *Grabs) take(ctx context.Context, found FoundRelease) (core.Grab, error) {
 	release := found.Release
 
+	if err := g.checkRoom(ctx, found); err != nil {
+		return core.Grab{}, fmt.Errorf("grab %q: %w", release.Name, err)
+	}
 	client, err := g.clients.For(ctx, release.Protocol)
 	if err != nil {
 		return core.Grab{}, fmt.Errorf("grab %q: %w", release.Name, err)
@@ -191,6 +205,20 @@ func (g *Grabs) take(ctx context.Context, found FoundRelease) (core.Grab, error)
 	g.record(ctx, event)
 
 	return grab, nil
+}
+
+// checkRoom refuses a release that does not fit in the root folder of the
+// version it is taken for. Where the room cannot be told, it goes through.
+func (g *Grabs) checkRoom(ctx context.Context, found FoundRelease) error {
+	if g.space == nil || found.Release.Size <= 0 {
+		return nil
+	}
+	media, err := g.media.Media(ctx, found.MediaID)
+	if err != nil {
+		return nil //nolint:nilerr // the grab fails on its own account if the media is gone
+	}
+
+	return g.space.checkRoot(ctx, media, found.VersionID, found.Release.Size)
 }
 
 // record adds an event to the history. The history is an account of what
@@ -452,26 +480,69 @@ const maxSearchTargets = 10
 // QueueSearch asks for what a media is missing to be looked for, in the
 // background. It returns core.ErrMediaNotFound for an unknown media.
 func (g *Grabs) QueueSearch(ctx context.Context, mediaID int64) error {
+	return g.QueueSeasonsSearch(ctx, mediaID, nil)
+}
+
+// QueueSeasonsSearch is QueueSearch for some seasons of a series only: the
+// other seasons the library watches do not take the place of those in a search
+// that is capped. No season means the whole media.
+func (g *Grabs) QueueSeasonsSearch(ctx context.Context, mediaID int64, seasons []int) error {
 	if _, err := g.media.Media(ctx, mediaID); err != nil {
 		return fmt.Errorf("queue the search of media %d: %w", mediaID, err)
 	}
-	if err := g.queue.EnqueueJob(ctx, JobSearchMedia, strconv.FormatInt(mediaID, 10), g.now()); err != nil {
+	if err := g.queue.EnqueueJob(ctx, JobSearchMedia, searchKey(mediaID, seasons), g.now()); err != nil {
 		return fmt.Errorf("queue the search of media %d: %w", mediaID, err)
 	}
 
 	return nil
 }
 
+// searchKey is the key of a search job: the media, then, after a colon, the
+// seasons when it is for some of them ("12:35,36").
+func searchKey(mediaID int64, seasons []int) string {
+	key := strconv.FormatInt(mediaID, 10)
+	if len(seasons) == 0 {
+		return key
+	}
+	numbers := make([]string, len(seasons))
+	for i, season := range seasons {
+		numbers[i] = strconv.Itoa(season)
+	}
+
+	return key + ":" + strings.Join(numbers, ",")
+}
+
+// searchKeyParts is the reverse of searchKey.
+func searchKeyParts(key string) (int64, []int, bool) {
+	head, tail, hasSeasons := strings.Cut(key, ":")
+	mediaID, ok := mediaIDOf(head)
+	if !ok {
+		return 0, nil, false
+	}
+	var seasons []int
+	if hasSeasons {
+		for _, number := range strings.Split(tail, ",") {
+			season, err := strconv.Atoi(number)
+			if err != nil {
+				return 0, nil, false
+			}
+			seasons = append(seasons, season)
+		}
+	}
+
+	return mediaID, seasons, true
+}
+
 // SearchJob is the handler of JobSearchMedia.
 func (g *Grabs) SearchJob(ctx context.Context, key string) error {
-	mediaID, ok := mediaIDOf(key)
+	mediaID, seasons, ok := searchKeyParts(key)
 	if !ok {
 		g.logger.WarnContext(ctx, "search job without a media", "job_key", key)
 
 		return nil
 	}
 
-	_, err := g.SearchMedia(ctx, mediaID)
+	_, err := g.searchSeasons(ctx, mediaID, seasons)
 	if errors.Is(err, core.ErrMediaNotFound) {
 		// Removed from the library since the job was queued.
 		return nil
@@ -485,12 +556,23 @@ func (g *Grabs) SearchJob(ctx context.Context, key string) error {
 // accepts. What a download is already under way for, or waits to be
 // imported, is left alone. It returns the grabs it made.
 func (g *Grabs) SearchMedia(ctx context.Context, mediaID int64) ([]core.Grab, error) {
+	return g.searchSeasons(ctx, mediaID, nil)
+}
+
+// searchSeasons is SearchMedia limited to some seasons of a series, or to
+// none in particular when seasons is empty.
+func (g *Grabs) searchSeasons(ctx context.Context, mediaID int64, seasons []int) ([]core.Grab, error) {
 	media, err := g.media.Media(ctx, mediaID)
 	if err != nil {
 		return nil, fmt.Errorf("search media %d: %w", mediaID, err)
 	}
 	if len(media.Versions) == 0 {
 		return nil, nil
+	}
+	if len(seasons) > 0 {
+		media.Units = slices.DeleteFunc(slices.Clone(media.Units), func(unit core.Unit) bool {
+			return unit.Kind != core.UnitKindMovie && !slices.Contains(seasons, unit.SeasonNumber)
+		})
 	}
 	version := media.Versions[0]
 
@@ -506,7 +588,9 @@ func (g *Grabs) SearchMedia(ctx context.Context, mediaID int64) ([]core.Grab, er
 	}
 
 	var taken []core.Grab
-	for _, target := range media.SearchTargets(version.ID, busy, g.now(), maxSearchTargets) {
+	targets := media.SearchTargets(version.ID, busy, g.now(), maxSearchTargets)
+	for i := 0; i < len(targets); i++ {
+		target := targets[i]
 		grab, err := g.TakeBest(ctx, ReleaseSearchRequest{MediaID: mediaID, UnitID: target.UnitID, VersionID: version.ID}, target.Season)
 		switch {
 		case errors.Is(err, core.ErrNoDownloadClient), errors.Is(err, core.ErrQualityProfileNotFound):
@@ -522,6 +606,15 @@ func (g *Grabs) SearchMedia(ctx context.Context, mediaID int64) ([]core.Grab, er
 		case grab != nil:
 			g.logger.InfoContext(ctx, "release taken", "media_id", mediaID, "unit_id", target.UnitID, "release", grab.ReleaseName)
 			taken = append(taken, *grab)
+		case target.Season:
+			// No release holds the whole season: look for its episodes
+			// one by one.
+			g.logger.InfoContext(ctx, "no season pack, looking for episodes", "media_id", mediaID, "unit_id", target.UnitID)
+			for _, unit := range media.Units {
+				if unit.ID == target.UnitID {
+					targets = append(targets, media.SeasonEpisodes(unit.SeasonNumber, version.ID, busy, g.now())...)
+				}
+			}
 		default:
 			g.record(ctx, core.Event{
 				MediaID: mediaID, UnitID: target.UnitID, Kind: core.EventSearched, Message: "no release the profile accepts was found", At: g.now(),

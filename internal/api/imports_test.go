@@ -279,3 +279,47 @@ func TestImportSettings(t *testing.T) {
 		t.Errorf("preview of an unknown token: status %d, body %v; want 400", resp.StatusCode, problem)
 	}
 }
+
+func TestImportSettingsKeepTheSeedRulesAndTheRoomKeptFree(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	_, defaults := call(t, srv, http.MethodGet, "/api/v1/settings/import", "")
+	if defaults["seedMinRatio"] != float64(0) || defaults["seedMinHours"] != float64(0) || defaults["minFreeGB"] != float64(0) {
+		t.Errorf("GET = %v, want no seed rule and no room kept", defaults)
+	}
+
+	naming, _ := json.Marshal(defaults["naming"])
+	body := func(extra string) string { return `{"mode":"move","naming":` + string(naming) + extra + `}` }
+	resp, changed := call(t, srv, http.MethodPut, "/api/v1/settings/import", body(`,"seedMinRatio":1.5,"seedMinHours":72,"minFreeGB":20`))
+	if resp.StatusCode != http.StatusOK || changed["seedMinRatio"] != 1.5 || changed["seedMinHours"] != float64(72) || changed["minFreeGB"] != float64(20) {
+		t.Fatalf("PUT: status %d, body %v; want the rules kept", resp.StatusCode, changed)
+	}
+	// A client that does not know the rules leaves them as they are.
+	if resp, kept := call(t, srv, http.MethodPut, "/api/v1/settings/import", body("")); resp.StatusCode != http.StatusOK ||
+		kept["seedMinRatio"] != 1.5 || kept["seedMinHours"] != float64(72) || kept["minFreeGB"] != float64(20) {
+		t.Errorf("PUT without the rules: status %d, body %v; want them kept", resp.StatusCode, kept)
+	}
+	if resp, problem := call(t, srv, http.MethodPut, "/api/v1/settings/import", body(`,"seedMinHours":-1`)); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("PUT of a negative duration: status %d, body %v; want 400", resp.StatusCode, problem)
+	}
+}
+
+func TestMetadataSettings(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	if _, defaults := call(t, srv, http.MethodGet, "/api/v1/settings/metadata", ""); defaults["language"] != "en-US" {
+		t.Fatalf("GET = %v, want en-US until a language is chosen", defaults)
+	}
+	resp, changed := call(t, srv, http.MethodPut, "/api/v1/settings/metadata", `{"language":"fr-FR"}`)
+	if resp.StatusCode != http.StatusOK || changed["language"] != "fr-FR" {
+		t.Errorf("PUT: status %d, body %v; want fr-FR", resp.StatusCode, changed)
+	}
+	if _, read := call(t, srv, http.MethodGet, "/api/v1/settings/metadata", ""); read["language"] != "fr-FR" {
+		t.Errorf("GET after the change = %v, want fr-FR", read)
+	}
+	if resp, _ := call(t, srv, http.MethodPut, "/api/v1/settings/metadata", `{"language":"french"}`); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("PUT of a language that is no code: status %d, want 400", resp.StatusCode)
+	}
+}

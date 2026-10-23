@@ -243,7 +243,7 @@ func versionOf(media core.Media, id int64) (core.Version, error) {
 // wantedOf says what releases have to be to serve a unit of a media, or
 // the whole media for unit 0.
 func wantedOf(media core.Media, unitID int64) (core.Wanted, error) {
-	wanted := core.Wanted{Kind: media.Kind, Titles: []string{media.Title, media.OriginalTitle}, Year: media.Year}
+	wanted := core.Wanted{Kind: media.Kind, Titles: media.Titles(), Year: media.Year}
 	if unitID == 0 {
 		return wanted, nil
 	}
@@ -252,11 +252,19 @@ func wantedOf(media core.Media, unitID int64) (core.Wanted, error) {
 		if unit.ID != unitID {
 			continue
 		}
+		// Releases number a unit by the order the media is followed in.
+		season, episode := media.ReleaseNumbers(unit)
+		if unit.Kind == core.UnitKindSeason {
+			season = unit.SeasonNumber
+		}
 		if unit.Kind == core.UnitKindSeason || unit.Kind == core.UnitKindEpisode {
-			wanted.Season = &unit.SeasonNumber
+			wanted.Season = &season
 		}
 		if unit.Kind == core.UnitKindEpisode {
-			wanted.Episode = &unit.EpisodeNumber
+			wanted.Episode = &episode
+			if absolute, ok := media.AbsoluteNumber(unit); ok {
+				wanted.Absolute = &absolute
+			}
 		}
 
 		return wanted, nil
@@ -324,6 +332,8 @@ func (r *Releases) Recent(ctx context.Context) ([]FoundRelease, error) {
 		}
 	}
 
+	found = r.withoutDelayed(found, known)
+
 	slices.SortStableFunc(found, func(a, b FoundRelease) int {
 		return cmp.Or(
 			core.CompareDecisions(a.Decision, b.Decision),
@@ -335,6 +345,31 @@ func (r *Releases) Recent(ctx context.Context) ([]FoundRelease, error) {
 	r.remember(found)
 
 	return found, nil
+}
+
+// withoutDelayed leaves out the releases a quality profile holds back (EF-11):
+// those for a unit it waits to see a better release for. Nothing is stored:
+// the feed is read again at each pass, the delay counted from the oldest
+// release still in it, and once it is over the best release of the moment is
+// among those kept.
+func (r *Releases) withoutDelayed(found []FoundRelease, known map[int64]*feedMedia) []FoundRelease {
+	type unit struct{ mediaID, unitID, versionID int64 }
+	candidates := map[unit][]core.DelayCandidate{}
+	for _, release := range found {
+		key := unit{release.MediaID, release.UnitID, release.VersionID}
+		candidates[key] = append(candidates[key], core.DelayCandidate{Decision: release.Decision, PublishedAt: release.Release.PublishedAt})
+	}
+	now := r.now()
+	kept := found[:0]
+	for _, release := range found {
+		key := unit{release.MediaID, release.UnitID, release.VersionID}
+		if until := known[release.MediaID].profile.DelayUntil(candidates[key], now); !until.IsZero() {
+			continue
+		}
+		kept = append(kept, release)
+	}
+
+	return kept
 }
 
 // feedMedia is a media of the library as a feed is read against it.

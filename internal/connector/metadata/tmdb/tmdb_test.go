@@ -25,15 +25,23 @@ const (
 
 // recorded maps the paths TMDb answers to the file holding the answer.
 var recorded = map[string]string{
-	"/movie/603":        "testdata/movie_603.json",
-	"/tv/1396":          "testdata/tv_1396.json",
+	"/movie/603?append_to_response=alternative_titles%2Ctranslations": "testdata/movie_603.json",
+	"/tv/1396?append_to_response=alternative_titles%2Ctranslations":   "testdata/tv_1396.json",
 	"/tv/1396/season/0": "testdata/tv_1396_season_0.json",
 	"/tv/1396/season/1": "testdata/tv_1396_season_1.json",
 	"/tv/1396/season/2": "testdata/tv_1396_season_2.json",
 	// A series whose second season cannot be read.
-	"/tv/77":          "testdata/tv_1396.json",
+	"/tv/77?append_to_response=alternative_titles%2Ctranslations": "testdata/tv_1396.json",
 	"/tv/77/season/0": "testdata/tv_1396_season_0.json",
 	"/tv/77/season/1": "testdata/tv_1396_season_1.json",
+
+	// A series with other titles and another episode order.
+	"/tv/2000?append_to_response=alternative_titles%2Ctranslations": "testdata/tv_1396.json",
+	"/tv/2000/season/0":       "testdata/tv_1396_season_0.json",
+	"/tv/2000/season/1":       "testdata/tv_1396_season_1.json",
+	"/tv/2000/season/2":       "testdata/tv_1396_season_2.json",
+	"/tv/2000/episode_groups": "testdata/tv_2000_episode_groups.json",
+	"/tv/episode_group/grp1":  "testdata/episode_group_grp1.json",
 
 	"/search/movie?query=the+matrix": "testdata/search_movie_matrix.json",
 	"/search/tv?query=breaking":      "testdata/search_tv_breaking.json",
@@ -152,9 +160,10 @@ func TestTitle(t *testing.T) {
 				TMDBID:        603,
 				Title:         "The Matrix",
 				OriginalTitle: "The Matrix", OriginalLanguage: "en", RuntimeMinutes: 136,
-				Overview:    "A hacker learns that the world he lives in is a simulation and joins the people fighting it.",
-				PosterPath:  "/poster603.jpg",
-				ReleaseDate: date(1999, 3, 31),
+				AlternativeTitles: []string{"Matrix", "The Matrix (Remastered)", "Matrix"},
+				Overview:          "A hacker learns that the world he lives in is a simulation and joins the people fighting it.",
+				PosterPath:        "/poster603.jpg",
+				ReleaseDate:       date(1999, 3, 31),
 			},
 		},
 		{
@@ -166,9 +175,10 @@ func TestTitle(t *testing.T) {
 				TMDBID:        1396,
 				Title:         "Breaking Bad",
 				OriginalTitle: "Breaking Bad", OriginalLanguage: "en",
-				Overview:    "A chemistry teacher diagnosed with cancer starts making methamphetamine to provide for his family.",
-				PosterPath:  "/poster1396.jpg",
-				ReleaseDate: date(2008, 1, 20),
+				AlternativeTitles: []string{"Braking Good", "Breaking Bad : Le Chimiste"},
+				Overview:          "A chemistry teacher diagnosed with cancer starts making methamphetamine to provide for his family.",
+				PosterPath:        "/poster1396.jpg",
+				ReleaseDate:       date(2008, 1, 20),
 				Seasons: []core.SeasonMetadata{
 					{Number: 0, Title: "Specials", ReleaseDate: date(2009, 2, 17), Episodes: []core.EpisodeMetadata{
 						{Number: 1, Title: "Good Cop / Bad Cop", ReleaseDate: date(2009, 2, 17)},
@@ -408,5 +418,81 @@ func TestTitleUnreachableDoesNotLeakTheToken(t *testing.T) {
 	}
 	if message := err.Error(); strings.Contains(message, token) || strings.Contains(message, srv.URL) {
 		t.Errorf("Title() error %q leaks the token or the request URL", message)
+	}
+}
+
+func TestTitleReadsTheEpisodeGroups(t *testing.T) {
+	t.Parallel()
+	srv := serve(t)
+
+	series, err := newClient(srv, token).Title(context.Background(), core.MediaKindSeries, 2000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantGroups := []core.EpisodeGroup{{ID: "grp1", Name: "Production order", Entries: []core.EpisodeMapping{
+		{GroupSeason: 1, GroupEpisode: 1, Season: 1, Episode: 1},
+		{GroupSeason: 1, GroupEpisode: 2, Season: 1, Episode: 2},
+		{GroupSeason: 2, GroupEpisode: 1, Season: 2, Episode: 1},
+	}}}
+	if !series.EpisodeGroupsRead || !reflect.DeepEqual(series.EpisodeGroups, wantGroups) {
+		t.Errorf("EpisodeGroups = %+v (read %v), want %+v", series.EpisodeGroups, series.EpisodeGroupsRead, wantGroups)
+	}
+}
+
+func TestTitleWithoutEpisodeGroupsIsNotWithoutAnyOrder(t *testing.T) {
+	t.Parallel()
+	srv := serve(t)
+
+	// TMDb cannot say now: the library must not take it for "none".
+	series, err := newClient(srv, token).Title(context.Background(), core.MediaKindSeries, 1396)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if series.EpisodeGroupsRead || series.EpisodeGroups != nil {
+		t.Errorf("EpisodeGroupsRead = %v, EpisodeGroups = %v; want unread", series.EpisodeGroupsRead, series.EpisodeGroups)
+	}
+}
+
+func TestTheLanguageAskedForTravelsWithEveryRequest(t *testing.T) {
+	t.Parallel()
+
+	asked := map[string]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked[r.URL.Path] = r.URL.Query().Get("language")
+		switch r.URL.Path {
+		case "/tv/1396":
+			_, _ = w.Write([]byte(`{"id":1396,"name":"Breaking Bad","seasons":[{"season_number":1}]}`))
+		default:
+			_, _ = w.Write([]byte(`{"season_number":1,"episodes":[{"episode_number":1,"name":"Pilote"}],"results":[]}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	language := "fr-FR"
+	client := tmdb.New(tmdb.Config{
+		BaseURL:  srv.URL,
+		Token:    token,
+		Language: func(context.Context) string { return language },
+	}, srv.Client())
+
+	if _, err := client.Title(context.Background(), core.MediaKindSeries, 1396); err != nil {
+		t.Fatalf("Title() error = %v", err)
+	}
+	if _, err := client.Search(context.Background(), core.MediaKindSeries, "breaking"); err != nil {
+		t.Fatalf("Search() error = %v", err)
+	}
+	for _, path := range []string{"/tv/1396", "/tv/1396/season/1", "/search/tv"} {
+		if asked[path] != "fr-FR" {
+			t.Errorf("%s asked for language %q, want fr-FR", path, asked[path])
+		}
+	}
+
+	// The choice is read again at each request: no restart is needed.
+	language = ""
+	if _, err := client.Search(context.Background(), core.MediaKindSeries, "breaking"); err != nil {
+		t.Fatalf("Search() error = %v", err)
+	}
+	if asked["/search/tv"] != "" {
+		t.Errorf("without a language, the request asked for %q, want none", asked["/search/tv"])
 	}
 }

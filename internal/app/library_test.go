@@ -81,7 +81,7 @@ func (f *fakeStore) Media(_ context.Context, id int64) (core.Media, error) {
 	return core.Media{}, core.ErrMediaNotFound
 }
 
-func (f *fakeStore) ListMedia(_ context.Context, kind core.MediaKind, afterID int64, limit int) ([]core.Media, error) {
+func (f *fakeStore) ListMedia(_ context.Context, kind core.MediaKind, _ string, afterID int64, limit int) ([]core.Media, error) {
 	var page []core.Media
 	for _, media := range f.media {
 		if media.ID > afterID && len(page) < limit && (kind == "" || media.Kind == kind) {
@@ -394,7 +394,7 @@ func TestMediaCarriesTheStatusOfItsUnits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := library.ListMedia(ctx, "", 0, 0)
+	page, err := library.ListMedia(ctx, "", "", 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +416,7 @@ func TestListMediaPaginates(t *testing.T) {
 		}
 	}
 
-	first, err := library.ListMedia(context.Background(), "", 0, 2)
+	first, err := library.ListMedia(context.Background(), "", "", 0, 2)
 	if err != nil {
 		t.Fatalf("ListMedia() error = %v", err)
 	}
@@ -424,7 +424,7 @@ func TestListMediaPaginates(t *testing.T) {
 		t.Fatalf("first page = %d items, next %d; want 2 items, next 2", len(first.Items), first.NextAfterID)
 	}
 
-	last, err := library.ListMedia(context.Background(), "", first.NextAfterID, 2)
+	last, err := library.ListMedia(context.Background(), "", "", first.NextAfterID, 2)
 	if err != nil {
 		t.Fatalf("ListMedia() error = %v", err)
 	}
@@ -443,7 +443,7 @@ func TestListMediaFiltersByKind(t *testing.T) {
 		}
 	}
 
-	page, err := library.ListMedia(ctx, core.MediaKindSeries, 0, 0)
+	page, err := library.ListMedia(ctx, core.MediaKindSeries, "", 0, 0)
 	if err != nil {
 		t.Fatalf("ListMedia() error = %v", err)
 	}
@@ -451,7 +451,7 @@ func TestListMediaFiltersByKind(t *testing.T) {
 		t.Errorf("ListMedia(series) = %+v, want the series only", page.Items)
 	}
 
-	if _, err := library.ListMedia(ctx, "book", 0, 0); !errors.Is(err, core.ErrInvalid) {
+	if _, err := library.ListMedia(ctx, "book", "", 0, 0); !errors.Is(err, core.ErrInvalid) {
 		t.Errorf("ListMedia(unknown kind) error = %v, want %v", err, core.ErrInvalid)
 	}
 }
@@ -461,8 +461,79 @@ func TestListMediaRejectsAnUnboundedPage(t *testing.T) {
 	library, _ := newLibrary(matrix)
 
 	for _, limit := range []int{-1, app.MaxPageSize + 1} {
-		if _, err := library.ListMedia(context.Background(), "", 0, limit); !errors.Is(err, core.ErrInvalid) {
+		if _, err := library.ListMedia(context.Background(), "", "", 0, limit); !errors.Is(err, core.ErrInvalid) {
 			t.Errorf("ListMedia(limit %d) error = %v, want %v", limit, err, core.ErrInvalid)
 		}
+	}
+}
+
+func (f *fakeStore) AddAlias(_ context.Context, mediaID int64, title string) error {
+	for i := range f.media {
+		if f.media[i].ID == mediaID {
+			f.media[i].Aliases = append(f.media[i].Aliases, title)
+
+			return nil
+		}
+	}
+
+	return core.ErrMediaNotFound
+}
+
+func (f *fakeStore) RemoveAlias(_ context.Context, mediaID int64, title string) (bool, error) {
+	for i := range f.media {
+		if f.media[i].ID != mediaID {
+			continue
+		}
+		before := len(f.media[i].Aliases)
+		f.media[i].Aliases = slices.DeleteFunc(f.media[i].Aliases, func(alias string) bool { return alias == title })
+
+		return len(f.media[i].Aliases) < before, nil
+	}
+
+	return false, core.ErrMediaNotFound
+}
+
+func (f *fakeStore) SetEpisodeOrder(_ context.Context, mediaID int64, groupID string) error {
+	for i := range f.media {
+		if f.media[i].ID != mediaID {
+			continue
+		}
+		if groupID != "" && !slices.ContainsFunc(f.media[i].EpisodeGroups, func(g core.EpisodeGroup) bool { return g.ID == groupID }) {
+			return core.ErrInvalid
+		}
+		f.media[i].EpisodeGroupID = groupID
+
+		return nil
+	}
+
+	return core.ErrMediaNotFound
+}
+
+func TestLibraryAliasesAndEpisodeOrder(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeStore{media: []core.Media{{ID: 1, Kind: core.MediaKindSeries, Title: "Attack on Titan", EpisodeGroups: []core.EpisodeGroup{{ID: "prod"}}}}}
+	library := app.NewLibrary(&fakeMetadata{}, store, fakeFolders{}, fakeProfiles{}, func() time.Time { return now })
+	ctx := context.Background()
+
+	media, err := library.AddAlias(ctx, 1, "  Shingeki   no Kyojin ")
+	if err != nil || !slices.Equal(media.Aliases, []string{"Shingeki no Kyojin"}) {
+		t.Fatalf("AddAlias() = %v, %v", media.Aliases, err)
+	}
+	if _, err := library.AddAlias(ctx, 1, "   "); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("AddAlias(blank) error = %v, want ErrInvalid", err)
+	}
+	if _, err := library.RemoveAlias(ctx, 1, "Unknown"); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("RemoveAlias(unknown) error = %v, want ErrInvalid", err)
+	}
+	if media, err = library.RemoveAlias(ctx, 1, "Shingeki no Kyojin"); err != nil || len(media.Aliases) != 0 {
+		t.Errorf("RemoveAlias() = %v, %v", media.Aliases, err)
+	}
+
+	if media, err = library.SetEpisodeOrder(ctx, 1, "prod"); err != nil || media.EpisodeGroupID != "prod" {
+		t.Errorf("SetEpisodeOrder() = %q, %v", media.EpisodeGroupID, err)
+	}
+	if _, err := library.SetEpisodeOrder(ctx, 1, "nope"); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("SetEpisodeOrder(nope) error = %v, want ErrInvalid", err)
 	}
 }

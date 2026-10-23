@@ -47,7 +47,7 @@ type RequestLibrary interface {
 
 // SearchQueue is the port to the automatic search of a media.
 type SearchQueue interface {
-	QueueSearch(ctx context.Context, mediaID int64) error
+	QueueSeasonsSearch(ctx context.Context, mediaID int64, seasons []int) error
 }
 
 // NewRequest is what someone asks for.
@@ -134,7 +134,7 @@ func (r *Requests) Create(ctx context.Context, in NewRequest) (RequestView, bool
 		return RequestView{}, false, fmt.Errorf("request %s %d: %w", in.Kind, in.TMDBID, err)
 	}
 	// The request stands whatever becomes of the search.
-	if err := r.search.QueueSearch(ctx, media.ID); err != nil {
+	if err := r.search.QueueSeasonsSearch(ctx, media.ID, seasons); err != nil {
 		r.logger.WarnContext(ctx, "search not queued", "media_id", media.ID, "error", err)
 	}
 

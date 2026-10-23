@@ -102,11 +102,30 @@ func (c *Client) Add(ctx context.Context, client core.DownloadClient, download c
 	if err != nil {
 		return fmt.Errorf("add to download client %q: %w", client.Name, err)
 	}
-	if !strings.HasPrefix(answer, "Ok") {
+	if refused(answer) {
 		return fmt.Errorf("add to download client %q: %w", client.Name, core.ErrDownloadClientRejected)
 	}
 
 	return nil
+}
+
+// refused tells whether the answer to an add is a refusal. Version 4 says
+// "Ok." or "Fails."; version 5.1 counts the torrents it took, took later
+// ("pending") or failed to take, and 5.0 may say nothing.
+func refused(answer string) bool {
+	if answer == "Fails." {
+		return true
+	}
+	var counts struct {
+		Success int `json:"success_count"`
+		Failure int `json:"failure_count"`
+		Pending int `json:"pending_count"`
+	}
+	if json.Unmarshal([]byte(answer), &counts) != nil {
+		return false
+	}
+
+	return counts.Failure > 0 && counts.Success == 0 && counts.Pending == 0
 }
 
 // torrent is what qBittorrent says of one torrent.
@@ -117,6 +136,10 @@ type torrent struct {
 	Left     int64   `json:"amount_left"`
 	Speed    int64   `json:"dlspeed"`
 	ETA      int64   `json:"eta"`
+	// Ratio is the share ratio; SeedingTime how long it has seeded, in
+	// seconds.
+	Ratio       float64 `json:"ratio"`
+	SeedingTime int64   `json:"seeding_time"`
 	// ContentPath is the file of a single-file torrent, the folder of the
 	// others; SavePath is the folder they are in.
 	ContentPath string `json:"content_path"`
@@ -156,6 +179,8 @@ func (c *Client) States(ctx context.Context, client core.DownloadClient, ids []s
 			Left:     t.Left,
 			Speed:    t.Speed,
 			Path:     cmp.Or(t.ContentPath, t.SavePath),
+			Ratio:    max(t.Ratio, 0),
+			SeedTime: time.Duration(max(t.SeedingTime, 0)) * time.Second,
 		}
 		if t.ETA > 0 && t.ETA < unknownETA {
 			state.ETA = time.Duration(t.ETA) * time.Second
@@ -223,15 +248,15 @@ func (c *Client) login(ctx context.Context, client core.DownloadClient) (string,
 	case resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent:
 		return "", fmt.Errorf("%w: it answered HTTP %d to the login", core.ErrDownloadClientUnreachable, resp.StatusCode)
 	case strings.HasPrefix(string(body), "Fails"):
-		return "", core.ErrDownloadClientUnauthorized
+		return "", fmt.Errorf("%w: it answered that the user name or the password is wrong", core.ErrDownloadClientUnauthorized)
 	}
+	// Version 5 names the cookie after the port ("QBT_SID_8080") and answers
+	// 204 without a body: the session is the cookie with SID in its name.
 	for _, cookie := range resp.Cookies() {
-		if cookie.Name == sessionCookie {
+		if strings.Contains(cookie.Name, sessionCookie) {
 			return cookie.Name + "=" + cookie.Value, nil
 		}
 	}
-	// Newer versions name the cookie after the port; any cookie of a
-	// successful login is the session.
 	if cookies := resp.Cookies(); len(cookies) > 0 && strings.HasPrefix(string(body), "Ok") {
 		return cookies[0].Name + "=" + cookies[0].Value, nil
 	}
@@ -268,6 +293,13 @@ func (c *Client) call(
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusUnauthorized, http.StatusForbidden:
+		if client.Username != "" {
+			// The login went through: a refusal now is the session not being
+			// accepted (a cookie a proxy dropped), not the credentials.
+			return "", fmt.Errorf("%w: it answered HTTP %d after accepting the login, so the session was not kept",
+				core.ErrDownloadClientUnauthorized, resp.StatusCode)
+		}
+
 		return "", core.ErrDownloadClientUnauthorized
 	case http.StatusUnsupportedMediaType:
 		// What qBittorrent answers to a torrent file it cannot read.

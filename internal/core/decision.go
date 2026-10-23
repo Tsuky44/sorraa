@@ -17,6 +17,9 @@ type ReleaseInfo struct {
 	// whole seasons.
 	Seasons  []int
 	Episodes []int
+	// Absolute lists the episodes counted from the first of the series, as
+	// anime releases number them; empty when the name gives none.
+	Absolute []int
 
 	Source Source
 	// Remux tells an untouched copy of a disc.
@@ -30,8 +33,11 @@ type ReleaseInfo struct {
 	HDR           []string
 	// Languages lists the audio languages stated, as ISO 639-1 codes.
 	Languages []string
-	Edition   string
-	Group     string
+	// SubtitleLanguages lists the languages of the subtitles stated, as
+	// ISO 639-1 codes: they say nothing of the audio.
+	SubtitleLanguages []string
+	Edition           string
+	Group             string
 
 	Proper bool
 	Repack bool
@@ -58,6 +64,9 @@ type HeldFile struct {
 	// Languages lists the audio languages of the file, as ISO 639-1 codes
 	// and LanguageMulti; empty when unknown.
 	Languages []string
+	// SubtitleLanguages lists the languages of the subtitles of the file,
+	// as ISO 639-1 codes; empty when none or unknown.
+	SubtitleLanguages []string
 	// FormatScore is the score the custom formats of the file add up to.
 	FormatScore int
 }
@@ -328,8 +337,8 @@ func Decide(target Target, release ReleaseInfo) Decision {
 		reject(Rejection{Reason: RejectFormatScoreTooLow, Score: decision.FormatScore, Minimum: profile.MinFormatScore})
 	}
 
-	wanted := profile.wantsLanguages(spoken(release.Languages))
-	if len(profile.Languages) > 0 {
+	wanted := profile.wantsLanguages(spoken(release.Languages)) && profile.wantsSubtitles(release.SubtitleLanguages)
+	if len(profile.Languages) > 0 || len(profile.SubtitleLanguages) > 0 {
 		decision.Language = LanguageOther
 		if wanted {
 			decision.Language = LanguageWanted
@@ -350,7 +359,7 @@ func Decide(target Target, release ReleaseInfo) Decision {
 		// same score, a proper or a repack does.
 		revised := quality == held.Quality && (decision.FormatScore > held.FormatScore ||
 			decision.FormatScore == held.FormatScore && release.Revision > held.Revision)
-		heldWanted := profile.wantsLanguages(spoken(held.Languages))
+		heldWanted := profile.wantsLanguages(spoken(held.Languages)) && profile.wantsSubtitles(held.SubtitleLanguages)
 		switch {
 		case !profile.UpgradesAllowed:
 			return Rejection{Reason: RejectUpgradesNotAllowed, Quality: held.Quality}, true

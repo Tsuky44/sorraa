@@ -27,6 +27,7 @@ describe('releaseFacts', () => {
       videoCodec: 'h264',
       hdr: [],
       languages: ['fr', 'multi'],
+      subtitleLanguages: [],
       group: 'GRP',
       proper: true,
       repack: false,

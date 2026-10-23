@@ -1,4 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import { type Media, type MediaKind, listMedia } from '../api/client'
@@ -19,23 +20,43 @@ function kindOf(value: string | null): MediaKind | undefined {
   return value === 'movie' || value === 'series' ? value : undefined
 }
 
-/** The address of the library showing one kind of media in one view. */
-function address(kind: MediaKind | undefined, view: View): string {
+/** How long the search waits for the next keystroke before asking the server. */
+const SEARCH_DELAY_MS = 250
+
+/** The parameters of the library showing one kind of media, matching a search, in one view. */
+function parameters(kind: MediaKind | undefined, view: View, q: string): URLSearchParams {
   const params = new URLSearchParams()
   if (kind !== undefined) params.set('kind', kind)
+  if (q !== '') params.set('q', q)
   if (view !== 'grid') params.set('view', view)
-  const query = params.toString()
+
+  return params
+}
+
+/** The address of the library showing one kind of media, matching a search, in one view. */
+function address(kind: MediaKind | undefined, view: View, q: string): string {
+  const query = parameters(kind, view, q).toString()
 
   return query === '' ? '/' : `/?${query}`
 }
 
 export function LibraryPage() {
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const kind = kindOf(params.get('kind'))
   const view: View = params.get('view') === 'list' ? 'list' : 'grid'
+  const q = params.get('q') ?? ''
+  const [text, setText] = useState(q)
+  const search = text.trim()
+
+  useEffect(() => {
+    if (search === q) return
+    const timer = setTimeout(() => setParams(parameters(kind, view, search), { replace: true }), SEARCH_DELAY_MS)
+
+    return () => clearTimeout(timer)
+  }, [search, q, kind, view, setParams])
   const library = useInfiniteQuery({
-    queryKey: [...LIBRARY, 'list', kind ?? 'all'],
-    queryFn: ({ pageParam }) => listMedia({ kind, cursor: pageParam }),
+    queryKey: [...LIBRARY, 'list', kind ?? 'all', q],
+    queryFn: ({ pageParam }) => listMedia({ kind, q: q === '' ? undefined : q, cursor: pageParam }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: last => last.nextCursor,
   })
@@ -43,11 +64,25 @@ export function LibraryPage() {
 
   const toolbar = (
     <div className="toolbar">
+      <search className="library-search">
+        <label htmlFor="library-search" className="visually-hidden">
+          {t('library.search.label')}
+        </label>
+        <input
+          id="library-search"
+          type="search"
+          value={text}
+          spellCheck={false}
+          autoComplete="off"
+          placeholder={t('library.search.placeholder')}
+          onChange={event => setText(event.target.value)}
+        />
+      </search>
       <nav className="segmented" aria-label={t('library.filter.label')}>
         {FILTERS.map(filter => (
           <Link
             key={filter}
-            to={address(filter === 'all' ? undefined : filter, view)}
+            to={address(filter === 'all' ? undefined : filter, view, q)}
             aria-current={(kind ?? 'all') === filter ? 'true' : undefined}
           >
             {t(`library.filter.${filter}`)}
@@ -56,7 +91,7 @@ export function LibraryPage() {
       </nav>
       <nav className="segmented" aria-label={t('library.view.label')}>
         {VIEWS.map(option => (
-          <Link key={option} to={address(kind, option)} aria-current={view === option ? 'true' : undefined}>
+          <Link key={option} to={address(kind, option, q)} aria-current={view === option ? 'true' : undefined}>
             {t(`library.view.${option}`)}
           </Link>
         ))}
@@ -72,7 +107,8 @@ export function LibraryPage() {
           {t('library.error')}
         </p>
       )}
-      {library.isSuccess && items.length === 0 && (
+      {library.isSuccess && items.length === 0 && q !== '' && <p className="empty">{t('library.search.none')}</p>}
+      {library.isSuccess && items.length === 0 && q === '' && (
         <p className="empty">
           {t('library.empty')} <Link to="/add">{t('library.empty.add')}</Link>
         </p>

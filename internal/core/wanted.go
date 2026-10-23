@@ -22,6 +22,9 @@ type Wanted struct {
 	// means any.
 	Season  *int
 	Episode *int
+	// Absolute is the number of the wanted episode counted from the first
+	// of the series; nil when it has none. Anime releases carry it alone.
+	Absolute *int
 }
 
 // yearTolerance is how far the year of a film release may be from the year
@@ -74,7 +77,12 @@ func (w Wanted) holds(release ReleaseInfo) bool {
 		return len(release.Seasons) == 0 && len(release.Episodes) == 0
 	}
 	if len(release.Seasons) == 0 {
-		return false
+		// Numbered from the first episode of the series.
+		if len(release.Absolute) == 0 {
+			return false
+		}
+
+		return w.Episode == nil || w.Absolute != nil && slices.Contains(release.Absolute, *w.Absolute)
 	}
 	if w.Season != nil && !slices.Contains(release.Seasons, *w.Season) {
 		return false

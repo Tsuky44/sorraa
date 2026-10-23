@@ -119,6 +119,9 @@ func toProfileDraft(body apigen.QualityProfileDraft) app.QualityProfileDraft {
 	if body.Languages != nil {
 		draft.Languages = *body.Languages
 	}
+	if body.SubtitleLanguages != nil {
+		draft.SubtitleLanguages = *body.SubtitleLanguages
+	}
 	if body.LanguageRequired != nil {
 		draft.LanguageRequired = *body.LanguageRequired
 	}
@@ -135,6 +138,9 @@ func toProfileDraft(body apigen.QualityProfileDraft) app.QualityProfileDraft {
 		rules := toReleaseRules(*body.Rules)
 		draft.Rules = &rules
 	}
+	if body.DelayHours != nil {
+		draft.DelayHours = *body.DelayHours
+	}
 
 	return draft
 }
@@ -148,10 +154,13 @@ func toQualityProfile(profile core.QualityProfile) apigen.QualityProfile {
 		UpgradesAllowed: profile.UpgradesAllowed,
 		Languages:       profile.Languages,
 
+		SubtitleLanguages: profile.SubtitleLanguages,
+
 		LanguageRequired: profile.LanguageRequired,
 		FormatScores:     make([]apigen.FormatScore, 0, len(profile.FormatScores)),
 		MinFormatScore:   profile.MinFormatScore,
 		Rules:            fromReleaseRules(profile.Rules),
+		DelayHours:       profile.DelayHours,
 		DefaultFor:       make([]apigen.MediaKind, 0, len(profile.DefaultFor)),
 	}
 	for _, quality := range profile.Qualities {

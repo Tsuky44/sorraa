@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 
 import {
   type Media,
@@ -12,6 +12,8 @@ import {
   listQualityProfiles,
   listRootFolders,
   refreshMedia,
+  removeMedia,
+  searchMedia,
   setMediaMonitored,
   setUnitMonitored,
   setVersionQualityProfile,
@@ -61,9 +63,22 @@ export function MediaPage() {
   const refresh = useMutation({ mutationFn: refreshMedia, onSuccess: refreshed => onSuccess(refreshed.media) })
   const setProfile = useMutation({ mutationFn: setVersionQualityProfile, onSuccess })
   const setFolder = useMutation({ mutationFn: setVersionRootFolder, onSuccess })
+  const automatic = useMutation({ mutationFn: searchMedia })
+  const navigate = useNavigate()
+  const remove = useMutation({
+    mutationFn: removeMedia,
+    onSuccess: async () => {
+      queryClient.removeQueries({ queryKey: detail })
+      await queryClient.invalidateQueries({ queryKey: [...LIBRARY, 'list'] })
+      await navigate('/')
+    },
+  })
+  // Whether the removal is being confirmed, and whether it takes the files along.
+  const [removing, setRemoving] = useState(false)
+  const [deleteFiles, setDeleteFiles] = useState(false)
   // The unit whose interactive search is open, if any.
   const [searched, setSearched] = useState<Unit>()
-  const failure = monitorMedia.error ?? monitorUnit.error ?? refresh.error ?? setProfile.error ?? setFolder.error
+  const failure = monitorMedia.error ?? monitorUnit.error ?? refresh.error ?? setProfile.error ?? setFolder.error ?? remove.error ?? automatic.error
 
   const back = (
     <Link to="/" className="back">
@@ -77,6 +92,20 @@ export function MediaPage() {
       <button type="button" className="quiet with-icon" disabled={refresh.isPending} onClick={() => refresh.mutate(mediaId)}>
         <Icon name="refresh" />
         {refresh.isPending ? t('refresh.pending') : t('refresh.submit')}
+      </button>
+      <button
+        type="button"
+        className="quiet with-icon"
+        disabled={automatic.isPending}
+        title={t('search.automatic.hint')}
+        onClick={() => automatic.mutate(mediaId)}
+      >
+        <Icon name="search" />
+        {t('search.automatic')}
+      </button>
+      <button type="button" className="quiet with-icon" aria-expanded={removing} onClick={() => setRemoving(!removing)}>
+        <Icon name="trash" />
+        {t('media.remove')}
       </button>
     </div>
   )
@@ -107,7 +136,26 @@ export function MediaPage() {
       </p>
       <p role="status" className="notice">
         {refresh.isSuccess ? changesText(refresh.data.changes) : ''}
+        {automatic.isSuccess ? t('search.automatic.queued') : ''}
       </p>
+      {removing && (
+        <section className="summary" aria-labelledby="remove-title">
+          <h2 id="remove-title">{t('media.remove.title')}</h2>
+          <p className="meta">{t('media.remove.hint')}</p>
+          <label>
+            <input type="checkbox" checked={deleteFiles} onChange={event => setDeleteFiles(event.target.checked)} />{' '}
+            {t('media.remove.files')}
+          </label>
+          <div className="toolbar">
+            <button type="button" disabled={remove.isPending} onClick={() => remove.mutate({ mediaId, deleteFiles })}>
+              {remove.isPending ? t('media.remove.pending') : t('media.remove.confirm')}
+            </button>
+            <button type="button" className="quiet" disabled={remove.isPending} onClick={() => setRemoving(false)}>
+              {t('media.remove.cancel')}
+            </button>
+          </div>
+        </section>
+      )}
       <Summary
         media={media.data}
         onMonitor={monitored => monitorMedia.mutate({ mediaId, monitored })}

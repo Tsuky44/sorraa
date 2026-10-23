@@ -44,7 +44,7 @@ type MediaStore interface {
 	Media(ctx context.Context, id int64) (core.Media, error)
 	// ListMedia returns up to limit media whose id is above afterID, by id.
 	// An empty kind lists every kind.
-	ListMedia(ctx context.Context, kind core.MediaKind, afterID int64, limit int) ([]core.Media, error)
+	ListMedia(ctx context.Context, kind core.MediaKind, search string, afterID int64, limit int) ([]core.Media, error)
 }
 
 // MonitoringStore is the port to what the library is asked to watch.
@@ -66,11 +66,26 @@ type VersionStore interface {
 	SetVersionRootFolder(ctx context.Context, mediaID, versionID, rootFolderID int64) error
 }
 
+// NumberingStore is the port to the titles and the episode order releases
+// are recognised by (EF-05).
+type NumberingStore interface {
+	// AddAlias returns core.ErrMediaNotFound for an unknown media.
+	AddAlias(ctx context.Context, mediaID int64, title string) error
+	// RemoveAlias removes an alias added by hand and reports whether the
+	// media had it.
+	RemoveAlias(ctx context.Context, mediaID int64, title string) (bool, error)
+	// SetEpisodeOrder chooses an episode group, or the aired order with an
+	// empty id. It returns core.ErrInvalid for a group the media does not
+	// have.
+	SetEpisodeOrder(ctx context.Context, mediaID int64, groupID string) error
+}
+
 // LibraryStore is everything the library use cases persist.
 type LibraryStore interface {
 	MediaStore
 	MonitoringStore
 	VersionStore
+	NumberingStore
 }
 
 // ProfileLister is the port to the quality profiles a media may use.
@@ -214,6 +229,47 @@ func (l *Library) SetVersionQualityProfile(ctx context.Context, mediaID, version
 	return l.Media(ctx, mediaID)
 }
 
+// maxAliasLength bounds a title added by hand.
+const maxAliasLength = 200
+
+// AddAlias adds a title a media goes by, so that releases under it are
+// recognised.
+func (l *Library) AddAlias(ctx context.Context, mediaID int64, title string) (core.Media, error) {
+	title = strings.Join(strings.Fields(title), " ")
+	if title == "" || len(title) > maxAliasLength {
+		return core.Media{}, fmt.Errorf("%w: a title of 1 to %d characters", core.ErrInvalid, maxAliasLength)
+	}
+	if err := l.store.AddAlias(ctx, mediaID, title); err != nil {
+		return core.Media{}, fmt.Errorf("add alias to media %d: %w", mediaID, err)
+	}
+
+	return l.Media(ctx, mediaID)
+}
+
+// RemoveAlias removes a title added by hand. A title the media does not
+// have by hand is core.ErrInvalid: those of the metadata source follow it.
+func (l *Library) RemoveAlias(ctx context.Context, mediaID int64, title string) (core.Media, error) {
+	removed, err := l.store.RemoveAlias(ctx, mediaID, strings.Join(strings.Fields(title), " "))
+	if err != nil {
+		return core.Media{}, fmt.Errorf("remove alias of media %d: %w", mediaID, err)
+	}
+	if !removed {
+		return core.Media{}, fmt.Errorf("%w: media %d has no title %q added by hand", core.ErrInvalid, mediaID, title)
+	}
+
+	return l.Media(ctx, mediaID)
+}
+
+// SetEpisodeOrder chooses the order releases number the episodes of a
+// series in: one of its episode groups, or the aired order with an empty id.
+func (l *Library) SetEpisodeOrder(ctx context.Context, mediaID int64, groupID string) (core.Media, error) {
+	if err := l.store.SetEpisodeOrder(ctx, mediaID, groupID); err != nil {
+		return core.Media{}, fmt.Errorf("episode order of media %d: %w", mediaID, err)
+	}
+
+	return l.Media(ctx, mediaID)
+}
+
 // SetMediaMonitored changes whether a media is monitored. Its units keep
 // their own monitoring: the media is the switch above them.
 func (l *Library) SetMediaMonitored(ctx context.Context, id int64, monitored bool) (core.Media, error) {
@@ -250,9 +306,10 @@ type MediaPage struct {
 }
 
 // ListMedia returns the page of the library that follows afterID, of one
-// kind or, with an empty kind, of every kind. A limit of 0 means the default
-// page size.
-func (l *Library) ListMedia(ctx context.Context, kind core.MediaKind, afterID int64, limit int) (MediaPage, error) {
+// kind or, with an empty kind, of every kind, and holding only the titles that
+// contain search when it is not empty. A limit of 0 means the default page
+// size.
+func (l *Library) ListMedia(ctx context.Context, kind core.MediaKind, search string, afterID int64, limit int) (MediaPage, error) {
 	if kind != "" && !kind.Valid() {
 		return MediaPage{}, fmt.Errorf("%w: unknown kind %q", core.ErrInvalid, kind)
 	}
@@ -267,7 +324,7 @@ func (l *Library) ListMedia(ctx context.Context, kind core.MediaKind, afterID in
 	}
 
 	// One row more than asked tells whether another page follows.
-	items, err := l.store.ListMedia(ctx, kind, afterID, limit+1)
+	items, err := l.store.ListMedia(ctx, kind, search, afterID, limit+1)
 	if err != nil {
 		return MediaPage{}, fmt.Errorf("list media: %w", err)
 	}

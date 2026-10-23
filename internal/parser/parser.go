@@ -32,6 +32,10 @@ var (
 	wordMarker     = regexp.MustCompile(`(?i)\b(?:season|saison|staffel|temporada)[. ]?(\d{1,2})\b`)
 	episodeNumber  = regexp.MustCompile(`(?i)E(\d{1,4})`)
 
+	// absoluteMarker reads the numbering anime releases use, an episode
+	// counted from the first of the series: "[Group] Title - 123 (1080p)".
+	absoluteMarker = regexp.MustCompile(`(?i)^(?:\[([^\]]*)\]\s*)?(.+?)\s+-\s+(\d{1,4})(?:v\d)?(?:-(\d{1,4}))?(?:\s|\[|\(|$)`)
+
 	year = regexp.MustCompile(`\b(?:19|20)\d{2}\b`)
 	// yearEndingTitle is a year closing the title of a series.
 	yearEndingTitle = regexp.MustCompile(`[. (]((?:19|20)\d{2})\)?[. -]*$`)
@@ -114,7 +118,7 @@ var languages = []struct {
 }{
 	{regexp.MustCompile(`(?i)\b(?:multi|dual[. -]?audio)\b`), LanguageMulti},
 	{germanDual, LanguageMulti},
-	{regexp.MustCompile(`(?i)\b(?:french|truefrench|vff|vfq|vfi|vf2|vf)\b`), "fr"},
+	{regexp.MustCompile(`(?i)\b(?:french|truefrench|vff|vfq|vfi|vf2|vf|vof)\b`), "fr"},
 	{regexp.MustCompile(`(?i)\b(?:german|deutsch)\b`), "de"},
 	{regexp.MustCompile(`(?i)\b(?:english|eng)\b`), "en"},
 	{regexp.MustCompile(`(?i)\b(?:spanish|castellano|espanol|latino)\b`), "es"},
@@ -175,6 +179,12 @@ func Parse(name string) Release {
 			release.Year, _ = strconv.Atoi(name[found[2]:found[3]])
 			titleEnd = found[0]
 		}
+	} else if found := absoluteMarker.FindStringSubmatchIndex(name); found != nil && readAbsolute(name, found, &release) {
+		titleEnd, details = found[5], found[1]
+		release.Title = cleanTitle(name[found[4]:found[5]])
+		if found[2] >= 0 {
+			release.Group = name[found[2]:found[3]]
+		}
 	} else {
 		strong := firstStrongWord(name)
 		titleEnd, details = strong, strong
@@ -186,14 +196,18 @@ func Parse(name string) Release {
 			}
 		}
 	}
-	release.Title = cleanTitle(name[:titleEnd])
+	if release.Title == "" {
+		release.Title = cleanTitle(name[:titleEnd])
+	}
 
 	words := name[details:]
 	readVideo(words, &release)
 	readAudio(words, &release)
 	readLanguages(words, &release)
 	readVersion(words, &release)
-	release.Group = readGroup(name, details)
+	if release.Group == "" {
+		release.Group = readGroup(name, details)
+	}
 
 	return release
 }
@@ -229,6 +243,25 @@ func readMarker(name string, release *Release) (start, end int, ok bool) {
 	}
 
 	return start, end, ok
+}
+
+// readAbsolute records the absolute numbers an anime name gives, from the
+// submatches of absoluteMarker. A number that reads as a year is not one.
+func readAbsolute(name string, found []int, release *Release) bool {
+	first := atoi(name[found[6]:found[7]])
+	if first == 0 || first >= 1900 && first <= 2099 {
+		return false
+	}
+	last := first
+	if found[8] >= 0 {
+		last = atoi(name[found[8]:found[9]])
+	}
+	if last < first || last-first > 200 {
+		return false
+	}
+	release.Absolute = span(first, last)
+
+	return true
 }
 
 // readEpisodes reads E01, E01E02 or the range E01-E03.
@@ -326,7 +359,25 @@ func readAudio(words string, release *Release) {
 	release.Atmos = atmos.MatchString(words)
 }
 
+// subtitles tells subtitles in a language, as VOSTFR does for French:
+// the audio is the original one, only the subtitles are French. They are
+// cut out of the name before the audio languages are read, so that
+// SUBFRENCH does not pass for French audio.
+var subtitles = []struct {
+	pattern *regexp.Regexp
+	code    string
+}{
+	{regexp.MustCompile(`(?i)\b(?:vostfr|vost[. -]?fr|vostf|sub[. -]?fr(?:ench)?|st[. -]?fr)\b`), "fr"},
+}
+
 func readLanguages(words string, release *Release) {
+	for _, known := range subtitles {
+		if known.pattern.MatchString(words) {
+			release.SubtitleLanguages = append(release.SubtitleLanguages, known.code)
+			words = known.pattern.ReplaceAllString(words, " ")
+		}
+	}
+	slices.Sort(release.SubtitleLanguages)
 	for _, known := range languages {
 		if known.pattern.MatchString(words) && !slices.Contains(release.Languages, known.code) {
 			release.Languages = append(release.Languages, known.code)

@@ -90,6 +90,9 @@ export function QualityProfilesSection() {
                       ? t('settings.profiles.languages.any')
                       : profile.languages.map(languageName).join(', ')}
                     {profile.languageRequired && <span className="meta"> · {t('settings.profiles.languages.required.short')}</span>}
+                    {profile.delayHours > 0 && (
+                      <span className="meta"> · {t('settings.profiles.delay.short')} {profile.delayHours} h</span>
+                    )}
                   </td>
                   <td className="meta">{profile.qualities.map(nameOf).join(', ')}</td>
                   <td>
@@ -186,6 +189,8 @@ function ProfileEditor({
   const [rejectUndersized, setRejectUndersized] = useState(rules?.rejectUndersized ?? false)
   const [packEpisodes, setPackEpisodes] = useState(String(rules?.packUpgradeMinEpisodes ?? 2))
   const [pauseHours, setPauseHours] = useState(String(rules?.upgradePauseHours ?? 24))
+  const [delayHours, setDelayHours] = useState(String(profile?.delayHours ?? 0))
+  const delayId = useId()
   const formats = useQuery({ queryKey: CUSTOM_FORMATS, queryFn: listCustomFormats })
   const nameId = useId()
   const cutoffId = useId()
@@ -231,6 +236,7 @@ function ProfileEditor({
         packUpgradeMinEpisodes: wholeNumber(packEpisodes, 1, 500, 2),
         upgradePauseHours: wholeNumber(pauseHours, 0, 2160, 24),
       },
+      delayHours: Number.isInteger(Number(delayHours)) ? Math.min(Math.max(Number(delayHours), 0), 720) : 0,
       defaultFor: profile?.defaultFor ?? [],
     })
   }
@@ -436,6 +442,19 @@ function ProfileEditor({
           <input id={pauseId} type="number" step={1} min={0} max={2160} value={pauseHours} onChange={event => setPauseHours(event.target.value)} />
         </div>
       </fieldset>
+      <div className="field">
+        <label htmlFor={delayId}>{t('settings.profiles.delay')}</label>
+        <input
+          id={delayId}
+          type="number"
+          step={1}
+          min={0}
+          max={720}
+          value={delayHours}
+          onChange={event => setDelayHours(event.target.value)}
+        />
+        <p className="meta">{t('settings.profiles.delay.hint')}</p>
+      </div>
       <p className="meta">
         {accepted.length} {plural(accepted.length, 'settings.profiles.count')}
       </p>

@@ -30,6 +30,9 @@ type QualityProfileDraft struct {
 	UpgradesAllowed bool
 	// Languages lists the wanted audio languages, as ISO 639-1 codes.
 	Languages []string
+	// SubtitleLanguages lists the wanted subtitle languages, as ISO 639-1
+	// codes.
+	SubtitleLanguages []string
 	// LanguageRequired tells to take nothing in another language.
 	LanguageRequired bool
 	// FormatScores gives the score of each custom format the profile
@@ -39,7 +42,10 @@ type QualityProfileDraft struct {
 	MinFormatScore int
 	// Rules are the rules about the size and the health of releases and
 	// about upgrades; nil for the defaults.
-	Rules      *core.ReleaseRules
+	Rules *core.ReleaseRules
+	// DelayHours is how long to wait for a wanted language or a better
+	// quality before taking a release; 0 takes at once.
+	DelayHours int
 	DefaultFor []core.MediaKind
 }
 
@@ -54,14 +60,20 @@ func (d QualityProfileDraft) profile() (core.QualityProfile, error) {
 		return core.QualityProfile{}, err
 	}
 
+	if profile, err = profile.WithSubtitleLanguages(d.SubtitleLanguages); err != nil {
+		return core.QualityProfile{}, err
+	}
+
 	if profile, err = profile.WithFormatScores(d.FormatScores, d.MinFormatScore); err != nil {
 		return core.QualityProfile{}, err
 	}
-	if d.Rules == nil {
-		return profile, nil
+	if d.Rules != nil {
+		if profile, err = profile.WithRules(*d.Rules); err != nil {
+			return core.QualityProfile{}, err
+		}
 	}
 
-	return profile.WithRules(*d.Rules)
+	return profile.WithDelay(d.DelayHours)
 }
 
 // QualityProfiles is the use cases around quality profiles (EF-11): one set

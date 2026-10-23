@@ -177,6 +177,10 @@ type QualityProfile struct {
 	// none of them is not taken at all, even when nothing is held. It is
 	// false for a profile without a wanted language.
 	LanguageRequired bool
+	// SubtitleLanguages lists the wanted subtitle languages, as ISO 639-1
+	// codes; empty when the profile does not look at subtitles. With
+	// Languages too, a file needs both the audio and the subtitles.
+	SubtitleLanguages []string
 	// FormatScores gives, by identifier, the score of each custom format
 	// the profile counts (EF-12); a format without a score is ignored.
 	FormatScores map[int64]int
@@ -186,6 +190,11 @@ type QualityProfile struct {
 	// Rules are the rules about the size and the health of releases, and
 	// about how an upgrade is handled.
 	Rules ReleaseRules
+	// DelayHours is how long to wait, counted from the oldest release
+	// accepted for a unit, for a wanted language or a better quality before
+	// taking one; 0 takes at once. A release that reaches the cutoff in a
+	// wanted language is never waited for.
+	DelayHours int
 	// DefaultFor lists, sorted, the kinds of media that use this profile
 	// when they are given none.
 	DefaultFor []MediaKind
@@ -224,6 +233,28 @@ func (p QualityProfile) WithLanguages(languages []string, required bool) (Qualit
 	return p, nil
 }
 
+// WithSubtitleLanguages returns the profile wanting subtitles in the given
+// languages, ISO 639-1 codes, each kept once. A language required by the
+// profile is then one of the audio and of these subtitles together.
+func (p QualityProfile) WithSubtitleLanguages(languages []string) (QualityProfile, error) {
+	wanted := []string{}
+	for _, language := range languages {
+		language = strings.ToLower(strings.TrimSpace(language))
+		if len(language) != 2 || language[0] < 'a' || language[0] > 'z' || language[1] < 'a' || language[1] > 'z' {
+			return QualityProfile{}, fmt.Errorf("%w: %q is not a two-letter language code", ErrInvalid, language)
+		}
+		if !slices.Contains(wanted, language) {
+			wanted = append(wanted, language)
+		}
+	}
+	if len(wanted) > maxProfileLanguages {
+		return QualityProfile{}, fmt.Errorf("%w: a quality profile wants at most %d subtitle languages", ErrInvalid, maxProfileLanguages)
+	}
+	p.SubtitleLanguages = wanted
+
+	return p, nil
+}
+
 // MaxFormatScore bounds, in absolute value, the score of a custom format
 // and the least score of a profile.
 const MaxFormatScore = 1_000_000
@@ -246,6 +277,18 @@ func (p QualityProfile) WithFormatScores(scores map[int64]int, minimum int) (Qua
 	p.MinFormatScore = minimum
 
 	return p, nil
+}
+
+// wantsSubtitles reports whether subtitles in the given languages are what
+// the profile wants: one of its subtitle languages. A profile without a
+// wanted subtitle language is content with anything. Subtitles are judged
+// apart from the audio: a profile that wants both needs both.
+func (p QualityProfile) wantsSubtitles(languages []string) bool {
+	if len(p.SubtitleLanguages) == 0 {
+		return true
+	}
+
+	return slices.ContainsFunc(languages, func(language string) bool { return slices.Contains(p.SubtitleLanguages, language) })
 }
 
 // wantsLanguages reports whether audio in the given languages is what the
@@ -289,14 +332,15 @@ func NewQualityProfile(name string, qualities []Quality, cutoff Quality, upgrade
 	}
 
 	return QualityProfile{
-		Name:            name,
-		Qualities:       slices.Clone(qualities),
-		Cutoff:          cutoff,
-		UpgradesAllowed: upgradesAllowed,
-		Languages:       []string{},
-		FormatScores:    map[int64]int{},
-		Rules:           DefaultReleaseRules(),
-		DefaultFor:      kinds,
+		Name:              name,
+		Qualities:         slices.Clone(qualities),
+		Cutoff:            cutoff,
+		UpgradesAllowed:   upgradesAllowed,
+		Languages:         []string{},
+		SubtitleLanguages: []string{},
+		FormatScores:      map[int64]int{},
+		Rules:             DefaultReleaseRules(),
+		DefaultFor:        kinds,
 	}, nil
 }
 

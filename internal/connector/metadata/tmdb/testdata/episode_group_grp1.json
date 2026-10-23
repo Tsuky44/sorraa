@@ -1,0 +1,7 @@
+{"id": "grp1", "name": "Production order", "groups": [
+  {"id": "a", "name": "Season 1", "order": 1, "episodes": [
+    {"order": 0, "season_number": 1, "episode_number": 1},
+    {"order": 1, "season_number": 1, "episode_number": 2}]},
+  {"id": "b", "name": "Season 2", "order": 2, "episodes": [
+    {"order": 0, "season_number": 2, "episode_number": 1}]}
+]}
