@@ -33,7 +33,7 @@ type Library interface {
 	SetUnitMonitored(ctx context.Context, mediaID, unitID int64, monitored bool) (core.Media, error)
 	SetVersionQualityProfile(ctx context.Context, mediaID, versionID, profileID int64) (core.Media, error)
 	SetVersionRootFolder(ctx context.Context, mediaID, versionID, rootFolderID int64) (core.Media, error)
-	ListMedia(ctx context.Context, kind core.MediaKind, afterID int64, limit int) (app.MediaPage, error)
+	ListMedia(ctx context.Context, kind core.MediaKind, search string, afterID int64, limit int) (app.MediaPage, error)
 }
 
 // Refresher is the port to the metadata refresh use case.
@@ -282,7 +282,12 @@ func (s *server) ListMedia(ctx context.Context, request apigen.ListMediaRequestO
 		}
 	}
 
-	page, err := s.Library.ListMedia(ctx, kind, afterID, limit)
+	var search string
+	if request.Params.Q != nil {
+		search = *request.Params.Q
+	}
+
+	page, err := s.Library.ListMedia(ctx, kind, search, afterID, limit)
 	if err != nil {
 		return nil, err
 	}

@@ -2654,6 +2654,8 @@ export interface operations {
             query?: {
                 /** @description Keep one kind of media; every kind when absent. */
                 kind?: components["schemas"]["MediaKind"];
+                /** @description Keep the media whose title or original title contains this text, whatever the case. */
+                q?: string;
                 /** @description Maximum number of media in the page. */
                 limit?: number;
                 /** @description The `nextCursor` of the previous page. */

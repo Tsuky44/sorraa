@@ -224,69 +224,27 @@ func (q *Queries) ListCalendar(ctx context.Context, arg ListCalendarParams) ([]L
 const listMedia = `-- name: ListMedia :many
 SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles
 FROM media
-WHERE id > ?1
+WHERE (?1 = '' OR kind = ?1)
+  AND (?2 = '' OR instr(lower(title), ?2) > 0 OR instr(lower(original_title), ?2) > 0)
+  AND id > ?3
 ORDER BY id
-LIMIT ?2
+LIMIT ?4
 `
 
 type ListMediaParams struct {
+	Kind     interface{}
+	Search   interface{}
 	AfterID  int64
 	PageSize int64
 }
 
 func (q *Queries) ListMedia(ctx context.Context, arg ListMediaParams) ([]Media, error) {
-	rows, err := q.db.QueryContext(ctx, listMedia, arg.AfterID, arg.PageSize)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Media{}
-	for rows.Next() {
-		var i Media
-		if err := rows.Scan(
-			&i.ID,
-			&i.Kind,
-			&i.Title,
-			&i.OriginalTitle,
-			&i.Year,
-			&i.Overview,
-			&i.PosterPath,
-			&i.TmdbID,
-			&i.Monitored,
-			&i.AddedAt,
-			&i.RefreshedAt,
-			&i.OriginalLanguage,
-			&i.AlternativeTitles,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listMediaByKind = `-- name: ListMediaByKind :many
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles
-FROM media
-WHERE kind = ?1 AND id > ?2
-ORDER BY id
-LIMIT ?3
-`
-
-type ListMediaByKindParams struct {
-	Kind     string
-	AfterID  int64
-	PageSize int64
-}
-
-func (q *Queries) ListMediaByKind(ctx context.Context, arg ListMediaByKindParams) ([]Media, error) {
-	rows, err := q.db.QueryContext(ctx, listMediaByKind, arg.Kind, arg.AfterID, arg.PageSize)
+	rows, err := q.db.QueryContext(ctx, listMedia,
+		arg.Kind,
+		arg.Search,
+		arg.AfterID,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}

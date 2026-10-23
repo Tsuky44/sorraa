@@ -46,6 +46,11 @@ paths:
           description: Keep one kind of media; every kind when absent.
           schema:
             $ref: "#/components/schemas/MediaKind"
+        - name: q
+          in: query
+          description: Keep the media whose title or original title contains this text, whatever the case.
+          schema:
+            type: string
         - name: limit
           in: query
           description: Maximum number of media in the page.

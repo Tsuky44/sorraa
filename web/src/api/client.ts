@@ -86,8 +86,8 @@ export async function getHealth(): Promise<Health> {
   return data
 }
 
-/** One page of the library, of one kind when given, after cursor when given. */
-export async function listMedia(page: { kind?: MediaKind; cursor?: string }): Promise<MediaPage> {
+/** One page of the library, of one kind and with titles containing q when given, after cursor when given. */
+export async function listMedia(page: { kind?: MediaKind; q?: string; cursor?: string }): Promise<MediaPage> {
   const { data, error } = await api.GET('/media', { params: { query: page } })
   if (error) throw new ApiError(error)
 

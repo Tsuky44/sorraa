@@ -22,14 +22,9 @@ WHERE id = ?;
 -- name: ListMedia :many
 SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles
 FROM media
-WHERE id > sqlc.arg(after_id)
-ORDER BY id
-LIMIT sqlc.arg(page_size);
-
--- name: ListMediaByKind :many
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles
-FROM media
-WHERE kind = sqlc.arg(kind) AND id > sqlc.arg(after_id)
+WHERE (sqlc.arg(kind) = '' OR kind = sqlc.arg(kind))
+  AND (sqlc.arg(search) = '' OR instr(lower(title), sqlc.arg(search)) > 0 OR instr(lower(original_title), sqlc.arg(search)) > 0)
+  AND id > sqlc.arg(after_id)
 ORDER BY id
 LIMIT sqlc.arg(page_size);
 

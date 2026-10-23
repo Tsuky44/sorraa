@@ -280,6 +280,15 @@ button:disabled {
   align-items: center;
 }
 
+.library-search {
+  flex: 1 1 14rem;
+  max-width: 22rem;
+}
+
+.library-search input {
+  width: 100%;
+}
+
 .with-icon {
   display: inline-flex;
   align-items: center;

@@ -81,7 +81,7 @@ func (f *fakeStore) Media(_ context.Context, id int64) (core.Media, error) {
 	return core.Media{}, core.ErrMediaNotFound
 }
 
-func (f *fakeStore) ListMedia(_ context.Context, kind core.MediaKind, afterID int64, limit int) ([]core.Media, error) {
+func (f *fakeStore) ListMedia(_ context.Context, kind core.MediaKind, _ string, afterID int64, limit int) ([]core.Media, error) {
 	var page []core.Media
 	for _, media := range f.media {
 		if media.ID > afterID && len(page) < limit && (kind == "" || media.Kind == kind) {
@@ -394,7 +394,7 @@ func TestMediaCarriesTheStatusOfItsUnits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := library.ListMedia(ctx, "", 0, 0)
+	page, err := library.ListMedia(ctx, "", "", 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +416,7 @@ func TestListMediaPaginates(t *testing.T) {
 		}
 	}
 
-	first, err := library.ListMedia(context.Background(), "", 0, 2)
+	first, err := library.ListMedia(context.Background(), "", "", 0, 2)
 	if err != nil {
 		t.Fatalf("ListMedia() error = %v", err)
 	}
@@ -424,7 +424,7 @@ func TestListMediaPaginates(t *testing.T) {
 		t.Fatalf("first page = %d items, next %d; want 2 items, next 2", len(first.Items), first.NextAfterID)
 	}
 
-	last, err := library.ListMedia(context.Background(), "", first.NextAfterID, 2)
+	last, err := library.ListMedia(context.Background(), "", "", first.NextAfterID, 2)
 	if err != nil {
 		t.Fatalf("ListMedia() error = %v", err)
 	}
@@ -443,7 +443,7 @@ func TestListMediaFiltersByKind(t *testing.T) {
 		}
 	}
 
-	page, err := library.ListMedia(ctx, core.MediaKindSeries, 0, 0)
+	page, err := library.ListMedia(ctx, core.MediaKindSeries, "", 0, 0)
 	if err != nil {
 		t.Fatalf("ListMedia() error = %v", err)
 	}
@@ -451,7 +451,7 @@ func TestListMediaFiltersByKind(t *testing.T) {
 		t.Errorf("ListMedia(series) = %+v, want the series only", page.Items)
 	}
 
-	if _, err := library.ListMedia(ctx, "book", 0, 0); !errors.Is(err, core.ErrInvalid) {
+	if _, err := library.ListMedia(ctx, "book", "", 0, 0); !errors.Is(err, core.ErrInvalid) {
 		t.Errorf("ListMedia(unknown kind) error = %v, want %v", err, core.ErrInvalid)
 	}
 }
@@ -461,7 +461,7 @@ func TestListMediaRejectsAnUnboundedPage(t *testing.T) {
 	library, _ := newLibrary(matrix)
 
 	for _, limit := range []int{-1, app.MaxPageSize + 1} {
-		if _, err := library.ListMedia(context.Background(), "", 0, limit); !errors.Is(err, core.ErrInvalid) {
+		if _, err := library.ListMedia(context.Background(), "", "", 0, limit); !errors.Is(err, core.ErrInvalid) {
 			t.Errorf("ListMedia(limit %d) error = %v, want %v", limit, err, core.ErrInvalid)
 		}
 	}

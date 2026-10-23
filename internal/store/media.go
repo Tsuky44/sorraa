@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -216,19 +217,18 @@ func (s *Store) Media(ctx context.Context, id int64) (core.Media, error) {
 }
 
 // ListMedia returns up to limit media whose id is above afterID, by id, each
-// with its units and versions. An empty kind lists every kind.
-func (s *Store) ListMedia(ctx context.Context, kind core.MediaKind, afterID int64, limit int) ([]core.Media, error) {
+// with its units and versions. An empty kind lists every kind; a non-empty
+// search keeps the media whose title or original title contains it, whatever
+// the case.
+func (s *Store) ListMedia(ctx context.Context, kind core.MediaKind, search string, afterID int64, limit int) ([]core.Media, error) {
 	q := s.reader()
 
-	var (
-		rows []sqlcgen.Media
-		err  error
-	)
-	if kind == "" {
-		rows, err = q.ListMedia(ctx, sqlcgen.ListMediaParams{AfterID: afterID, PageSize: int64(limit)})
-	} else {
-		rows, err = q.ListMediaByKind(ctx, sqlcgen.ListMediaByKindParams{Kind: string(kind), AfterID: afterID, PageSize: int64(limit)})
-	}
+	rows, err := q.ListMedia(ctx, sqlcgen.ListMediaParams{
+		Kind:     string(kind),
+		Search:   strings.ToLower(strings.TrimSpace(search)),
+		AfterID:  afterID,
+		PageSize: int64(limit),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("select media after %d: %w", afterID, err)
 	}
