@@ -4038,6 +4038,16 @@ components:
           minimum: -1000000
           maximum: 1000000
           description: The least the custom formats of a release must add up to for it to be taken; 0 when absent.
+        delayHours:
+          type: integer
+          minimum: 0
+          maximum: 720
+          description: |
+            Hours to wait, counted from the oldest release accepted for a
+            film, season or episode, for a wanted language or a better
+            quality before taking one; the best release available at the end
+            of the delay is taken. A release that reaches the cutoff in a
+            wanted language is taken at once. 0 when absent.
         defaultFor:
           type: array
           description: Exactly the kinds of media that use this profile when they are given none.
@@ -4046,7 +4056,7 @@ components:
     QualityProfile:
       type: object
       required:
-        [id, name, qualities, cutoff, upgradesAllowed, languages, subtitleLanguages, languageRequired, formatScores, minFormatScore, defaultFor]
+        [id, name, qualities, cutoff, upgradesAllowed, languages, subtitleLanguages, languageRequired, formatScores, minFormatScore, delayHours, defaultFor]
       properties:
         id:
           type: integer
@@ -4082,6 +4092,9 @@ components:
             $ref: "#/components/schemas/FormatScore"
         minFormatScore:
           type: integer
+        delayHours:
+          type: integer
+          description: Hours the profile waits for a wanted language or a better quality before taking a release; 0 takes at once.
         defaultFor:
           type: array
           items:

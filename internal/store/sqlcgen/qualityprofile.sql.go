@@ -43,7 +43,7 @@ func (q *Queries) DeleteQualityProfileQualities(ctx context.Context, profileID i
 }
 
 const getQualityProfile = `-- name: GetQualityProfile :one
-SELECT id, name, cutoff, upgrades_allowed, languages, language_required, min_format_score, subtitle_languages
+SELECT id, name, cutoff, upgrades_allowed, languages, language_required, min_format_score, subtitle_languages, delay_hours
 FROM quality_profiles
 WHERE id = ?
 `
@@ -60,13 +60,14 @@ func (q *Queries) GetQualityProfile(ctx context.Context, id int64) (QualityProfi
 		&i.LanguageRequired,
 		&i.MinFormatScore,
 		&i.SubtitleLanguages,
+		&i.DelayHours,
 	)
 	return i, err
 }
 
 const insertQualityProfile = `-- name: InsertQualityProfile :one
-INSERT INTO quality_profiles (name, cutoff, upgrades_allowed, languages, language_required, min_format_score, subtitle_languages)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO quality_profiles (name, cutoff, upgrades_allowed, languages, language_required, min_format_score, subtitle_languages, delay_hours)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id
 `
 
@@ -78,6 +79,7 @@ type InsertQualityProfileParams struct {
 	LanguageRequired  int64
 	MinFormatScore    int64
 	SubtitleLanguages string
+	DelayHours        int64
 }
 
 func (q *Queries) InsertQualityProfile(ctx context.Context, arg InsertQualityProfileParams) (int64, error) {
@@ -89,6 +91,7 @@ func (q *Queries) InsertQualityProfile(ctx context.Context, arg InsertQualityPro
 		arg.LanguageRequired,
 		arg.MinFormatScore,
 		arg.SubtitleLanguages,
+		arg.DelayHours,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -170,7 +173,7 @@ func (q *Queries) ListQualityProfileQualities(ctx context.Context) ([]QualityPro
 }
 
 const listQualityProfiles = `-- name: ListQualityProfiles :many
-SELECT id, name, cutoff, upgrades_allowed, languages, language_required, min_format_score, subtitle_languages
+SELECT id, name, cutoff, upgrades_allowed, languages, language_required, min_format_score, subtitle_languages, delay_hours
 FROM quality_profiles
 ORDER BY name, id
 LIMIT ?1
@@ -194,6 +197,7 @@ func (q *Queries) ListQualityProfiles(ctx context.Context, pageSize int64) ([]Qu
 			&i.LanguageRequired,
 			&i.MinFormatScore,
 			&i.SubtitleLanguages,
+			&i.DelayHours,
 		); err != nil {
 			return nil, err
 		}
@@ -210,7 +214,7 @@ func (q *Queries) ListQualityProfiles(ctx context.Context, pageSize int64) ([]Qu
 
 const updateQualityProfile = `-- name: UpdateQualityProfile :execrows
 UPDATE quality_profiles
-SET name = ?, cutoff = ?, upgrades_allowed = ?, languages = ?, language_required = ?, min_format_score = ?, subtitle_languages = ?
+SET name = ?, cutoff = ?, upgrades_allowed = ?, languages = ?, language_required = ?, min_format_score = ?, subtitle_languages = ?, delay_hours = ?
 WHERE id = ?
 `
 
@@ -222,6 +226,7 @@ type UpdateQualityProfileParams struct {
 	LanguageRequired  int64
 	MinFormatScore    int64
 	SubtitleLanguages string
+	DelayHours        int64
 	ID                int64
 }
 
@@ -234,6 +239,7 @@ func (q *Queries) UpdateQualityProfile(ctx context.Context, arg UpdateQualityPro
 		arg.LanguageRequired,
 		arg.MinFormatScore,
 		arg.SubtitleLanguages,
+		arg.DelayHours,
 		arg.ID,
 	)
 	if err != nil {

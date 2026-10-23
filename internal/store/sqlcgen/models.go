@@ -211,6 +211,7 @@ type QualityProfile struct {
 	LanguageRequired  int64
 	MinFormatScore    int64
 	SubtitleLanguages string
+	DelayHours        int64
 }
 
 type QualityProfileDefault struct {

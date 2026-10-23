@@ -2414,6 +2414,14 @@ export interface components {
             formatScores?: components["schemas"]["FormatScore"][];
             /** @description The least the custom formats of a release must add up to for it to be taken; 0 when absent. */
             minFormatScore?: number;
+            /**
+             * @description Hours to wait, counted from the oldest release accepted for a
+             *     film, season or episode, for a wanted language or a better
+             *     quality before taking one; the best release available at the end
+             *     of the delay is taken. A release that reaches the cutoff in a
+             *     wanted language is taken at once. 0 when absent.
+             */
+            delayHours?: number;
             /** @description Exactly the kinds of media that use this profile when they are given none. */
             defaultFor?: components["schemas"]["MediaKind"][];
         };
@@ -2434,6 +2442,8 @@ export interface components {
             /** @description The score of each custom format the profile counts, by format. */
             formatScores: components["schemas"]["FormatScore"][];
             minFormatScore: number;
+            /** @description Hours the profile waits for a wanted language or a better quality before taking a release; 0 takes at once. */
+            delayHours: number;
             defaultFor: components["schemas"]["MediaKind"][];
         };
         QualityProfileList: {

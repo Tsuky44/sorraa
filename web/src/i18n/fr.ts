@@ -252,6 +252,10 @@ export const fr: Messages = {
   'settings.formats.not': 'pas',
   'settings.formats.condition.add': 'Ajouter une condition',
   'settings.profiles.scores.hint': 'Score de chaque format pour ce profil. Case vide : le format n’est pas compté.',
+  'settings.profiles.delay': 'Attendre une meilleure release (heures)',
+  'settings.profiles.delay.hint':
+    'Heures d’attente, à compter de la plus ancienne release trouvée, d’une langue voulue ou d’une meilleure qualité. Une release qui atteint le cutoff dans une langue voulue est prise aussitôt. 0 prend la première release acceptable.',
+  'settings.profiles.delay.short': 'attend',
   'settings.profiles.scores.minimum': 'Score minimal pour accepter une release',
   'condition.name': 'Mots du nom (expression régulière)',
   'condition.source': 'Source',
