@@ -113,7 +113,7 @@ func TestRootFolderErrors(t *testing.T) {
 	}
 }
 
-func TestARootFolderHoldingAVersionCannotBeDeleted(t *testing.T) {
+func TestDeletingARootFolderHoldingAVersionDetachesIt(t *testing.T) {
 	t.Parallel()
 	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
 	ctx := context.Background()
@@ -131,14 +131,17 @@ func TestARootFolderHoldingAVersionCannotBeDeleted(t *testing.T) {
 		t.Fatalf("Media() version = %+v, %v; want it in root folder %d", got.Versions, err, used.ID)
 	}
 
-	if err := s.DeleteRootFolder(ctx, used.ID); !errors.Is(err, core.ErrRootFolderInUse) {
-		t.Errorf("DeleteRootFolder(used) error = %v, want %v", err, core.ErrRootFolderInUse)
-	}
 	if err := s.DeleteRootFolder(ctx, unused.ID); err != nil {
 		t.Errorf("DeleteRootFolder(unused) error = %v", err)
 	}
-	all, err := s.RootFolders(ctx)
-	if err != nil || len(all) != 1 || all[0].ID != used.ID || len(all[0].DefaultFor) != 1 {
-		t.Errorf("RootFolders() = %+v, %v; want the used folder, still the default for films", all, err)
+	if err := s.DeleteRootFolder(ctx, used.ID); err != nil {
+		t.Errorf("DeleteRootFolder(used) error = %v", err)
+	}
+	if all, err := s.RootFolders(ctx); err != nil || len(all) != 0 {
+		t.Errorf("RootFolders() = %+v, %v; want none left", all, err)
+	}
+	got, err = s.Media(ctx, created.ID)
+	if err != nil || got.Versions[0].RootFolderID != 0 {
+		t.Errorf("Media() version = %+v, %v; want it without a root folder", got.Versions, err)
 	}
 }

@@ -94,14 +94,19 @@ func (s *Store) SetRootFolderDefaults(ctx context.Context, id int64, kinds []cor
 	})
 }
 
-// DeleteRootFolder forgets a root folder. It returns core.ErrRootFolderInUse
-// while a version of a media is kept in it; nothing on disk is touched.
+// DeleteRootFolder forgets a root folder. The versions kept in it are left
+// without a root folder and the files the library held there are forgotten;
+// nothing on disk is touched.
 func (s *Store) DeleteRootFolder(ctx context.Context, id int64) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
-		deleted, err := sqlcgen.New(tx).DeleteRootFolder(ctx, id)
-		if isForeignKeyViolation(err) {
-			return core.ErrRootFolderInUse
+		q := sqlcgen.New(tx)
+		if err := q.DeleteRootFolderFiles(ctx, id); err != nil {
+			return fmt.Errorf("forget files of root folder %d: %w", id, err)
 		}
+		if err := q.DetachRootFolderVersions(ctx, sql.NullInt64{Int64: id, Valid: true}); err != nil {
+			return fmt.Errorf("detach versions of root folder %d: %w", id, err)
+		}
+		deleted, err := q.DeleteRootFolder(ctx, id)
 		if err != nil {
 			return fmt.Errorf("delete root folder %d: %w", id, err)
 		}

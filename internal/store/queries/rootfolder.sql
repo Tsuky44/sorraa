@@ -14,6 +14,15 @@ FROM root_folders
 ORDER BY path
 LIMIT sqlc.arg(page_size);
 
+-- name: DetachRootFolderVersions :exec
+UPDATE versions
+SET root_folder_id = NULL
+WHERE root_folder_id = ?;
+
+-- name: DeleteRootFolderFiles :exec
+DELETE FROM media_files
+WHERE root_folder_id = ?;
+
 -- name: DeleteRootFolder :execrows
 DELETE FROM root_folders
 WHERE id = ?;

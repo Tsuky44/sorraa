@@ -37,9 +37,12 @@ func TestAVersionIsGivenARootFolder(t *testing.T) {
 	if _, read := call(t, srv, http.MethodGet, "/api/v1/media/1", ""); rootOf(read) != 2.0 {
 		t.Errorf("GET after the change: root folder %v, want 2", rootOf(read))
 	}
-	// A root folder a version is kept in cannot be removed.
-	if resp, problem := call(t, srv, http.MethodDelete, "/api/v1/root-folders/2", ""); resp.StatusCode != http.StatusConflict || problem["code"] != "root_folder_in_use" {
-		t.Errorf("DELETE the root folder in use: status %d, body %v; want 409 root_folder_in_use", resp.StatusCode, problem)
+	// A root folder a version is kept in can be removed: the version is left without one.
+	if code := status(t, srv, http.MethodDelete, "/api/v1/root-folders/2"); code != http.StatusNoContent {
+		t.Errorf("DELETE the root folder in use: status %d, want 204", code)
+	}
+	if _, read := call(t, srv, http.MethodGet, "/api/v1/media/1", ""); rootOf(read) != nil {
+		t.Errorf("GET after the removal: root folder %v, want none", rootOf(read))
 	}
 
 	tests := []struct {

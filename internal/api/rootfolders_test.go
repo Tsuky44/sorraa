@@ -87,10 +87,9 @@ func TestATitleIsAddedToTheRootFolderOfItsKind(t *testing.T) {
 		t.Errorf("a series went to folder %v although series have no default", got)
 	}
 
-	// A folder that holds a title stays; an empty one goes.
-	resp, problem := call(t, srv, http.MethodDelete, fmt.Sprintf("/api/v1/root-folders/%d", int(filmsID)), "")
-	if resp.StatusCode != http.StatusConflict || problem["code"] != "root_folder_in_use" {
-		t.Errorf("DELETE of a used folder = %d %v", resp.StatusCode, problem)
+	// A folder that holds a title can still be removed.
+	if code := status(t, srv, http.MethodDelete, fmt.Sprintf("/api/v1/root-folders/%d", int(filmsID))); code != http.StatusNoContent {
+		t.Errorf("DELETE of a used folder = %d, want 204", code)
 	}
 }
 

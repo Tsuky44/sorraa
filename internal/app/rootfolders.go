@@ -92,8 +92,8 @@ func (r *RootFolders) SetDefaults(ctx context.Context, id int64, kinds []core.Me
 	return folder, nil
 }
 
-// Remove forgets a root folder that holds nothing. The directory and what
-// it contains stay on disk.
+// Remove forgets a root folder, whatever the library keeps in it. The
+// directory and what it contains stay on disk.
 func (r *RootFolders) Remove(ctx context.Context, id int64) error {
 	if err := r.store.DeleteRootFolder(ctx, id); err != nil {
 		return fmt.Errorf("remove root folder %d: %w", id, err)

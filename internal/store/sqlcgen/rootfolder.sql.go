@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"database/sql"
 )
 
 const deleteRootFolder = `-- name: DeleteRootFolder :execrows
@@ -29,6 +30,27 @@ WHERE root_folder_id = ?
 
 func (q *Queries) DeleteRootFolderDefaults(ctx context.Context, rootFolderID int64) error {
 	_, err := q.db.ExecContext(ctx, deleteRootFolderDefaults, rootFolderID)
+	return err
+}
+
+const deleteRootFolderFiles = `-- name: DeleteRootFolderFiles :exec
+DELETE FROM media_files
+WHERE root_folder_id = ?
+`
+
+func (q *Queries) DeleteRootFolderFiles(ctx context.Context, rootFolderID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteRootFolderFiles, rootFolderID)
+	return err
+}
+
+const detachRootFolderVersions = `-- name: DetachRootFolderVersions :exec
+UPDATE versions
+SET root_folder_id = NULL
+WHERE root_folder_id = ?
+`
+
+func (q *Queries) DetachRootFolderVersions(ctx context.Context, rootFolderID sql.NullInt64) error {
+	_, err := q.db.ExecContext(ctx, detachRootFolderVersions, rootFolderID)
 	return err
 }
 
