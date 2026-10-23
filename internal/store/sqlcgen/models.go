@@ -8,6 +8,13 @@ import (
 	"database/sql"
 )
 
+type Account struct {
+	ID           int64
+	Username     string
+	PasswordHash string
+	CreatedAt    int64
+}
+
 type ApiKey struct {
 	ID         int64
 	Name       string
@@ -143,24 +150,24 @@ type Job struct {
 }
 
 type Media struct {
-	ID               int64
-	Kind             string
-	Title            string
-	OriginalTitle    string
-	Year             int64
-	Overview         string
-	PosterPath       string
-	TmdbID           int64
-	Monitored        int64
-	AddedAt          int64
-	RefreshedAt      int64
-	OriginalLanguage string
+	ID                int64
+	Kind              string
+	Title             string
+	OriginalTitle     string
+	Year              int64
+	Overview          string
+	PosterPath        string
+	TmdbID            int64
+	Monitored         int64
+	AddedAt           int64
+	RefreshedAt       int64
+	OriginalLanguage  string
+	AlternativeTitles string
 }
 
 type MediaAlias struct {
 	MediaID int64
 	Title   string
-	Source  string
 }
 
 type MediaEpisodeOrder struct {
@@ -169,20 +176,22 @@ type MediaEpisodeOrder struct {
 }
 
 type MediaFile struct {
-	ID           int64
-	MediaID      int64
-	UnitID       int64
-	VersionID    int64
-	RootFolderID int64
-	Path         string
-	Size         int64
-	Quality      string
-	Revision     int64
-	Languages    string
-	FormatScore  int64
-	ReleaseName  string
-	GrabID       int64
-	ImportedAt   int64
+	ID                int64
+	MediaID           int64
+	UnitID            int64
+	VersionID         int64
+	RootFolderID      int64
+	Path              string
+	Size              int64
+	Quality           string
+	Revision          int64
+	Languages         string
+	FormatScore       int64
+	ReleaseName       string
+	GrabID            int64
+	ImportedAt        int64
+	SubtitleLanguages string
+	TracksProbed      int64
 }
 
 type PathMapping struct {
@@ -194,13 +203,14 @@ type PathMapping struct {
 }
 
 type QualityProfile struct {
-	ID               int64
-	Name             string
-	Cutoff           string
-	UpgradesAllowed  int64
-	Languages        string
-	LanguageRequired int64
-	MinFormatScore   int64
+	ID                int64
+	Name              string
+	Cutoff            string
+	UpgradesAllowed   int64
+	Languages         string
+	LanguageRequired  int64
+	MinFormatScore    int64
+	SubtitleLanguages string
 }
 
 type QualityProfileDefault struct {
@@ -253,6 +263,14 @@ type RootFolder struct {
 type RootFolderDefault struct {
 	Kind         string
 	RootFolderID int64
+}
+
+type Session struct {
+	ID        int64
+	AccountID int64
+	TokenHash string
+	CreatedAt int64
+	ExpiresAt int64
 }
 
 type Setting struct {

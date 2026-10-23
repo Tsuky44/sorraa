@@ -44,6 +44,11 @@ type Config struct {
 	// Token is the user's credential: an API read access token, or an API
 	// key (32 hexadecimal digits).
 	Token string
+	// Language, when set, says in which language TMDb is asked to write
+	// titles, episode names and overviews, as a code such as "fr-FR". It is
+	// read at each request, so a change applies at once. TMDb falls back on
+	// its default language for what has no translation.
+	Language func(ctx context.Context) string
 }
 
 // apiKey recognises the older of the two credentials TMDb issues. It is not
@@ -55,6 +60,7 @@ type Client struct {
 	baseURL      string
 	imageBaseURL string
 	token        string
+	language     func(ctx context.Context) string
 	http         *http.Client
 }
 
@@ -70,6 +76,7 @@ func New(cfg Config, httpClient *http.Client) *Client {
 		baseURL:      cmp.Or(cfg.BaseURL, DefaultBaseURL),
 		imageBaseURL: cmp.Or(cfg.ImageBaseURL, DefaultImageBaseURL),
 		token:        cfg.Token,
+		language:     cfg.Language,
 		http:         httpClient,
 	}
 }
@@ -95,7 +102,7 @@ func (c *Client) Title(ctx context.Context, kind core.MediaKind, tmdbID int64) (
 	if err != nil {
 		return core.TitleMetadata{}, fmt.Errorf("tmdb %s %d: %w", kind, tmdbID, err)
 	}
-	if err := c.readNumbering(ctx, tmdbID, &meta); err != nil {
+	if err := c.readEpisodeGroups(ctx, tmdbID, &meta); err != nil {
 		return core.TitleMetadata{}, fmt.Errorf("tmdb %s %d: %w", kind, tmdbID, err)
 	}
 
@@ -165,11 +172,53 @@ type movieResponse struct {
 	Overview      string `json:"overview"`
 	PosterPath    string `json:"poster_path"`
 	ReleaseDate   string `json:"release_date"`
+
+	AlternativeTitles struct {
+		Titles []struct {
+			Title string `json:"title"`
+		} `json:"titles"`
+	} `json:"alternative_titles"`
+	Translations translations `json:"translations"`
+}
+
+// translations is how TMDb lists the names a title has in other languages;
+// a film carries them as title, a series as name.
+type translations struct {
+	Translations []struct {
+		Data struct {
+			Title string `json:"title"`
+			Name  string `json:"name"`
+		} `json:"data"`
+	} `json:"translations"`
+}
+
+// names lists the translated names, whichever of the two fields holds them.
+func (t translations) names() []string {
+	var names []string
+	for _, translation := range t.Translations {
+		if name := cmp.Or(translation.Data.Title, translation.Data.Name); name != "" {
+			names = append(names, name)
+		}
+	}
+
+	return names
+}
+
+// withOtherTitles asks TMDb for the other names of a title along with it.
+var withOtherTitles = url.Values{"append_to_response": {"alternative_titles,translations"}}
+
+func (body movieResponse) otherTitles() []string {
+	var names []string
+	for _, alternative := range body.AlternativeTitles.Titles {
+		names = append(names, alternative.Title)
+	}
+
+	return append(names, body.Translations.names()...)
 }
 
 func (c *Client) movie(ctx context.Context, tmdbID int64) (core.TitleMetadata, error) {
 	var body movieResponse
-	if err := c.get(ctx, &body, nil, "movie", strconv.FormatInt(tmdbID, 10)); err != nil {
+	if err := c.get(ctx, &body, withOtherTitles, "movie", strconv.FormatInt(tmdbID, 10)); err != nil {
 		return core.TitleMetadata{}, err
 	}
 
@@ -179,10 +228,11 @@ func (c *Client) movie(ctx context.Context, tmdbID int64) (core.TitleMetadata, e
 		Title:         body.Title,
 		OriginalTitle: body.OriginalTitle,
 
-		OriginalLanguage: body.Language,
-		Overview:         body.Overview,
-		PosterPath:       body.PosterPath,
-		ReleaseDate:      parseDate(body.ReleaseDate),
+		OriginalLanguage:  body.Language,
+		AlternativeTitles: body.otherTitles(),
+		Overview:          body.Overview,
+		PosterPath:        body.PosterPath,
+		ReleaseDate:       parseDate(body.ReleaseDate),
 	}, nil
 }
 
@@ -197,6 +247,22 @@ type seriesResponse struct {
 	Seasons      []struct {
 		SeasonNumber int `json:"season_number"`
 	} `json:"seasons"`
+
+	AlternativeTitles struct {
+		Results []struct {
+			Title string `json:"title"`
+		} `json:"results"`
+	} `json:"alternative_titles"`
+	Translations translations `json:"translations"`
+}
+
+func (body seriesResponse) otherTitles() []string {
+	var names []string
+	for _, alternative := range body.AlternativeTitles.Results {
+		names = append(names, alternative.Title)
+	}
+
+	return append(names, body.Translations.names()...)
 }
 
 type seasonResponse struct {
@@ -216,7 +282,7 @@ func (c *Client) series(ctx context.Context, tmdbID int64) (core.TitleMetadata, 
 	id := strconv.FormatInt(tmdbID, 10)
 
 	var body seriesResponse
-	if err := c.get(ctx, &body, nil, "tv", id); err != nil {
+	if err := c.get(ctx, &body, withOtherTitles, "tv", id); err != nil {
 		return core.TitleMetadata{}, err
 	}
 	meta := core.TitleMetadata{
@@ -225,11 +291,12 @@ func (c *Client) series(ctx context.Context, tmdbID int64) (core.TitleMetadata, 
 		Title:         body.Name,
 		OriginalTitle: body.OriginalName,
 
-		OriginalLanguage: body.Language,
-		Overview:         body.Overview,
-		PosterPath:       body.PosterPath,
-		ReleaseDate:      parseDate(body.FirstAirDate),
-		Seasons:          make([]core.SeasonMetadata, 0, len(body.Seasons)),
+		OriginalLanguage:  body.Language,
+		AlternativeTitles: body.otherTitles(),
+		Overview:          body.Overview,
+		PosterPath:        body.PosterPath,
+		ReleaseDate:       parseDate(body.FirstAirDate),
+		Seasons:           make([]core.SeasonMetadata, 0, len(body.Seasons)),
 	}
 
 	for _, listed := range body.Seasons {
@@ -342,10 +409,15 @@ func (c *Client) get(ctx context.Context, into any, query url.Values, path ...st
 		return fmt.Errorf("build URL: %w", err)
 	}
 	byKey := apiKey.MatchString(c.token)
+	// A copy: the caller's values must not gain the key or the language.
+	query = cloneValues(query)
 	if byKey {
-		// A copy: the caller's values must not gain the key.
-		query = cloneValues(query)
 		query.Set("api_key", c.token)
+	}
+	if c.language != nil {
+		if language := c.language(ctx); language != "" {
+			query.Set("language", language)
+		}
 	}
 	if len(query) > 0 {
 		endpoint += "?" + query.Encode()

@@ -21,6 +21,7 @@ import (
 	"github.com/Tsuky44/sorraa/internal/connector/indexer/newznab"
 	"github.com/Tsuky44/sorraa/internal/connector/metadata/tmdb"
 	"github.com/Tsuky44/sorraa/internal/connector/notify/webhook"
+	"github.com/Tsuky44/sorraa/internal/connector/probe/ffprobe"
 	"github.com/Tsuky44/sorraa/internal/connector/remotefs/ftp"
 	"github.com/Tsuky44/sorraa/internal/connector/remotefs/sftp"
 	"github.com/Tsuky44/sorraa/internal/connector/remotefs/smb"
@@ -110,7 +111,20 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	if cfg.tmdbToken == "" {
 		logger.Warn("SORRAA_TMDB_TOKEN is not set: titles cannot be added until it is")
 	}
-	metadata := tmdb.New(tmdb.Config{Token: cfg.tmdbToken}, nil)
+	metadataConfig := app.NewMetadataConfig(db, db, db, time.Now)
+	metadata := tmdb.New(tmdb.Config{
+		Token: cfg.tmdbToken,
+		Language: func(ctx context.Context) string {
+			language, err := metadataConfig.Language(ctx)
+			if err != nil {
+				logger.WarnContext(ctx, "read the metadata language", "error", err)
+
+				return ""
+			}
+
+			return language
+		},
+	}, nil)
 	rootFolders := app.NewRootFolders(db, fileops.Dirs{})
 	library := app.NewLibrary(metadata, db, rootFolders, db, time.Now)
 
@@ -153,6 +167,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	space := app.NewSpaceGuard(files, db, db, logger)
 	grabs.WithSpaceGuard(space)
 	importer := app.NewImporter(db, db, library, db, db, files, time.Now, logger).
+		WithTrackProber(ffprobe.New(""), db).
 		WithGuards(space, app.ClientSeed{Clients: downloadClients})
 	runner.Handle(app.JobImportGrab, importer.ImportJob)
 	requests := app.NewRequests(db, library, grabs, time.Now, logger)
@@ -160,6 +175,10 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	runner.Every(app.JobDeliverWebhooks, app.WebhookInterval, webhooks.DeliverJob)
 	hubLinks := app.NewHubLinks(db, webhook.New(nil), webhooks, secrets, time.Now, logger)
 	runner.Every(app.JobPushHub, app.HubInterval, hubLinks.PushJob)
+	accounts, err := app.NewAccounts(db, time.Now)
+	if err != nil {
+		return err
+	}
 	services := api.Services{
 		Library:     library,
 		Refresher:   refresher,
@@ -174,6 +193,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Grabs:           grabs,
 		Blocklist:       app.NewBlocklist(db),
 		Importer:        importer,
+		Metadata:        metadataConfig,
 		FolderImporter:  app.NewFolderImporter(db, fileops.Dirs{}, files, metadata, library, db, db, time.Now, logger),
 		PathMappings:    app.NewPathMappings(db),
 		RemoteShares:    remoteShares,
@@ -184,6 +204,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		HubLinks:        hubLinks,
 		Removal:         app.NewLibraryRemoval(db, files),
 		APIKeys:         app.NewAPIKeys(db, time.Now),
+		Accounts:        accounts,
 	}
 
 	mux := http.NewServeMux()

@@ -1,12 +1,10 @@
--- Hard numbering (EF-05): the other titles a media goes by, and the other
--- orders a series is numbered in.
+-- Hard numbering (EF-05): the titles added by hand, and the other orders a
+-- series is numbered in. The alternative titles of the metadata source are
+-- kept on the media itself (migration 0026).
 
--- Aliases: those the metadata source lists ('tmdb', replaced at each
--- refresh) and those added by hand ('manual', never touched by a refresh).
 CREATE TABLE media_aliases (
     media_id INTEGER NOT NULL REFERENCES media (id) ON DELETE CASCADE,
     title    TEXT    NOT NULL COLLATE NOCASE,
-    source   TEXT    NOT NULL CHECK (source IN ('tmdb', 'manual')),
     PRIMARY KEY (media_id, title)
 ) STRICT;
 

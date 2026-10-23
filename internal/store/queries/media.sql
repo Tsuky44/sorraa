@@ -1,7 +1,7 @@
 -- name: InsertMedia :one
 INSERT INTO media (kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at,
-                   original_language)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   original_language, alternative_titles)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id;
 
 -- name: InsertUnit :one
@@ -15,21 +15,16 @@ VALUES (?, ?, ?)
 RETURNING id;
 
 -- name: GetMedia :one
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles
 FROM media
 WHERE id = ?;
 
 -- name: ListMedia :many
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles
 FROM media
-WHERE id > sqlc.arg(after_id)
-ORDER BY id
-LIMIT sqlc.arg(page_size);
-
--- name: ListMediaByKind :many
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language
-FROM media
-WHERE kind = sqlc.arg(kind) AND id > sqlc.arg(after_id)
+WHERE (sqlc.arg(kind) = '' OR kind = sqlc.arg(kind))
+  AND (sqlc.arg(search) = '' OR instr(lower(title), sqlc.arg(search)) > 0 OR instr(lower(original_title), sqlc.arg(search)) > 0)
+  AND id > sqlc.arg(after_id)
 ORDER BY id
 LIMIT sqlc.arg(page_size);
 
@@ -57,7 +52,8 @@ WHERE id = ? AND media_id = ?;
 
 -- name: UpdateMediaDetails :execrows
 UPDATE media
-SET title = ?, original_title = ?, year = ?, overview = ?, poster_path = ?, refreshed_at = ?, original_language = ?
+SET title = ?, original_title = ?, year = ?, overview = ?, poster_path = ?, refreshed_at = ?, original_language = ?,
+    alternative_titles = ?
 WHERE id = ?;
 
 -- name: UpdateUnitDetails :execrows
@@ -88,7 +84,7 @@ SET root_folder_id = ?
 WHERE id = ? AND media_id = ?;
 
 -- name: ListMediaTitles :many
-SELECT id, kind, title, original_title, year
+SELECT id, kind, title, original_title, alternative_titles, year
 FROM media
 ORDER BY id
 LIMIT sqlc.arg(page_size);
@@ -118,19 +114,16 @@ FROM media_aliases
 ORDER BY media_id, title;
 
 -- name: ListMediaAliases :many
-SELECT title, source
+SELECT title
 FROM media_aliases
 WHERE media_id = ?
 ORDER BY title;
 
--- name: DeleteMediaAliasesFrom :exec
-DELETE FROM media_aliases WHERE media_id = ? AND source = ?;
-
 -- name: InsertMediaAlias :exec
-INSERT OR IGNORE INTO media_aliases (media_id, title, source) VALUES (?, ?, ?);
+INSERT OR IGNORE INTO media_aliases (media_id, title) VALUES (?, ?);
 
--- name: DeleteManualMediaAlias :execrows
-DELETE FROM media_aliases WHERE media_id = ? AND source = 'manual' AND title = ?;
+-- name: DeleteMediaAlias :execrows
+DELETE FROM media_aliases WHERE media_id = ? AND title = ?;
 
 -- name: DeleteEpisodeGroups :exec
 DELETE FROM episode_groups WHERE media_id = ?;

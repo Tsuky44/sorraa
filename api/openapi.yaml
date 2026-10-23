@@ -19,6 +19,7 @@ tags:
   - name: media
   - name: titles
   - name: settings
+  - name: auth
   - name: releases
   - name: requests
 paths:
@@ -45,6 +46,11 @@ paths:
           description: Keep one kind of media; every kind when absent.
           schema:
             $ref: "#/components/schemas/MediaKind"
+        - name: q
+          in: query
+          description: Keep the media whose title or original title contains this text, whatever the case.
+          schema:
+            type: string
         - name: limit
           in: query
           description: Maximum number of media in the page.
@@ -900,6 +906,46 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ImportSettings"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /settings/metadata:
+    get:
+      operationId: getMetadataSettings
+      summary: In which language titles and episode names are written
+      tags: [settings]
+      responses:
+        "200":
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetadataSettings"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: setMetadataSettings
+      summary: Change the language of titles and episode names
+      description: >-
+        Every title of the library is queued for a refresh, which rewrites
+        its title, its overview and the names of its episodes in the new
+        language. The other names a title goes by are kept, so releases
+        named in any language are still recognised.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MetadataSettings"
+      responses:
+        "200":
+          description: The settings after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetadataSettings"
         "400":
           $ref: "#/components/responses/Problem"
         default:
@@ -2158,6 +2204,83 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /auth/status:
+    get:
+      operationId: getAuthStatus
+      summary: Tell whether this caller has to sign in, and whether it has
+      description: |
+        Needs no key and no session. `required` is true for a caller from
+        beyond the local machine while a sign-in or a key is compulsory.
+      tags: [auth]
+      responses:
+        "200":
+          description: The sign-in state of this caller.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthStatus"
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/setup:
+    post:
+      operationId: setupAccount
+      summary: Make the first account, and sign it in
+      description: |
+        Only while there is no account: 409 `account_exists` after. Making it
+        also makes a sign-in or a key compulsory beyond the local machine.
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "204":
+          description: The account is made and signed in; the session is in the cookie.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/login:
+    post:
+      operationId: login
+      summary: Sign in with a username and a password
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "204":
+          description: Signed in; the session is in the cookie.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+        "401":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: Sign out
+      tags: [auth]
+      responses:
+        "204":
+          description: Signed out; the cookie is emptied.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+        default:
+          $ref: "#/components/responses/Problem"
   /posters/{file}:
     get:
       operationId: getPoster
@@ -2243,6 +2366,11 @@ components:
         type: integer
         format: int64
         minimum: 1
+  headers:
+    SessionCookie:
+      description: The session cookie (HttpOnly, SameSite=Strict); emptied on sign-out.
+      schema:
+        type: string
   responses:
     Problem:
       description: The request failed; the body says why.
@@ -2919,6 +3047,18 @@ components:
         special:
           type: string
           description: An episode of season 0.
+    MetadataSettings:
+      type: object
+      required: [language]
+      properties:
+        language:
+          type: string
+          pattern: "^[a-z]{2}(-[A-Z]{2})?$"
+          example: fr-FR
+          description: >-
+            The language of titles, episode names and overviews, as a TMDb
+            language code: an ISO 639-1 code, optionally with an ISO 3166-1
+            region.
     ImportSettingsDraft:
       type: object
       required: [mode, naming]
@@ -3539,6 +3679,32 @@ components:
           maxItems: 100
           items:
             $ref: "#/components/schemas/ApiKey"
+    AuthStatus:
+      type: object
+      required: [required, accountExists, signedIn]
+      properties:
+        required:
+          type: boolean
+          description: Whether this caller has to sign in (or present a key) to use the API.
+        accountExists:
+          type: boolean
+          description: Whether an account exists; false means the first one is still to be made.
+        signedIn:
+          type: boolean
+          description: Whether this caller carries a live session.
+    Credentials:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 100
+        password:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: At least 8 characters when the account is made.
     ApiAccess:
       type: object
       required: [required]
@@ -3842,6 +4008,16 @@ components:
           maxItems: 10
           items:
             type: string
+        subtitleLanguages:
+          type: array
+          description: |
+            The wanted subtitle languages, as ISO 639-1 codes; none when
+            absent. Subtitles are judged apart from the audio: with both
+            `languages` and `subtitleLanguages`, a file needs both (a VOSTFR
+            release has French subtitles, not French audio).
+          maxItems: 10
+          items:
+            type: string
         languageRequired:
           type: boolean
           description: |
@@ -3870,7 +4046,7 @@ components:
     QualityProfile:
       type: object
       required:
-        [id, name, qualities, cutoff, upgradesAllowed, languages, languageRequired, formatScores, minFormatScore, defaultFor]
+        [id, name, qualities, cutoff, upgradesAllowed, languages, subtitleLanguages, languageRequired, formatScores, minFormatScore, defaultFor]
       properties:
         id:
           type: integer
@@ -3889,6 +4065,11 @@ components:
         languages:
           type: array
           description: The wanted audio languages, as ISO 639-1 codes; empty when the profile does not look at languages.
+          items:
+            type: string
+        subtitleLanguages:
+          type: array
+          description: The wanted subtitle languages, as ISO 639-1 codes; empty when the profile does not look at subtitles.
           items:
             type: string
         languageRequired:
@@ -4054,7 +4235,15 @@ components:
           description: The score the custom formats of what is held add up to; 0 when absent.
         heldLanguages:
           type: array
-          description: The audio languages of what is held, as ISO 639-1 codes, and `multi`.
+          description: |
+            The audio languages of what is held, as ISO 639-1 codes, and
+            `multi`. The tracks read in the file when it was probed, else
+            what its release name states.
+          items:
+            type: string
+        heldSubtitleLanguages:
+          type: array
+          description: The subtitle languages of what is held, as ISO 639-1 codes.
           items:
             type: string
     ReleaseEvaluation:
@@ -4068,7 +4257,7 @@ components:
     ReleaseInfo:
       type: object
       description: What the name of a release says. What it is silent about is absent or empty.
-      required: [title, seasons, episodes, quality, remux, hdr, languages, proper, repack, revision]
+      required: [title, seasons, episodes, quality, remux, hdr, languages, subtitleLanguages, proper, repack, revision]
       properties:
         title:
           type: string
@@ -4108,6 +4297,11 @@ components:
         languages:
           type: array
           description: The audio languages stated, as ISO 639-1 codes, and `multi`.
+          items:
+            type: string
+        subtitleLanguages:
+          type: array
+          description: The subtitle languages stated (VOSTFR, SUBFRENCH), as ISO 639-1 codes. They say nothing of the audio.
           items:
             type: string
         edition:
@@ -4433,6 +4627,8 @@ components:
             - api_key_not_found
             - api_key_exists
             - api_key_required
+            - invalid_credentials
+            - account_exists
             - title_not_found
             - poster_not_found
             - metadata_unavailable

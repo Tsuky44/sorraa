@@ -42,9 +42,8 @@ type RefreshStore interface {
 	// UpdateMedia stores a refreshed media and returns it with the
 	// identifiers of its new units.
 	UpdateMedia(ctx context.Context, media core.Media) (core.Media, error)
-	// ReplaceSourceAliases and ReplaceEpisodeGroups keep what the source
-	// says of the numbering of a media (EF-05).
-	ReplaceSourceAliases(ctx context.Context, mediaID int64, titles []string) error
+	// ReplaceEpisodeGroups keeps what the source says of the numbering of a
+	// series (EF-05).
 	ReplaceEpisodeGroups(ctx context.Context, mediaID int64, groups []core.EpisodeGroup) error
 	// MarkMediaRefreshed records a refresh that found nothing new.
 	MarkMediaRefreshed(ctx context.Context, mediaID int64, at time.Time) error
@@ -111,11 +110,7 @@ func (r *Refresher) Refresh(ctx context.Context, mediaID int64) (Refresh, error)
 	if err != nil {
 		return Refresh{}, fmt.Errorf("refresh media %d: %w", mediaID, err)
 	}
-	if meta.NumberingRead {
-		aliases := core.NormalizeAliases(meta.AlternativeTitles, refreshed.Title, refreshed.OriginalTitle)
-		if err := r.store.ReplaceSourceAliases(ctx, mediaID, aliases); err != nil {
-			return Refresh{}, fmt.Errorf("refresh media %d: %w", mediaID, err)
-		}
+	if meta.EpisodeGroupsRead {
 		if err := r.store.ReplaceEpisodeGroups(ctx, mediaID, meta.EpisodeGroups); err != nil {
 			return Refresh{}, fmt.Errorf("refresh media %d: %w", mediaID, err)
 		}

@@ -24,6 +24,7 @@ type APIKeyStore interface {
 	TouchAPIKey(ctx context.Context, id int64, at time.Time) error
 	DeleteAPIKey(ctx context.Context, id int64) error
 	CountAPIKeys(ctx context.Context) (int, error)
+	CountAccounts(ctx context.Context) (int, error)
 	SettingStore
 }
 
@@ -63,8 +64,8 @@ func (a *APIKeys) List(ctx context.Context) ([]core.APIKey, error) {
 	return keys, nil
 }
 
-// Revoke forgets a key. Without any key left the API stops asking for one,
-// so that nobody is locked out.
+// Revoke forgets a key. Without any key or account left the API stops asking
+// for one, so that nobody is locked out.
 func (a *APIKeys) Revoke(ctx context.Context, id int64) error {
 	if err := a.store.DeleteAPIKey(ctx, id); err != nil {
 		return fmt.Errorf("revoke API key %d: %w", id, err)
@@ -73,7 +74,11 @@ func (a *APIKeys) Revoke(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	if left == 0 {
+	accounts, err := a.store.CountAccounts(ctx)
+	if err != nil {
+		return err
+	}
+	if left == 0 && accounts == 0 {
 		return a.store.SetSetting(ctx, enforceSetting, "0")
 	}
 
@@ -109,16 +114,20 @@ func (a *APIKeys) Enforced(ctx context.Context) (bool, error) {
 	return found && value == "1", nil
 }
 
-// SetEnforced makes a key compulsory beyond the local machine, or not. It
-// takes at least one key to do so.
+// SetEnforced makes a key or a sign-in compulsory beyond the local machine,
+// or not. It takes at least one key or one account to do so.
 func (a *APIKeys) SetEnforced(ctx context.Context, enforced bool) error {
 	if enforced {
-		count, err := a.store.CountAPIKeys(ctx)
+		keys, err := a.store.CountAPIKeys(ctx)
 		if err != nil {
 			return err
 		}
-		if count == 0 {
-			return fmt.Errorf("%w: make an API key before requiring one", core.ErrInvalid)
+		accounts, err := a.store.CountAccounts(ctx)
+		if err != nil {
+			return err
+		}
+		if keys == 0 && accounts == 0 {
+			return fmt.Errorf("%w: make an API key or an account before requiring one", core.ErrInvalid)
 		}
 	}
 	value := "0"

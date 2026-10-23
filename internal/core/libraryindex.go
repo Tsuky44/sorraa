@@ -12,8 +12,8 @@ type MediaTitle struct {
 	Kind          MediaKind
 	Title         string
 	OriginalTitle string
-	// Aliases lists the other titles the media goes by.
-	Aliases []string
+	// AlternativeTitles are the other names the title goes by.
+	AlternativeTitles []string
 	// Year is the release year, or 0 when unknown.
 	Year int
 }
@@ -32,9 +32,9 @@ type LibraryIndex struct {
 func NewLibraryIndex(titles []MediaTitle) LibraryIndex {
 	index := LibraryIndex{byTitle: map[string][]MediaTitle{}, dated: map[string][]MediaTitle{}}
 	for _, media := range titles {
-		var keys []string
-		for _, name := range append([]string{media.Title, media.OriginalTitle}, media.Aliases...) {
-			if key := titleKey(name); key != "" && !slices.Contains(keys, key) {
+		keys := []string{titleKey(media.Title)}
+		for _, other := range append([]string{media.OriginalTitle}, media.AlternativeTitles...) {
+			if key := titleKey(other); !slices.Contains(keys, key) {
 				keys = append(keys, key)
 			}
 		}

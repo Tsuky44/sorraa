@@ -550,6 +550,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** In which language titles and episode names are written */
+        get: operations["getMetadataSettings"];
+        /**
+         * Change the language of titles and episode names
+         * @description Every title of the library is queued for a refresh, which rewrites its title, its overview and the names of its episodes in the new language. The other names a title goes by are kept, so releases named in any language are still recognised.
+         */
+        put: operations["setMetadataSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/naming-previews": {
         parameters: {
             query?: never;
@@ -1309,6 +1330,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tell whether this caller has to sign in, and whether it has
+         * @description Needs no key and no session. `required` is true for a caller from
+         *     beyond the local machine while a sign-in or a key is compulsory.
+         */
+        get: operations["getAuthStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make the first account, and sign it in
+         * @description Only while there is no account: 409 `account_exists` after. Making it
+         *     also makes a sign-in or a key compulsory beyond the local machine.
+         */
+        post: operations["setupAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign in with a username and a password */
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign out */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/posters/{file}": {
         parameters: {
             query?: never;
@@ -1739,6 +1836,13 @@ export interface components {
             /** @description An episode of season 0. */
             special?: string;
         };
+        MetadataSettings: {
+            /**
+             * @description The language of titles, episode names and overviews, as a TMDb language code: an ISO 639-1 code, optionally with an ISO 3166-1 region.
+             * @example fr-FR
+             */
+            language: string;
+        };
         ImportSettingsDraft: {
             mode: components["schemas"]["ImportMode"];
             naming: components["schemas"]["NamingTemplates"];
@@ -2103,6 +2207,19 @@ export interface components {
         ApiKeyList: {
             items: components["schemas"]["ApiKey"][];
         };
+        AuthStatus: {
+            /** @description Whether this caller has to sign in (or present a key) to use the API. */
+            required: boolean;
+            /** @description Whether an account exists; false means the first one is still to be made. */
+            accountExists: boolean;
+            /** @description Whether this caller carries a live session. */
+            signedIn: boolean;
+        };
+        Credentials: {
+            username: string;
+            /** @description At least 8 characters when the account is made. */
+            password: string;
+        };
         ApiAccess: {
             /** @description Whether a call from beyond the local machine needs an API key. */
             required: boolean;
@@ -2277,6 +2394,13 @@ export interface components {
              */
             languages?: string[];
             /**
+             * @description The wanted subtitle languages, as ISO 639-1 codes; none when
+             *     absent. Subtitles are judged apart from the audio: with both
+             *     `languages` and `subtitleLanguages`, a file needs both (a VOSTFR
+             *     release has French subtitles, not French audio).
+             */
+            subtitleLanguages?: string[];
+            /**
              * @description Wait for a wanted language: a release in none of them is not
              *     taken at all, even when nothing is held. False when absent;
              *     refused without a wanted language.
@@ -2303,6 +2427,8 @@ export interface components {
             upgradesAllowed: boolean;
             /** @description The wanted audio languages, as ISO 639-1 codes; empty when the profile does not look at languages. */
             languages: string[];
+            /** @description The wanted subtitle languages, as ISO 639-1 codes; empty when the profile does not look at subtitles. */
+            subtitleLanguages: string[];
             /** @description Whether the profile takes nothing in another language while waiting for a wanted one. */
             languageRequired: boolean;
             /** @description The score of each custom format the profile counts, by format. */
@@ -2405,8 +2531,14 @@ export interface components {
             originalLanguage?: string;
             /** @description The score the custom formats of what is held add up to; 0 when absent. */
             heldFormatScore?: number;
-            /** @description The audio languages of what is held, as ISO 639-1 codes, and `multi`. */
+            /**
+             * @description The audio languages of what is held, as ISO 639-1 codes, and
+             *     `multi`. The tracks read in the file when it was probed, else
+             *     what its release name states.
+             */
             heldLanguages?: string[];
+            /** @description The subtitle languages of what is held, as ISO 639-1 codes. */
+            heldSubtitleLanguages?: string[];
         };
         ReleaseEvaluation: {
             release: components["schemas"]["ReleaseInfo"];
@@ -2433,6 +2565,8 @@ export interface components {
             hdr: string[];
             /** @description The audio languages stated, as ISO 639-1 codes, and `multi`. */
             languages: string[];
+            /** @description The subtitle languages stated (VOSTFR, SUBFRENCH), as ISO 639-1 codes. They say nothing of the audio. */
+            subtitleLanguages: string[];
             edition?: string;
             group?: string;
             proper: boolean;
@@ -2599,7 +2733,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "hub_not_linked" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "hub_not_linked" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
         };
     };
     responses: {
@@ -2623,7 +2757,10 @@ export interface components {
         MediaId: number;
     };
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description The session cookie (HttpOnly, SameSite=Strict); emptied on sign-out. */
+        SessionCookie: string;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -2653,6 +2790,8 @@ export interface operations {
             query?: {
                 /** @description Keep one kind of media; every kind when absent. */
                 kind?: components["schemas"]["MediaKind"];
+                /** @description Keep the media whose title or original title contains this text, whatever the case. */
+                q?: string;
                 /** @description Maximum number of media in the page. */
                 limit?: number;
                 /** @description The `nextCursor` of the previous page. */
@@ -3518,6 +3657,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getMetadataSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataSettings"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setMetadataSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetadataSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataSettings"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -4767,6 +4953,98 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getAuthStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sign-in state of this caller. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthStatus"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setupAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Credentials"];
+            };
+        };
+        responses: {
+            /** @description The account is made and signed in; the session is in the cookie. */
+            204: {
+                headers: {
+                    "Set-Cookie": components["headers"]["SessionCookie"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Credentials"];
+            };
+        };
+        responses: {
+            /** @description Signed in; the session is in the cookie. */
+            204: {
+                headers: {
+                    "Set-Cookie": components["headers"]["SessionCookie"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed out; the cookie is emptied. */
+            204: {
+                headers: {
+                    "Set-Cookie": components["headers"]["SessionCookie"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             default: components["responses"]["Problem"];
         };
     };

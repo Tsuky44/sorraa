@@ -1,4 +1,6 @@
 {
+  "alternative_titles": { "id": 1396, "results": [ { "iso_3166_1": "BR", "title": "Braking Good", "type": "" } ] },
+  "translations": { "id": 1396, "translations": [ { "iso_639_1": "fr", "data": { "name": "Breaking Bad : Le Chimiste", "overview": "" } }, { "iso_639_1": "en", "data": { "name": "", "overview": "" } } ] },
   "adult": false,
   "backdrop_path": "/backdrop1396.jpg",
   "episode_run_time": [],

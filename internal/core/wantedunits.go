@@ -14,6 +14,25 @@ type SearchTarget struct {
 	Season bool
 }
 
+// SeasonEpisodes returns the episodes of a season to look for one by one,
+// as SearchTargets would: the ones that are monitored, released, not held
+// by the version and not busy. It is what a search falls back on when no
+// release holds the whole season.
+func (m Media) SeasonEpisodes(season int, versionID int64, busy []int64, now time.Time) []SearchTarget {
+	var targets []SearchTarget
+	for _, unit := range m.Units {
+		if unit.Kind != UnitKindEpisode || unit.SeasonNumber != season || !unit.Monitored ||
+			unit.ReleaseDate.IsZero() || unit.ReleaseDate.After(now) || slices.Contains(busy, unit.ID) {
+			continue
+		}
+		if _, held := m.FileOf(unit.ID, versionID); !held {
+			targets = append(targets, SearchTarget{UnitID: unit.ID})
+		}
+	}
+
+	return targets
+}
+
 // SearchTargets returns what to look for so that a version of the media
 // comes to hold what it is missing (EF-10): the units that are monitored,
 // released and not held, at most limit of them.

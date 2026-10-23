@@ -11,47 +11,8 @@ import (
 	"github.com/Tsuky44/sorraa/internal/store/sqlcgen"
 )
 
-// Where an alias comes from.
-const (
-	aliasFromSource = "tmdb"
-	aliasByHand     = "manual"
-)
-
-// ReplaceSourceAliases keeps the alternative titles the metadata source
-// lists for a media: those it listed before are replaced, those added by
-// hand stay.
-func (s *Store) ReplaceSourceAliases(ctx context.Context, mediaID int64, titles []string) error {
-	return s.inTx(ctx, func(tx *sql.Tx) error {
-		q := sqlcgen.New(tx)
-		if err := q.DeleteMediaAliasesFrom(ctx, sqlcgen.DeleteMediaAliasesFromParams{MediaID: mediaID, Source: aliasFromSource}); err != nil {
-			return fmt.Errorf("delete aliases of media %d: %w", mediaID, err)
-		}
-
-		return insertAliases(ctx, q, mediaID, titles)
-	})
-}
-
-func insertAliases(ctx context.Context, q *sqlcgen.Queries, mediaID int64, titles []string) error {
-	for _, title := range titles {
-		err := q.InsertMediaAlias(ctx, sqlcgen.InsertMediaAliasParams{MediaID: mediaID, Title: title, Source: aliasFromSource})
-		if isForeignKeyViolation(err) {
-			return core.ErrMediaNotFound
-		}
-		if err != nil {
-			return fmt.Errorf("insert alias of media %d: %w", mediaID, err)
-		}
-	}
-
-	return nil
-}
-
-// insertNumbering stores the aliases and the episode groups of a media just
-// created.
+// insertNumbering stores the episode groups of a media just created.
 func insertNumbering(ctx context.Context, q *sqlcgen.Queries, media core.Media) error {
-	if err := insertAliases(ctx, q, media.ID, media.Aliases); err != nil {
-		return err
-	}
-
 	return insertEpisodeGroups(ctx, q, media.ID, media.EpisodeGroups)
 }
 
@@ -59,7 +20,7 @@ func insertNumbering(ctx context.Context, q *sqlcgen.Queries, media core.Media) 
 // nothing.
 func (s *Store) AddAlias(ctx context.Context, mediaID int64, title string) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
-		err := sqlcgen.New(tx).InsertMediaAlias(ctx, sqlcgen.InsertMediaAliasParams{MediaID: mediaID, Title: title, Source: aliasByHand})
+		err := sqlcgen.New(tx).InsertMediaAlias(ctx, sqlcgen.InsertMediaAliasParams{MediaID: mediaID, Title: title})
 		if isForeignKeyViolation(err) {
 			return core.ErrMediaNotFound
 		}
@@ -76,7 +37,7 @@ func (s *Store) AddAlias(ctx context.Context, mediaID int64, title string) error
 func (s *Store) RemoveAlias(ctx context.Context, mediaID int64, title string) (bool, error) {
 	var removed int64
 	err := s.inTx(ctx, func(tx *sql.Tx) (err error) {
-		removed, err = sqlcgen.New(tx).DeleteManualMediaAlias(ctx, sqlcgen.DeleteManualMediaAliasParams{MediaID: mediaID, Title: title})
+		removed, err = sqlcgen.New(tx).DeleteMediaAlias(ctx, sqlcgen.DeleteMediaAliasParams{MediaID: mediaID, Title: title})
 
 		return err
 	})
@@ -166,9 +127,7 @@ func numberingOf(ctx context.Context, q *sqlcgen.Queries, media *core.Media) err
 	if err != nil {
 		return fmt.Errorf("select aliases of media %d: %w", media.ID, err)
 	}
-	for _, alias := range aliases {
-		media.Aliases = append(media.Aliases, alias.Title)
-	}
+	media.Aliases = append(media.Aliases, aliases...)
 
 	groups, err := q.ListEpisodeGroups(ctx, media.ID)
 	if err != nil {

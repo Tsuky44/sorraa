@@ -3,7 +3,6 @@ package tmdb
 import (
 	"context"
 	"errors"
-	"slices"
 	"strconv"
 
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -12,16 +11,6 @@ import (
 // maxEpisodeGroups bounds how many episode groups of a series are read: one
 // request each.
 const maxEpisodeGroups = 12
-
-type alternativeTitlesResponse struct {
-	// Films list their titles, series their results.
-	Titles  []alternativeTitle `json:"titles"`
-	Results []alternativeTitle `json:"results"`
-}
-
-type alternativeTitle struct {
-	Title string `json:"title"`
-}
 
 type episodeGroupsResponse struct {
 	Results []struct {
@@ -41,34 +30,19 @@ type episodeGroupResponse struct {
 	} `json:"groups"`
 }
 
-// readNumbering adds to meta the other titles of the title and, for a
-// series, its episode groups. What TMDb cannot say now is left unread, not
-// empty: the library keeps what it knows. Only a stop of the context is an
-// error.
-func (c *Client) readNumbering(ctx context.Context, tmdbID int64, meta *core.TitleMetadata) error {
-	id := strconv.FormatInt(tmdbID, 10)
-	segment := "movie"
-	if meta.Kind == core.MediaKindSeries {
-		segment = "tv"
+// readEpisodeGroups adds to meta the episode groups of a series. What TMDb
+// cannot say now is left unread, not empty: the library keeps what it knows.
+// Only a stop of the context is an error.
+func (c *Client) readEpisodeGroups(ctx context.Context, tmdbID int64, meta *core.TitleMetadata) error {
+	if meta.Kind != core.MediaKindSeries {
+		return nil
 	}
-
-	var titles alternativeTitlesResponse
-	if err := c.get(ctx, &titles, nil, segment, id, "alternative_titles"); err != nil {
+	groups, err := c.episodeGroups(ctx, strconv.FormatInt(tmdbID, 10))
+	if err != nil {
 		return numberingFailure(ctx, err)
 	}
-	var groups []core.EpisodeGroup
-	if meta.Kind == core.MediaKindSeries {
-		var err error
-		if groups, err = c.episodeGroups(ctx, id); err != nil {
-			return numberingFailure(ctx, err)
-		}
-	}
-
-	for _, alternative := range slices.Concat(titles.Titles, titles.Results) {
-		meta.AlternativeTitles = append(meta.AlternativeTitles, alternative.Title)
-	}
 	meta.EpisodeGroups = groups
-	meta.NumberingRead = true
+	meta.EpisodeGroupsRead = true
 
 	return nil
 }

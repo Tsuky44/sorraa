@@ -61,6 +61,9 @@ type Media struct {
 	// OriginalLanguage is the ISO 639-1 code of the language the title was
 	// made in, or empty when unknown.
 	OriginalLanguage string
+	// AlternativeTitles are the other names the title goes by, in other
+	// languages or countries: what a release may be named after.
+	AlternativeTitles []string
 	// Year is the release year, or 0 when unknown.
 	Year       int
 	Overview   string
@@ -71,8 +74,9 @@ type Media struct {
 	// RefreshedAt is when the metadata were last read from the source.
 	RefreshedAt time.Time
 	Units       []Unit
-	// Aliases lists the other titles the media goes by, from the metadata
-	// source and added by hand; releases are recognised by them too.
+	// Aliases lists the other titles the media goes by that were added by
+	// hand; releases are recognised by them as by AlternativeTitles, which
+	// come from the metadata source.
 	Aliases []string
 	// EpisodeGroups lists the other orders the metadata source numbers the
 	// series in; EpisodeGroupID is the one releases follow, or empty for
@@ -99,10 +103,15 @@ type MediaFile struct {
 	Size         int64
 	// Quality, Revision, Languages and FormatScore are what the decision
 	// engine judges an upgrade on.
-	Quality     Quality
-	Revision    int
-	Languages   []string
-	FormatScore int
+	Quality   Quality
+	Revision  int
+	Languages []string
+	// SubtitleLanguages lists the languages of the subtitles of the file.
+	SubtitleLanguages []string
+	// TracksProbed tells that Languages and SubtitleLanguages are the
+	// tracks read in the file itself, not what its release name states.
+	TracksProbed bool
+	FormatScore  int
 	// ReleaseName is the name of the release the file came from.
 	ReleaseName string
 	// GrabID is the grab the file came from; 0 when it came another way.
@@ -113,7 +122,7 @@ type MediaFile struct {
 // Held returns the file as the decision engine weighs a release against
 // it.
 func (f MediaFile) Held() HeldFile {
-	return HeldFile{Quality: f.Quality, Revision: max(f.Revision, 1), Languages: f.Languages, FormatScore: f.FormatScore}
+	return HeldFile{Quality: f.Quality, Revision: max(f.Revision, 1), Languages: f.Languages, SubtitleLanguages: f.SubtitleLanguages, FormatScore: f.FormatScore}
 }
 
 // FileOf returns the file a version holds for a unit, and whether it holds
@@ -246,20 +255,21 @@ type TitleMetadata struct {
 	OriginalTitle string
 	// OriginalLanguage is an ISO 639-1 code, or empty when unknown.
 	OriginalLanguage string
-	Overview         string
-	PosterPath       string
+	// AlternativeTitles are the translations and the other titles the
+	// source lists.
+	AlternativeTitles []string
+	Overview          string
+	PosterPath        string
 	// ReleaseDate is the release of a film or the first airing of a series;
 	// the zero time when the source has none.
 	ReleaseDate time.Time
 	// Seasons is empty for a film.
 	Seasons []SeasonMetadata
-	// AlternativeTitles lists the other names the title is known by.
-	AlternativeTitles []string
 	// EpisodeGroups lists the other orders a series is numbered in.
 	EpisodeGroups []EpisodeGroup
-	// NumberingRead tells that AlternativeTitles and EpisodeGroups were
-	// read: when the source could not say, they are not "none".
-	NumberingRead bool
+	// EpisodeGroupsRead tells that EpisodeGroups was read: when the source
+	// could not say, they are not "none".
+	EpisodeGroupsRead bool
 }
 
 // SeasonMetadata is one season of a series at a metadata source. Season 0
@@ -316,18 +326,18 @@ func NewMedia(meta TitleMetadata, now time.Time) (Media, error) {
 		Title:         title,
 		OriginalTitle: strings.TrimSpace(meta.OriginalTitle),
 
-		OriginalLanguage: strings.ToLower(strings.TrimSpace(meta.OriginalLanguage)),
-		Year:             year,
-		Overview:         meta.Overview,
-		PosterPath:       meta.PosterPath,
-		TMDBID:           meta.TMDBID,
-		Monitored:        true,
-		AddedAt:          now.UTC(),
-		RefreshedAt:      now.UTC(),
-		Units:            units,
-		Aliases:          NormalizeAliases(meta.AlternativeTitles, title, meta.OriginalTitle),
-		EpisodeGroups:    meta.EpisodeGroups,
-		Versions:         []Version{{Name: DefaultVersionName}},
+		OriginalLanguage:  strings.ToLower(strings.TrimSpace(meta.OriginalLanguage)),
+		AlternativeTitles: otherTitles(meta.AlternativeTitles, title, meta.OriginalTitle),
+		Year:              year,
+		Overview:          meta.Overview,
+		PosterPath:        meta.PosterPath,
+		TMDBID:            meta.TMDBID,
+		Monitored:         true,
+		AddedAt:           now.UTC(),
+		RefreshedAt:       now.UTC(),
+		Units:             units,
+		EpisodeGroups:     meta.EpisodeGroups,
+		Versions:          []Version{{Name: DefaultVersionName}},
 	}, nil
 }
 
@@ -375,4 +385,28 @@ func seriesUnits(seasons []SeasonMetadata) ([]Unit, error) {
 	}
 
 	return units, nil
+}
+
+// maxAlternativeTitles bounds the other titles kept for a media: some films
+// are translated in a hundred languages.
+const maxAlternativeTitles = 100
+
+// otherTitles keeps the alternative titles that read differently from the
+// title and the original title and from each other, once each.
+func otherTitles(alternatives []string, known ...string) []string {
+	seen := map[string]bool{"": true}
+	for _, title := range known {
+		seen[titleKey(title)] = true
+	}
+
+	var kept []string
+	for _, title := range alternatives {
+		title = strings.TrimSpace(title)
+		if key := titleKey(title); !seen[key] && len(kept) < maxAlternativeTitles {
+			seen[key] = true
+			kept = append(kept, title)
+		}
+	}
+
+	return kept
 }

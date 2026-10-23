@@ -134,6 +134,8 @@ type Importer struct {
 	profiles ProfileReader
 	formats  FormatLister
 	files    LibraryFiles
+	prober   TrackProber
+	tracks   TrackStore
 	now      func() time.Time
 	logger   *slog.Logger
 	space    *SpaceGuard
@@ -572,6 +574,9 @@ func (i *Importer) place(
 	if len(info.Languages) == 0 {
 		info.Languages = release.Languages
 	}
+	if len(info.SubtitleLanguages) == 0 {
+		info.SubtitleLanguages = release.SubtitleLanguages
+	}
 	if info.Group == "" {
 		info.Group = release.Group
 	}
@@ -618,9 +623,17 @@ func (i *Importer) place(
 	}
 	imported.Kind = kind
 
+	// The tracks of the file, when they can be read, say more than the name
+	// of its release: a MULTi release may hold no French track.
+	tracks, probed := i.readTracks(ctx, root.Path, destination)
+	if probed {
+		info.Languages, info.SubtitleLanguages = tracks.Audio, tracks.Subtitles
+	}
+
 	score := core.Decide(target, info).FormatScore
 	for _, unit := range match.Units {
 		_, err := i.store.SaveMediaFile(ctx, core.MediaFile{
+			SubtitleLanguages: info.SubtitleLanguages, TracksProbed: probed,
 			MediaID: media.ID, UnitID: unit.ID, VersionID: version.ID, RootFolderID: root.ID, Path: destination, Size: match.File.Size,
 			Quality: info.Quality(), Revision: info.Revision, Languages: info.Languages, FormatScore: score,
 			ReleaseName: grab.ReleaseName, GrabID: grab.ID, ImportedAt: i.now(),

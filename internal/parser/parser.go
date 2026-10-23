@@ -118,7 +118,7 @@ var languages = []struct {
 }{
 	{regexp.MustCompile(`(?i)\b(?:multi|dual[. -]?audio)\b`), LanguageMulti},
 	{germanDual, LanguageMulti},
-	{regexp.MustCompile(`(?i)\b(?:french|truefrench|vff|vfq|vfi|vf2|vf)\b`), "fr"},
+	{regexp.MustCompile(`(?i)\b(?:french|truefrench|vff|vfq|vfi|vf2|vf|vof)\b`), "fr"},
 	{regexp.MustCompile(`(?i)\b(?:german|deutsch)\b`), "de"},
 	{regexp.MustCompile(`(?i)\b(?:english|eng)\b`), "en"},
 	{regexp.MustCompile(`(?i)\b(?:spanish|castellano|espanol|latino)\b`), "es"},
@@ -359,7 +359,25 @@ func readAudio(words string, release *Release) {
 	release.Atmos = atmos.MatchString(words)
 }
 
+// subtitles tells subtitles in a language, as VOSTFR does for French:
+// the audio is the original one, only the subtitles are French. They are
+// cut out of the name before the audio languages are read, so that
+// SUBFRENCH does not pass for French audio.
+var subtitles = []struct {
+	pattern *regexp.Regexp
+	code    string
+}{
+	{regexp.MustCompile(`(?i)\b(?:vostfr|vost[. -]?fr|vostf|sub[. -]?fr(?:ench)?|st[. -]?fr)\b`), "fr"},
+}
+
 func readLanguages(words string, release *Release) {
+	for _, known := range subtitles {
+		if known.pattern.MatchString(words) {
+			release.SubtitleLanguages = append(release.SubtitleLanguages, known.code)
+			words = known.pattern.ReplaceAllString(words, " ")
+		}
+	}
+	slices.Sort(release.SubtitleLanguages)
 	for _, known := range languages {
 		if known.pattern.MatchString(words) && !slices.Contains(release.Languages, known.code) {
 			release.Languages = append(release.Languages, known.code)

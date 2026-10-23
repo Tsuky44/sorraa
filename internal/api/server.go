@@ -36,7 +36,7 @@ type Library interface {
 	AddAlias(ctx context.Context, mediaID int64, title string) (core.Media, error)
 	RemoveAlias(ctx context.Context, mediaID int64, title string) (core.Media, error)
 	SetEpisodeOrder(ctx context.Context, mediaID int64, groupID string) (core.Media, error)
-	ListMedia(ctx context.Context, kind core.MediaKind, afterID int64, limit int) (app.MediaPage, error)
+	ListMedia(ctx context.Context, kind core.MediaKind, search string, afterID int64, limit int) (app.MediaPage, error)
 }
 
 // Refresher is the port to the metadata refresh use case.
@@ -68,6 +68,7 @@ type Services struct {
 	Grabs           Grabs
 	Blocklist       Blocklist
 	Importer        Importer
+	Metadata        MetadataConfig
 	FolderImporter  FolderImporter
 	PathMappings    PathMappings
 	RemoteShares    RemoteShares
@@ -78,6 +79,7 @@ type Services struct {
 	HubLinks        HubLinks
 	Removal         Removal
 	APIKeys         KeyRing
+	Accounts        SignIn
 }
 
 type server struct {
@@ -103,7 +105,7 @@ func NewHandler(services Services, version string, logger *slog.Logger) http.Han
 		apigen.StrictHTTPServerOptions{RequestErrorHandlerFunc: onBadRequest, ResponseErrorHandlerFunc: onError},
 	)
 
-	return guard(services.APIKeys, logger, apigen.HandlerWithOptions(strict, apigen.StdHTTPServerOptions{
+	return guard(services.APIKeys, services.Accounts, logger, apigen.HandlerWithOptions(strict, apigen.StdHTTPServerOptions{
 		BaseURL:          BasePath,
 		ErrorHandlerFunc: onBadRequest,
 	}))
@@ -319,7 +321,12 @@ func (s *server) ListMedia(ctx context.Context, request apigen.ListMediaRequestO
 		}
 	}
 
-	page, err := s.Library.ListMedia(ctx, kind, afterID, limit)
+	var search string
+	if request.Params.Q != nil {
+		search = *request.Params.Q
+	}
+
+	page, err := s.Library.ListMedia(ctx, kind, search, afterID, limit)
 	if err != nil {
 		return nil, err
 	}

@@ -3,7 +3,6 @@ package core
 import (
 	"cmp"
 	"slices"
-	"strings"
 )
 
 // EpisodeGroup is another order a series is numbered in (a metadata source
@@ -25,14 +24,12 @@ type EpisodeMapping struct {
 	Episode      int
 }
 
-// Titles lists every name a media goes by: its title, its original title
-// and its aliases, those the metadata source knows and those that were
-// added by hand.
+// Titles lists every name a media goes by: its title, its original title,
+// the alternative titles of the metadata source and the aliases added by
+// hand.
 func (m Media) Titles() []string {
-	titles := []string{m.Title}
-	if m.OriginalTitle != "" {
-		titles = append(titles, m.OriginalTitle)
-	}
+	titles := []string{m.Title, m.OriginalTitle}
+	titles = append(titles, m.AlternativeTitles...)
 
 	return append(titles, m.Aliases...)
 }
@@ -167,27 +164,4 @@ func (m Media) unitAbsolute(number int) (Unit, bool) {
 	}
 
 	return table[number-1], true
-}
-
-// NormalizeAliases cleans a list of aliases: blanks dropped, and each name
-// kept once however it is spelled or punctuated, the first spelling
-// winning. The titles of the media itself are not aliases.
-func NormalizeAliases(aliases []string, own ...string) []string {
-	seen := map[string]bool{}
-	for _, name := range own {
-		seen[titleKey(name)] = true
-	}
-
-	var kept []string
-	for _, alias := range aliases {
-		alias = strings.Join(strings.Fields(alias), " ")
-		key := titleKey(alias)
-		if key == "" || seen[key] {
-			continue
-		}
-		seen[key] = true
-		kept = append(kept, alias)
-	}
-
-	return kept
 }

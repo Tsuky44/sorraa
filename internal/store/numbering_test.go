@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -39,20 +40,12 @@ func TestNumberingRoundTrips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"AoT", "L'Attaque des Titans"}; !reflect.DeepEqual(got.Aliases, want) {
-		t.Errorf("Aliases = %v, want %v", got.Aliases, want)
-	}
 	if !reflect.DeepEqual(got.EpisodeGroups, animeSeries(t).EpisodeGroups) || got.EpisodeGroupID != "" {
 		t.Errorf("EpisodeGroups = %+v (chosen %q)", got.EpisodeGroups, got.EpisodeGroupID)
 	}
-
-	titles, err := s.MediaTitles(ctx)
-	if err != nil || len(titles) != 1 || !reflect.DeepEqual(titles[0].Aliases, []string{"AoT", "L'Attaque des Titans"}) {
-		t.Errorf("MediaTitles() = %+v, %v", titles, err)
-	}
 }
 
-func TestAliasesAddedByHandSurviveARefreshOfTheSource(t *testing.T) {
+func TestAliasesAddedByHandJoinTheTitlesReleasesAreRecognisedBy(t *testing.T) {
 	t.Parallel()
 	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
 	ctx := context.Background()
@@ -67,16 +60,17 @@ func TestAliasesAddedByHandSurviveARefreshOfTheSource(t *testing.T) {
 	if err := s.AddAlias(ctx, created.ID, "titans"); err != nil {
 		t.Fatalf("adding an alias twice: %v", err)
 	}
-	if err := s.ReplaceSourceAliases(ctx, created.ID, []string{"Les Titans"}); err != nil {
-		t.Fatal(err)
-	}
 	got, _ := s.Media(ctx, created.ID)
-	if want := []string{"Les Titans", "Titans"}; !reflect.DeepEqual(got.Aliases, want) {
+	if want := []string{"Titans"}; !reflect.DeepEqual(got.Aliases, want) {
 		t.Errorf("Aliases = %v, want %v", got.Aliases, want)
 	}
+	titles, err := s.MediaTitles(ctx)
+	if err != nil || len(titles) != 1 || !slices.Contains(titles[0].AlternativeTitles, "Titans") || !slices.Contains(titles[0].AlternativeTitles, "AoT") {
+		t.Errorf("MediaTitles() = %+v, %v; want the alias beside the titles of the source", titles, err)
+	}
 
-	if removed, err := s.RemoveAlias(ctx, created.ID, "Les Titans"); err != nil || removed {
-		t.Errorf("RemoveAlias(source alias) = %v, %v; want it kept", removed, err)
+	if removed, err := s.RemoveAlias(ctx, created.ID, "AoT"); err != nil || removed {
+		t.Errorf("RemoveAlias(source title) = %v, %v; want it kept", removed, err)
 	}
 	if removed, err := s.RemoveAlias(ctx, created.ID, "titans"); err != nil || !removed {
 		t.Errorf("RemoveAlias(by hand) = %v, %v", removed, err)

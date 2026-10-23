@@ -18,7 +18,7 @@ type refreshStore struct {
 	fakeStore
 	updates int
 	marks   int
-	aliases []string
+	groups  []core.EpisodeGroup
 }
 
 func (f *refreshStore) UpdateMedia(_ context.Context, media core.Media) (core.Media, error) {
@@ -40,13 +40,9 @@ func (f *refreshStore) UpdateMedia(_ context.Context, media core.Media) (core.Me
 	return core.Media{}, core.ErrMediaNotFound
 }
 
-func (f *refreshStore) ReplaceSourceAliases(_ context.Context, mediaID int64, titles []string) error {
-	f.aliases = append(f.aliases, titles...)
+func (f *refreshStore) ReplaceEpisodeGroups(_ context.Context, _ int64, groups []core.EpisodeGroup) error {
+	f.groups = groups
 
-	return nil
-}
-
-func (f *refreshStore) ReplaceEpisodeGroups(context.Context, int64, []core.EpisodeGroup) error {
 	return nil
 }
 
@@ -264,29 +260,29 @@ func TestRefreshJob(t *testing.T) {
 	}
 }
 
-func TestRefreshKeepsTheOtherTitlesOfTheSourceWhenItSaidThem(t *testing.T) {
+func TestRefreshKeepsTheEpisodeGroupsOfTheSourceWhenItSaidThem(t *testing.T) {
 	t.Parallel()
 	refresher, store, _, source := newRefresher(t)
 	meta := show(pilot)
-	meta.AlternativeTitles, meta.NumberingRead = []string{"Severance", "Dissociation", "dissociation"}, true
+	meta.EpisodeGroups, meta.EpisodeGroupsRead = []core.EpisodeGroup{{ID: "prod", Name: "Production order"}}, true
 	source.titles[titleKey{core.MediaKindSeries, 95396}] = meta
 
 	if _, err := refresher.Refresh(context.Background(), 1); err != nil {
 		t.Fatalf("Refresh() error = %v", err)
 	}
-	if want := []string{"Dissociation"}; !reflect.DeepEqual(store.aliases, want) {
-		t.Errorf("aliases stored = %v, want %v (its own title is no alias, a spelling counts once)", store.aliases, want)
+	if len(store.groups) != 1 || store.groups[0].ID != "prod" {
+		t.Errorf("groups stored = %v, want the one the source listed", store.groups)
 	}
 }
 
-func TestRefreshLeavesTheOtherTitlesAloneWhenTheSourceCouldNotSayThem(t *testing.T) {
+func TestRefreshLeavesTheEpisodeGroupsAloneWhenTheSourceCouldNotSayThem(t *testing.T) {
 	t.Parallel()
 	refresher, store, _, _ := newRefresher(t)
 
 	if _, err := refresher.Refresh(context.Background(), 1); err != nil {
 		t.Fatalf("Refresh() error = %v", err)
 	}
-	if store.aliases != nil {
-		t.Errorf("aliases stored = %v, want the stored ones untouched", store.aliases)
+	if store.groups != nil {
+		t.Errorf("groups stored = %v, want the stored ones untouched", store.groups)
 	}
 }

@@ -42,9 +42,9 @@ func TestAliasesRecogniseReleases(t *testing.T) {
 	t.Parallel()
 
 	index := core.NewLibraryIndex([]core.MediaTitle{
-		{ID: 1, Kind: core.MediaKindSeries, Title: "Attack on Titan", OriginalTitle: "Shingeki no Kyojin", Aliases: []string{"L'Attaque des Titans", "AoT"}},
-		{ID: 2, Kind: core.MediaKindSeries, Title: "Sousou no Frieren", Aliases: []string{"Frieren: Beyond Journey's End"}},
-		{ID: 3, Kind: core.MediaKindMovie, Title: "Spirited Away", Aliases: []string{"Sen to Chihiro no Kamikakushi"}, Year: 2001},
+		{ID: 1, Kind: core.MediaKindSeries, Title: "Attack on Titan", OriginalTitle: "Shingeki no Kyojin", AlternativeTitles: []string{"L'Attaque des Titans", "AoT"}},
+		{ID: 2, Kind: core.MediaKindSeries, Title: "Sousou no Frieren", AlternativeTitles: []string{"Frieren: Beyond Journey's End"}},
+		{ID: 3, Kind: core.MediaKindMovie, Title: "Spirited Away", AlternativeTitles: []string{"Sen to Chihiro no Kamikakushi"}, Year: 2001},
 	})
 
 	tests := []struct {
@@ -83,19 +83,6 @@ func TestWantedKnowsTheAliasesOfAMedia(t *testing.T) {
 	decision := core.Decide(core.Target{Profile: hd(t), Wanted: &wanted}, read("L.Attaque.des.Titans.S01E02.MULTI.1080p.WEB.H264-GRP"))
 	if !decision.Accepted {
 		t.Errorf("a release under an alias was rejected: %+v", decision.Rejections)
-	}
-}
-
-func TestNormalizeAliases(t *testing.T) {
-	t.Parallel()
-
-	got := core.NormalizeAliases(
-		[]string{"  AoT ", "aot", "Attack on Titan", "L'Attaque  des Titans", "", "Shingeki no Kyojin", "Attack-on-Titan!"},
-		"Attack on Titan", "Shingeki no Kyojin",
-	)
-	want := []string{"AoT", "L'Attaque des Titans"}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("NormalizeAliases() = %v, want %v", got, want)
 	}
 }
 
