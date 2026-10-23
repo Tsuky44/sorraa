@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/Tsuky44/sorraa/internal/core"
 )
@@ -40,4 +42,62 @@ func (Dirs) Entries(path string) ([]core.FolderEntry, error) {
 	}
 
 	return entries, nil
+}
+
+// Exists tells whether a file or a folder is at path. A path that is not
+// there is not an error.
+func (Dirs) Exists(path string) (bool, error) {
+	_, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("look at %s: %w", path, err)
+	}
+
+	return true, nil
+}
+
+// VideoFiles returns the video files under root, by their path from root
+// with slashes, at most limit of them, and whether there were more. The
+// trash and the folders whose name starts with a dot are not looked into.
+func (Dirs) VideoFiles(root string, limit int) ([]string, bool, error) {
+	var files []string
+	truncated := false
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			if path == root {
+				return err
+			}
+			// A folder that cannot be read hides its files, not the others.
+			return nil
+		}
+		if entry.IsDir() {
+			if path != root && (strings.HasPrefix(entry.Name(), ".") || entry.Name() == TrashFolder) {
+				return filepath.SkipDir
+			}
+
+			return nil
+		}
+		if !core.IsVideoFile(entry.Name()) {
+			return nil
+		}
+		if len(files) == limit {
+			truncated = true
+
+			return filepath.SkipAll
+		}
+		relative, err := filepath.Rel(root, path)
+		if err != nil {
+			return nil //nolint:nilerr // a path that cannot be made relative is not one of the root
+		}
+		files = append(files, filepath.ToSlash(relative))
+
+		return nil
+	})
+	if err != nil {
+		return nil, false, fmt.Errorf("list videos of %s: %w", root, err)
+	}
+
+	return files, truncated, nil
 }

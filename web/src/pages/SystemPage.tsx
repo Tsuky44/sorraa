@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { getHealth } from '../api/client'
 import { t } from '../i18n'
 import { Page } from '../layout/Layout'
+import { HealthSection } from './HealthSection'
 
 export function SystemPage() {
   const health = useQuery({ queryKey: ['health'], queryFn: getHealth, retry: false })
@@ -24,6 +25,7 @@ export function SystemPage() {
           </dl>
         </section>
       )}
+      <HealthSection />
     </Page>
   )
 }

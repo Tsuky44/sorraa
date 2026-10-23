@@ -1,4 +1,7 @@
+import { visibilityEn } from './visibility'
+
 export const en = {
+  ...visibilityEn,
   'app.title': 'sorraa',
   'nav.label': 'Main menu',
   'nav.menu': 'Menu',

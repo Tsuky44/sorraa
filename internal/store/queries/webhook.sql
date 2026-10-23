@@ -36,7 +36,7 @@ FROM events;
 SELECT sqlc.embed(events), media.title AS media_title, media.kind AS media_kind, media.tmdb_id AS media_tmdb_id,
        units.kind AS unit_kind, units.season_number AS season_number, units.episode_number AS episode_number
 FROM events
-JOIN media ON media.id = events.media_id
+LEFT JOIN media ON media.id = events.media_id
 LEFT JOIN units ON units.id = events.unit_id
 WHERE events.id > sqlc.arg(after_id)
 ORDER BY events.id

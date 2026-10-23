@@ -163,6 +163,125 @@ export interface paths {
         patch: operations["updateUnit"];
         trace?: never;
     };
+    "/media/{mediaId}/units/{unitId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Why a film, season or episode is as it is
+         * @description The answer to "why is it not here?": whether the unit is looked for
+         *     at all, what the engine concluded the last time it searched for it
+         *     (the release that came closest to being taken, with every reason it
+         *     was refused), and when the next search is queued if one is. The
+         *     reasons are the ones of `Decision`: a client shows any value of
+         *     `RejectionReason`, including those a later version adds.
+         */
+        get: operations["getUnitDecision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wanted/missing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the films and episodes the library is missing
+         * @description The monitored films and episodes already out that a version holds no
+         *     file of, one line per version, with how their last automatic search
+         *     ended. To look for one now, queue a search of its media with
+         *     `searchMedia`.
+         */
+        get: operations["listMissing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wanted/cutoff-unmet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the films and episodes whose file is below the cutoff
+         * @description The monitored films and episodes whose file is of a quality below
+         *     the cutoff of the profile of its version. A page can hold fewer
+         *     items than `limit` and still have a `nextCursor`: the files that
+         *     reach their cutoff are skipped, a bounded number per call.
+         */
+        get: operations["listCutoffUnmet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What is wrong with the installation
+         * @description The problems the last check found, which the service looks for by
+         *     itself every few minutes: an indexer that fails, a download client
+         *     that cannot be reached, a root folder that is gone or whose disk is
+         *     nearly full, files of the library that are gone from disk. The
+         *     installation is `degraded` as soon as one problem is a `warning` or
+         *     an `error`. When it gets worse, and when it is well again, the
+         *     webhooks are told (`health_degraded`, `health_restored`).
+         */
+        get: operations["getSystemHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system-health/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check the installation now
+         * @description Looks at everything again instead of waiting for the next pass, and
+         *     answers with the result. It logs into each download client, so it
+         *     can take a few seconds.
+         */
+        post: operations["runHealthCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/custom-formats": {
         parameters: {
             query?: never;
@@ -1940,8 +2059,13 @@ export interface components {
             /** @description Pass it as `cursor` to get the next page; absent on the last one. */
             nextCursor?: string;
         };
-        /** @enum {string} */
-        WebhookEventKind: "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed";
+        /**
+         * @description The kinds of event a webhook can be given. `health_degraded` and
+         *     `health_restored` are about no media: a problem appeared (`message`
+         *     names the problems), and the installation is healthy again.
+         * @enum {string}
+         */
+        WebhookEventKind: "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed" | "health_degraded" | "health_restored";
         Webhook: {
             /** Format: int64 */
             id: number;
@@ -2018,8 +2142,8 @@ export interface components {
         };
         /**
          * @description The body of a delivery. It changes additively. `media` and `unit` are
-         *     absent from a `test`; `unit` is absent from an event about the whole
-         *     media. `requests` are the requests for the media as they stand after
+         *     absent from a `test` and from the health events; `unit` is absent
+         *     from an event about the whole media. `requests` are the requests for the media as they stand after
          *     the event, so a receiver need not ask for them.
          */
         WebhookPayload: {
@@ -2029,7 +2153,7 @@ export interface components {
              */
             id: number;
             /** @enum {string} */
-            event: "test" | "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed";
+            event: "test" | "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed" | "health_degraded" | "health_restored";
             /** Format: date-time */
             at: string;
             media?: {
@@ -2495,6 +2619,140 @@ export interface components {
             /** @description Pass as `cursor` to get the next page; absent on the last page. */
             nextCursor?: string;
         };
+        /**
+         * @description How the last automatic search of a unit ended. `accepted`: the
+         *     engine accepted a release and took it. `rejected`: releases were
+         *     found and the engine refused them all. `nothing_found`: no indexer
+         *     offered a release.
+         * @enum {string}
+         */
+        SearchOutcome: "accepted" | "rejected" | "nothing_found";
+        /** @description What the engine concluded the last time it searched for a unit. */
+        SearchConclusion: {
+            /** Format: date-time */
+            searchedAt: string;
+            outcome: components["schemas"]["SearchOutcome"];
+            /** @description How many releases were weighed. */
+            releases: number;
+            /**
+             * @description The release that came closest to being taken: the one taken for
+             *     `accepted`, the one with the fewest reasons against it for
+             *     `rejected`. Absent when nothing was found.
+             */
+            candidate?: {
+                releaseName: string;
+                indexer?: string;
+                decision: components["schemas"]["Decision"];
+            };
+        };
+        UnitWhy: {
+            /** Format: int64 */
+            mediaId: number;
+            /** Format: int64 */
+            unitId: number;
+            /** @description Whether the unit and its media are both monitored; a unit that is not is never looked for. */
+            monitored: boolean;
+            status: components["schemas"]["UnitStatus"];
+            /** @description Absent when no automatic search looked for the unit yet. */
+            decision?: components["schemas"]["SearchConclusion"];
+            /** @description The decision is the one of the whole season the episode was looked for with. */
+            decisionFromSeason: boolean;
+            /**
+             * Format: date-time
+             * @description When the search that is queued for the media runs; absent when none is.
+             */
+            nextAttempt?: string;
+        };
+        WantedUnit: {
+            /** Format: int64 */
+            mediaId: number;
+            mediaTitle: string;
+            mediaKind: components["schemas"]["MediaKind"];
+            /** Format: int64 */
+            unitId: number;
+            unitKind: components["schemas"]["UnitKind"];
+            seasonNumber?: number;
+            episodeNumber?: number;
+            /** @description The title of the episode; absent for a film. */
+            title?: string;
+            /** Format: date */
+            releaseDate?: string;
+            /** Format: int64 */
+            versionId: number;
+            versionName: string;
+            /**
+             * Format: int64
+             * @description The profile that applies to the version; absent when none does.
+             */
+            qualityProfileId?: number;
+            /** @description The id of the quality of the file held; in the list of units below their cutoff only. */
+            heldQuality?: string;
+            /** @description The id of the quality the profile wants; in the list of units below their cutoff only. */
+            cutoff?: string;
+            /** @description Whether the profile lets the file be replaced; in the list of units below their cutoff only. */
+            upgradesAllowed?: boolean;
+            /**
+             * Format: date-time
+             * @description When the unit was last looked for automatically; absent when it never was.
+             */
+            lastSearchAt?: string;
+            lastOutcome?: components["schemas"]["SearchOutcome"];
+        };
+        WantedPage: {
+            items: components["schemas"]["WantedUnit"][];
+            /** @description Pass it as `cursor` to get the next page; absent on the last one. */
+            nextCursor?: string;
+        };
+        /**
+         * @description `degraded` as soon as one problem is a `warning` or an `error`; a
+         *     problem that is only `info` does not degrade.
+         * @enum {string}
+         */
+        SystemHealthStatus: "healthy" | "degraded";
+        /** @enum {string} */
+        HealthSeverity: "error" | "warning" | "info";
+        /**
+         * @description What is wrong. `indexer_failing`: an enabled indexer did not answer
+         *     its last search as its protocol says. `no_indexer_enabled`: none is enabled.
+         *     `download_client_unreachable`: an enabled download client refused
+         *     the login or did not answer. `no_download_client_enabled`: none is enabled.
+         *     `root_folder_unreachable`: a root folder is not a folder sorraa can
+         *     reach. `root_folder_low_space`: its disk has less than a twentieth
+         *     of its size free, but never under 5 GiB nor over 50 GiB.
+         *     `files_missing`: files the library holds are gone from disk.
+         *     `files_orphaned` (`info`): video files under a root folder belong to
+         *     no media. A client shows any value, including those a later version
+         *     adds.
+         * @enum {string}
+         */
+        HealthCode: "indexer_failing" | "no_indexer_enabled" | "download_client_unreachable" | "no_download_client_enabled" | "root_folder_unreachable" | "root_folder_low_space" | "files_missing" | "files_orphaned";
+        HealthIssue: {
+            code: components["schemas"]["HealthCode"];
+            severity: components["schemas"]["HealthSeverity"];
+            /** @description What the problem is about, `indexer`, `download_client` or `root_folder`; absent when it is about none in particular. */
+            subjectKind?: string;
+            /** Format: int64 */
+            subjectId?: number;
+            /** @description The name of the indexer or the download client, the path of the root folder. */
+            subjectName?: string;
+            /** @description What is wrong, for a person. */
+            detail?: string;
+            /**
+             * Format: date-time
+             * @description When the problem was first seen.
+             */
+            since: string;
+        };
+        SystemHealth: {
+            status: components["schemas"]["SystemHealthStatus"];
+            /**
+             * Format: date-time
+             * @description When the last check ended; absent while none ran since the service started.
+             */
+            checkedAt?: string;
+            /** @description The problems, the most severe first. */
+            issues: components["schemas"]["HealthIssue"][];
+        };
         Problem: {
             /** @description A URI reference identifying the problem type. */
             type: string;
@@ -2530,6 +2788,20 @@ export interface components {
         /** @description Send the files to the trash of their root folder. False when absent. */
         DeleteFiles: boolean;
         MediaId: number;
+        UnitId: number;
+        /** @description Only films or only series. */
+        WantedKind: components["schemas"]["MediaKind"];
+        /** @description Only this media. */
+        WantedMediaId: number;
+        /** @description Only the versions that follow this quality profile, their own or the default of their kind. */
+        WantedProfileId: number;
+        /** @description Only the units released on this day or after. */
+        WantedFrom: string;
+        /** @description Only the units released on this day or before. */
+        WantedTo: string;
+        /** @description The `nextCursor` of the previous page. */
+        WantedCursor: string;
+        WantedLimit: number;
     };
     requestBodies: never;
     headers: never;
@@ -2797,6 +3069,145 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getUnitDecision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+                unitId: components["parameters"]["UnitId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What is known of the unit. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitWhy"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listMissing: {
+        parameters: {
+            query?: {
+                /** @description Only films or only series. */
+                kind?: components["parameters"]["WantedKind"];
+                /** @description Only this media. */
+                mediaId?: components["parameters"]["WantedMediaId"];
+                /** @description Only the versions that follow this quality profile, their own or the default of their kind. */
+                qualityProfileId?: components["parameters"]["WantedProfileId"];
+                /** @description Only the units released on this day or after. */
+                from?: components["parameters"]["WantedFrom"];
+                /** @description Only the units released on this day or before. */
+                to?: components["parameters"]["WantedTo"];
+                /** @description The `nextCursor` of the previous page. */
+                cursor?: components["parameters"]["WantedCursor"];
+                limit?: components["parameters"]["WantedLimit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the missing units. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WantedPage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listCutoffUnmet: {
+        parameters: {
+            query?: {
+                /** @description Only films or only series. */
+                kind?: components["parameters"]["WantedKind"];
+                /** @description Only this media. */
+                mediaId?: components["parameters"]["WantedMediaId"];
+                /** @description Only the versions that follow this quality profile, their own or the default of their kind. */
+                qualityProfileId?: components["parameters"]["WantedProfileId"];
+                /** @description Only the units released on this day or after. */
+                from?: components["parameters"]["WantedFrom"];
+                /** @description Only the units released on this day or before. */
+                to?: components["parameters"]["WantedTo"];
+                /** @description The `nextCursor` of the previous page. */
+                cursor?: components["parameters"]["WantedCursor"];
+                limit?: components["parameters"]["WantedLimit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the units below their cutoff. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WantedPage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSystemHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the installation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemHealth"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    runHealthCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the installation after the check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemHealth"];
+                };
+            };
             default: components["responses"]["Problem"];
         };
     };

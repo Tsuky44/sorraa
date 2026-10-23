@@ -9,6 +9,7 @@ import { LibraryPage } from './pages/LibraryPage'
 import { MediaPage } from './pages/MediaPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { NotFoundPage, SystemPage } from './pages/SystemPage'
+import { WantedPage } from './pages/WantedPage'
 
 export function App() {
   return (
@@ -19,6 +20,7 @@ export function App() {
           <Route path="add" element={<AddPage />} />
           <Route path="media/:mediaId" element={<MediaPage />} />
           <Route path="calendar" element={<CalendarPage />} />
+          <Route path="wanted" element={<WantedPage />} />
           <Route path="activity" element={<ActivityPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="root-folders/:rootFolderId/import" element={<ExistingFoldersPage />} />

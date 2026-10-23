@@ -1,6 +1,8 @@
 import type { Messages } from './index'
+import { visibilityFr } from './visibility'
 
 export const fr: Messages = {
+  ...visibilityFr,
   'app.title': 'sorraa',
   'nav.label': 'Menu principal',
   'nav.menu': 'Menu',
