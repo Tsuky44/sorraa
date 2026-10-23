@@ -18,6 +18,7 @@ import (
 	"github.com/Tsuky44/sorraa/internal/app"
 	"github.com/Tsuky44/sorraa/internal/connector/downloader/qbittorrent"
 	"github.com/Tsuky44/sorraa/internal/connector/indexer/newznab"
+	"github.com/Tsuky44/sorraa/internal/connector/notify/webhook"
 	"github.com/Tsuky44/sorraa/internal/core"
 	"github.com/Tsuky44/sorraa/internal/fileops"
 	"github.com/Tsuky44/sorraa/internal/secret"
@@ -126,6 +127,7 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 	releases := app.NewReleases(db, db, library, indexers, db, db, clock)
 	downloadClients := app.NewDownloadClients(db, qbittorrent.New(nil), testSecrets(t))
 	grabs := app.NewGrabs(releases, newznab.New(nil), downloadClients, db, db, library, clock, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	requests := app.NewRequests(db, library, grabs, clock, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	services := api.Services{
 		Library:     library,
 		Refresher:   app.NewRefresher(source, db, db, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
@@ -146,7 +148,8 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 		PathMappings: app.NewPathMappings(db),
 		History:      app.NewHistory(db),
 		Calendar:     app.NewCalendar(db, clock),
-		Requests:     app.NewRequests(db, library, grabs, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
+		Requests:     requests,
+		Webhooks:     app.NewWebhooks(db, webhook.New(nil), requests, testSecrets(t), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 	}
 
 	srv := httptest.NewServer(api.NewHandler(services, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))

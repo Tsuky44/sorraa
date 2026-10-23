@@ -95,6 +95,16 @@ var (
 	ErrMediaExists = errors.New("media already in library")
 	// ErrRequestNotFound reports a request that does not exist.
 	ErrRequestNotFound = errors.New("request not found")
+	// ErrWebhookNotFound reports a webhook that does not exist.
+	ErrWebhookNotFound = errors.New("webhook not found")
+	// ErrWebhookExists reports a name another webhook has.
+	ErrWebhookExists = errors.New("webhook name already used")
+	// ErrWebhookDelivery reports a delivery the receiver did not accept or
+	// that did not reach it.
+	ErrWebhookDelivery = errors.New("webhook delivery failed")
+	// ErrWebhookSecretUnreadable reports a secret that can no longer be
+	// opened: the secret key changed, and the secret has to be entered again.
+	ErrWebhookSecretUnreadable = errors.New("webhook secret cannot be read: enter it again")
 	// ErrTitleNotFound reports a title the metadata source does not know.
 	ErrTitleNotFound = errors.New("title not found in metadata source")
 	// ErrPosterNotFound reports a poster the metadata source does not have.

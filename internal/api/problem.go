@@ -59,6 +59,8 @@ var problems = []struct {
 	{core.ErrTitleNotFound, http.StatusNotFound, apigen.TitleNotFound, "Title not found in the metadata source"},
 	{core.ErrMediaExists, http.StatusConflict, apigen.MediaExists, "Media already in the library"},
 	{core.ErrRequestNotFound, http.StatusNotFound, apigen.RequestNotFound, "Request not found"},
+	{core.ErrWebhookNotFound, http.StatusNotFound, apigen.WebhookNotFound, "Webhook not found"},
+	{core.ErrWebhookExists, http.StatusConflict, apigen.WebhookExists, "Webhook name already used"},
 	{core.ErrMetadataUnavailable, http.StatusServiceUnavailable, apigen.MetadataUnavailable, "Metadata source unavailable"},
 }
 

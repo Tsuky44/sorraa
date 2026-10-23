@@ -70,6 +70,7 @@ type Services struct {
 	History         History
 	Calendar        Calendar
 	Requests        Requests
+	Webhooks        Webhooks
 }
 
 type server struct {

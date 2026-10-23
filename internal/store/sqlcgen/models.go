@@ -231,3 +231,14 @@ type Version struct {
 	RootFolderID     sql.NullInt64
 	QualityProfileID sql.NullInt64
 }
+
+type Webhook struct {
+	ID        int64
+	Name      string
+	Url       string
+	Secret    string
+	Events    string
+	Enabled   int64
+	Cursor    int64
+	LastError string
+}

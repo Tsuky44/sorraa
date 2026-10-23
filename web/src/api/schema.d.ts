@@ -944,6 +944,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the webhooks
+         * @description A webhook is an address sorraa calls, with a signed delivery, for
+         *     each event of the history it subscribed to (`grabbed`, `imported`,
+         *     `upgraded`, `download_failed`, `import_failed`, `searched`; all when
+         *     none is chosen). Deliveries follow the history in order and none is
+         *     skipped: an unreachable receiver is tried again from the same event.
+         *     A new webhook is told what happens from its creation on, not what
+         *     happened. Its secret is never returned: `hasSecret` is always true.
+         *
+         *     A delivery is a `POST` of a JSON document with the headers
+         *     `X-Sorraa-Event`, `X-Sorraa-Delivery` (the event number),
+         *     `X-Sorraa-Timestamp` (Unix time) and `X-Sorraa-Signature`: `sha256=`
+         *     and the hexadecimal HMAC-SHA256 of the timestamp, a dot and the
+         *     body, under the secret. A receiver recomputes it and refuses
+         *     deliveries whose timestamp is too old. See `WebhookPayload`.
+         */
+        get: operations["listWebhooks"];
+        put?: never;
+        /** Declare a webhook */
+        post: operations["addWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/{webhookId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                webhookId: components["parameters"]["WebhookId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the settings of a webhook
+         * @description The secret stays as it is when `secret` is absent. The webhook keeps its place in the history.
+         */
+        put: operations["replaceWebhook"];
+        post?: never;
+        /** Forget a webhook */
+        delete: operations["removeWebhook"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/{webhookId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                webhookId: components["parameters"]["WebhookId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a webhook a test delivery
+         * @description Proves the address and the secret of a webhook with an event named
+         *     `test`. A receiver that refuses it is an outcome, answered with 200:
+         *     `detail` says why.
+         */
+        post: operations["testWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/posters/{file}": {
         parameters: {
             query?: never;
@@ -1560,6 +1641,82 @@ export interface components {
             nextCursor?: string;
         };
         /** @enum {string} */
+        WebhookEventKind: "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed";
+        Webhook: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            url: string;
+            hasSecret: boolean;
+            /** @description The events delivered; empty means all of them. */
+            events: components["schemas"]["WebhookEventKind"][];
+            enabled: boolean;
+            /** @description Why the last delivery failed; absent when it did not. */
+            lastError?: string;
+        };
+        WebhookDraft: {
+            name: string;
+            /** @description The http or https address that receives the deliveries, without credentials. */
+            url: string;
+            /** @description Signs the deliveries. Stored encrypted. Required to declare a webhook; absent keeps the one there is. */
+            secret?: string;
+            /** @description The events to deliver. All of them when absent or empty. */
+            events?: components["schemas"]["WebhookEventKind"][];
+            /** @description True when absent. */
+            enabled?: boolean;
+        };
+        WebhookList: {
+            items: components["schemas"]["Webhook"][];
+        };
+        WebhookTest: {
+            ok: boolean;
+            /** @description Why the delivery failed; absent when it did not. */
+            detail?: string;
+        };
+        /**
+         * @description The body of a delivery. It changes additively. `media` and `unit` are
+         *     absent from a `test`; `unit` is absent from an event about the whole
+         *     media. `requests` are the requests for the media as they stand after
+         *     the event, so a receiver need not ask for them.
+         */
+        WebhookPayload: {
+            /**
+             * Format: int64
+             * @description The event in the history; 0 for a test.
+             */
+            id: number;
+            /** @enum {string} */
+            event: "test" | "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed";
+            /** Format: date-time */
+            at: string;
+            media?: {
+                /** Format: int64 */
+                id: number;
+                kind: components["schemas"]["MediaKind"];
+                /** Format: int64 */
+                tmdbId: number;
+                title: string;
+            };
+            unit?: {
+                /** Format: int64 */
+                id: number;
+                /** @enum {string} */
+                kind: "movie" | "season" | "episode";
+                season?: number;
+                episode?: number;
+            };
+            quality?: string;
+            release?: string;
+            message?: string;
+            requests?: {
+                /** Format: int64 */
+                id: number;
+                requester?: string;
+                state: components["schemas"]["RequestState"];
+                seasons?: components["schemas"]["RequestSeason"][];
+            }[];
+        };
+        /** @enum {string} */
         IndexerProtocol: "newznab" | "torznab";
         /**
          * @description Why an indexer could not be asked or did not answer: `unreachable`
@@ -2008,7 +2165,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "version_not_found" | "media_exists" | "request_not_found" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
         };
     };
     responses: {
@@ -2024,6 +2181,7 @@ export interface components {
     };
     parameters: {
         DownloadClientId: number;
+        WebhookId: number;
         IndexerId: number;
         MediaId: number;
     };
@@ -3569,6 +3727,132 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listWebhooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The webhooks, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    addWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookDraft"];
+            };
+        };
+        responses: {
+            /** @description The webhook was declared. */
+            201: {
+                headers: {
+                    /** @description The URL of the new webhook. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    replaceWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                webhookId: components["parameters"]["WebhookId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookDraft"];
+            };
+        };
+        responses: {
+            /** @description The webhook after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                webhookId: components["parameters"]["WebhookId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The webhook was forgotten. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    testWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                webhookId: components["parameters"]["WebhookId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The outcome of the test. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookTest"];
+                };
             };
             404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];

@@ -473,6 +473,8 @@ export const en = {
   'reject.blocklisted': 'This release already failed for this title: it is on its blocklist.',
   'problem.grab_not_found': 'This grab no longer exists.',
   'problem.request_not_found': 'This request no longer exists.',
+  'problem.webhook_not_found': 'This webhook no longer exists.',
+  'problem.webhook_exists': 'Another webhook already has this name.',
   'problem.grab_not_active': 'This download already came to its end.',
   'problem.blocked_release_not_found': 'This release is no longer on the blocklist.',
   'activity.queue': 'Download queue',

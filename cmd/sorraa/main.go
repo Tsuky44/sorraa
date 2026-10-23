@@ -20,6 +20,7 @@ import (
 	"github.com/Tsuky44/sorraa/internal/connector/downloader/qbittorrent"
 	"github.com/Tsuky44/sorraa/internal/connector/indexer/newznab"
 	"github.com/Tsuky44/sorraa/internal/connector/metadata/tmdb"
+	"github.com/Tsuky44/sorraa/internal/connector/notify/webhook"
 	"github.com/Tsuky44/sorraa/internal/fileops"
 	"github.com/Tsuky44/sorraa/internal/jobs"
 	"github.com/Tsuky44/sorraa/internal/secret"
@@ -139,6 +140,9 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	}
 	importer := app.NewImporter(db, db, library, db, db, files, time.Now, logger)
 	runner.Handle(app.JobImportGrab, importer.ImportJob)
+	requests := app.NewRequests(db, library, grabs, time.Now, logger)
+	webhooks := app.NewWebhooks(db, webhook.New(nil), requests, secrets, time.Now, logger)
+	runner.Every(app.JobDeliverWebhooks, app.WebhookInterval, webhooks.DeliverJob)
 	services := api.Services{
 		Library:     library,
 		Refresher:   refresher,
@@ -157,7 +161,8 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		PathMappings:    app.NewPathMappings(db),
 		History:         app.NewHistory(db),
 		Calendar:        app.NewCalendar(db, time.Now),
-		Requests:        app.NewRequests(db, library, grabs, time.Now, logger),
+		Requests:        requests,
+		Webhooks:        webhooks,
 	}
 
 	mux := http.NewServeMux()
