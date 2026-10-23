@@ -475,6 +475,7 @@ export const fr: Messages = {
   'activity.blocklist.date': 'Bloquée le',
   'reject.blocklisted': 'Cette release a déjà échoué pour ce titre : elle est sur sa liste noire.',
   'problem.grab_not_found': 'Cette prise n’existe plus.',
+  'problem.request_not_found': 'Cette demande n’existe plus.',
   'problem.grab_not_active': 'Ce téléchargement est déjà arrivé à son terme.',
   'problem.blocked_release_not_found': 'Cette release n’est plus sur la liste noire.',
   'activity.queue': 'File de téléchargement',

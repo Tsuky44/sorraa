@@ -93,6 +93,8 @@ var (
 	ErrFolderNotFound = errors.New("folder not found on disk")
 	// ErrMediaExists reports a title that is already in the library.
 	ErrMediaExists = errors.New("media already in library")
+	// ErrRequestNotFound reports a request that does not exist.
+	ErrRequestNotFound = errors.New("request not found")
 	// ErrTitleNotFound reports a title the metadata source does not know.
 	ErrTitleNotFound = errors.New("title not found in metadata source")
 	// ErrPosterNotFound reports a poster the metadata source does not have.

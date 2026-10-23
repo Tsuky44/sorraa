@@ -184,6 +184,19 @@ type QualityProfileQuality struct {
 	Quality   string
 }
 
+type Request struct {
+	ID            int64
+	MediaID       int64
+	RequesterName string
+	RequesterRef  string
+	CreatedAt     int64
+}
+
+type RequestSeason struct {
+	RequestID    int64
+	SeasonNumber int64
+}
+
 type RootFolder struct {
 	ID   int64
 	Path string

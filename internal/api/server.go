@@ -69,6 +69,7 @@ type Services struct {
 	PathMappings    PathMappings
 	History         History
 	Calendar        Calendar
+	Requests        Requests
 }
 
 type server struct {

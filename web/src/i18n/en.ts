@@ -472,6 +472,7 @@ export const en = {
   'activity.blocklist.date': 'Blocked on',
   'reject.blocklisted': 'This release already failed for this title: it is on its blocklist.',
   'problem.grab_not_found': 'This grab no longer exists.',
+  'problem.request_not_found': 'This request no longer exists.',
   'problem.grab_not_active': 'This download already came to its end.',
   'problem.blocked_release_not_found': 'This release is no longer on the blocklist.',
   'activity.queue': 'Download queue',

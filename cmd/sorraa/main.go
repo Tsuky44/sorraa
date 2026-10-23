@@ -157,6 +157,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		PathMappings:    app.NewPathMappings(db),
 		History:         app.NewHistory(db),
 		Calendar:        app.NewCalendar(db, time.Now),
+		Requests:        app.NewRequests(db, library, grabs, time.Now, logger),
 	}
 
 	mux := http.NewServeMux()

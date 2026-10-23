@@ -20,6 +20,7 @@ tags:
   - name: titles
   - name: settings
   - name: releases
+  - name: requests
 paths:
   /health:
     get:
@@ -1460,6 +1461,136 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /requests:
+    get:
+      operationId: listRequests
+      summary: List what people asked for
+      description: |
+        Each request says how far it is served, read from the library at the
+        time of the call.
+      tags: [requests]
+      parameters:
+        - name: kind
+          in: query
+          description: Only the requests of this kind of media.
+          schema:
+            $ref: "#/components/schemas/MediaKind"
+        - name: tmdbId
+          in: query
+          description: Only the requests for this title (with `kind`, since films and series are numbered apart).
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: requester
+          in: query
+          description: Only the requests whose requester reference is this one.
+          schema:
+            type: string
+            maxLength: 200
+        - name: cursor
+          in: query
+          description: The `nextCursor` of the previous page.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: A page of requests, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RequestPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createRequest
+      summary: Ask for a film, or for seasons of a series
+      description: |
+        Does what the request needs of the library: adds the title when it
+        is not there, monitors the seasons asked for (a series added by the
+        request is monitored for those only; seasons already followed stay
+        as they are) and queues a search. Asking again for what the same
+        requester already asked is not an error: the existing request comes
+        back with a 200.
+      tags: [requests]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestDraft"
+      responses:
+        "200":
+          description: The requester had already asked for this.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Request"
+        "201":
+          description: The request was recorded.
+          headers:
+            Location:
+              description: The URL of the new request.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Request"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /requests/{requestId}:
+    parameters:
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    get:
+      operationId: getRequest
+      summary: Get one request and how far it is served
+      tags: [requests]
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Request"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: cancelRequest
+      summary: Withdraw a request
+      description: |
+        Forgets the request. The media stays in the library and keeps being
+        monitored as it is.
+      tags: [requests]
+      responses:
+        "204":
+          description: The request is withdrawn.
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /posters/{file}:
     get:
       operationId: getPoster
@@ -2402,6 +2533,101 @@ components:
         nextCursor:
           type: string
           description: Pass it as `cursor` to get the next page; absent on the last one.
+    RequestState:
+      type: string
+      description: |
+        How far a request is served: `pending` (nothing held, no download
+        under way), `processing` (a download is under way or waits to be
+        imported), `partial` (part of it is held and the rest is not being
+        downloaded), `available` (everything released of it is held).
+      enum: [pending, processing, partial, available]
+    Requester:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: How the requester is shown.
+        ref:
+          type: string
+          maxLength: 200
+          description: |
+            What the calling application knows the requester by, kept as
+            given. Requests of the same requester are recognised by it, or
+            by the name when it is absent.
+    RequestDraft:
+      type: object
+      required: [kind, tmdbId, requester]
+      properties:
+        kind:
+          $ref: "#/components/schemas/MediaKind"
+        tmdbId:
+          type: integer
+          format: int64
+          minimum: 1
+        seasons:
+          type: array
+          maxItems: 200
+          description: |
+            The seasons of a series to ask for. All of them, specials left
+            out, when absent. A film takes none.
+          items:
+            type: integer
+            minimum: 0
+        requester:
+          $ref: "#/components/schemas/Requester"
+    RequestSeason:
+      type: object
+      required: [number, state]
+      properties:
+        number:
+          type: integer
+          minimum: 0
+        state:
+          $ref: "#/components/schemas/RequestState"
+    Request:
+      type: object
+      required: [id, mediaId, kind, tmdbId, requester, createdAt, state]
+      properties:
+        id:
+          type: integer
+          format: int64
+        mediaId:
+          type: integer
+          format: int64
+          description: The media of the library the request is served by.
+        kind:
+          $ref: "#/components/schemas/MediaKind"
+        tmdbId:
+          type: integer
+          format: int64
+        requester:
+          $ref: "#/components/schemas/Requester"
+        createdAt:
+          type: string
+          format: date-time
+        state:
+          $ref: "#/components/schemas/RequestState"
+        seasons:
+          type: array
+          maxItems: 200
+          description: The state of each season asked for; absent for a film.
+          items:
+            $ref: "#/components/schemas/RequestSeason"
+    RequestPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/Request"
+        nextCursor:
+          type: string
+          description: Pass it as `cursor` to get the next page; absent on the last one.
     IndexerProtocol:
       type: string
       enum: [newznab, torznab]
@@ -3208,6 +3434,7 @@ components:
             - path_mapping_exists
             - version_not_found
             - media_exists
+            - request_not_found
             - title_not_found
             - poster_not_found
             - metadata_unavailable

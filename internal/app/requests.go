@@ -1,0 +1,367 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/Tsuky44/sorraa/internal/core"
+)
+
+// Limits on what a request carries.
+const (
+	maxRequesterNameLength = 100
+	maxRequesterRefLength  = 200
+)
+
+// RequestStore is the port to the persisted requests, and to what a request
+// changes in the library.
+type RequestStore interface {
+	MonitoringStore
+	CreateRequest(ctx context.Context, request core.Request) (core.Request, error)
+	// Request returns core.ErrRequestNotFound for an unknown request.
+	Request(ctx context.Context, id int64) (core.Request, error)
+	// ListRequests returns up to limit requests whose id is above afterID,
+	// by id; a zero filter field keeps every request.
+	ListRequests(ctx context.Context, filter core.RequestFilter, afterID int64, limit int) ([]core.Request, error)
+	DeleteRequest(ctx context.Context, id int64) error
+	// MediaIDByTMDB returns 0 for a title the library does not have.
+	MediaIDByTMDB(ctx context.Context, kind core.MediaKind, tmdbID int64) (int64, error)
+	// Grabs is the port of GrabStore that tells what is being downloaded.
+	Grabs(ctx context.Context, mediaID, beforeID int64, activeOnly bool, limit int) ([]core.Grab, error)
+}
+
+// RequestLibrary is the port to the library a request is served from.
+type RequestLibrary interface {
+	AddMedia(ctx context.Context, kind core.MediaKind, tmdbID, rootFolderID int64) (core.Media, error)
+	Media(ctx context.Context, id int64) (core.Media, error)
+}
+
+// SearchQueue is the port to the automatic search of a media.
+type SearchQueue interface {
+	QueueSearch(ctx context.Context, mediaID int64) error
+}
+
+// NewRequest is what someone asks for.
+type NewRequest struct {
+	Kind   core.MediaKind
+	TMDBID int64
+	// Seasons are the seasons of a series asked for; none means all of
+	// them, specials left out. A film takes none.
+	Seasons []int
+	// RequesterName is how the requester is shown; RequesterRef is what
+	// the calling application knows them by, and may be empty.
+	RequesterName string
+	RequesterRef  string
+}
+
+// RequestView is a request with how far it is served at the time of the
+// call.
+type RequestView struct {
+	core.Request
+	Progress core.Progress
+}
+
+// RequestPage is one page of requests.
+type RequestPage struct {
+	Items []RequestView
+	// NextAfterID is the cursor of the following page, or 0 on the last one.
+	NextAfterID int64
+}
+
+// Requests is the use cases around what people ask for (EA-06, ADR 0017).
+type Requests struct {
+	store   RequestStore
+	library RequestLibrary
+	search  SearchQueue
+	now     func() time.Time
+	logger  *slog.Logger
+}
+
+// NewRequests wires the request use cases to their ports.
+func NewRequests(store RequestStore, library RequestLibrary, search SearchQueue, now func() time.Time, logger *slog.Logger) *Requests {
+	return &Requests{store: store, library: library, search: search, now: now, logger: logger}
+}
+
+// Create records a request, after doing what it asks of the library: the
+// title is added when the library lacks it, the seasons asked for are
+// monitored, and a search is queued. Asking again for what the same
+// requester already asked is not an error: it returns the existing request
+// and false.
+func (r *Requests) Create(ctx context.Context, in NewRequest) (RequestView, bool, error) {
+	in, err := cleanRequest(in)
+	if err != nil {
+		return RequestView{}, false, err
+	}
+
+	media, added, err := r.mediaFor(ctx, in)
+	if err != nil {
+		return RequestView{}, false, err
+	}
+	seasons, err := seasonsAsked(media, in.Seasons)
+	if err != nil {
+		return RequestView{}, false, fmt.Errorf("request %s %d: %w", in.Kind, in.TMDBID, err)
+	}
+
+	existing, err := r.store.ListRequests(ctx, core.RequestFilter{Kind: in.Kind, TMDBID: in.TMDBID}, 0, MaxPageSize)
+	if err != nil {
+		return RequestView{}, false, fmt.Errorf("request %s %d: %w", in.Kind, in.TMDBID, err)
+	}
+	for _, request := range existing {
+		if sameRequester(request, in) && coversSeasons(request.Seasons, seasons) {
+			view, err := r.view(ctx, request)
+
+			return view, false, err
+		}
+	}
+
+	if err := r.monitor(ctx, media, seasons, added); err != nil {
+		return RequestView{}, false, fmt.Errorf("request %s %d: %w", in.Kind, in.TMDBID, err)
+	}
+	request, err := r.store.CreateRequest(ctx, core.Request{
+		MediaID: media.ID, Kind: in.Kind, TMDBID: in.TMDBID, Seasons: seasons,
+		RequesterName: in.RequesterName, RequesterRef: in.RequesterRef, CreatedAt: r.now().UTC(),
+	})
+	if err != nil {
+		return RequestView{}, false, fmt.Errorf("request %s %d: %w", in.Kind, in.TMDBID, err)
+	}
+	// The request stands whatever becomes of the search.
+	if err := r.search.QueueSearch(ctx, media.ID); err != nil {
+		r.logger.WarnContext(ctx, "search not queued", "media_id", media.ID, "error", err)
+	}
+
+	view, err := r.view(ctx, request)
+
+	return view, true, err
+}
+
+// Request returns one request. It returns core.ErrRequestNotFound for an
+// unknown one.
+func (r *Requests) Request(ctx context.Context, id int64) (RequestView, error) {
+	request, err := r.store.Request(ctx, id)
+	if err != nil {
+		return RequestView{}, fmt.Errorf("request %d: %w", id, err)
+	}
+
+	return r.view(ctx, request)
+}
+
+// List returns the page of requests that follows afterID. A limit of 0
+// means the default page size.
+func (r *Requests) List(ctx context.Context, filter core.RequestFilter, afterID int64, limit int) (RequestPage, error) {
+	if filter.Kind != "" && !filter.Kind.Valid() {
+		return RequestPage{}, fmt.Errorf("%w: unknown kind %q", core.ErrInvalid, filter.Kind)
+	}
+	switch {
+	case limit == 0:
+		limit = DefaultPageSize
+	case limit < 0 || limit > MaxPageSize:
+		return RequestPage{}, fmt.Errorf("%w: limit must be between 1 and %d, got %d", core.ErrInvalid, MaxPageSize, limit)
+	}
+	if afterID < 0 || filter.TMDBID < 0 {
+		return RequestPage{}, fmt.Errorf("%w: cursor or TMDb id", core.ErrInvalid)
+	}
+
+	// One more than asked tells whether another page follows.
+	requests, err := r.store.ListRequests(ctx, filter, afterID, limit+1)
+	if err != nil {
+		return RequestPage{}, fmt.Errorf("list requests: %w", err)
+	}
+	var page RequestPage
+	if len(requests) > limit {
+		requests = requests[:limit]
+		page.NextAfterID = requests[limit-1].ID
+	}
+	for _, request := range requests {
+		view, err := r.view(ctx, request)
+		if err != nil {
+			return RequestPage{}, err
+		}
+		page.Items = append(page.Items, view)
+	}
+
+	return page, nil
+}
+
+// Cancel withdraws a request. The media stays in the library, monitored as
+// it is. It returns core.ErrRequestNotFound for an unknown request.
+func (r *Requests) Cancel(ctx context.Context, id int64) error {
+	if err := r.store.DeleteRequest(ctx, id); err != nil {
+		return fmt.Errorf("cancel request %d: %w", id, err)
+	}
+
+	return nil
+}
+
+// mediaFor returns the media a request is about, adding it to the library
+// when it is not there, and whether it was added.
+func (r *Requests) mediaFor(ctx context.Context, in NewRequest) (core.Media, bool, error) {
+	id, err := r.store.MediaIDByTMDB(ctx, in.Kind, in.TMDBID)
+	if err != nil {
+		return core.Media{}, false, fmt.Errorf("request %s %d: %w", in.Kind, in.TMDBID, err)
+	}
+	if id != 0 {
+		media, err := r.library.Media(ctx, id)
+
+		return media, false, err
+	}
+
+	media, err := r.library.AddMedia(ctx, in.Kind, in.TMDBID, 0)
+	if errors.Is(err, core.ErrMediaExists) {
+		// Added by someone else since the lookup.
+		if id, lookupErr := r.store.MediaIDByTMDB(ctx, in.Kind, in.TMDBID); lookupErr == nil && id != 0 {
+			media, err = r.library.Media(ctx, id)
+
+			return media, false, err
+		}
+	}
+
+	return media, true, err
+}
+
+// monitor makes the library watch what the request asks for. Seasons the
+// request did not ask for are left as they are, except in a series that was
+// just added for it: only the seasons asked for are wanted there.
+func (r *Requests) monitor(ctx context.Context, media core.Media, seasons []int, added bool) error {
+	if !media.Monitored {
+		if err := r.store.SetMediaMonitored(ctx, media.ID, true); err != nil {
+			return err
+		}
+	}
+
+	var wanted, unwanted []int64
+	for _, unit := range media.Units {
+		switch {
+		case unit.Kind == core.UnitKindMovie:
+			wanted = append(wanted, unit.ID)
+		case unit.Kind == core.UnitKindSeason && (added || slices.Contains(seasons, unit.SeasonNumber)):
+			ids, err := media.MonitoringScope(unit.ID)
+			if err != nil {
+				return err
+			}
+			if slices.Contains(seasons, unit.SeasonNumber) {
+				wanted = append(wanted, ids...)
+			} else {
+				unwanted = append(unwanted, ids...)
+			}
+		}
+	}
+	if len(unwanted) > 0 {
+		if err := r.store.SetUnitsMonitored(ctx, media.ID, unwanted, false); err != nil {
+			return err
+		}
+	}
+	if len(wanted) > 0 {
+		if err := r.store.SetUnitsMonitored(ctx, media.ID, wanted, true); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// view completes a request with how far its media serves it.
+func (r *Requests) view(ctx context.Context, request core.Request) (RequestView, error) {
+	media, err := r.library.Media(ctx, request.MediaID)
+	if err != nil {
+		return RequestView{}, fmt.Errorf("request %d: %w", request.ID, err)
+	}
+	grabs, err := r.store.Grabs(ctx, request.MediaID, 0, false, maxTracked)
+	if err != nil {
+		return RequestView{}, fmt.Errorf("request %d: %w", request.ID, err)
+	}
+	var busy []int64
+	for _, grab := range grabs {
+		if grab.Status.Active() || grab.Status.Importable() {
+			busy = append(busy, grab.UnitID)
+		}
+	}
+	progress, err := core.RequestProgress(request, media, busy)
+	if err != nil {
+		return RequestView{}, fmt.Errorf("request %d: %w", request.ID, err)
+	}
+
+	return RequestView{Request: request, Progress: progress}, nil
+}
+
+func cleanRequest(in NewRequest) (NewRequest, error) {
+	in.RequesterName = strings.TrimSpace(in.RequesterName)
+	in.RequesterRef = strings.TrimSpace(in.RequesterRef)
+	switch {
+	case !in.Kind.Valid():
+		return NewRequest{}, fmt.Errorf("%w: unknown kind %q", core.ErrInvalid, in.Kind)
+	case in.TMDBID <= 0:
+		return NewRequest{}, fmt.Errorf("%w: TMDb id must be positive, got %d", core.ErrInvalid, in.TMDBID)
+	case in.RequesterName == "" || utf8.RuneCountInString(in.RequesterName) > maxRequesterNameLength:
+		return NewRequest{}, fmt.Errorf("%w: the requester name must be 1 to %d characters long", core.ErrInvalid, maxRequesterNameLength)
+	case utf8.RuneCountInString(in.RequesterRef) > maxRequesterRefLength:
+		return NewRequest{}, fmt.Errorf("%w: the requester reference is at most %d characters long", core.ErrInvalid, maxRequesterRefLength)
+	case in.Kind == core.MediaKindMovie && len(in.Seasons) > 0:
+		return NewRequest{}, fmt.Errorf("%w: a film has no seasons", core.ErrInvalid)
+	}
+	for _, season := range in.Seasons {
+		if season < 0 {
+			return NewRequest{}, fmt.Errorf("%w: season %d", core.ErrInvalid, season)
+		}
+	}
+	in.Seasons = slices.Compact(slices.Sorted(slices.Values(in.Seasons)))
+
+	return in, nil
+}
+
+// seasonsAsked returns the seasons a request is for: the ones asked, which
+// the media must have, or, when none was named, every season but the
+// specials. A film has none.
+func seasonsAsked(media core.Media, asked []int) ([]int, error) {
+	if media.Kind == core.MediaKindMovie {
+		return nil, nil
+	}
+
+	var known []int
+	for _, unit := range media.Units {
+		if unit.Kind == core.UnitKindSeason {
+			known = append(known, unit.SeasonNumber)
+		}
+	}
+	if len(asked) == 0 {
+		known = slices.DeleteFunc(known, func(number int) bool { return number == 0 })
+		if len(known) == 0 {
+			return nil, fmt.Errorf("%w: the series has no season to ask for", core.ErrInvalid)
+		}
+		slices.Sort(known)
+
+		return known, nil
+	}
+	for _, number := range asked {
+		if !slices.Contains(known, number) {
+			return nil, fmt.Errorf("%w: the series has no season %d", core.ErrInvalid, number)
+		}
+	}
+
+	return asked, nil
+}
+
+// sameRequester tells whether a request was made by the person in: by their
+// reference when they have one, by their name otherwise.
+func sameRequester(request core.Request, in NewRequest) bool {
+	if in.RequesterRef != "" {
+		return request.RequesterRef == in.RequesterRef
+	}
+
+	return request.RequesterRef == "" && request.RequesterName == in.RequesterName
+}
+
+func coversSeasons(have, want []int) bool {
+	for _, season := range want {
+		if !slices.Contains(have, season) {
+			return false
+		}
+	}
+
+	return true
+}

@@ -890,6 +890,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what people asked for
+         * @description Each request says how far it is served, read from the library at the
+         *     time of the call.
+         */
+        get: operations["listRequests"];
+        put?: never;
+        /**
+         * Ask for a film, or for seasons of a series
+         * @description Does what the request needs of the library: adds the title when it
+         *     is not there, monitors the seasons asked for (a series added by the
+         *     request is monitored for those only; seasons already followed stay
+         *     as they are) and queues a search. Asking again for what the same
+         *     requester already asked is not an error: the existing request comes
+         *     back with a 200.
+         */
+        post: operations["createRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requests/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: number;
+            };
+            cookie?: never;
+        };
+        /** Get one request and how far it is served */
+        get: operations["getRequest"];
+        put?: never;
+        post?: never;
+        /**
+         * Withdraw a request
+         * @description Forgets the request. The media stays in the library and keeps being
+         *     monitored as it is.
+         */
+        delete: operations["cancelRequest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/posters/{file}": {
         parameters: {
             query?: never;
@@ -1449,6 +1503,62 @@ export interface components {
             /** @description Pass it as `cursor` to get the next page; absent on the last one. */
             nextCursor?: string;
         };
+        /**
+         * @description How far a request is served: `pending` (nothing held, no download
+         *     under way), `processing` (a download is under way or waits to be
+         *     imported), `partial` (part of it is held and the rest is not being
+         *     downloaded), `available` (everything released of it is held).
+         * @enum {string}
+         */
+        RequestState: "pending" | "processing" | "partial" | "available";
+        Requester: {
+            /** @description How the requester is shown. */
+            name: string;
+            /**
+             * @description What the calling application knows the requester by, kept as
+             *     given. Requests of the same requester are recognised by it, or
+             *     by the name when it is absent.
+             */
+            ref?: string;
+        };
+        RequestDraft: {
+            kind: components["schemas"]["MediaKind"];
+            /** Format: int64 */
+            tmdbId: number;
+            /**
+             * @description The seasons of a series to ask for. All of them, specials left
+             *     out, when absent. A film takes none.
+             */
+            seasons?: number[];
+            requester: components["schemas"]["Requester"];
+        };
+        RequestSeason: {
+            number: number;
+            state: components["schemas"]["RequestState"];
+        };
+        Request: {
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description The media of the library the request is served by.
+             */
+            mediaId: number;
+            kind: components["schemas"]["MediaKind"];
+            /** Format: int64 */
+            tmdbId: number;
+            requester: components["schemas"]["Requester"];
+            /** Format: date-time */
+            createdAt: string;
+            state: components["schemas"]["RequestState"];
+            /** @description The state of each season asked for; absent for a film. */
+            seasons?: components["schemas"]["RequestSeason"][];
+        };
+        RequestPage: {
+            items: components["schemas"]["Request"][];
+            /** @description Pass it as `cursor` to get the next page; absent on the last one. */
+            nextCursor?: string;
+        };
         /** @enum {string} */
         IndexerProtocol: "newznab" | "torznab";
         /**
@@ -1898,7 +2008,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "version_not_found" | "media_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "version_not_found" | "media_exists" | "request_not_found" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
         };
     };
     responses: {
@@ -3344,6 +3454,123 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listRequests: {
+        parameters: {
+            query?: {
+                /** @description Only the requests of this kind of media. */
+                kind?: components["schemas"]["MediaKind"];
+                /** @description Only the requests for this title (with `kind`, since films and series are numbered apart). */
+                tmdbId?: number;
+                /** @description Only the requests whose requester reference is this one. */
+                requester?: string;
+                /** @description The `nextCursor` of the previous page. */
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of requests, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestPage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    createRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestDraft"];
+            };
+        };
+        responses: {
+            /** @description The requester had already asked for this. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Request"];
+                };
+            };
+            /** @description The request was recorded. */
+            201: {
+                headers: {
+                    /** @description The URL of the new request. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Request"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Request"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    cancelRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request is withdrawn. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
