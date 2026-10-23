@@ -13,6 +13,7 @@ import {
   listRootFolders,
   refreshMedia,
   removeMedia,
+  searchMedia,
   setMediaMonitored,
   setUnitMonitored,
   setVersionQualityProfile,
@@ -62,6 +63,7 @@ export function MediaPage() {
   const refresh = useMutation({ mutationFn: refreshMedia, onSuccess: refreshed => onSuccess(refreshed.media) })
   const setProfile = useMutation({ mutationFn: setVersionQualityProfile, onSuccess })
   const setFolder = useMutation({ mutationFn: setVersionRootFolder, onSuccess })
+  const automatic = useMutation({ mutationFn: searchMedia })
   const navigate = useNavigate()
   const remove = useMutation({
     mutationFn: removeMedia,
@@ -76,7 +78,7 @@ export function MediaPage() {
   const [deleteFiles, setDeleteFiles] = useState(false)
   // The unit whose interactive search is open, if any.
   const [searched, setSearched] = useState<Unit>()
-  const failure = monitorMedia.error ?? monitorUnit.error ?? refresh.error ?? setProfile.error ?? setFolder.error ?? remove.error
+  const failure = monitorMedia.error ?? monitorUnit.error ?? refresh.error ?? setProfile.error ?? setFolder.error ?? remove.error ?? automatic.error
 
   const back = (
     <Link to="/" className="back">
@@ -90,6 +92,16 @@ export function MediaPage() {
       <button type="button" className="quiet with-icon" disabled={refresh.isPending} onClick={() => refresh.mutate(mediaId)}>
         <Icon name="refresh" />
         {refresh.isPending ? t('refresh.pending') : t('refresh.submit')}
+      </button>
+      <button
+        type="button"
+        className="quiet with-icon"
+        disabled={automatic.isPending}
+        title={t('search.automatic.hint')}
+        onClick={() => automatic.mutate(mediaId)}
+      >
+        <Icon name="search" />
+        {t('search.automatic')}
       </button>
       <button type="button" className="quiet with-icon" aria-expanded={removing} onClick={() => setRemoving(!removing)}>
         <Icon name="trash" />
@@ -124,6 +136,7 @@ export function MediaPage() {
       </p>
       <p role="status" className="notice">
         {refresh.isSuccess ? changesText(refresh.data.changes) : ''}
+        {automatic.isSuccess ? t('search.automatic.queued') : ''}
       </p>
       {removing && (
         <section className="summary" aria-labelledby="remove-title">
