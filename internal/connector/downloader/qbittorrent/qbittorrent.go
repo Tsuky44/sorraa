@@ -117,6 +117,10 @@ type torrent struct {
 	Left     int64   `json:"amount_left"`
 	Speed    int64   `json:"dlspeed"`
 	ETA      int64   `json:"eta"`
+	// Ratio is the share ratio; SeedingTime how long it has seeded, in
+	// seconds.
+	Ratio       float64 `json:"ratio"`
+	SeedingTime int64   `json:"seeding_time"`
 	// ContentPath is the file of a single-file torrent, the folder of the
 	// others; SavePath is the folder they are in.
 	ContentPath string `json:"content_path"`
@@ -156,6 +160,8 @@ func (c *Client) States(ctx context.Context, client core.DownloadClient, ids []s
 			Left:     t.Left,
 			Speed:    t.Speed,
 			Path:     cmp.Or(t.ContentPath, t.SavePath),
+			Ratio:    max(t.Ratio, 0),
+			SeedTime: time.Duration(max(t.SeedingTime, 0)) * time.Second,
 		}
 		if t.ETA > 0 && t.ETA < unknownETA {
 			state.ETA = time.Duration(t.ETA) * time.Second

@@ -1157,6 +1157,91 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /media/{mediaId}/aliases:
+    parameters:
+      - $ref: "#/components/parameters/MediaId"
+    post:
+      operationId: addMediaAlias
+      summary: Add a title a media goes by
+      description: |
+        Releases are recognised by this title as well as by the title of the
+        media, its original title and the alternative titles of the metadata
+        source. Adding a title the media already goes by changes nothing.
+      tags: [media]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MediaAlias"
+      responses:
+        "200":
+          description: The media after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Media"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: removeMediaAlias
+      summary: Remove a title added by hand
+      description: Titles that come from the metadata source cannot be removed; they follow it.
+      tags: [media]
+      parameters:
+        - name: title
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+      responses:
+        "200":
+          description: The media after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Media"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /media/{mediaId}/episode-order:
+    parameters:
+      - $ref: "#/components/parameters/MediaId"
+    put:
+      operationId: setEpisodeOrder
+      summary: Choose the order the episodes of a series are numbered in
+      description: |
+        Release groups of some series number episodes by another order than
+        the aired one (production order, a single run for anime...). Choose
+        one of the episode groups of the media, or an empty `groupId` for the
+        aired order.
+      tags: [media]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EpisodeOrder"
+      responses:
+        "200":
+          description: The media after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Media"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /media/{mediaId}/versions/{versionId}/quality-profile:
     parameters:
       - $ref: "#/components/parameters/MediaId"
@@ -2307,6 +2392,42 @@ components:
           description: What the versions hold; at most one file per unit and version.
           items:
             $ref: "#/components/schemas/MediaFile"
+        aliases:
+          type: array
+          description: The other titles the media goes by, from the metadata source and added by hand.
+          items:
+            type: string
+        episodeGroups:
+          type: array
+          description: The other orders the metadata source numbers a series in.
+          items:
+            $ref: "#/components/schemas/EpisodeGroup"
+        episodeGroupId:
+          type: string
+          description: The episode group releases of the series follow; absent for the aired order.
+    MediaAlias:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+    EpisodeGroup:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    EpisodeOrder:
+      type: object
+      required: [groupId]
+      properties:
+        groupId:
+          type: string
+          description: An episode group of the media, or empty for the aired order.
     MediaRefresh:
       type: object
       required: [media, changes]
@@ -2806,6 +2927,28 @@ components:
           $ref: "#/components/schemas/ImportMode"
         naming:
           $ref: "#/components/schemas/NamingTemplates"
+        seedMinRatio:
+          type: number
+          minimum: 0
+          maximum: 1000
+          description: |
+            The share ratio a torrent has to reach before the mode `move` may
+            take its files; until then they are linked or copied and the
+            download is left whole. 0 asks for none. Left out, the stored
+            value stays.
+        seedMinHours:
+          type: integer
+          minimum: 0
+          maximum: 8760
+          description: How many hours a torrent has to seed (either rule is enough). 0 asks for none. Left out, the stored value stays.
+        minFreeGB:
+          type: integer
+          minimum: 0
+          maximum: 1048576
+          description: |
+            The room, in GiB, to keep free on the volume of a root folder: a
+            release is not taken, and a download is not imported, when it
+            would eat into it. 0 keeps none. Left out, the stored value stays.
     ImportSettings:
       type: object
       required: [mode, naming, examples]
@@ -2814,6 +2957,15 @@ components:
           $ref: "#/components/schemas/ImportMode"
         naming:
           $ref: "#/components/schemas/NamingTemplates"
+        seedMinRatio:
+          type: number
+          description: The share ratio a torrent has to reach before `move` may take its files; 0 asks for none.
+        seedMinHours:
+          type: integer
+          description: How many hours a torrent has to seed; 0 asks for none.
+        minFreeGB:
+          type: integer
+          description: The room, in GiB, kept free on the volumes sorraa writes to; 0 keeps none.
         examples:
           $ref: "#/components/schemas/NamingExamples"
         tokens:
@@ -4284,4 +4436,5 @@ components:
             - title_not_found
             - poster_not_found
             - metadata_unavailable
+            - insufficient_space
             - internal_error

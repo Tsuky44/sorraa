@@ -18,6 +18,7 @@ type refreshStore struct {
 	fakeStore
 	updates int
 	marks   int
+	aliases []string
 }
 
 func (f *refreshStore) UpdateMedia(_ context.Context, media core.Media) (core.Media, error) {
@@ -37,6 +38,16 @@ func (f *refreshStore) UpdateMedia(_ context.Context, media core.Media) (core.Me
 	}
 
 	return core.Media{}, core.ErrMediaNotFound
+}
+
+func (f *refreshStore) ReplaceSourceAliases(_ context.Context, mediaID int64, titles []string) error {
+	f.aliases = append(f.aliases, titles...)
+
+	return nil
+}
+
+func (f *refreshStore) ReplaceEpisodeGroups(context.Context, int64, []core.EpisodeGroup) error {
+	return nil
 }
 
 func (f *refreshStore) MarkMediaRefreshed(_ context.Context, mediaID int64, at time.Time) error {
@@ -250,5 +261,32 @@ func TestRefreshJob(t *testing.T) {
 				t.Errorf("store saw %d marks, want %d", store.marks, tt.wantMarks)
 			}
 		})
+	}
+}
+
+func TestRefreshKeepsTheOtherTitlesOfTheSourceWhenItSaidThem(t *testing.T) {
+	t.Parallel()
+	refresher, store, _, source := newRefresher(t)
+	meta := show(pilot)
+	meta.AlternativeTitles, meta.NumberingRead = []string{"Severance", "Dissociation", "dissociation"}, true
+	source.titles[titleKey{core.MediaKindSeries, 95396}] = meta
+
+	if _, err := refresher.Refresh(context.Background(), 1); err != nil {
+		t.Fatalf("Refresh() error = %v", err)
+	}
+	if want := []string{"Dissociation"}; !reflect.DeepEqual(store.aliases, want) {
+		t.Errorf("aliases stored = %v, want %v (its own title is no alias, a spelling counts once)", store.aliases, want)
+	}
+}
+
+func TestRefreshLeavesTheOtherTitlesAloneWhenTheSourceCouldNotSayThem(t *testing.T) {
+	t.Parallel()
+	refresher, store, _, _ := newRefresher(t)
+
+	if _, err := refresher.Refresh(context.Background(), 1); err != nil {
+		t.Fatalf("Refresh() error = %v", err)
+	}
+	if store.aliases != nil {
+		t.Errorf("aliases stored = %v, want the stored ones untouched", store.aliases)
 	}
 }

@@ -729,6 +729,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/media/{mediaId}/aliases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a title a media goes by
+         * @description Releases are recognised by this title as well as by the title of the
+         *     media, its original title and the alternative titles of the metadata
+         *     source. Adding a title the media already goes by changes nothing.
+         */
+        post: operations["addMediaAlias"];
+        /**
+         * Remove a title added by hand
+         * @description Titles that come from the metadata source cannot be removed; they follow it.
+         */
+        delete: operations["removeMediaAlias"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/{mediaId}/episode-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose the order the episodes of a series are numbered in
+         * @description Release groups of some series number episodes by another order than
+         *     the aired one (production order, a single run for anime...). Choose
+         *     one of the episode groups of the media, or an empty `groupId` for the
+         *     aired order.
+         */
+        put: operations["setEpisodeOrder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/media/{mediaId}/versions/{versionId}/quality-profile": {
         parameters: {
             query?: never;
@@ -1372,6 +1425,23 @@ export interface components {
             versions: components["schemas"]["Version"][];
             /** @description What the versions hold; at most one file per unit and version. */
             files?: components["schemas"]["MediaFile"][];
+            /** @description The other titles the media goes by, from the metadata source and added by hand. */
+            aliases?: string[];
+            /** @description The other orders the metadata source numbers a series in. */
+            episodeGroups?: components["schemas"]["EpisodeGroup"][];
+            /** @description The episode group releases of the series follow; absent for the aired order. */
+            episodeGroupId?: string;
+        };
+        MediaAlias: {
+            title: string;
+        };
+        EpisodeGroup: {
+            id: string;
+            name: string;
+        };
+        EpisodeOrder: {
+            /** @description An episode group of the media, or empty for the aired order. */
+            groupId: string;
         };
         MediaRefresh: {
             media: components["schemas"]["Media"];
@@ -1672,10 +1742,31 @@ export interface components {
         ImportSettingsDraft: {
             mode: components["schemas"]["ImportMode"];
             naming: components["schemas"]["NamingTemplates"];
+            /**
+             * @description The share ratio a torrent has to reach before the mode `move` may
+             *     take its files; until then they are linked or copied and the
+             *     download is left whole. 0 asks for none. Left out, the stored
+             *     value stays.
+             */
+            seedMinRatio?: number;
+            /** @description How many hours a torrent has to seed (either rule is enough). 0 asks for none. Left out, the stored value stays. */
+            seedMinHours?: number;
+            /**
+             * @description The room, in GiB, to keep free on the volume of a root folder: a
+             *     release is not taken, and a download is not imported, when it
+             *     would eat into it. 0 keeps none. Left out, the stored value stays.
+             */
+            minFreeGB?: number;
         };
         ImportSettings: {
             mode: components["schemas"]["ImportMode"];
             naming: components["schemas"]["NamingTemplates"];
+            /** @description The share ratio a torrent has to reach before `move` may take its files; 0 asks for none. */
+            seedMinRatio?: number;
+            /** @description How many hours a torrent has to seed; 0 asks for none. */
+            seedMinHours?: number;
+            /** @description The room, in GiB, kept free on the volumes sorraa writes to; 0 keeps none. */
+            minFreeGB?: number;
             examples: components["schemas"]["NamingExamples"];
             /** @description The tokens a template may use, in the order to show them. */
             tokens?: components["schemas"]["NamingToken"][];
@@ -2508,7 +2599,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "hub_not_linked" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "hub_not_linked" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
         };
     };
     responses: {
@@ -3682,6 +3773,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReleaseSearch"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    addMediaAlias: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaAlias"];
+            };
+        };
+        responses: {
+            /** @description The media after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Media"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeMediaAlias: {
+        parameters: {
+            query: {
+                title: string;
+            };
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The media after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Media"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    setEpisodeOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EpisodeOrder"];
+            };
+        };
+        responses: {
+            /** @description The media after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Media"];
                 };
             };
             400: components["responses"]["Problem"];

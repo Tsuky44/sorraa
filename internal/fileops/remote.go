@@ -90,6 +90,9 @@ func (f *Files) PlaceFromRemote(
 		if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil { //nolint:gosec // media servers read the library under other users
 			return fmt.Errorf("create folder: %w", err)
 		}
+		if err := f.room(filepath.Dir(destination), size); err != nil {
+			return err
+		}
 		in, err := remote.Open(ctx, source)
 		if err != nil {
 			return fmt.Errorf("open source: %w", err)

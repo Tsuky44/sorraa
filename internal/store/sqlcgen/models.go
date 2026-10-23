@@ -53,6 +53,21 @@ type DownloadClient struct {
 	SeriesCategory string
 }
 
+type EpisodeGroup struct {
+	MediaID int64
+	GroupID string
+	Name    string
+}
+
+type EpisodeGroupEntry struct {
+	MediaID      int64
+	GroupID      string
+	GroupSeason  int64
+	GroupEpisode int64
+	Season       int64
+	Episode      int64
+}
+
 type Event struct {
 	ID                 int64
 	MediaID            int64
@@ -140,6 +155,17 @@ type Media struct {
 	AddedAt          int64
 	RefreshedAt      int64
 	OriginalLanguage string
+}
+
+type MediaAlias struct {
+	MediaID int64
+	Title   string
+	Source  string
+}
+
+type MediaEpisodeOrder struct {
+	MediaID int64
+	GroupID string
 }
 
 type MediaFile struct {

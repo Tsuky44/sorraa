@@ -112,6 +112,15 @@ type Grabs struct {
 	media   MediaReader
 	now     func() time.Time
 	logger  *slog.Logger
+	space   *SpaceGuard
+}
+
+// WithSpaceGuard makes the grabs refuse a release the root folder of its
+// version has no room for.
+func (g *Grabs) WithSpaceGuard(space *SpaceGuard) *Grabs {
+	g.space = space
+
+	return g
 }
 
 // NewGrabs wires the grab use cases to their ports.
@@ -141,6 +150,9 @@ func (g *Grabs) Grab(ctx context.Context, releaseID string) (core.Grab, error) {
 func (g *Grabs) take(ctx context.Context, found FoundRelease) (core.Grab, error) {
 	release := found.Release
 
+	if err := g.checkRoom(ctx, found); err != nil {
+		return core.Grab{}, fmt.Errorf("grab %q: %w", release.Name, err)
+	}
 	client, err := g.clients.For(ctx, release.Protocol)
 	if err != nil {
 		return core.Grab{}, fmt.Errorf("grab %q: %w", release.Name, err)
@@ -189,6 +201,20 @@ func (g *Grabs) take(ctx context.Context, found FoundRelease) (core.Grab, error)
 	g.record(ctx, event)
 
 	return grab, nil
+}
+
+// checkRoom refuses a release that does not fit in the root folder of the
+// version it is taken for. Where the room cannot be told, it goes through.
+func (g *Grabs) checkRoom(ctx context.Context, found FoundRelease) error {
+	if g.space == nil || found.Release.Size <= 0 {
+		return nil
+	}
+	media, err := g.media.Media(ctx, found.MediaID)
+	if err != nil {
+		return nil //nolint:nilerr // the grab fails on its own account if the media is gone
+	}
+
+	return g.space.checkRoot(ctx, media, found.VersionID, found.Release.Size)
 }
 
 // record adds an event to the history. The history is an account of what

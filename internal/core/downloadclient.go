@@ -271,6 +271,10 @@ type DownloadState struct {
 	ETA time.Duration
 	// Path is where the client put the download, as the client sees it.
 	Path string
+	// Ratio and SeedTime say how far a torrent has seeded; zero for a
+	// download that does not seed.
+	Ratio    float64
+	SeedTime time.Duration
 	// Message explains a failure.
 	Message string
 }

@@ -72,6 +72,7 @@ var problems = []struct {
 	{core.ErrAPIKeyExists, http.StatusConflict, apigen.ApiKeyExists, "API key name already used"},
 	{core.ErrUnauthorized, http.StatusUnauthorized, apigen.ApiKeyRequired, "API key required"},
 	{core.ErrHubNotLinked, http.StatusNotFound, apigen.HubNotLinked, "OnyxHub not linked"},
+	{core.ErrNotEnoughSpace, http.StatusInsufficientStorage, apigen.InsufficientSpace, "Not enough disk space"},
 	{core.ErrMetadataUnavailable, http.StatusServiceUnavailable, apigen.MetadataUnavailable, "Metadata source unavailable"},
 }
 

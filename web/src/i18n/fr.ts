@@ -463,6 +463,7 @@ export const fr: Messages = {
   'grab.status.imported': 'Importée',
   'grab.status.import_failed': 'Import échoué',
   'problem.grab_not_importable': 'Ce téléchargement n’est pas terminé, ou il est déjà importé.',
+  'problem.insufficient_space': 'Il n’y a pas assez de place libre sur le disque pour cette release : libérez de la place, ou baissez la réserve dans les réglages d’import.',
   'problem.path_mapping_not_found': 'Cette correspondance de chemins n’existe plus.',
   'problem.path_mapping_exists': 'Ce client a déjà une correspondance pour ce dossier.',
   'activity.giveup': 'Abandonner',

@@ -45,6 +45,9 @@ func (s *Store) CreateMedia(ctx context.Context, media core.Media) (core.Media, 
 		if err := insertUnits(ctx, q, &media); err != nil {
 			return err
 		}
+		if err := insertNumbering(ctx, q, media); err != nil {
+			return err
+		}
 
 		for i, version := range media.Versions {
 			versionID, err := q.InsertVersion(ctx, sqlcgen.InsertVersionParams{
@@ -360,10 +363,20 @@ func (s *Store) MediaTitles(ctx context.Context) ([]core.MediaTitle, error) {
 		return nil, fmt.Errorf("select media titles: %w", err)
 	}
 
+	aliases, err := s.reader().ListAllMediaAliases(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("select media aliases: %w", err)
+	}
+	aliasesOf := map[int64][]string{}
+	for _, alias := range aliases {
+		aliasesOf[alias.MediaID] = append(aliasesOf[alias.MediaID], alias.Title)
+	}
+
 	titles := make([]core.MediaTitle, 0, len(rows))
 	for _, row := range rows {
 		titles = append(titles, core.MediaTitle{
-			ID: row.ID, Kind: core.MediaKind(row.Kind), Title: row.Title, OriginalTitle: row.OriginalTitle, Year: int(row.Year),
+			ID: row.ID, Kind: core.MediaKind(row.Kind), Title: row.Title, OriginalTitle: row.OriginalTitle,
+			Aliases: aliasesOf[row.ID], Year: int(row.Year),
 		})
 	}
 
@@ -443,6 +456,10 @@ func withChildren(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Media) (c
 			ReleaseDate:   releaseDate,
 			Monitored:     unit.Monitored != 0,
 		})
+	}
+
+	if err := numberingOf(ctx, q, &media); err != nil {
+		return core.Media{}, err
 	}
 
 	versions, err := q.ListVersionsByMedia(ctx, row.ID)

@@ -1,6 +1,9 @@
 package core
 
-import "strconv"
+import (
+	"slices"
+	"strconv"
+)
 
 // MediaTitle is what is needed of a media to recognise the releases that
 // are for it.
@@ -9,6 +12,8 @@ type MediaTitle struct {
 	Kind          MediaKind
 	Title         string
 	OriginalTitle string
+	// Aliases lists the other titles the media goes by.
+	Aliases []string
 	// Year is the release year, or 0 when unknown.
 	Year int
 }
@@ -27,14 +32,13 @@ type LibraryIndex struct {
 func NewLibraryIndex(titles []MediaTitle) LibraryIndex {
 	index := LibraryIndex{byTitle: map[string][]MediaTitle{}, dated: map[string][]MediaTitle{}}
 	for _, media := range titles {
-		keys := []string{titleKey(media.Title)}
-		if original := titleKey(media.OriginalTitle); original != keys[0] {
-			keys = append(keys, original)
+		var keys []string
+		for _, name := range append([]string{media.Title, media.OriginalTitle}, media.Aliases...) {
+			if key := titleKey(name); key != "" && !slices.Contains(keys, key) {
+				keys = append(keys, key)
+			}
 		}
 		for _, key := range keys {
-			if key == "" {
-				continue
-			}
 			index.byTitle[key] = append(index.byTitle[key], media)
 			if media.Year != 0 {
 				dated := key + strconv.Itoa(media.Year)
@@ -57,7 +61,7 @@ func (i LibraryIndex) Match(release ReleaseInfo) []MediaTitle {
 		return nil
 	}
 	kind := MediaKindMovie
-	if len(release.Seasons) > 0 {
+	if len(release.Seasons) > 0 || len(release.Absolute) > 0 {
 		kind = MediaKindSeries
 	}
 
@@ -117,18 +121,34 @@ func (m Media) UnitFor(release ReleaseInfo) (Unit, bool) {
 
 		return Unit{}, false
 	}
+	if len(release.Seasons) == 0 && len(release.Absolute) > 0 {
+		return m.unitAbsolute(release.Absolute[0])
+	}
 	if len(release.Seasons) != 1 {
 		return Unit{}, false
 	}
 
+	// A release numbers by the order of the media: the aired one unless an
+	// episode group is chosen.
+	season, episode := release.Seasons[0], 0
+	if len(release.Episodes) > 0 {
+		var listed bool
+		if season, episode, listed = m.airedEpisode(season, release.Episodes[0]); !listed {
+			return Unit{}, false
+		}
+	} else if aired, ok := m.airedSeason(season); ok {
+		season = aired
+	} else {
+		return Unit{}, false
+	}
 	for _, unit := range m.Units {
-		if unit.SeasonNumber != release.Seasons[0] {
+		if unit.SeasonNumber != season {
 			continue
 		}
 		if len(release.Episodes) == 0 && unit.Kind == UnitKindSeason {
 			return unit, true
 		}
-		if len(release.Episodes) > 0 && unit.Kind == UnitKindEpisode && unit.EpisodeNumber == release.Episodes[0] {
+		if len(release.Episodes) > 0 && unit.Kind == UnitKindEpisode && unit.EpisodeNumber == episode {
 			return unit, true
 		}
 	}

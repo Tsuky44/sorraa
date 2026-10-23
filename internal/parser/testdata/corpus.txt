@@ -4,7 +4,7 @@
 # must read in it. Fields left out are empty. A bug in the parser starts
 # with a record added here; none leaves without a reason in the commit.
 #
-# title="…" year= seasons= episodes= source= remux res= video= audio=
+# title="…" year= seasons= episodes= abs= source= remux res= video= audio=
 # channels= atmos hdr= lang= edition="…" proper repack revision= group=
 
 # --- Films ---------------------------------------------------------------
@@ -306,3 +306,20 @@ Web.of.Lies.2019.1080p.WEB-DL.x264-GRP
 
 abc123def456
     title="abc123def456"
+
+# --- Absolute numbering (anime) -------------------------------------------
+
+[SubsPlease] Sousou no Frieren - 28 (1080p) [ABCD1234].mkv
+    title="Sousou no Frieren" abs=28 res=1080 group=SubsPlease
+
+[Erai-raws] One Piece - 1085 [1080p][Multiple Subtitle]
+    title="One Piece" abs=1085 res=1080 group=Erai-raws
+
+[Judas] Shingeki no Kyojin - 12v2 [1080p HEVC x265 10bit][Multi-Subs]
+    title="Shingeki no Kyojin" abs=12 res=1080 video=h265 lang=multi group=Judas
+
+[HorribleSubs] Naruto Shippuuden - 100-102 [720p].mkv
+    title="Naruto Shippuuden" abs=100,101,102 res=720 group=HorribleSubs
+
+Movie Title - 2049 1080p BluRay x264-GRP
+    title="Movie Title" year=2049 source=bluray res=1080 video=h264 group=GRP

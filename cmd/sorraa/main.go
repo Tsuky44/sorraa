@@ -148,7 +148,12 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	if err := files.Recover(ctx); err != nil {
 		return err
 	}
-	importer := app.NewImporter(db, db, library, db, db, files, time.Now, logger)
+	// A release is taken, and a download imported, only where the volume
+	// has the room; a torrent that has to seed is not emptied by a move.
+	space := app.NewSpaceGuard(files, db, db, logger)
+	grabs.WithSpaceGuard(space)
+	importer := app.NewImporter(db, db, library, db, db, files, time.Now, logger).
+		WithGuards(space, app.ClientSeed{Clients: downloadClients})
 	runner.Handle(app.JobImportGrab, importer.ImportJob)
 	requests := app.NewRequests(db, library, grabs, time.Now, logger)
 	webhooks := app.NewWebhooks(db, webhook.New(nil), requests, secrets, time.Now, logger)

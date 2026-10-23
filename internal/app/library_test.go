@@ -466,3 +466,74 @@ func TestListMediaRejectsAnUnboundedPage(t *testing.T) {
 		}
 	}
 }
+
+func (f *fakeStore) AddAlias(_ context.Context, mediaID int64, title string) error {
+	for i := range f.media {
+		if f.media[i].ID == mediaID {
+			f.media[i].Aliases = append(f.media[i].Aliases, title)
+
+			return nil
+		}
+	}
+
+	return core.ErrMediaNotFound
+}
+
+func (f *fakeStore) RemoveAlias(_ context.Context, mediaID int64, title string) (bool, error) {
+	for i := range f.media {
+		if f.media[i].ID != mediaID {
+			continue
+		}
+		before := len(f.media[i].Aliases)
+		f.media[i].Aliases = slices.DeleteFunc(f.media[i].Aliases, func(alias string) bool { return alias == title })
+
+		return len(f.media[i].Aliases) < before, nil
+	}
+
+	return false, core.ErrMediaNotFound
+}
+
+func (f *fakeStore) SetEpisodeOrder(_ context.Context, mediaID int64, groupID string) error {
+	for i := range f.media {
+		if f.media[i].ID != mediaID {
+			continue
+		}
+		if groupID != "" && !slices.ContainsFunc(f.media[i].EpisodeGroups, func(g core.EpisodeGroup) bool { return g.ID == groupID }) {
+			return core.ErrInvalid
+		}
+		f.media[i].EpisodeGroupID = groupID
+
+		return nil
+	}
+
+	return core.ErrMediaNotFound
+}
+
+func TestLibraryAliasesAndEpisodeOrder(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeStore{media: []core.Media{{ID: 1, Kind: core.MediaKindSeries, Title: "Attack on Titan", EpisodeGroups: []core.EpisodeGroup{{ID: "prod"}}}}}
+	library := app.NewLibrary(&fakeMetadata{}, store, fakeFolders{}, fakeProfiles{}, func() time.Time { return now })
+	ctx := context.Background()
+
+	media, err := library.AddAlias(ctx, 1, "  Shingeki   no Kyojin ")
+	if err != nil || !slices.Equal(media.Aliases, []string{"Shingeki no Kyojin"}) {
+		t.Fatalf("AddAlias() = %v, %v", media.Aliases, err)
+	}
+	if _, err := library.AddAlias(ctx, 1, "   "); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("AddAlias(blank) error = %v, want ErrInvalid", err)
+	}
+	if _, err := library.RemoveAlias(ctx, 1, "Unknown"); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("RemoveAlias(unknown) error = %v, want ErrInvalid", err)
+	}
+	if media, err = library.RemoveAlias(ctx, 1, "Shingeki no Kyojin"); err != nil || len(media.Aliases) != 0 {
+		t.Errorf("RemoveAlias() = %v, %v", media.Aliases, err)
+	}
+
+	if media, err = library.SetEpisodeOrder(ctx, 1, "prod"); err != nil || media.EpisodeGroupID != "prod" {
+		t.Errorf("SetEpisodeOrder() = %q, %v", media.EpisodeGroupID, err)
+	}
+	if _, err := library.SetEpisodeOrder(ctx, 1, "nope"); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("SetEpisodeOrder(nope) error = %v, want ErrInvalid", err)
+	}
+}
