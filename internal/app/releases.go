@@ -117,24 +117,30 @@ func ReadReleaseName(name string) core.ReleaseInfo {
 		languages = []string{}
 	}
 
+	subtitles := parsed.SubtitleLanguages
+	if subtitles == nil {
+		subtitles = []string{}
+	}
+
 	return core.ReleaseInfo{
-		Name:          name,
-		Title:         parsed.Title,
-		Year:          parsed.Year,
-		Seasons:       parsed.Seasons,
-		Episodes:      parsed.Episodes,
-		Source:        core.Source(parsed.Source),
-		Remux:         parsed.Remux,
-		Resolution:    parsed.Resolution,
-		VideoCodec:    string(parsed.VideoCodec),
-		AudioCodec:    string(parsed.AudioCodec),
-		AudioChannels: parsed.AudioChannels,
-		HDR:           hdr,
-		Languages:     languages,
-		Edition:       parsed.Edition,
-		Group:         parsed.Group,
-		Proper:        parsed.Proper,
-		Repack:        parsed.Repack,
-		Revision:      parsed.Revision,
+		SubtitleLanguages: subtitles,
+		Name:              name,
+		Title:             parsed.Title,
+		Year:              parsed.Year,
+		Seasons:           parsed.Seasons,
+		Episodes:          parsed.Episodes,
+		Source:            core.Source(parsed.Source),
+		Remux:             parsed.Remux,
+		Resolution:        parsed.Resolution,
+		VideoCodec:        string(parsed.VideoCodec),
+		AudioCodec:        string(parsed.AudioCodec),
+		AudioChannels:     parsed.AudioChannels,
+		HDR:               hdr,
+		Languages:         languages,
+		Edition:           parsed.Edition,
+		Group:             parsed.Group,
+		Proper:            parsed.Proper,
+		Repack:            parsed.Repack,
+		Revision:          parsed.Revision,
 	}
 }

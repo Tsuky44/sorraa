@@ -21,6 +21,7 @@ import (
 	"github.com/Tsuky44/sorraa/internal/connector/indexer/newznab"
 	"github.com/Tsuky44/sorraa/internal/connector/metadata/tmdb"
 	"github.com/Tsuky44/sorraa/internal/connector/notify/webhook"
+	"github.com/Tsuky44/sorraa/internal/connector/probe/ffprobe"
 	"github.com/Tsuky44/sorraa/internal/connector/remotefs/ftp"
 	"github.com/Tsuky44/sorraa/internal/connector/remotefs/sftp"
 	"github.com/Tsuky44/sorraa/internal/connector/remotefs/smb"
@@ -148,7 +149,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	if err := files.Recover(ctx); err != nil {
 		return err
 	}
-	importer := app.NewImporter(db, db, library, db, db, files, time.Now, logger)
+	importer := app.NewImporter(db, db, library, db, db, files, time.Now, logger).WithTrackProber(ffprobe.New(""), db)
 	runner.Handle(app.JobImportGrab, importer.ImportJob)
 	requests := app.NewRequests(db, library, grabs, time.Now, logger)
 	webhooks := app.NewWebhooks(db, webhook.New(nil), requests, secrets, time.Now, logger)

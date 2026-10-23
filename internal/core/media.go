@@ -91,10 +91,15 @@ type MediaFile struct {
 	Size         int64
 	// Quality, Revision, Languages and FormatScore are what the decision
 	// engine judges an upgrade on.
-	Quality     Quality
-	Revision    int
-	Languages   []string
-	FormatScore int
+	Quality   Quality
+	Revision  int
+	Languages []string
+	// SubtitleLanguages lists the languages of the subtitles of the file.
+	SubtitleLanguages []string
+	// TracksProbed tells that Languages and SubtitleLanguages are the
+	// tracks read in the file itself, not what its release name states.
+	TracksProbed bool
+	FormatScore  int
 	// ReleaseName is the name of the release the file came from.
 	ReleaseName string
 	// GrabID is the grab the file came from; 0 when it came another way.
@@ -105,7 +110,7 @@ type MediaFile struct {
 // Held returns the file as the decision engine weighs a release against
 // it.
 func (f MediaFile) Held() HeldFile {
-	return HeldFile{Quality: f.Quality, Revision: max(f.Revision, 1), Languages: f.Languages, FormatScore: f.FormatScore}
+	return HeldFile{Quality: f.Quality, Revision: max(f.Revision, 1), Languages: f.Languages, SubtitleLanguages: f.SubtitleLanguages, FormatScore: f.FormatScore}
 }
 
 // FileOf returns the file a version holds for a unit, and whether it holds
