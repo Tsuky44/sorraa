@@ -71,9 +71,24 @@ func TestDecideOnSeveralAudioTracks(t *testing.T) {
 			wantMultilingual: true, wantReason: []core.RejectionReason{core.RejectNotAnUpgrade},
 		},
 		{
-			name:    "the wanted language alone does not replace several tracks, whatever the quality",
-			release: release(core.SourceBluray, 1080, "fr"), held: held(core.QualityWebDL720p, "fr", "ja"),
+			name:    "the wanted language alone does not replace several tracks at the same quality",
+			release: release(core.SourceWebDL, 1080, "fr"), held: held(core.QualityWebDL1080p, "multi"),
 			wantReason: []core.RejectionReason{core.RejectMultilingualLost},
+		},
+		{
+			name:    "the wanted language alone does not replace several tracks at a lower quality",
+			release: release(core.SourceWebDL, 720, "fr"), held: held(core.QualityWebDL1080p, "fr", "ja"),
+			wantReason: []core.RejectionReason{core.RejectMultilingualLost},
+		},
+		{
+			name:    "the wanted language alone replaces several tracks for a better quality",
+			release: release(core.SourceWebDL, 1080, "fr"), held: held(core.QualityHDTV1080p, "fr", "ja"),
+			wantAccept: true,
+		},
+		{
+			name:    "a better quality past the cutoff is not taken for the language",
+			release: release(core.SourceBluray, 1080, "fr"), held: held(core.QualityWebDL1080p, "multi"),
+			wantReason: []core.RejectionReason{core.RejectCutoffMet},
 		},
 		{
 			name:    "several tracks held, several tracks again: the quality decides",
@@ -137,13 +152,13 @@ func TestCompareDecisionsPutsSeveralTracksFirst(t *testing.T) {
 }
 
 // An episode of a season pack that holds several tracks is not given up for
-// one that holds a single one.
+// one that holds a single one at the same quality.
 func TestAPackThatLosesSeveralTracksIsNotAnUpgrade(t *testing.T) {
 	t.Parallel()
 
 	profile := hd(t)
 	profile.Languages = []string{"fr"}
-	pack := core.ReleaseInfo{Source: core.SourceBluray, Resolution: 1080, Revision: 1, Seasons: []int{1}, Languages: []string{"fr"}}
+	pack := core.ReleaseInfo{Source: core.SourceWebDL, Resolution: 720, Revision: 1, Seasons: []int{1}, Languages: []string{"fr"}}
 	got := core.Decide(core.Target{Profile: profile, HeldEpisodes: []core.HeldEpisode{
 		{Episode: 1, File: core.HeldFile{Quality: core.QualityWebDL720p, Revision: 1, Languages: []string{"fr", "ja"}}},
 	}}, pack)

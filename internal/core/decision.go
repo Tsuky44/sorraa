@@ -155,8 +155,8 @@ const (
 	// Rejection.Quality is the quality held.
 	RejectLanguageNotWanted RejectionReason = "language_not_wanted"
 	// RejectMultilingualLost: what is held has several audio tracks, the
-	// wanted language among them, and the release has fewer: taking it would
-	// lose the tracks. Rejection.Quality is the quality held.
+	// wanted language among them, and the release has fewer without being of
+	// a better quality: taking it would lose the tracks for nothing. Rejection.Quality is the quality held.
 	RejectMultilingualLost RejectionReason = "multilingual_lost"
 	// RejectLanguageRequired: the profile waits for a wanted language and
 	// the release is in none of them.
@@ -293,8 +293,8 @@ type Decision struct {
 // language replaces a file that is not, whatever their qualities, and a file
 // in a wanted language is never replaced by a release that is not. Several
 // audio tracks, the wanted language among them, come above the wanted language
-// alone: they replace it at a quality that is not lower, and are never given
-// up for it. Between two that stand the same, the quality decides; between two of the same
+// alone: they replace it at a quality that is not lower, and are given up for
+// it only for a better quality. Between two that stand the same, the quality decides; between two of the same
 // quality, the score of their custom formats, then their revision.
 func Decide(target Target, release ReleaseInfo) Decision {
 	profile, held, originalLanguage := target.Profile, target.Held, target.OriginalLanguage
@@ -382,7 +382,8 @@ func Decide(target Target, release ReleaseInfo) Decision {
 			// The language alone is worth the replacement.
 		case tier == tierOtherLanguage && heldTier > tierOtherLanguage:
 			return Rejection{Reason: RejectLanguageNotWanted, Quality: held.Quality}, true
-		case tier < heldTier:
+		case tier < heldTier && (!accepted || profile.rank(quality) >= profile.rank(held.Quality)):
+			// Fewer tracks are given up only for a better quality.
 			return Rejection{Reason: RejectMultilingualLost, Quality: held.Quality}, true
 		case moreTracks && accepted && profile.rank(quality) <= profile.rank(held.Quality):
 			// The tracks are worth the replacement.
