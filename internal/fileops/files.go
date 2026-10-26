@@ -410,16 +410,25 @@ func writeWhole(ctx context.Context, in io.Reader, destination string) (err erro
 		}
 	}()
 
-	for {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		_, err := io.CopyN(out, in, copyChunk)
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
+	if bulk, ok := in.(io.WriterTo); ok && !isLocalFile(in) {
+		// A remote reader reads one packet per round trip through Read, and
+		// many at once through WriteTo: over a link with latency, the second
+		// is the speed of the link, the first a fraction of it.
+		if _, err := bulk.WriteTo(contextWriter{ctx: ctx, w: out}); err != nil {
 			return fmt.Errorf("copy: %w", err)
+		}
+	} else {
+		for {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			_, err := io.CopyN(out, in, copyChunk)
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				return fmt.Errorf("copy: %w", err)
+			}
 		}
 	}
 	if err := out.Sync(); err != nil {
@@ -433,6 +442,28 @@ func writeWhole(ctx context.Context, in io.Reader, destination string) (err erro
 	}
 
 	return nil
+}
+
+// isLocalFile tells a file of this machine, which the kernel copies faster
+// than any loop here.
+func isLocalFile(in io.Reader) bool {
+	_, local := in.(*os.File)
+
+	return local
+}
+
+// contextWriter stops writing once the context is done.
+type contextWriter struct {
+	ctx context.Context //nolint:containedctx // a writer lives as long as one copy
+	w   io.Writer
+}
+
+func (c contextWriter) Write(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+
+	return c.w.Write(p)
 }
 
 // IsPartial tells a file a copy left half-written.

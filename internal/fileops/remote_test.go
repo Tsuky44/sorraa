@@ -166,6 +166,39 @@ func TestPlaceFromRemoteIsAtomicAndNeverOverwrites(t *testing.T) {
 	}
 }
 
+// bulkShare serves files whose reader can only be read in bulk, as the SFTP
+// one does: Read is one round trip per packet, WriteTo keeps many in flight.
+type bulkShare struct{ memoryShare }
+
+func (m *bulkShare) Open(ctx context.Context, file string) (io.ReadCloser, error) {
+	in, err := m.memoryShare.Open(ctx, file)
+	if err != nil {
+		return nil, err
+	}
+
+	return bulkReader{in}, nil
+}
+
+type bulkReader struct{ io.ReadCloser }
+
+func (bulkReader) Read([]byte) (int, error) { return 0, errors.New("read one packet at a time") }
+
+func (b bulkReader) WriteTo(w io.Writer) (int64, error) { return io.Copy(w, b.ReadCloser) }
+
+func TestPlaceFromRemoteLetsTheSourceStreamInBulk(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	share := &bulkShare{memoryShare{files: map[string]string{"/seedbox/a.mkv": "video"}}}
+
+	files := fileops.New(&journal{}, time.Now)
+	if _, err := files.PlaceFromRemote(context.Background(), share, core.ImportCopy, "/seedbox/a.mkv", 5, root, "Film/a.mkv"); err != nil {
+		t.Fatalf("PlaceFromRemote(bulk source) error = %v", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(root, "Film", "a.mkv")); string(got) != "video" {
+		t.Errorf("copied %q, want the content streamed through WriteTo", got)
+	}
+}
+
 func TestOpenShareWithoutSharesIsRefused(t *testing.T) {
 	t.Parallel()
 
