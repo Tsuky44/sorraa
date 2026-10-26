@@ -432,6 +432,8 @@ function Seasons({
             <span className="title">{season.unit.title}</span>
             <span className="meta">
               {season.episodes.length} {plural(season.episodes.length, 'library.episodes')}
+              {' · '}
+              {availableCount(season.episodes)} {plural(availableCount(season.episodes), 'library.available')}
             </span>
             <SearchButton name={season.unit.title} onSearch={() => onSearch(season.unit)} />
             <WhyButton name={season.unit.title} onWhy={() => onWhy(season.unit)} />
@@ -488,6 +490,11 @@ function Seasons({
       ))}
     </section>
   )
+}
+
+/** How many episodes have a file in the library, upgradable ones included. */
+function availableCount(episodes: readonly Unit[]): number {
+  return episodes.filter(episode => episode.status === 'downloaded' || episode.status === 'upgradable').length
 }
 
 function order(season: Unit): number {
