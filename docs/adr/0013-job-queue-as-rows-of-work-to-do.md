@@ -24,6 +24,7 @@ A `jobs` table holds one row per piece of work **still to do**: `kind`, `key` (w
 - No state to repair after a crash, and the schedule survives restarts with no extra table.
 - At-least-once execution: a handler that is not idempotent is a bug.
 - One job at a time: a long job delays the others. Acceptable while the work is metadata; to revisit (workers per kind) when downloads and imports arrive.
+- Amended: a kind registered with `HandleSlow` (the import of a download) runs beside the others, one at a time. Its row is rescheduled an hour ahead while it runs, so the queue goes on past it; a service that stops meanwhile finds it due again after that hour. Without it, a copy of tens of gigabytes stopped the tracking of the downloads and every search.
 - A job has no payload beyond its key. A kind that needs more gets a column in a later migration.
 - Finished jobs leave no trace here: what happened to a media belongs to its history (EF-41), not to the queue.
 - A change of handler semantics must cope with rows queued by the previous version; a row of an unknown kind is dropped with a warning.

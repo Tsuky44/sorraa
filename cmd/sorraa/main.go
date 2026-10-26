@@ -174,7 +174,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	importer := app.NewImporter(db, db, library, db, db, files, time.Now, logger).
 		WithTrackProber(ffprobe.New(""), db).
 		WithGuards(space, app.ClientSeed{Clients: downloadClients})
-	runner.Handle(app.JobImportGrab, importer.ImportJob)
+	runner.HandleSlow(app.JobImportGrab, importer.ImportJob)
 	requests := app.NewRequests(db, library, grabs, time.Now, logger)
 	webhooks := app.NewWebhooks(db, webhook.New(nil), requests, secrets, time.Now, logger)
 	runner.Every(app.JobDeliverWebhooks, app.WebhookInterval, webhooks.DeliverJob)

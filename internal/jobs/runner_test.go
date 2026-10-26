@@ -246,3 +246,44 @@ func TestRunStopsWithItsContext(t *testing.T) {
 		t.Fatal("Run() did not stop with its context")
 	}
 }
+
+func TestASlowJobDoesNotHoldUpTheOthers(t *testing.T) {
+	t.Parallel()
+	runner, s, _ := newRunner(t)
+	ctx := context.Background()
+
+	release := make(chan struct{})
+	started := make(chan struct{})
+	runner.HandleSlow("import", func(context.Context, string) error {
+		close(started)
+		<-release
+
+		return nil
+	})
+	var tracked int
+	runner.Handle("track", func(context.Context, string) error {
+		tracked++
+
+		return nil
+	})
+	if err := s.EnqueueJob(ctx, "import", "1", noon); err != nil {
+		t.Fatal(err)
+	}
+	runDue(t, runner)
+	<-started
+
+	// The import is under way and does not end: another job still runs.
+	if err := s.EnqueueJob(ctx, "track", "", noon); err != nil {
+		t.Fatal(err)
+	}
+	runDue(t, runner)
+	if tracked != 1 {
+		t.Errorf("the other job ran %d times while an import was under way, want 1", tracked)
+	}
+
+	close(release)
+	runner.Wait()
+	if _, err := s.NextDueJob(ctx, noon.Add(24*time.Hour)); !errors.Is(err, store.ErrNoJob) {
+		t.Errorf("NextDueJob() error = %v, want the import done and gone", err)
+	}
+}

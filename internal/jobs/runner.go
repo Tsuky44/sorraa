@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/Tsuky44/sorraa/internal/store"
@@ -18,6 +19,12 @@ const (
 	firstRetryDelay = time.Minute
 	maxRetryDelay   = time.Hour
 	pollInterval    = 5 * time.Second
+
+	// slowLease is how long a slow job is kept out of the queue's way while
+	// it runs; a service that stops meanwhile finds it due again after it.
+	slowLease = time.Hour
+	// slowBusyDelay is how long a slow job waits when another is running.
+	slowBusyDelay = 10 * time.Second
 )
 
 // Handler does the work of one kind of job on what key names. It is
@@ -41,6 +48,15 @@ type Runner struct {
 	logger   *slog.Logger
 	handlers map[string]Handler
 	periods  map[string]time.Duration
+
+	// slow holds the kinds that run beside the others, one at a time: a
+	// job that takes long (a copy of tens of gigabytes) would otherwise keep
+	// every other job waiting.
+	slow     map[string]bool
+	mu       sync.Mutex
+	running  map[int64]bool
+	slowBusy bool
+	wg       sync.WaitGroup
 }
 
 // New returns a runner on queue. now is the clock.
@@ -51,12 +67,22 @@ func New(queue Queue, now func() time.Time, logger *slog.Logger) *Runner {
 		logger:   logger,
 		handlers: map[string]Handler{},
 		periods:  map[string]time.Duration{},
+		slow:     map[string]bool{},
+		running:  map[int64]bool{},
 	}
 }
 
 // Handle registers the handler of the jobs of one kind.
 func (r *Runner) Handle(kind string, handler Handler) {
 	r.handlers[kind] = handler
+}
+
+// HandleSlow registers the handler of the jobs of one kind that may run for
+// long: they run beside the other jobs, one at a time, and do not hold them
+// up.
+func (r *Runner) HandleSlow(kind string, handler Handler) {
+	r.handlers[kind] = handler
+	r.slow[kind] = true
 }
 
 // Every registers a job that runs at start, then again interval after the
@@ -93,6 +119,8 @@ func (r *Runner) Run(ctx context.Context) error {
 		}
 		select {
 		case <-ctx.Done():
+			r.Wait()
+
 			return nil
 		case <-ticker.C:
 		}
@@ -110,12 +138,66 @@ func (r *Runner) RunDue(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("next job: %w", err)
 		}
+		if r.slow[job.Kind] {
+			if err := r.dispatchSlow(ctx, job); err != nil {
+				return fmt.Errorf("job %d (%s %q): %w", job.ID, job.Kind, job.Key, err)
+			}
+
+			continue
+		}
 		if err := r.run(ctx, job); err != nil {
 			return fmt.Errorf("job %d (%s %q): %w", job.ID, job.Kind, job.Key, err)
 		}
 	}
 
 	return nil
+}
+
+// dispatchSlow starts a slow job on its own, or puts it back for a few
+// seconds when it already runs or another slow job does. While it runs, the
+// job is rescheduled a lease ahead, so that the queue goes on past it.
+func (r *Runner) dispatchSlow(ctx context.Context, job store.Job) error {
+	r.mu.Lock()
+	if r.running[job.ID] || r.slowBusy {
+		wait := slowBusyDelay
+		if r.running[job.ID] {
+			wait = slowLease
+		}
+		r.mu.Unlock()
+
+		return r.queue.RescheduleJob(ctx, job.ID, r.now().Add(wait), job.Attempts, job.LastError)
+	}
+	r.running[job.ID], r.slowBusy = true, true
+	r.mu.Unlock()
+
+	if err := r.queue.RescheduleJob(ctx, job.ID, r.now().Add(slowLease), job.Attempts, job.LastError); err != nil {
+		r.mu.Lock()
+		delete(r.running, job.ID)
+		r.slowBusy = false
+		r.mu.Unlock()
+
+		return err
+	}
+	r.wg.Add(1)
+	go func() {
+		defer r.wg.Done()
+		defer func() {
+			r.mu.Lock()
+			delete(r.running, job.ID)
+			r.slowBusy = false
+			r.mu.Unlock()
+		}()
+		if err := r.run(ctx, job); err != nil && ctx.Err() == nil {
+			r.logger.ErrorContext(ctx, "job queue failed", "error", err, "job_id", job.ID, "job_kind", job.Kind)
+		}
+	}()
+
+	return nil
+}
+
+// Wait returns once the slow jobs started have ended.
+func (r *Runner) Wait() {
+	r.wg.Wait()
 }
 
 // run runs one job and records its outcome in the queue.
