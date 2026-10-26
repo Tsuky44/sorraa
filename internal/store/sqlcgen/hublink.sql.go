@@ -10,7 +10,7 @@ import (
 )
 
 const listActiveDownloads = `-- name: ListActiveDownloads :many
-SELECT grabs.id, grabs.media_id, grabs.unit_id, grabs.version_id, grabs.indexer_id, grabs.indexer_name, grabs.download_client_id, grabs.download_client_name, grabs.release_name, grabs.guid, grabs.protocol, grabs.size, grabs.download_id, grabs.status, grabs.grabbed_at, grabs.progress, grabs.left_bytes, grabs.speed, grabs.eta_seconds, grabs.download_path, grabs.message, grabs.updated_at, media.title AS media_title, media.kind AS media_kind, media.tmdb_id AS media_tmdb_id,
+SELECT grabs.id, grabs.media_id, grabs.unit_id, grabs.version_id, grabs.indexer_id, grabs.indexer_name, grabs.download_client_id, grabs.download_client_name, grabs.release_name, grabs.guid, grabs.protocol, grabs.size, grabs.download_id, grabs.status, grabs.grabbed_at, grabs.progress, grabs.left_bytes, grabs.speed, grabs.eta_seconds, grabs.download_path, grabs.message, grabs.updated_at, grabs.import_files, grabs.import_files_done, grabs.import_bytes, grabs.import_bytes_done, grabs.import_current, media.title AS media_title, media.kind AS media_kind, media.tmdb_id AS media_tmdb_id,
        CAST(COALESCE(units.season_number, 0) AS INTEGER) AS season_number
 FROM grabs
 JOIN media ON media.id = grabs.media_id
@@ -62,6 +62,11 @@ func (q *Queries) ListActiveDownloads(ctx context.Context, pageSize int64) ([]Li
 			&i.Grab.DownloadPath,
 			&i.Grab.Message,
 			&i.Grab.UpdatedAt,
+			&i.Grab.ImportFiles,
+			&i.Grab.ImportFilesDone,
+			&i.Grab.ImportBytes,
+			&i.Grab.ImportBytesDone,
+			&i.Grab.ImportCurrent,
 			&i.MediaTitle,
 			&i.MediaKind,
 			&i.MediaTmdbID,

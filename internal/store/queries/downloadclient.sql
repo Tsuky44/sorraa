@@ -47,3 +47,8 @@ LIMIT sqlc.arg(page_size);
 UPDATE grabs
 SET status = ?, progress = ?, left_bytes = ?, speed = ?, eta_seconds = ?, download_path = ?, message = ?, updated_at = ?
 WHERE id = ?;
+
+-- name: UpdateGrabImport :execrows
+UPDATE grabs
+SET import_files = ?, import_files_done = ?, import_bytes = ?, import_bytes_done = ?, import_current = ?
+WHERE id = ?;

@@ -64,6 +64,9 @@ type LibraryFiles interface {
 type ImportStore interface {
 	Grab(ctx context.Context, id int64) (core.Grab, error)
 	UpdateGrabState(ctx context.Context, grab core.Grab) error
+	// SaveImportProgress records how far the import of a grab has come, for
+	// whoever looks at the media meanwhile.
+	SaveImportProgress(ctx context.Context, grabID int64, progress core.ImportProgress) error
 	RootFolder(ctx context.Context, id int64) (core.RootFolder, error)
 	PathMappings(ctx context.Context) ([]core.PathMapping, error)
 	SaveMediaFile(ctx context.Context, file core.MediaFile) (core.MediaFile, error)
@@ -498,8 +501,18 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 		}
 	}
 
+	progress := core.ImportProgress{Files: len(matches)}
 	for _, match := range matches {
+		progress.Bytes += match.File.Size
+	}
+	for _, match := range matches {
+		progress.Current = path.Base(match.File.Path)
+		i.saveProgress(ctx, grab.ID, progress)
 		imported, err := i.place(ctx, remote, grab, media, version, root, settings, target, release, match)
+		if err != nil {
+			progress.Current = ""
+			i.saveProgress(ctx, grab.ID, progress)
+		}
 		if errors.Is(err, errNotVerified) {
 			return result, err.Error(), nil
 		}
@@ -507,9 +520,21 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 			return result, "", err
 		}
 		result.Imported = append(result.Imported, imported)
+		progress.FilesDone++
+		progress.BytesDone += match.File.Size
 	}
+	progress.Current = ""
+	i.saveProgress(ctx, grab.ID, progress)
 
 	return result, "", nil
+}
+
+// saveProgress records how far the import has come; failing to write it
+// never undoes the import.
+func (i *Importer) saveProgress(ctx context.Context, grabID int64, progress core.ImportProgress) {
+	if err := i.store.SaveImportProgress(context.WithoutCancel(ctx), grabID, progress); err != nil {
+		i.logger.WarnContext(ctx, "import progress not recorded", "grab_id", grabID, "error", err)
+	}
 }
 
 // modeFor returns how the files of a grab are brought in: the mode

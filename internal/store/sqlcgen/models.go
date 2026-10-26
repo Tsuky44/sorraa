@@ -127,6 +127,11 @@ type Grab struct {
 	DownloadPath       string
 	Message            string
 	UpdatedAt          int64
+	ImportFiles        int64
+	ImportFilesDone    int64
+	ImportBytes        int64
+	ImportBytesDone    int64
+	ImportCurrent      string
 }
 
 type HealthIssue struct {

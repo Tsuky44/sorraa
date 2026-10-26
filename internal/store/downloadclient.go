@@ -226,7 +226,27 @@ func toGrab(grab sqlcgen.Grab, mediaTitle string) core.Grab {
 		DownloadPath:     grab.DownloadPath,
 		Message:          grab.Message,
 		UpdatedAt:        timeOrZero(grab.UpdatedAt),
+		Import: core.ImportProgress{
+			Files: int(grab.ImportFiles), FilesDone: int(grab.ImportFilesDone),
+			Bytes: grab.ImportBytes, BytesDone: grab.ImportBytesDone, Current: grab.ImportCurrent,
+		},
 	}
+}
+
+// SaveImportProgress records how far the import of a grab has come.
+func (s *Store) SaveImportProgress(ctx context.Context, grabID int64, progress core.ImportProgress) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		_, err := sqlcgen.New(tx).UpdateGrabImport(ctx, sqlcgen.UpdateGrabImportParams{
+			ImportFiles: int64(progress.Files), ImportFilesDone: int64(progress.FilesDone),
+			ImportBytes: progress.Bytes, ImportBytesDone: progress.BytesDone, ImportCurrent: progress.Current,
+			ID: grabID,
+		})
+		if err != nil {
+			return fmt.Errorf("save import progress of grab %d: %w", grabID, err)
+		}
+
+		return nil
+	})
 }
 
 // UpdateGrabState records what the download client says of a grab. A grab

@@ -3608,6 +3608,33 @@ components:
         grabbedAt:
           type: string
           format: date-time
+        importProgress:
+          $ref: "#/components/schemas/ImportProgress"
+    ImportProgress:
+      type: object
+      description: |
+        How far the import of a download has come. Absent until an import
+        began; kept once it ended, to say how far a failed one got. While
+        it runs the grab is still `completed`.
+      required: [files, filesDone, bytes, bytesDone]
+      properties:
+        files:
+          type: integer
+          description: How many files the import places in the library.
+        filesDone:
+          type: integer
+          description: How many of them are placed.
+        bytes:
+          type: integer
+          format: int64
+          description: The size of the files to place.
+        bytesDone:
+          type: integer
+          format: int64
+          description: The size of the files placed.
+        current:
+          type: string
+          description: The file being placed now; absent between two files and once the import ended.
     GrabPage:
       type: object
       required: [items]

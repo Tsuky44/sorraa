@@ -259,6 +259,14 @@ func TestImportASeasonPack(t *testing.T) {
 			t.Errorf("held file %+v: want a WEB-DL 720p file that is in the library", file)
 		}
 	}
+	// The grab says how far the import came: both files, all their bytes.
+	grabs, err := f.db.Grabs(ctx, series.ID, 0, false, 10)
+	if err != nil || len(grabs) != 1 {
+		t.Fatalf("Grabs() = %+v, %v; want the one grab", grabs, err)
+	}
+	if want := (core.ImportProgress{Files: 2, FilesDone: 2, Bytes: 3000, BytesDone: 3000}); grabs[0].Import != want {
+		t.Errorf("import progress = %+v, want %+v", grabs[0].Import, want)
+	}
 }
 
 func TestAnImportThatCannotBeDoneSaysWhy(t *testing.T) {

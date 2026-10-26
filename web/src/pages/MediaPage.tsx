@@ -28,6 +28,7 @@ import { Poster } from '../layout/Poster'
 import { type Season, countChanges, seasonsOf } from '../library'
 import { formatSize, unitCode } from '../search'
 import { HistorySection } from './HistorySection'
+import { ImportProgressSection } from './ImportProgressSection'
 import { InteractiveSearch } from './InteractiveSearch'
 import { LIBRARY } from './LibraryPage'
 import { problemText } from './problem'
@@ -191,6 +192,7 @@ export function MediaPage() {
         <InteractiveSearch key={searched.id} media={media.data} unit={searched} onClose={() => setSearched(undefined)} />
       )}
       <ReleaseSearchPanel key={media.data.id} media={media.data} />
+      <ImportProgressSection mediaId={media.data.id} />
       <HistorySection mediaId={media.data.id} />
     </Page>
   )

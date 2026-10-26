@@ -302,6 +302,12 @@ func toGrab(grab core.Grab) apigen.Grab {
 	if !grab.UpdatedAt.IsZero() {
 		out.UpdatedAt = &grab.UpdatedAt
 	}
+	if grab.Import.Begun() {
+		out.ImportProgress = &apigen.ImportProgress{
+			Files: grab.Import.Files, FilesDone: grab.Import.FilesDone, Bytes: grab.Import.Bytes, BytesDone: grab.Import.BytesDone,
+			Current: optional(grab.Import.Current),
+		}
+	}
 
 	return out
 }

@@ -355,7 +355,25 @@ type Grab struct {
 	// UpdatedAt is when the client was last heard about the grab; zero
 	// when it never was.
 	UpdatedAt time.Time
+	// Import says how far the import of the download has come; zero until
+	// one began.
+	Import ImportProgress
 }
+
+// ImportProgress is how far the import of a grab has come: what was placed
+// in the library and what is left to place.
+type ImportProgress struct {
+	// Files and Bytes are what the import places; FilesDone and BytesDone,
+	// what is placed already.
+	Files, FilesDone int
+	Bytes, BytesDone int64
+	// Current is the name of the file being placed; empty between two files
+	// and once the import ended.
+	Current string
+}
+
+// Begun tells that an import started on the grab.
+func (p ImportProgress) Begun() bool { return p.Files > 0 }
 
 // BlockedRelease is a release that is not to be taken again for a media:
 // it failed once (EF-15).

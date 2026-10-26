@@ -2192,6 +2192,30 @@ export interface components {
             status: components["schemas"]["GrabStatus"];
             /** Format: date-time */
             grabbedAt: string;
+            importProgress?: components["schemas"]["ImportProgress"];
+        };
+        /**
+         * @description How far the import of a download has come. Absent until an import
+         *     began; kept once it ended, to say how far a failed one got. While
+         *     it runs the grab is still `completed`.
+         */
+        ImportProgress: {
+            /** @description How many files the import places in the library. */
+            files: number;
+            /** @description How many of them are placed. */
+            filesDone: number;
+            /**
+             * Format: int64
+             * @description The size of the files to place.
+             */
+            bytes: number;
+            /**
+             * Format: int64
+             * @description The size of the files placed.
+             */
+            bytesDone: number;
+            /** @description The file being placed now; absent between two files and once the import ended. */
+            current?: string;
         };
         GrabPage: {
             items: components["schemas"]["Grab"][];

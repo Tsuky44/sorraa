@@ -172,7 +172,7 @@ func (q *Queries) ListDownloadClients(ctx context.Context, pageSize int64) ([]Do
 }
 
 const listGrabs = `-- name: ListGrabs :many
-SELECT grabs.id, grabs.media_id, grabs.unit_id, grabs.version_id, grabs.indexer_id, grabs.indexer_name, grabs.download_client_id, grabs.download_client_name, grabs.release_name, grabs.guid, grabs.protocol, grabs.size, grabs.download_id, grabs.status, grabs.grabbed_at, grabs.progress, grabs.left_bytes, grabs.speed, grabs.eta_seconds, grabs.download_path, grabs.message, grabs.updated_at, media.title AS media_title
+SELECT grabs.id, grabs.media_id, grabs.unit_id, grabs.version_id, grabs.indexer_id, grabs.indexer_name, grabs.download_client_id, grabs.download_client_name, grabs.release_name, grabs.guid, grabs.protocol, grabs.size, grabs.download_id, grabs.status, grabs.grabbed_at, grabs.progress, grabs.left_bytes, grabs.speed, grabs.eta_seconds, grabs.download_path, grabs.message, grabs.updated_at, grabs.import_files, grabs.import_files_done, grabs.import_bytes, grabs.import_bytes_done, grabs.import_current, media.title AS media_title
 FROM grabs
 JOIN media ON media.id = grabs.media_id
 WHERE grabs.id < ?1
@@ -233,6 +233,11 @@ func (q *Queries) ListGrabs(ctx context.Context, arg ListGrabsParams) ([]ListGra
 			&i.Grab.DownloadPath,
 			&i.Grab.Message,
 			&i.Grab.UpdatedAt,
+			&i.Grab.ImportFiles,
+			&i.Grab.ImportFilesDone,
+			&i.Grab.ImportBytes,
+			&i.Grab.ImportBytesDone,
+			&i.Grab.ImportCurrent,
 			&i.MediaTitle,
 		); err != nil {
 			return nil, err
@@ -278,6 +283,36 @@ func (q *Queries) UpdateDownloadClient(ctx context.Context, arg UpdateDownloadCl
 		arg.Priority,
 		arg.MovieCategory,
 		arg.SeriesCategory,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updateGrabImport = `-- name: UpdateGrabImport :execrows
+UPDATE grabs
+SET import_files = ?, import_files_done = ?, import_bytes = ?, import_bytes_done = ?, import_current = ?
+WHERE id = ?
+`
+
+type UpdateGrabImportParams struct {
+	ImportFiles     int64
+	ImportFilesDone int64
+	ImportBytes     int64
+	ImportBytesDone int64
+	ImportCurrent   string
+	ID              int64
+}
+
+func (q *Queries) UpdateGrabImport(ctx context.Context, arg UpdateGrabImportParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateGrabImport,
+		arg.ImportFiles,
+		arg.ImportFilesDone,
+		arg.ImportBytes,
+		arg.ImportBytesDone,
+		arg.ImportCurrent,
 		arg.ID,
 	)
 	if err != nil {
