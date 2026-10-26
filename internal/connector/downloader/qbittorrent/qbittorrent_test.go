@@ -75,7 +75,10 @@ func newFake(t *testing.T) *fake {
 	}))
 	mux.HandleFunc("GET /api/v2/torrents/info", authorized(func(w http.ResponseWriter, r *http.Request) {
 		if got := r.URL.Query().Get("hashes"); got != "aaaa|bbbb|cccc|dddd|eeee|ffff|9999" {
-			t.Errorf("torrents/info asked for %q", got)
+			// The look Add takes at a torrent it was just handed.
+			_, _ = w.Write([]byte(`[{"hash":"` + got + `","state":"downloading"}]`))
+
+			return
 		}
 		_, _ = w.Write([]byte(`[
 			{"hash":"AAAA","state":"downloading","progress":0.25,"amount_left":750,"dlspeed":100,"eta":8,"content_path":"/downloads/a/file.mkv","save_path":"/downloads/a"},
@@ -293,6 +296,28 @@ func TestAddReadsTheAnswerOfEveryVersion(t *testing.T) {
 				t.Errorf("Add() error = %v, want %v", err, tt.want)
 			}
 		})
+	}
+}
+
+func TestAddFailsWhenTheTorrentDoesNotAppear(t *testing.T) {
+	t.Parallel()
+
+	// An answer that says "Ok." about a torrent qBittorrent never listed.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/torrents/info") {
+			_, _ = w.Write([]byte("[]"))
+
+			return
+		}
+		_, _ = w.Write([]byte("Ok."))
+	}))
+	t.Cleanup(srv.Close)
+
+	client := core.DownloadClient{Name: "Qbit", Kind: core.DownloadClientQBittorrent, URL: srv.URL}
+	download := core.Download{File: core.ReleaseFile{Magnet: "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"}, Category: "series"}
+	err := qbittorrent.New(nil).WithSettleTime(time.Millisecond).Add(context.Background(), client, download)
+	if !errors.Is(err, core.ErrDownloadClientRejected) {
+		t.Errorf("Add() error = %v, want %v", err, core.ErrDownloadClientRejected)
 	}
 }
 

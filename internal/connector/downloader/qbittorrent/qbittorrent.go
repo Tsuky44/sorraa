@@ -26,12 +26,17 @@ const (
 	maxBodyBytes   = 1 << 20
 	// sessionCookie is the cookie qBittorrent names a session by.
 	sessionCookie = "SID"
+	// settleTime is how long a torrent handed over may take to be listed;
+	// settleEvery is the pause between two looks.
+	settleTime  = 8 * time.Second
+	settleEvery = 500 * time.Millisecond
 )
 
 // Client speaks to qBittorrent instances. It keeps no session: each
 // operation logs in, so that a client restarted meanwhile is no concern.
 type Client struct {
-	http *http.Client
+	http   *http.Client
+	settle time.Duration
 }
 
 // New returns a client; httpClient may be nil.
@@ -40,7 +45,15 @@ func New(httpClient *http.Client) *Client {
 		httpClient = &http.Client{Timeout: requestTimeout}
 	}
 
-	return &Client{http: httpClient}
+	return &Client{http: httpClient, settle: settleTime}
+}
+
+// WithSettleTime sets how long Add waits for qBittorrent to list a torrent
+// it was handed.
+func (c *Client) WithSettleTime(wait time.Duration) *Client {
+	c.settle = wait
+
+	return c
 }
 
 // Test logs in and returns the version qBittorrent says it is.
@@ -106,7 +119,45 @@ func (c *Client) Add(ctx context.Context, client core.DownloadClient, download c
 		return fmt.Errorf("add to download client %q: %w", client.Name, core.ErrDownloadClientRejected)
 	}
 
+	// An answer proves nothing: some versions answer a torrent they dropped
+	// as they answer one they took. Only the list of torrents tells.
+	if hash, err := download.File.InfoHash(); err == nil {
+		present, err := c.settled(ctx, client, session, hash)
+		if err != nil {
+			return fmt.Errorf("add to download client %q: %w", client.Name, err)
+		}
+		if !present {
+			return fmt.Errorf("add to download client %q: %w: it answered but does not list the torrent", client.Name, core.ErrDownloadClientRejected)
+		}
+	}
+
 	return nil
+}
+
+// settled waits for qBittorrent to list a torrent it was just handed, as it
+// may take a magnet link a moment to appear. It reports true when the
+// torrent is listed, or when the list cannot be read: only a readable list
+// without the torrent is a refusal.
+func (c *Client) settled(ctx context.Context, client core.DownloadClient, session, hash string) (bool, error) {
+	query := url.Values{"hashes": {hash}}
+	deadline := time.Now().Add(c.settle)
+	for {
+		answer, err := c.call(ctx, client, session, http.MethodGet, "torrents/info?"+query.Encode(), "", nil)
+		if err != nil {
+			return false, err
+		}
+		if listsOrUnreadable(answer) {
+			return true, nil
+		}
+		if !time.Now().Before(deadline) {
+			return false, nil
+		}
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-time.After(settleEvery):
+		}
+	}
 }
 
 // refused tells whether the answer to an add is a refusal. Version 4 says
@@ -126,6 +177,17 @@ func refused(answer string) bool {
 	}
 
 	return counts.Failure > 0 && counts.Success == 0 && counts.Pending == 0
+}
+
+// listsOrUnreadable tells whether an answer of torrents/info has a torrent
+// in it, or is not a list that could say it has none.
+func listsOrUnreadable(answer string) bool {
+	var torrents []torrent
+	if err := json.Unmarshal([]byte(answer), &torrents); err != nil {
+		return true
+	}
+
+	return len(torrents) > 0
 }
 
 // torrent is what qBittorrent says of one torrent.
