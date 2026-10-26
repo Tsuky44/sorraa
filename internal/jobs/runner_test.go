@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -247,43 +248,75 @@ func TestRunStopsWithItsContext(t *testing.T) {
 	}
 }
 
-func TestASlowJobDoesNotHoldUpTheOthers(t *testing.T) {
+func TestALongJobDoesNotHoldUpTheOthers(t *testing.T) {
 	t.Parallel()
 	runner, s, _ := newRunner(t)
-	ctx := context.Background()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
 	release := make(chan struct{})
 	started := make(chan struct{})
-	runner.HandleSlow("import", func(context.Context, string) error {
+	runner.Handle("import", func(context.Context, string) error {
 		close(started)
 		<-release
 
 		return nil
 	})
-	var tracked int
+	tracked := make(chan struct{}, 1)
 	runner.Handle("track", func(context.Context, string) error {
-		tracked++
+		tracked <- struct{}{}
 
 		return nil
 	})
 	if err := s.EnqueueJob(ctx, "import", "1", noon); err != nil {
 		t.Fatal(err)
 	}
-	runDue(t, runner)
+	go func() { _ = runner.Run(ctx) }()
 	<-started
 
 	// The import is under way and does not end: another job still runs.
 	if err := s.EnqueueJob(ctx, "track", "", noon); err != nil {
 		t.Fatal(err)
 	}
-	runDue(t, runner)
-	if tracked != 1 {
-		t.Errorf("the other job ran %d times while an import was under way, want 1", tracked)
+	select {
+	case <-tracked:
+	case <-time.After(15 * time.Second):
+		t.Fatal("the other job did not run while the import was under way")
+	}
+	close(release)
+}
+
+func TestJobsOfOneLaneRunOneAtATime(t *testing.T) {
+	t.Parallel()
+	runner, s, _ := newRunner(t)
+	ctx := context.Background()
+
+	var active, peak, runs int
+	var mu sync.Mutex
+	handler := func(context.Context, string) error {
+		mu.Lock()
+		active++
+		peak = max(peak, active)
+		mu.Unlock()
+		time.Sleep(20 * time.Millisecond)
+		mu.Lock()
+		active--
+		runs++
+		mu.Unlock()
+
+		return nil
+	}
+	runner.Handle("search", handler)
+	runner.Handle("retry", handler)
+	runner.Lane("grabbing", 1, "search", "retry")
+	for _, kind := range []string{"search", "retry"} {
+		if err := s.EnqueueJob(ctx, kind, "1", noon); err != nil {
+			t.Fatal(err)
+		}
 	}
 
-	close(release)
-	runner.Wait()
-	if _, err := s.NextDueJob(ctx, noon.Add(24*time.Hour)); !errors.Is(err, store.ErrNoJob) {
-		t.Errorf("NextDueJob() error = %v, want the import done and gone", err)
+	runDue(t, runner)
+	if peak != 1 || runs != 1 {
+		t.Errorf("peak %d, runs %d: want one job at a time, the other put back", peak, runs)
 	}
 }

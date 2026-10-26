@@ -174,7 +174,9 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	importer := app.NewImporter(db, db, library, db, db, files, time.Now, logger).
 		WithTrackProber(ffprobe.New(""), db).
 		WithGuards(space, app.ClientSeed{Clients: downloadClients})
-	runner.HandleSlow(app.JobImportGrab, importer.ImportJob)
+	runner.Handle(app.JobImportGrab, importer.ImportJob)
+	// Imports are long and do not touch what the others decide: two at once.
+	runner.Lane("imports", 2, app.JobImportGrab)
 	requests := app.NewRequests(db, library, grabs, time.Now, logger)
 	webhooks := app.NewWebhooks(db, webhook.New(nil), requests, secrets, time.Now, logger)
 	runner.Every(app.JobDeliverWebhooks, app.WebhookInterval, webhooks.DeliverJob)
@@ -190,6 +192,9 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		&app.FilesCheck{Folders: rootFolders, Index: db, Disk: fileops.Dirs{}, Now: time.Now},
 	}, time.Now, logger)
 	runner.Every(app.JobCheckHealth, app.HealthInterval, health.CheckJob)
+	// What decides which release is taken runs one job at a time, or two
+	// jobs could take the same release for the same unit.
+	runner.Lane("grabbing", 1, app.JobSearchMedia, app.JobRetryGrab, app.JobSweepSearches, app.JobSearchUnit, app.JobSyncFeeds)
 	accounts, err := app.NewAccounts(db, time.Now)
 	if err != nil {
 		return err
