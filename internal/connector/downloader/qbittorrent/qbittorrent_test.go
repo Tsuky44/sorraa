@@ -337,6 +337,27 @@ func TestAnAddAnsweredWithAConflictIsARefusalOfTheTorrent(t *testing.T) {
 	}
 }
 
+func TestATorrentTheClientAlreadyHasIsNotRefused(t *testing.T) {
+	t.Parallel()
+
+	// qBittorrent 5 answers 409 to a duplicate, and lists it.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/torrents/info") {
+			_, _ = w.Write([]byte(`[{"hash":"0123456789abcdef0123456789abcdef01234567","state":"stalledUP","progress":1}]`))
+
+			return
+		}
+		w.WriteHeader(http.StatusConflict)
+	}))
+	t.Cleanup(srv.Close)
+
+	client := core.DownloadClient{Name: "Qbit", Kind: core.DownloadClientQBittorrent, URL: srv.URL}
+	download := core.Download{File: core.ReleaseFile{Magnet: "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"}}
+	if err := qbittorrent.New(nil).Add(context.Background(), client, download); err != nil {
+		t.Errorf("Add() error = %v, want none: the client has the torrent", err)
+	}
+}
+
 func TestAClientWithoutCredentialsIsNotLoggedInto(t *testing.T) {
 	t.Parallel()
 

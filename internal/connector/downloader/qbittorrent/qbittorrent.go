@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -80,7 +81,8 @@ func (c *Client) Test(ctx context.Context, client core.DownloadClient) (string, 
 
 // Add hands a release to qBittorrent, filed under the category of the
 // download. It also returns core.ErrDownloadClientRejected when
-// qBittorrent refuses the torrent.
+// qBittorrent refuses the torrent. A torrent it already has is not a
+// refusal: Add succeeds, and the download is followed as any other.
 func (c *Client) Add(ctx context.Context, client core.DownloadClient, download core.Download) error {
 	session, err := c.login(ctx, client)
 	if err != nil {
@@ -111,18 +113,26 @@ func (c *Client) Add(ctx context.Context, client core.DownloadClient, download c
 		return fmt.Errorf("add to download client %q: build request: %w", client.Name, err)
 	}
 
+	hash, hashErr := download.File.InfoHash()
 	answer, err := c.call(ctx, client, session, http.MethodPost, "torrents/add", writer.FormDataContentType(), &form)
+	if err == nil && refused(answer) {
+		err = core.ErrDownloadClientRejected
+	}
+	if errors.Is(err, core.ErrDownloadClientRejected) && hashErr == nil {
+		// A torrent the client already has is refused as a duplicate: that
+		// is not a failure, the release is there to be followed.
+		if present, lookErr := c.lists(ctx, client, session, hash); lookErr == nil && present {
+			return nil
+		}
+	}
 	if err != nil {
 		return fmt.Errorf("add to download client %q: %w", client.Name, err)
-	}
-	if refused(answer) {
-		return fmt.Errorf("add to download client %q: %w", client.Name, core.ErrDownloadClientRejected)
 	}
 
 	// An answer proves nothing: some versions answer a torrent they dropped
 	// as they answer one they took. Only the list of torrents tells.
-	if hash, err := download.File.InfoHash(); err == nil {
-		present, err := c.settled(ctx, client, session, hash)
+	if hashErr == nil {
+		present, err := c.settled(ctx, client, session, hash, c.settle)
 		if err != nil {
 			return fmt.Errorf("add to download client %q: %w", client.Name, err)
 		}
@@ -138,9 +148,9 @@ func (c *Client) Add(ctx context.Context, client core.DownloadClient, download c
 // may take a magnet link a moment to appear. It reports true when the
 // torrent is listed, or when the list cannot be read: only a readable list
 // without the torrent is a refusal.
-func (c *Client) settled(ctx context.Context, client core.DownloadClient, session, hash string) (bool, error) {
+func (c *Client) settled(ctx context.Context, client core.DownloadClient, session, hash string, wait time.Duration) (bool, error) {
 	query := url.Values{"hashes": {hash}}
-	deadline := time.Now().Add(c.settle)
+	deadline := time.Now().Add(wait)
 	for {
 		answer, err := c.call(ctx, client, session, http.MethodGet, "torrents/info?"+query.Encode(), "", nil)
 		if err != nil {
@@ -177,6 +187,22 @@ func refused(answer string) bool {
 	}
 
 	return counts.Failure > 0 && counts.Success == 0 && counts.Pending == 0
+}
+
+// lists tells whether qBittorrent has a torrent: only a readable list that
+// has it says so.
+func (c *Client) lists(ctx context.Context, client core.DownloadClient, session, hash string) (bool, error) {
+	query := url.Values{"hashes": {hash}}
+	answer, err := c.call(ctx, client, session, http.MethodGet, "torrents/info?"+query.Encode(), "", nil)
+	if err != nil {
+		return false, err
+	}
+	var torrents []torrent
+	if err := json.Unmarshal([]byte(answer), &torrents); err != nil {
+		return false, nil //nolint:nilerr // a list that cannot be read does not say the torrent is there
+	}
+
+	return len(torrents) > 0, nil
 }
 
 // listsOrUnreadable tells whether an answer of torrents/info has a torrent
