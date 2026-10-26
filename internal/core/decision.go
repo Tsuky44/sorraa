@@ -154,6 +154,10 @@ const (
 	// release is not: taking it would lose that language.
 	// Rejection.Quality is the quality held.
 	RejectLanguageNotWanted RejectionReason = "language_not_wanted"
+	// RejectMultilingualLost: what is held has several audio tracks, the
+	// wanted language among them, and the release has fewer: taking it would
+	// lose the tracks. Rejection.Quality is the quality held.
+	RejectMultilingualLost RejectionReason = "multilingual_lost"
 	// RejectLanguageRequired: the profile waits for a wanted language and
 	// the release is in none of them.
 	RejectLanguageRequired RejectionReason = "language_required"
@@ -263,6 +267,10 @@ type Decision struct {
 	// Language says how the release stands against the languages the
 	// profile wants; empty when it wants none.
 	Language LanguageMatch
+	// Multilingual tells a release with several audio tracks, the wanted
+	// language among them: it comes before one in the wanted language alone.
+	// It is never set for a profile that wants no language.
+	Multilingual bool
 	// Formats lists the custom formats the release has and the profile
 	// scores, in the order of the formats; FormatScore is their sum. It
 	// settles between two releases of the same quality, before the
@@ -283,8 +291,10 @@ type Decision struct {
 //
 // The wanted language comes before the quality: a release in a wanted
 // language replaces a file that is not, whatever their qualities, and a file
-// in a wanted language is never replaced by a release that is not. Between
-// two that stand the same, the quality decides; between two of the same
+// in a wanted language is never replaced by a release that is not. Several
+// audio tracks, the wanted language among them, come above the wanted language
+// alone: they replace it at a quality that is not lower, and are never given
+// up for it. Between two that stand the same, the quality decides; between two of the same
 // quality, the score of their custom formats, then their revision.
 func Decide(target Target, release ReleaseInfo) Decision {
 	profile, held, originalLanguage := target.Profile, target.Held, target.OriginalLanguage
@@ -337,7 +347,9 @@ func Decide(target Target, release ReleaseInfo) Decision {
 		reject(Rejection{Reason: RejectFormatScoreTooLow, Score: decision.FormatScore, Minimum: profile.MinFormatScore})
 	}
 
-	wanted := profile.wantsLanguages(spoken(release.Languages)) && profile.wantsSubtitles(release.SubtitleLanguages)
+	tier := profile.languageTier(spoken(release.Languages), release.SubtitleLanguages)
+	wanted := tier > tierOtherLanguage
+	decision.Multilingual = tier == tierSeveralTracks
 	if len(profile.Languages) > 0 || len(profile.SubtitleLanguages) > 0 {
 		decision.Language = LanguageOther
 		if wanted {
@@ -359,14 +371,23 @@ func Decide(target Target, release ReleaseInfo) Decision {
 		// same score, a proper or a repack does.
 		revised := quality == held.Quality && (decision.FormatScore > held.FormatScore ||
 			decision.FormatScore == held.FormatScore && release.Revision > held.Revision)
-		heldWanted := profile.wantsLanguages(spoken(held.Languages)) && profile.wantsSubtitles(held.SubtitleLanguages)
+		heldTier := profile.languageTier(spoken(held.Languages), held.SubtitleLanguages)
+		// Several tracks replace one wanted language at a quality that is not
+		// lower, past the cutoff too.
+		moreTracks := tier > heldTier && heldTier > tierOtherLanguage
 		switch {
 		case !profile.UpgradesAllowed:
 			return Rejection{Reason: RejectUpgradesNotAllowed, Quality: held.Quality}, true
-		case wanted && !heldWanted:
+		case tier > heldTier && heldTier == tierOtherLanguage:
 			// The language alone is worth the replacement.
-		case !wanted && heldWanted:
+		case tier == tierOtherLanguage && heldTier > tierOtherLanguage:
 			return Rejection{Reason: RejectLanguageNotWanted, Quality: held.Quality}, true
+		case tier < heldTier:
+			return Rejection{Reason: RejectMultilingualLost, Quality: held.Quality}, true
+		case moreTracks && accepted && profile.rank(quality) <= profile.rank(held.Quality):
+			// The tracks are worth the replacement.
+		case moreTracks:
+			return Rejection{Reason: RejectNotAnUpgrade, Quality: held.Quality}, true
 		case revised:
 		case profile.CutoffMet(held.Quality):
 			return Rejection{Reason: RejectCutoffMet, Quality: held.Quality, Cutoff: profile.Cutoff}, true

@@ -70,6 +70,24 @@ func TestAnUpgradeOfTheSameQualityPausesTheUnit(t *testing.T) {
 	}
 }
 
+func TestAnUpgradeOfTheLanguageDoesNotPauseTheUnit(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newImporter(t)
+	film := heldMatrix(t, f)
+
+	// The same quality, with several audio tracks: the gain is the language,
+	// not a marginal one.
+	const multi = "The.Matrix.1999.MULTi.1080p.BluRay.x264-OTHER"
+	f.download(t, multi+"/matrix.mkv", 6000)
+	if result, err := f.importer.Import(ctx, f.completed(t, film, film.Units[0].ID, multi, "/remote/"+multi).ID); err != nil || result.Grab.Status != core.GrabImported {
+		t.Fatalf("import of the multi = %+v, %v", result, err)
+	}
+	if pause := pauseOf(t, f, film, film.Units[0].ID); pause != nil {
+		t.Errorf("a better language paused the unit: %+v", pause)
+	}
+}
+
 func TestABetterQualityDoesNotPauseTheUnit(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

@@ -2,6 +2,7 @@ package core
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 )
@@ -127,5 +128,58 @@ func TestFeedGap(t *testing.T) {
 				t.Errorf("FeedGap() = %v, %v; want %v, %v", gap, next, tt.wantGap, tt.wantNext)
 			}
 		})
+	}
+}
+
+func TestActiveTargetsLooksForTheLanguage(t *testing.T) {
+	now := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	past := now.Add(-48 * time.Hour)
+	profile := QualityProfile{Qualities: []Quality{"a", "b"}, Cutoff: "b", UpgradesAllowed: true, Languages: []string{"fr"}}
+
+	// Every file reaches the cutoff: only its audio tells whether a better
+	// release could still come.
+	held := func(id int64, languages ...string) (Unit, MediaFile) {
+		return Unit{ID: id, Kind: UnitKindEpisode, Monitored: true, ReleaseDate: past},
+			MediaFile{UnitID: id, VersionID: 7, Quality: "a", Languages: languages}
+	}
+	var media Media
+	media.Monitored, media.Versions = true, []Version{{ID: 7}}
+	for id, languages := range map[int64][]string{1: {"ja"}, 2: {"fr"}, 3: {"fr", "ja"}, 4: {"multi"}, 5: nil} {
+		unit, file := held(id, languages...)
+		media.Units, media.Files = append(media.Units, unit), append(media.Files, file)
+	}
+	ids := func(targets []ActiveTarget) []int64 {
+		var out []int64
+		for _, target := range targets {
+			if !target.Upgrade {
+				t.Errorf("target %+v is not an upgrade", target)
+			}
+			out = append(out, target.UnitID)
+		}
+		slices.Sort(out)
+
+		return out
+	}
+
+	// Another language and the wanted one alone are looked for again; several
+	// tracks are as good as it gets. A file that states none is in the
+	// original language of the title, unknown here.
+	if got, want := ids(media.ActiveTargets(7, profile, nil, nil, now)), []int64{1, 2, 5}; !slices.Equal(got, want) {
+		t.Errorf("ActiveTargets() = %v, want %v", got, want)
+	}
+
+	media.OriginalLanguage = "fr"
+	if got, want := ids(media.ActiveTargets(7, profile, nil, nil, now)), []int64{1, 2, 5}; !slices.Equal(got, want) {
+		t.Errorf("ActiveTargets() of a French title = %v, want %v", got, want)
+	}
+
+	profile.Languages = nil
+	if got := media.ActiveTargets(7, profile, nil, nil, now); len(got) != 0 {
+		t.Errorf("a profile that does not look at languages looks for %+v", got)
+	}
+	profile.Languages = []string{"fr"}
+	profile.UpgradesAllowed = false
+	if got := media.ActiveTargets(7, profile, nil, nil, now); len(got) != 0 {
+		t.Errorf("without upgrades: %+v", got)
 	}
 }

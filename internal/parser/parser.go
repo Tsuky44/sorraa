@@ -370,7 +370,12 @@ var subtitles = []struct {
 	{regexp.MustCompile(`(?i)\b(?:vostfr|vost[. -]?fr|vostf|sub[. -]?fr(?:ench)?|st[. -]?fr)\b`), "fr"},
 }
 
+// multiSubtitles tells subtitles in several languages: it says nothing of the
+// audio, MULTi does.
+var multiSubtitles = regexp.MustCompile(`(?i)\bmulti[. -]?sub(?:s|titles?)?\b`)
+
 func readLanguages(words string, release *Release) {
+	words = multiSubtitles.ReplaceAllString(words, " ")
 	for _, known := range subtitles {
 		if known.pattern.MatchString(words) {
 			release.SubtitleLanguages = append(release.SubtitleLanguages, known.code)

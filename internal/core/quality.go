@@ -302,6 +302,78 @@ func (p QualityProfile) wantsLanguages(languages []string) bool {
 	return slices.ContainsFunc(languages, func(language string) bool { return slices.Contains(p.Languages, language) })
 }
 
+// severalTracks reports whether audio in the given languages holds several
+// tracks, the wanted language among them: the tag of the release says so, or
+// the tracks are named. A profile without a wanted language does not look at
+// tracks.
+func (p QualityProfile) severalTracks(languages []string) bool {
+	if len(p.Languages) == 0 || !p.wantsLanguages(languages) {
+		return false
+	}
+	if slices.Contains(languages, LanguageMulti) {
+		// A tag that names languages names the tracks: the wanted one has to be
+		// among them.
+		named := slices.DeleteFunc(slices.Clone(languages), func(language string) bool { return language == LanguageMulti })
+
+		return len(named) == 0 || slices.ContainsFunc(named, func(language string) bool { return slices.Contains(p.Languages, language) })
+	}
+
+	return len(slices.Compact(slices.Sorted(slices.Values(languages)))) >= 2
+}
+
+// The places a release or a file can have among the languages a profile
+// wants, from the worst to the best.
+const (
+	// tierOtherLanguage: not in a wanted language, or without the wanted
+	// subtitles.
+	tierOtherLanguage = iota
+	// tierWantedLanguage: in a wanted language.
+	tierWantedLanguage
+	// tierSeveralTracks: in a wanted language and with other tracks, the
+	// original audio among them.
+	tierSeveralTracks
+)
+
+// languageTier says where audio and subtitles in the given languages stand
+// among what the profile wants.
+func (p QualityProfile) languageTier(audio, subtitles []string) int {
+	switch {
+	case !p.wantsLanguages(audio) || !p.wantsSubtitles(subtitles):
+		return tierOtherLanguage
+	case p.severalTracks(audio):
+		return tierSeveralTracks
+	}
+
+	return tierWantedLanguage
+}
+
+// SameLanguages reports whether two lists of languages name the same ones,
+// whatever their order.
+func SameLanguages(a, b []string) bool {
+	return slices.Equal(slices.Compact(slices.Sorted(slices.Values(a))), slices.Compact(slices.Sorted(slices.Values(b))))
+}
+
+// LanguageUpgradable reports whether a better file than the one held could
+// still come for its languages alone: it is in another language than the wanted
+// one, or in it without several tracks. original is the language of the title,
+// which a file that states none is taken to be in. A profile that looks at no
+// language has nothing to wait for.
+func (p QualityProfile) LanguageUpgradable(held HeldFile, original string) bool {
+	best := tierOtherLanguage
+	if len(p.SubtitleLanguages) > 0 {
+		best = tierWantedLanguage
+	}
+	if len(p.Languages) > 0 {
+		best = tierSeveralTracks
+	}
+	audio := held.Languages
+	if len(audio) == 0 && original != "" {
+		audio = []string{original}
+	}
+
+	return p.languageTier(audio, held.SubtitleLanguages) < best
+}
+
 // NewQualityProfile builds a profile from its accepted qualities, the most
 // wanted first. An empty cutoff means the most wanted quality.
 func NewQualityProfile(name string, qualities []Quality, cutoff Quality, upgradesAllowed bool, defaultFor []MediaKind) (QualityProfile, error) {

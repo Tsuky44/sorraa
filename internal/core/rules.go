@@ -259,7 +259,7 @@ func weighPack(
 		case rejection.Reason == RejectUpgradesNotAllowed:
 			// The profile forbids replacing anything: said once.
 			return nil, append(rejections, rejection)
-		case rejection.Reason == RejectLanguageNotWanted:
+		case rejection.Reason == RejectLanguageNotWanted || rejection.Reason == RejectMultilingualLost:
 			verdict.Change, verdict.Reason = EpisodeLanguageLost, rejection.Reason
 			if lost == nil {
 				lost = &rejection

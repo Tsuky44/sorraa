@@ -341,7 +341,10 @@ function ReleaseRow({
         {decision.language !== undefined && (
           <>
             <br />
-            <span className="meta">{t(`search.language.${decision.language}`)}</span>
+            <span className="meta">
+              {t(`search.language.${decision.language}`)}
+              {decision.multilingual === true && `, ${t('search.multilingual')}`}
+            </span>
           </>
         )}
       </td>

@@ -157,11 +157,11 @@ func TestDecideOnLanguage(t *testing.T) {
 		},
 		{
 			name:    "both in the wanted language: the quality decides",
-			release: release(1080, "fr"), held: held(core.QualityWebDL720p, "fr", "en"), wantAccept: true, wantMatch: core.LanguageWanted,
+			release: release(1080, "fr"), held: held(core.QualityWebDL720p, "fr"), wantAccept: true, wantMatch: core.LanguageWanted,
 		},
 		{
 			name:    "both in the wanted language and the cutoff is met",
-			release: release(1080, "fr"), held: held(core.QualityWebDL1080p, "multi"), wantMatch: core.LanguageWanted,
+			release: release(1080, "fr"), held: held(core.QualityWebDL1080p, "fr"), wantMatch: core.LanguageWanted,
 			wantReason: []core.RejectionReason{core.RejectCutoffMet},
 		},
 		{

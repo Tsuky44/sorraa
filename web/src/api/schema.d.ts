@@ -2808,7 +2808,9 @@ export interface components {
          *     is held (`quality`) already reaches the `cutoff` of the profile.
          *     `not_an_upgrade`: the release is not better than what is held
          *     (`quality`). `language_not_wanted`: what is held (`quality`) is in a
-         *     wanted language and the release is not. `language_required`: the
+         *     wanted language and the release is not. `multilingual_lost`: what is
+         *     held (`quality`) has several audio tracks and the release has fewer.
+         *     `language_required`: the
          *     profile waits for a wanted language and the release is in none.
          *     `format_score_too_low`: the custom formats of the release add up to
          *     `score`, less than the `minimum` of the profile. In a search only:
@@ -2828,7 +2830,7 @@ export interface components {
          *     is left alone until `until`.
          * @enum {string}
          */
-        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "language_required" | "format_score_too_low" | "wrong_title" | "wrong_year" | "wrong_unit" | "blocklisted" | "size_too_small" | "size_too_large" | "undersized_for_quality" | "seeders_too_low" | "pack_not_enough_upgrades" | "upgrade_paused";
+        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "multilingual_lost" | "language_required" | "format_score_too_low" | "wrong_title" | "wrong_year" | "wrong_unit" | "blocklisted" | "size_too_small" | "size_too_large" | "undersized_for_quality" | "seeders_too_low" | "pack_not_enough_upgrades" | "upgrade_paused";
         /**
          * @description `wanted`: the release is in a language the profile wants, or has
          *     several audio tracks. `other`: it is in another language, or states
@@ -2878,6 +2880,13 @@ export interface components {
             revision: number;
             /** @description Absent when the profile does not look at languages. The wanted language comes before the quality. */
             language?: components["schemas"]["LanguageMatch"];
+            /**
+             * @description The release has several audio tracks, the wanted language among
+             *     them. Absent when the profile does not look at languages. Such a
+             *     release comes before one in the wanted language alone, and
+             *     replaces it at a quality that is not lower.
+             */
+            multilingual?: boolean;
             /** @description The custom formats the release has and the profile scores. */
             formats: components["schemas"]["FormatMatch"][];
             /** @description The sum of the scores; settles between two releases of the same quality, before the revision. */

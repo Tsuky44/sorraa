@@ -29,6 +29,10 @@ func TestLanguageMarkers(t *testing.T) {
 		{"Movie.2020.SUB.FRENCH.1080p.BluRay.x264-GRP", nil, []string{"fr"}},
 		{"Show.S01E02.VOSTFR.1080p.WEB.x264-GRP", nil, []string{"fr"}},
 		{"Movie.2020.1080p.BluRay.x264-GRP", nil, nil},
+		// Several subtitle languages say nothing of the audio.
+		{"Show.S01E02.Multi-Subs.1080p.WEB.x264-GRP", nil, nil},
+		{"Show.S01E02.MULTi.SUBS.1080p.WEB.x264-GRP", nil, nil},
+		{"Show.S01E02.MULTi.VFF.Multi-Subs.1080p.WEB.x264-GRP", []string{"fr", "multi"}, nil},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

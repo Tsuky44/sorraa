@@ -46,7 +46,8 @@ func (s UnitSearch) Failed(now time.Time) UnitSearch {
 // ActiveTarget is a film or an episode to look for by itself.
 type ActiveTarget struct {
 	UnitID int64
-	// Upgrade tells that a file is held, below the cutoff of the profile.
+	// Upgrade tells that a file is held, below the cutoff of the profile or
+	// not in the best language it wants.
 	Upgrade bool
 	// Attempts is how many searches already found nothing.
 	Attempts int
@@ -56,7 +57,8 @@ type ActiveTarget struct {
 
 // ActiveTargets returns the films and episodes of a media to look for now
 // (EF-10): monitored, released, not under way, and either not held or held
-// below the cutoff of a profile that allows upgrades. Those that were
+// below the cutoff of a profile that allows upgrades, or in a language that
+// is not the best the profile can have. Those that were
 // looked for and are not yet due again are left out. The ones looked for
 // least recently come first.
 //
@@ -77,7 +79,10 @@ func (m Media) ActiveTargets(versionID int64, profile QualityProfile, busy []int
 		}
 		target := ActiveTarget{UnitID: unit.ID}
 		if file, held := m.FileOf(unit.ID, versionID); held {
-			if !profile.UpgradesAllowed || profile.CutoffMet(file.Held().Quality) {
+			// The cutoff is about the quality; the language, which comes
+			// before it, can still be worth a replacement.
+			if !profile.UpgradesAllowed ||
+				profile.CutoffMet(file.Held().Quality) && !profile.LanguageUpgradable(file.Held(), m.OriginalLanguage) {
 				continue
 			}
 			target.Upgrade = true

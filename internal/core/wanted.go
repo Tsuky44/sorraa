@@ -162,8 +162,8 @@ func titleKey(title string) string {
 }
 
 // CompareDecisions orders decisions, the release to prefer first: the
-// accepted ones, then those in a wanted language, of the most wanted
-// quality, with the best score of custom formats, of the latest revision.
+// accepted ones, then those in a wanted language, those with several audio
+// tracks first, of the most wanted quality, with the best score of custom formats, of the latest revision.
 func CompareDecisions(a, b Decision) int {
 	first := func(yes bool) int {
 		if yes {
@@ -184,6 +184,7 @@ func CompareDecisions(a, b Decision) int {
 	return cmp.Or(
 		cmp.Compare(first(a.Accepted), first(b.Accepted)),
 		cmp.Compare(first(a.Language != LanguageOther), first(b.Language != LanguageOther)),
+		cmp.Compare(first(a.Multilingual), first(b.Multilingual)),
 		cmp.Compare(rank(a), rank(b)),
 		cmp.Compare(b.FormatScore, a.FormatScore),
 		cmp.Compare(b.Revision, a.Revision),

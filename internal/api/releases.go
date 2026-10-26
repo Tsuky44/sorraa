@@ -171,6 +171,7 @@ func toDecision(decision core.Decision) apigen.Decision {
 	if decision.Language != "" {
 		language := apigen.LanguageMatch(decision.Language)
 		out.Language = &language
+		out.Multilingual = &decision.Multilingual
 	}
 	for _, rejection := range decision.Rejections {
 		reason := apigen.Rejection{

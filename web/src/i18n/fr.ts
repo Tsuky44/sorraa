@@ -236,6 +236,8 @@ export const fr: Messages = {
     'Le fichier détenu ({quality}) est dans la langue visée et cette release ne l’est pas.',
   'settings.profiles.languages.required': 'Attendre la langue visée : ne rien prendre dans une autre langue',
   'settings.profiles.languages.required.short': 'attendue',
+  'reject.multilingual_lost':
+    'Le fichier détenu ({quality}) a plusieurs pistes audio et cette release en a moins.',
   'reject.language_required': 'Le profil attend la langue visée et cette release n’est pas dans cette langue.',
   'media.language': 'Langue d’origine',
   'tester.original': 'Langue d’origine du titre',
@@ -342,6 +344,7 @@ export const fr: Messages = {
   'search.column.indexer': 'Indexeur',
   'search.language.wanted': 'langue visée',
   'search.language.other': 'autre langue',
+  'search.multilingual': 'plusieurs pistes audio',
   'reject.wrong_title': 'Ce n’est pas ce titre, ou le titre n’a pas pu être lu dans le nom.',
   'reject.wrong_year': 'C’est un film du même titre, mais d’une autre année.',
   'reject.wrong_unit': 'Cette release ne contient pas ce qui est cherché (film, saison ou épisode).',

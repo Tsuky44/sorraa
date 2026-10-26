@@ -4652,7 +4652,9 @@ components:
         is held (`quality`) already reaches the `cutoff` of the profile.
         `not_an_upgrade`: the release is not better than what is held
         (`quality`). `language_not_wanted`: what is held (`quality`) is in a
-        wanted language and the release is not. `language_required`: the
+        wanted language and the release is not. `multilingual_lost`: what is
+        held (`quality`) has several audio tracks and the release has fewer.
+        `language_required`: the
         profile waits for a wanted language and the release is in none.
         `format_score_too_low`: the custom formats of the release add up to
         `score`, less than the `minimum` of the profile. In a search only:
@@ -4676,6 +4678,7 @@ components:
         - cutoff_met
         - not_an_upgrade
         - language_not_wanted
+        - multilingual_lost
         - language_required
         - format_score_too_low
         - wrong_title
@@ -4754,6 +4757,13 @@ components:
           allOf:
             - $ref: "#/components/schemas/LanguageMatch"
           description: Absent when the profile does not look at languages. The wanted language comes before the quality.
+        multilingual:
+          type: boolean
+          description: |
+            The release has several audio tracks, the wanted language among
+            them. Absent when the profile does not look at languages. Such a
+            release comes before one in the wanted language alone, and
+            replaces it at a quality that is not lower.
         formats:
           type: array
           description: The custom formats the release has and the profile scores.

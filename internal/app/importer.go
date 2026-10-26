@@ -684,7 +684,7 @@ func (i *Importer) place(
 	for _, unit := range match.Units {
 		if held, found := media.FileOf(unit.ID, version.ID); found {
 			imported.Upgraded = true
-			if held.Quality != info.Quality() {
+			if held.Quality != info.Quality() || !core.SameLanguages(held.Languages, info.Languages) {
 				imported.Marginal = false
 			}
 		}
