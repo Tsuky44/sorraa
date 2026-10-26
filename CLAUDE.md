@@ -5,6 +5,14 @@
 - Requirement status lives in `.claude/suivi/exigences.json`; update it in the commit that changes it.
 - In Bash on this machine, Go is at `/c/Program Files/Go/bin`; add it to `PATH` when `go` is not found.
 
+## Live instance (the user's server)
+
+- The user runs sorraa in Docker on their server: `http://192.168.1.123:8787`, API under `/api/v1`. Use it, read-only, when chasing a bug and more information is needed than the code and the tests give (state of a media, its grabs, its events, the queue's effects).
+- The API key is in `C:\Users\Mathis\Documents\api\sorraa-key.txt` (outside the repository). Read it into a shell variable and send it as `Authorization: Bearer <key>`; never print it, never copy it into a file of the project or a commit.
+- Reads are free. Anything that acts (grab a release, search, import, fail a grab, change a setting) needs the user's yes first, every time.
+- The server runs the image the user last pushed, not the working tree. When the user says they updated it, do not test inside this checkout: they have rebuilt the image, so test against the instance through the API. Until they say so, the instance still runs the old code: do not expect a fix to show there.
+- Sorraa has no call to remove a torrent from qBittorrent, and there is no access to qBittorrent itself. Say what to remove and let the user do it.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
