@@ -14,6 +14,21 @@ type SearchTarget struct {
 	Season bool
 }
 
+// busyUnit tells whether a download is under way for a unit: for the unit
+// itself, or, for an episode, for its whole season (a season pack).
+func (m Media) busyUnit(unit Unit, busy []int64) bool {
+	if slices.Contains(busy, unit.ID) {
+		return true
+	}
+	if unit.Kind != UnitKindEpisode || unit.SeasonNumber == 0 {
+		return false
+	}
+
+	return slices.ContainsFunc(m.Units, func(season Unit) bool {
+		return season.Kind == UnitKindSeason && season.SeasonNumber == unit.SeasonNumber && slices.Contains(busy, season.ID)
+	})
+}
+
 // SeasonEpisodes returns the episodes of a season to look for one by one,
 // as SearchTargets would: the ones that are monitored, released, not held
 // by the version and not busy. It is what a search falls back on when no
@@ -22,7 +37,7 @@ func (m Media) SeasonEpisodes(season int, versionID int64, busy []int64, now tim
 	var targets []SearchTarget
 	for _, unit := range m.Units {
 		if unit.Kind != UnitKindEpisode || unit.SeasonNumber != season || !unit.Monitored ||
-			unit.ReleaseDate.IsZero() || unit.ReleaseDate.After(now) || slices.Contains(busy, unit.ID) {
+			unit.ReleaseDate.IsZero() || unit.ReleaseDate.After(now) || m.busyUnit(unit, busy) {
 			continue
 		}
 		if _, held := m.FileOf(unit.ID, versionID); !held {
@@ -49,7 +64,7 @@ func (m Media) SearchTargets(versionID int64, busy []int64, now time.Time, limit
 		return !unit.ReleaseDate.IsZero() && !unit.ReleaseDate.After(now)
 	}
 	wanted := func(unit Unit) bool {
-		if !unit.Monitored || !released(unit) || slices.Contains(busy, unit.ID) {
+		if !unit.Monitored || !released(unit) || m.busyUnit(unit, busy) {
 			return false
 		}
 		_, held := m.FileOf(unit.ID, versionID)

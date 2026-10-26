@@ -56,7 +56,8 @@ type ActiveTarget struct {
 // looked for and are not yet due again are left out. The ones looked for
 // least recently come first.
 //
-// busy lists the units a download is under way for (0 for the whole media).
+// busy lists the units a download is under way for (0 for the whole media);
+// a season in it holds its episodes busy.
 func (m Media) ActiveTargets(versionID int64, profile QualityProfile, busy []int64, searches map[int64]UnitSearch, now time.Time) []ActiveTarget {
 	if !m.Monitored || slices.Contains(busy, 0) {
 		return nil
@@ -64,7 +65,7 @@ func (m Media) ActiveTargets(versionID int64, profile QualityProfile, busy []int
 
 	var targets []ActiveTarget
 	for _, unit := range m.Units {
-		if unit.Kind == UnitKindSeason || !unit.Monitored || slices.Contains(busy, unit.ID) {
+		if unit.Kind == UnitKindSeason || !unit.Monitored || m.busyUnit(unit, busy) {
 			continue
 		}
 		if unit.ReleaseDate.IsZero() || unit.ReleaseDate.After(now) {

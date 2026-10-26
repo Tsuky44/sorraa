@@ -366,6 +366,12 @@ func (c *Client) call(
 	case http.StatusUnsupportedMediaType:
 		// What qBittorrent answers to a torrent file it cannot read.
 		return "", core.ErrDownloadClientRejected
+	case http.StatusConflict:
+		// Version 5 answers so when it took none of the torrents of an add:
+		// the client is there, it is the torrent it refuses.
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+
+		return "", fmt.Errorf("%w: it answered HTTP 409 %q", core.ErrDownloadClientRejected, strings.TrimSpace(string(body)))
 	case http.StatusNotFound:
 		return "", fmt.Errorf("%w: no qBittorrent Web API at this address", core.ErrDownloadClientInvalidResponse)
 	default:

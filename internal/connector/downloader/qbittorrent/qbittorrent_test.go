@@ -321,6 +321,22 @@ func TestAddFailsWhenTheTorrentDoesNotAppear(t *testing.T) {
 	}
 }
 
+func TestAnAddAnsweredWithAConflictIsARefusalOfTheTorrent(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write([]byte(`{"success_count":0,"failure_count":1,"pending_count":0}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	client := core.DownloadClient{Name: "Qbit", Kind: core.DownloadClientQBittorrent, URL: srv.URL}
+	err := qbittorrent.New(nil).Add(context.Background(), client, core.Download{File: core.ReleaseFile{Data: []byte("d4:infodee")}})
+	if !errors.Is(err, core.ErrDownloadClientRejected) || !strings.Contains(err.Error(), "failure_count") {
+		t.Errorf("Add() error = %v, want a refusal that says what qBittorrent answered", err)
+	}
+}
+
 func TestAClientWithoutCredentialsIsNotLoggedInto(t *testing.T) {
 	t.Parallel()
 

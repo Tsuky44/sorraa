@@ -75,6 +75,24 @@ func TestActiveTargets(t *testing.T) {
 	}
 }
 
+func TestASeasonPackKeepsItsEpisodesBusy(t *testing.T) {
+	now := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	past := now.Add(-48 * time.Hour)
+	media := Media{Monitored: true, Versions: []Version{{ID: 7}}, Units: []Unit{
+		{ID: 1, Kind: UnitKindSeason, SeasonNumber: 3, Monitored: true, ReleaseDate: past},
+		{ID: 2, Kind: UnitKindEpisode, SeasonNumber: 3, Monitored: true, ReleaseDate: past},
+		{ID: 3, Kind: UnitKindEpisode, SeasonNumber: 4, Monitored: true, ReleaseDate: past},
+	}}
+
+	got := media.ActiveTargets(7, QualityProfile{}, []int64{1}, nil, now)
+	if want := []ActiveTarget{{UnitID: 3}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("ActiveTargets() = %+v, want %+v: season 3 is being downloaded as a pack", got, want)
+	}
+	if got := media.SeasonEpisodes(3, 7, []int64{1}, now); len(got) != 0 {
+		t.Errorf("SeasonEpisodes() = %+v, want none", got)
+	}
+}
+
 func TestFeedGap(t *testing.T) {
 	at := func(h int) time.Time { return time.Date(2026, 3, 1, h, 0, 0, 0, time.UTC) }
 	feed := func(hours ...int) []Release {
