@@ -70,8 +70,10 @@ type Refresher struct {
 	store  RefreshStore
 	queue  JobQueue
 	view   mediaView
-	now    func() time.Time
-	logger *slog.Logger
+	// renaming is nil until WithRenaming.
+	renaming *renaming
+	now      func() time.Time
+	logger   *slog.Logger
 }
 
 // NewRefresher wires the refresh use cases to their ports. now is the clock.
@@ -122,6 +124,9 @@ func (r *Refresher) Refresh(ctx context.Context, mediaID int64) (Refresh, error)
 		r.logger.InfoContext(ctx, "metadata changed", "media_id", mediaID, "title", refreshed.Title, "changes", len(changes))
 	}
 
+	if r.renaming != nil {
+		r.renaming.run(ctx, media, refreshed, changes)
+	}
 	r.queueNewUnits(ctx, refreshed, changes)
 
 	refreshed, err = r.view.one(ctx, refreshed)

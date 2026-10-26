@@ -344,6 +344,26 @@ func (q *Queries) ListPlannedFileOperations(ctx context.Context, pageSize int64)
 	return items, nil
 }
 
+const moveMediaFiles = `-- name: MoveMediaFiles :execrows
+UPDATE media_files
+SET path = ?
+WHERE root_folder_id = ? AND path = ?
+`
+
+type MoveMediaFilesParams struct {
+	Path         string
+	RootFolderID int64
+	Path_2       string
+}
+
+func (q *Queries) MoveMediaFiles(ctx context.Context, arg MoveMediaFilesParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, moveMediaFiles, arg.Path, arg.RootFolderID, arg.Path_2)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const updateMediaFileTracks = `-- name: UpdateMediaFileTracks :execrows
 UPDATE media_files
 SET languages = ?, subtitle_languages = ?, tracks_probed = ?

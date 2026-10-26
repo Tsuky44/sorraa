@@ -169,6 +169,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	}
 	// A release is taken, and a download imported, only where the volume
 	// has the room; a torrent that has to seed is not emptied by a move.
+	refresher.WithRenaming(db, files)
 	space := app.NewSpaceGuard(files, db, db, logger)
 	grabs.WithSpaceGuard(space)
 	importer := app.NewImporter(db, db, library, db, db, files, time.Now, logger).

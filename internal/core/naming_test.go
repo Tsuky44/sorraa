@@ -70,7 +70,9 @@ func TestDefaultNamingOfEpisodes(t *testing.T) {
 			"Breaking Bad (2008)/Season 02/Breaking Bad - S02E12-E13 - Phoenix + ABQ WEB-DL-1080p.mkv",
 		},
 		{"a special", []core.Unit{episode(0, 1, "Good Cop / Bad Cop")}, "Breaking Bad (2008)/Specials/Breaking Bad - S00E01 - Good Cop - Bad Cop WEB-DL-1080p.mkv"},
-		{"an episode without title", []core.Unit{episode(12, 104, "")}, "Breaking Bad (2008)/Season 12/Breaking Bad - S12E104 WEB-DL-1080p.mkv"},
+		{"an episode without title", []core.Unit{episode(12, 104, "")}, "Breaking Bad (2008)/Season 12/Breaking Bad - S12E104 - Episode 104 WEB-DL-1080p.mkv"},
+		{"an episode the source calls TBA", []core.Unit{episode(3, 1, "TBA")}, "Breaking Bad (2008)/Season 03/Breaking Bad - S03E01 - Episode 1 WEB-DL-1080p.mkv"},
+		{"an episode the source calls Épisode 2", []core.Unit{episode(3, 2, "Épisode 2")}, "Breaking Bad (2008)/Season 03/Breaking Bad - S03E02 - Episode 2 WEB-DL-1080p.mkv"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -194,5 +196,66 @@ func TestNamingTokensOfWhatAFileIs(t *testing.T) {
 	episodeFacts := core.FileFacts{Resolution: 1080, VideoCodec: "h264", Extension: ".mkv"}
 	if got, want := naming.EpisodePath(series, special, episodeFacts), "Dark (2017)/Season 00 (specials)/Dark S00E03 2019-06-21 1080p H264.mkv"; got != want {
 		t.Errorf("EpisodePath(special) = %q, want %q", got, want)
+	}
+}
+
+func TestRenamedEpisodePath(t *testing.T) {
+	t.Parallel()
+	episode := func(number int, title string) core.Unit {
+		return core.Unit{Kind: core.UnitKindEpisode, SeasonNumber: 1, EpisodeNumber: number, Title: title}
+	}
+
+	tests := []struct {
+		name          string
+		current       string
+		before, after []core.Unit
+		want          string
+		renamed       bool
+	}{
+		{
+			"a title that arrives",
+			"Show/Season 01/Show - S01E01 - Episode 1 WEB-DL-1080p.mkv",
+			[]core.Unit{episode(1, "TBA")},
+			[]core.Unit{episode(1, "Pilot")},
+			"Show/Season 01/Show - S01E01 - Pilot WEB-DL-1080p.mkv", true,
+		},
+		{
+			"two episodes in one file",
+			"Show/Season 01/Show - S01E01-E02 - Episode 1 + Episode 2.mkv",
+			[]core.Unit{episode(1, ""), episode(2, "")},
+			[]core.Unit{episode(1, "Pilot"), episode(2, "Next")},
+			"Show/Season 01/Show - S01E01-E02 - Pilot + Next.mkv", true,
+		},
+		{
+			"one of two titles still missing",
+			"Show/Season 01/Show - S01E01-E02 - Episode 1 + Episode 2.mkv",
+			[]core.Unit{episode(1, ""), episode(2, "")},
+			[]core.Unit{episode(1, "Pilot"), episode(2, "TBA")},
+			"", false,
+		},
+		{
+			"a title that was real already",
+			"Show/Season 01/Show - S01E01 - Pilot.mkv",
+			[]core.Unit{episode(1, "Pilot")},
+			[]core.Unit{episode(1, "The Pilot")},
+			"", false,
+		},
+		{
+			"a file the user named otherwise",
+			"Show/Season 01/my copy.mkv",
+			[]core.Unit{episode(1, "")},
+			[]core.Unit{episode(1, "Pilot")},
+			"", false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, renamed := core.RenamedEpisodePath(tt.current, tt.before, tt.after)
+			if got != tt.want || renamed != tt.renamed {
+				t.Errorf("RenamedEpisodePath() = %q, %v; want %q, %v", got, renamed, tt.want, tt.renamed)
+			}
+		})
 	}
 }

@@ -437,3 +437,22 @@ func TestRestoreBringsATrashedFileBack(t *testing.T) {
 		t.Errorf("Restore() from outside the root = %v, want %v", err, fileops.ErrOutsideRoot)
 	}
 }
+
+func TestRenameGivesAFileAnotherNameWithoutOverwriting(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	files, _, _, library := newFiles(t)
+	write(t, filepath.Join(library, "Show", "S01E01 - Episode 1.mkv"), "episode")
+
+	if err := files.Rename(ctx, library, "Show/S01E01 - Episode 1.mkv", "Show/S01E01 - Pilot.mkv"); err != nil {
+		t.Fatalf("Rename() = %v", err)
+	}
+	if got := read(t, filepath.Join(library, "Show", "S01E01 - Pilot.mkv")); got != "episode" {
+		t.Errorf("the library holds %q under the new name, want the episode", got)
+	}
+
+	write(t, filepath.Join(library, "Show", "other.mkv"), "other")
+	if err := files.Rename(ctx, library, "Show/other.mkv", "Show/S01E01 - Pilot.mkv"); !errors.Is(err, fileops.ErrDestinationExists) {
+		t.Errorf("Rename() over a file = %v, want %v", err, fileops.ErrDestinationExists)
+	}
+}

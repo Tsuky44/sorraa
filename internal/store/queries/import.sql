@@ -54,6 +54,11 @@ UPDATE media_files
 SET languages = ?, subtitle_languages = ?, tracks_probed = ?
 WHERE id = ?;
 
+-- name: MoveMediaFiles :execrows
+UPDATE media_files
+SET path = ?
+WHERE root_folder_id = ? AND path = ?;
+
 -- name: CountMediaFilesAtPath :one
 SELECT count(*)
 FROM media_files

@@ -286,3 +286,55 @@ func TestRefreshLeavesTheEpisodeGroupsAloneWhenTheSourceCouldNotSayThem(t *testi
 		t.Errorf("groups stored = %v, want the stored ones untouched", store.groups)
 	}
 }
+
+type renameFiles struct{ renamed [][2]string }
+
+func (f *renameFiles) Rename(_ context.Context, _, from, to string) error {
+	f.renamed = append(f.renamed, [2]string{from, to})
+
+	return nil
+}
+
+type renameStore struct{ moved [][2]string }
+
+func (f *renameStore) RootFolder(_ context.Context, id int64) (core.RootFolder, error) {
+	return core.RootFolder{ID: id, Path: "/tv"}, nil
+}
+
+func (f *renameStore) MoveMediaFiles(_ context.Context, _ int64, from, to string) error {
+	f.moved = append(f.moved, [2]string{from, to})
+
+	return nil
+}
+
+func TestRefreshNamesAFilePlacedBeforeItsEpisodeHadATitle(t *testing.T) {
+	t.Parallel()
+	refresher, store, _, source := newRefresher(t)
+	files, recorded := &renameFiles{}, &renameStore{}
+	refresher.WithRenaming(recorded, files)
+
+	// The episode came without a name, and its file was placed under
+	// "Episode 1".
+	untitled := pilot
+	untitled.Title = "TBA"
+	source.titles[titleKey{core.MediaKindSeries, 95396}] = show(untitled)
+	if _, err := refresher.Refresh(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	held := "Severance/Season 01/Severance - S01E01 - Episode 1 WEB-DL-1080p.mkv"
+	for _, unit := range store.media[0].Units {
+		if unit.Kind == core.UnitKindEpisode {
+			store.media[0].Files = append(store.media[0].Files, core.MediaFile{UnitID: unit.ID, RootFolderID: 7, Path: held})
+		}
+	}
+
+	source.titles[titleKey{core.MediaKindSeries, 95396}] = show(pilot)
+	if _, err := refresher.Refresh(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+
+	want := [][2]string{{held, "Severance/Season 01/Severance - S01E01 - Good News About Hell WEB-DL-1080p.mkv"}}
+	if !reflect.DeepEqual(files.renamed, want) || !reflect.DeepEqual(recorded.moved, want) {
+		t.Errorf("renamed %v, recorded %v; want %v", files.renamed, recorded.moved, want)
+	}
+}

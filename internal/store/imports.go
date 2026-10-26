@@ -116,6 +116,25 @@ func (s *Store) SaveMediaFile(ctx context.Context, file core.MediaFile) (core.Me
 	return file, nil
 }
 
+// MoveMediaFiles records that the file at path `from` of a root folder is
+// now at path `to`, for every unit that holds it. It returns
+// core.ErrMediaNotFound when no file was there.
+func (s *Store) MoveMediaFiles(ctx context.Context, rootFolderID int64, from, to string) error {
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		moved, err := sqlcgen.New(tx).MoveMediaFiles(ctx, sqlcgen.MoveMediaFilesParams{Path: to, RootFolderID: rootFolderID, Path_2: from})
+		if err != nil {
+			return fmt.Errorf("move media files: %w", err)
+		}
+		if moved == 0 {
+			return core.ErrMediaNotFound
+		}
+
+		return nil
+	})
+
+	return err
+}
+
 // maxMediaFilePage bounds the files read at once when the library is walked.
 const maxMediaFilePage = 500
 

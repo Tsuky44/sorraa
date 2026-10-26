@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -157,9 +158,7 @@ func (n NamingTemplates) EpisodePath(media Media, episodes []Unit, facts FileFac
 		values.numbers["episode"] = append(values.numbers["episode"], episode.EpisodeNumber)
 		// Each title is tidied on its own: "Bag..." then "...And" would
 		// otherwise meet as dots around the plus.
-		if title := safe(episode.Title); title != "" {
-			titles = append(titles, title)
-		}
+		titles = append(titles, safe(episode.NamingTitle()))
 	}
 	values.texts["episode_title"] = strings.Join(titles, " + ")
 
@@ -173,6 +172,60 @@ func (n NamingTemplates) EpisodePath(media Media, episodes []Unit, facts FileFac
 	}
 
 	return name(n.SeriesFolder, values, "") + "/" + season + "/" + name(n.EpisodeFile, values, facts.Extension)
+}
+
+// placeholderTitle matches what a metadata source writes for an episode it
+// has no name for yet: "TBA", "Episode 4", "Épisode 4".
+var placeholderTitle = regexp.MustCompile(`(?i)^\s*(tba|tbd|to be announced|to be determined|à déterminer|a determiner|(episode|épisode|ep\.?)\s*#?\d+)\s*$`)
+
+// HasTitle tells whether the source has given the episode a name of its own.
+func (u Unit) HasTitle() bool {
+	return strings.TrimSpace(u.Title) != "" && !placeholderTitle.MatchString(u.Title)
+}
+
+// NamingTitle is the title an episode takes in a file name: its own, or
+// "Episode 4" while the source has none, so that an import never waits for
+// a name (EF-31).
+func (u Unit) NamingTitle() string {
+	if u.HasTitle() {
+		return u.Title
+	}
+
+	return "Episode " + strconv.Itoa(u.EpisodeNumber)
+}
+
+// RenamedEpisodePath returns the path of the file at current once the
+// titles of its episodes went from before to after, and whether it changed.
+// Only a name that carries the provisional title of every episode is
+// renamed: a file the user named otherwise, or whose template has no
+// {episode_title}, stays as it is. Folders are never touched.
+func RenamedEpisodePath(current string, before, after []Unit) (string, bool) {
+	if len(before) == 0 || len(before) != len(after) {
+		return "", false
+	}
+	var old, fresh []string
+	for i := range before {
+		if before[i].HasTitle() || !after[i].HasTitle() {
+			return "", false
+		}
+		old = append(old, safe(before[i].NamingTitle()))
+		fresh = append(fresh, safe(after[i].NamingTitle()))
+	}
+	oldTitle, newTitle := strings.Join(old, " + "), strings.Join(fresh, " + ")
+
+	cut := strings.LastIndex(current, "/") + 1
+	folder, file := current[:cut], current[cut:]
+	if !strings.Contains(file, oldTitle) {
+		return "", false
+	}
+	file = tidy(strings.Replace(file, oldTitle, newTitle, 1))
+	// The extension went through tidy with the rest: it stays as it was.
+	renamed := folder + truncate(file, maxNameBytes)
+	if ext := cleanExtension(path.Ext(current)); ext != "" && !strings.HasSuffix(renamed, ext) {
+		return "", false
+	}
+
+	return renamed, renamed != current
 }
 
 // namingValues is what the tokens of a template stand for.

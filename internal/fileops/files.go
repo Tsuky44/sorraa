@@ -160,7 +160,13 @@ func (f *Files) Trash(ctx context.Context, root, relative string) (string, error
 // was trashed from, as when an import that replaced it did not hold. A
 // destination that holds a file is never overwritten: ErrDestinationExists.
 func (f *Files) Restore(ctx context.Context, root, trashed, relative string) error {
-	source, err := within(root, trashed)
+	return f.move(ctx, "restore", root, trashed, relative)
+}
+
+// move gives a file of root another relative path, journaled; verb names
+// the operation in errors.
+func (f *Files) move(ctx context.Context, verb, root, from, relative string) error {
+	source, err := within(root, from)
 	if err != nil {
 		return err
 	}
@@ -169,9 +175,9 @@ func (f *Files) Restore(ctx context.Context, root, trashed, relative string) err
 		return err
 	}
 	if _, err := os.Stat(destination); err == nil {
-		return fmt.Errorf("restore %s: %w", relative, ErrDestinationExists)
+		return fmt.Errorf("%s %s: %w", verb, relative, ErrDestinationExists)
 	} else if !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("restore %s: %w", relative, err)
+		return fmt.Errorf("%s %s: %w", verb, relative, err)
 	}
 
 	err = f.journaled(ctx, core.FileOperation{Kind: core.FileOperationMove, Source: source, Destination: destination}, func() error {
@@ -182,10 +188,18 @@ func (f *Files) Restore(ctx context.Context, root, trashed, relative string) err
 		return os.Rename(source, destination)
 	})
 	if err != nil {
-		return fmt.Errorf("restore %s: %w", relative, err)
+		return fmt.Errorf("%s %s: %w", verb, relative, err)
 	}
 
 	return nil
+}
+
+// Rename gives the file at the relative path `from` of root another relative
+// path, as when the title of an episode arrives after the file was placed.
+// A destination that holds a file is never overwritten:
+// ErrDestinationExists.
+func (f *Files) Rename(ctx context.Context, root, from, to string) error {
+	return f.move(ctx, "rename", root, from, to)
 }
 
 // Recover settles the operations a stop of the service interrupted: what
