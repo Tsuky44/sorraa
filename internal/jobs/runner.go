@@ -129,6 +129,10 @@ func (r *Runner) run(ctx context.Context, job store.Job) error {
 		return r.queue.DeleteJob(ctx, job.ID)
 	}
 
+	if _, periodic := r.periods[job.Kind]; !periodic {
+		// What a person asked for leaves a trace, even when it finds nothing.
+		logger.InfoContext(ctx, "job started", "attempt", job.Attempts+1)
+	}
 	err := call(ctx, handler, job.Key)
 	select {
 	case <-ctx.Done():

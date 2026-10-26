@@ -589,6 +589,10 @@ func (g *Grabs) searchSeasons(ctx context.Context, mediaID int64, seasons []int)
 
 	var taken []core.Grab
 	targets := media.SearchTargets(version.ID, busy, g.now(), maxSearchTargets)
+	g.logger.InfoContext(ctx, "media search started", "media_id", mediaID, "seasons", seasons, "targets", len(targets), "busy_units", busy)
+	defer func() {
+		g.logger.InfoContext(ctx, "media search done", "media_id", mediaID, "taken", len(taken))
+	}()
 	for i := 0; i < len(targets); i++ {
 		target := targets[i]
 		grab, err := g.TakeBest(ctx, ReleaseSearchRequest{MediaID: mediaID, UnitID: target.UnitID, VersionID: version.ID}, target.Season)
@@ -616,6 +620,7 @@ func (g *Grabs) searchSeasons(ctx context.Context, mediaID int64, seasons []int)
 				}
 			}
 		default:
+			g.logger.InfoContext(ctx, "no release accepted", "media_id", mediaID, "unit_id", target.UnitID)
 			g.record(ctx, core.Event{
 				MediaID: mediaID, UnitID: target.UnitID, Kind: core.EventSearched, Message: "no release the profile accepts was found", At: g.now(),
 			})
