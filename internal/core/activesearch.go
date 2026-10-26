@@ -13,6 +13,10 @@ const FeedPageSize = 100
 // failed one; the last step repeats: once a day.
 var searchBackoff = []time.Duration{time.Hour, 6 * time.Hour, 24 * time.Hour}
 
+// ReleaseUnavailable is what is told of a search that found no release the
+// profile accepts: whoever follows a request reads it to know why it waits.
+const ReleaseUnavailable = "release non disponible au téléchargement"
+
 // UnitSearch is what is remembered of the active searches made for a film or
 // an episode (EF-10).
 type UnitSearch struct {

@@ -65,6 +65,10 @@ type GrabStore interface {
 	PauseUpgrade(ctx context.Context, pause core.UpgradePause) error
 	// RecordEvent adds an event to the history of its media (EF-41).
 	RecordEvent(ctx context.Context, event core.Event) error
+	// UnitSearches and SaveUnitSearch keep what the active search
+	// remembers of the units of a media (EF-10).
+	UnitSearches(ctx context.Context, mediaID int64) (map[int64]core.UnitSearch, error)
+	SaveUnitSearch(ctx context.Context, search core.UnitSearch) error
 }
 
 // JobRetryGrab looks for another release after the grab whose identifier
@@ -621,13 +625,35 @@ func (g *Grabs) searchSeasons(ctx context.Context, mediaID int64, seasons []int)
 			}
 		default:
 			g.logger.InfoContext(ctx, "no release accepted", "media_id", mediaID, "unit_id", target.UnitID)
-			g.record(ctx, core.Event{
-				MediaID: mediaID, UnitID: target.UnitID, Kind: core.EventSearched, Message: fmt.Sprintf("%s, new attempt within %d minutes", releaseUnavailable, int(SweepInterval/time.Minute)), At: g.now(),
-			})
+			g.recordMiss(ctx, mediaID, target.UnitID)
 		}
 	}
 
 	return taken, nil
+}
+
+// recordMiss remembers that a search found nothing for a unit that no search
+// had looked for yet, so the scheduled searches know when to try again, and
+// says so in the history with the time of the next attempt.
+func (g *Grabs) recordMiss(ctx context.Context, mediaID, unitID int64) {
+	now := g.now()
+	remembered, err := g.store.UnitSearches(ctx, mediaID)
+	if err != nil {
+		g.logger.WarnContext(ctx, "search memory not read", "media_id", mediaID, "error", err)
+
+		return
+	}
+	search, known := remembered[unitID]
+	if !known || search.Attempts == 0 {
+		search = (core.UnitSearch{UnitID: unitID}).Failed(now)
+		if err := g.store.SaveUnitSearch(ctx, search); err != nil {
+			g.logger.WarnContext(ctx, "search memory not saved", "unit_id", unitID, "error", err)
+		}
+	}
+	g.record(ctx, core.Event{
+		MediaID: mediaID, UnitID: unitID, Kind: core.EventSearched, At: now,
+		Message: fmt.Sprintf("%s, nouvelle tentative après le %s", releaseUnavailable, search.NextAt.UTC().Format(time.RFC3339)),
+	})
 }
 
 // The feeds of the indexers are read by themselves (EF-10).

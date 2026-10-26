@@ -138,5 +138,14 @@ func toRequest(view app.RequestView) apigen.Request {
 		out.Seasons = &seasons
 	}
 
+	if view.Waiting != nil {
+		out.Waiting = &apigen.RequestWaiting{
+			Reason:        view.Waiting.Reason,
+			Attempts:      view.Waiting.Attempts,
+			LastAttemptAt: view.Waiting.LastAttemptAt,
+			NextAttemptAt: view.Waiting.NextAttemptAt,
+		}
+	}
+
 	return out
 }

@@ -2255,6 +2255,24 @@ export interface components {
             number: number;
             state: components["schemas"]["RequestState"];
         };
+        /**
+         * @description Why a request is not being downloaded: searches ran and found no
+         *     release the quality profile accepts. Absent while a download is under
+         *     way, once everything is held, and before any search ran.
+         */
+        RequestWaiting: {
+            /** @description The explanation, in French, ready to show. */
+            reason: string;
+            /** @description How many searches found nothing, at most for any unit of the request. */
+            attempts: number;
+            /** Format: date-time */
+            lastAttemptAt: string;
+            /**
+             * Format: date-time
+             * @description When the earliest of the planned searches runs.
+             */
+            nextAttemptAt: string;
+        };
         Request: {
             /** Format: int64 */
             id: number;
@@ -2272,6 +2290,7 @@ export interface components {
             state: components["schemas"]["RequestState"];
             /** @description The state of each season asked for; absent for a film. */
             seasons?: components["schemas"]["RequestSeason"][];
+            waiting?: components["schemas"]["RequestWaiting"];
         };
         RequestPage: {
             items: components["schemas"]["Request"][];

@@ -82,8 +82,8 @@ func TestSweepLooksForWhatIsOutWithBackoff(t *testing.T) {
 	}
 	events, err := db.Events(ctx, film.ID, 0, 10)
 	if err != nil || len(events) != 1 || events[0].Kind != core.EventSearched || events[0].UnitID != unit ||
-		!strings.HasPrefix(events[0].Message, "scheduled search, missing (attempt 1)") ||
-		!strings.Contains(events[0].Message, "release not available for download, new attempt after "+noon.Add(time.Hour).UTC().Format(time.RFC3339)) {
+		!strings.HasPrefix(events[0].Message, "recherche planifiée, manquant (tentative 1)") ||
+		!strings.Contains(events[0].Message, "release non disponible au téléchargement, nouvelle tentative après le "+noon.Add(time.Hour).UTC().Format(time.RFC3339)) {
 		t.Fatalf("events = %+v, %v; want one search with its reason", events, err)
 	}
 	if untouched, err := db.UnitSearches(ctx, unreleased.ID); err != nil || len(untouched) != 0 {
@@ -107,7 +107,7 @@ func TestSweepLooksForWhatIsOutWithBackoff(t *testing.T) {
 	sweep(0, "")
 	sweep(1, app.SweepGapKey)
 	events, _ = db.Events(ctx, film.ID, 0, 10)
-	if len(events) != 3 || !strings.HasPrefix(events[0].Message, "feed gap, missing (attempt 3)") {
+	if len(events) != 3 || !strings.HasPrefix(events[0].Message, "trou dans le flux, manquant (tentative 3)") {
 		t.Errorf("events = %+v; want the third attempt to say why it ran", events)
 	}
 
@@ -184,7 +184,7 @@ func TestSearchUnitJobLooksForANewEpisodeOnceOut(t *testing.T) {
 		t.Errorf("searched %+v, want the episode once", finder.asked)
 	}
 	events, err := db.Events(ctx, show.ID, 0, 10)
-	if err != nil || len(events) != 1 || !strings.HasPrefix(events[0].Message, "new episode, missing (attempt 1)") {
+	if err != nil || len(events) != 1 || !strings.HasPrefix(events[0].Message, "nouvel épisode, manquant (tentative 1)") {
 		t.Errorf("events = %+v, %v; want the reason to be the new episode", events, err)
 	}
 }

@@ -37,6 +37,9 @@ type RequestStore interface {
 	MediaIDByTMDB(ctx context.Context, kind core.MediaKind, tmdbID int64) (int64, error)
 	// Grabs is the port of GrabStore that tells what is being downloaded.
 	Grabs(ctx context.Context, mediaID, beforeID int64, activeOnly bool, limit int) ([]core.Grab, error)
+	// UnitSearches returns what the active search remembers of the units of
+	// a media.
+	UnitSearches(ctx context.Context, mediaID int64) (map[int64]core.UnitSearch, error)
 }
 
 // RequestLibrary is the port to the library a request is served from.
@@ -68,6 +71,18 @@ type NewRequest struct {
 type RequestView struct {
 	core.Request
 	Progress core.Progress
+	// Waiting says why the request is not being downloaded, when searches
+	// found no release for it; nil otherwise.
+	Waiting *RequestWaiting
+}
+
+// RequestWaiting is why a request waits: searches found no release the
+// profile accepts, and the next one is planned.
+type RequestWaiting struct {
+	Reason        string
+	Attempts      int
+	LastAttemptAt time.Time
+	NextAttemptAt time.Time
 }
 
 // RequestPage is one page of requests.
@@ -376,7 +391,46 @@ func (r *Requests) view(ctx context.Context, request core.Request) (RequestView,
 		return RequestView{}, fmt.Errorf("request %d: %w", request.ID, err)
 	}
 
-	return RequestView{Request: request, Progress: progress}, nil
+	view := RequestView{Request: request, Progress: progress}
+	if progress.State == core.RequestPending || progress.State == core.RequestPartial {
+		view.Waiting, err = r.waiting(ctx, request, media)
+		if err != nil {
+			return RequestView{}, fmt.Errorf("request %d: %w", request.ID, err)
+		}
+	}
+
+	return view, nil
+}
+
+// waiting tells why the units a request asks for are not being looked after:
+// the searches made for them that found nothing. It is nil when none did.
+func (r *Requests) waiting(ctx context.Context, request core.Request, media core.Media) (*RequestWaiting, error) {
+	searches, err := r.store.UnitSearches(ctx, request.MediaID)
+	if err != nil {
+		return nil, err
+	}
+	var waiting *RequestWaiting
+	for _, unit := range media.Units {
+		if request.Kind == core.MediaKindSeries && !slices.Contains(request.Seasons, unit.SeasonNumber) {
+			continue
+		}
+		search, ok := searches[unit.ID]
+		if !ok || search.Attempts == 0 {
+			continue
+		}
+		if waiting == nil {
+			waiting = &RequestWaiting{Reason: core.ReleaseUnavailable, NextAttemptAt: search.NextAt}
+		}
+		waiting.Attempts = max(waiting.Attempts, search.Attempts)
+		if search.LastAt.After(waiting.LastAttemptAt) {
+			waiting.LastAttemptAt = search.LastAt
+		}
+		if search.NextAt.Before(waiting.NextAttemptAt) {
+			waiting.NextAttemptAt = search.NextAt
+		}
+	}
+
+	return waiting, nil
 }
 
 func cleanRequest(in NewRequest) (NewRequest, error) {

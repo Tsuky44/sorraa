@@ -36,9 +36,9 @@ const (
 
 // Why a unit is looked for, as the history says it.
 const (
-	triggerScheduled = "scheduled search"
-	triggerFeedGap   = "feed gap"
-	triggerNewUnit   = "new episode"
+	triggerScheduled = "recherche planifiée"
+	triggerFeedGap   = "trou dans le flux"
+	triggerNewUnit   = "nouvel épisode"
 )
 
 // SweepStore is the port to what is remembered of the searches of units.
@@ -292,7 +292,7 @@ func (s *Sweeper) search(ctx context.Context, c candidate, trigger string) (bool
 			return false, ctx.Err()
 		case err != nil:
 			s.logger.WarnContext(ctx, "release not taken", "media_id", c.mediaID, "unit_id", c.target.UnitID, "error", err)
-			s.failed(ctx, c, reason, "the release could not be taken")
+			s.failed(ctx, c, reason, "la release n'a pas pu être prise")
 		default:
 			s.logger.InfoContext(ctx, "release taken", "media_id", c.mediaID, "unit_id", c.target.UnitID, "trigger", trigger, "release", grab.ReleaseName)
 			if err := s.state.ForgetUnitSearch(ctx, c.target.UnitID); err != nil {
@@ -311,7 +311,7 @@ func (s *Sweeper) search(ctx context.Context, c candidate, trigger string) (bool
 // releaseUnavailable is what the history says of a search that found nothing
 // the profile accepts: whoever follows a request reads it to know why the
 // request waits.
-const releaseUnavailable = "release not available for download"
+const releaseUnavailable = core.ReleaseUnavailable
 
 // failed remembers a search that took nothing and says why it ran, in the
 // history.
@@ -323,7 +323,7 @@ func (s *Sweeper) failed(ctx context.Context, c candidate, reason, outcome strin
 	}
 	s.grabs.record(ctx, core.Event{
 		MediaID: c.mediaID, UnitID: c.target.UnitID, Kind: core.EventSearched, At: now,
-		Message: fmt.Sprintf("%s (attempt %d): %s, new attempt after %s", reason, search.Attempts, outcome, search.NextAt.UTC().Format(time.RFC3339)),
+		Message: fmt.Sprintf("%s (tentative %d) : %s, nouvelle tentative après le %s", reason, search.Attempts, outcome, search.NextAt.UTC().Format(time.RFC3339)),
 	})
 }
 
@@ -341,10 +341,10 @@ func answered(results []IndexerResult) bool {
 // reasonOf says why a unit is looked for.
 func reasonOf(trigger string, upgrade bool) string {
 	if upgrade {
-		return trigger + ", below the cutoff"
+		return trigger + ", sous le seuil"
 	}
 
-	return trigger + ", missing"
+	return trigger + ", manquant"
 }
 
 // SearchUnitJob is the handler of JobSearchUnit: the unit is out, it is

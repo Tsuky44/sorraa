@@ -3701,6 +3701,28 @@ components:
           minimum: 0
         state:
           $ref: "#/components/schemas/RequestState"
+    RequestWaiting:
+      type: object
+      description: |
+        Why a request is not being downloaded: searches ran and found no
+        release the quality profile accepts. Absent while a download is under
+        way, once everything is held, and before any search ran.
+      required: [reason, attempts, lastAttemptAt, nextAttemptAt]
+      properties:
+        reason:
+          type: string
+          description: The explanation, in French, ready to show.
+        attempts:
+          type: integer
+          minimum: 1
+          description: How many searches found nothing, at most for any unit of the request.
+        lastAttemptAt:
+          type: string
+          format: date-time
+        nextAttemptAt:
+          type: string
+          format: date-time
+          description: When the earliest of the planned searches runs.
     Request:
       type: object
       required: [id, mediaId, kind, tmdbId, requester, createdAt, state]
@@ -3730,6 +3752,8 @@ components:
           description: The state of each season asked for; absent for a film.
           items:
             $ref: "#/components/schemas/RequestSeason"
+        waiting:
+          $ref: "#/components/schemas/RequestWaiting"
     RequestPage:
       type: object
       required: [items]

@@ -308,3 +308,32 @@ func TestCancelRequestKeepsTheMedia(t *testing.T) {
 type unplaced struct{}
 
 func (unplaced) Choose(context.Context, core.MediaKind, int64) (int64, error) { return 0, nil }
+
+func TestRequestSaysWhyItWaits(t *testing.T) {
+	t.Parallel()
+	f := newRequests(t)
+	ctx := context.Background()
+
+	view, _, err := f.requests.Create(ctx, app.NewRequest{Kind: core.MediaKindMovie, TMDBID: 603, RequesterName: "Ana"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.Waiting != nil {
+		t.Fatalf("Waiting before any search = %+v, want none", view.Waiting)
+	}
+	media, err := f.db.Media(ctx, view.MediaID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	missed := (core.UnitSearch{UnitID: media.Units[0].ID}).Failed(now)
+	if err := f.db.SaveUnitSearch(ctx, missed); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := f.requests.Request(ctx, view.ID)
+	waiting := got.Waiting
+	if err != nil || waiting == nil || waiting.Reason != core.ReleaseUnavailable || waiting.Attempts != 1 ||
+		!waiting.LastAttemptAt.Equal(now) || !waiting.NextAttemptAt.Equal(missed.NextAt) {
+		t.Fatalf("Waiting = %+v, %v, want one attempt now and the next one planned at %s", waiting, err, missed.NextAt)
+	}
+}
