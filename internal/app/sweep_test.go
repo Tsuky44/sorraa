@@ -82,7 +82,8 @@ func TestSweepLooksForWhatIsOutWithBackoff(t *testing.T) {
 	}
 	events, err := db.Events(ctx, film.ID, 0, 10)
 	if err != nil || len(events) != 1 || events[0].Kind != core.EventSearched || events[0].UnitID != unit ||
-		!strings.HasPrefix(events[0].Message, "scheduled search, missing (attempt 1)") {
+		!strings.HasPrefix(events[0].Message, "scheduled search, missing (attempt 1)") ||
+		!strings.Contains(events[0].Message, "release not available for download, new attempt after "+noon.Add(time.Hour).UTC().Format(time.RFC3339)) {
 		t.Fatalf("events = %+v, %v; want one search with its reason", events, err)
 	}
 	if untouched, err := db.UnitSearches(ctx, unreleased.ID); err != nil || len(untouched) != 0 {

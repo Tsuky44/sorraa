@@ -622,7 +622,7 @@ func (g *Grabs) searchSeasons(ctx context.Context, mediaID int64, seasons []int)
 		default:
 			g.logger.InfoContext(ctx, "no release accepted", "media_id", mediaID, "unit_id", target.UnitID)
 			g.record(ctx, core.Event{
-				MediaID: mediaID, UnitID: target.UnitID, Kind: core.EventSearched, Message: "no release the profile accepts was found", At: g.now(),
+				MediaID: mediaID, UnitID: target.UnitID, Kind: core.EventSearched, Message: fmt.Sprintf("%s, new attempt within %d minutes", releaseUnavailable, int(SweepInterval/time.Minute)), At: g.now(),
 			})
 		}
 	}

@@ -303,10 +303,15 @@ func (s *Sweeper) search(ctx context.Context, c candidate, trigger string) (bool
 		return true, nil
 	}
 
-	s.failed(ctx, c, reason, "no release the profile accepts was found")
+	s.failed(ctx, c, reason, releaseUnavailable)
 
 	return true, nil
 }
+
+// releaseUnavailable is what the history says of a search that found nothing
+// the profile accepts: whoever follows a request reads it to know why the
+// request waits.
+const releaseUnavailable = "release not available for download"
 
 // failed remembers a search that took nothing and says why it ran, in the
 // history.
@@ -318,7 +323,7 @@ func (s *Sweeper) failed(ctx context.Context, c candidate, reason, outcome strin
 	}
 	s.grabs.record(ctx, core.Event{
 		MediaID: c.mediaID, UnitID: c.target.UnitID, Kind: core.EventSearched, At: now,
-		Message: fmt.Sprintf("%s (attempt %d): %s, next try after %s", reason, search.Attempts, outcome, search.NextAt.UTC().Format(time.RFC3339)),
+		Message: fmt.Sprintf("%s (attempt %d): %s, new attempt after %s", reason, search.Attempts, outcome, search.NextAt.UTC().Format(time.RFC3339)),
 	})
 }
 
