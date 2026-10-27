@@ -681,9 +681,13 @@ export async function getSystemHealth(): Promise<SystemHealth> {
   return data
 }
 
-/** Compares the library with the disk; without apply, only says what would change. */
-export async function rescanLibrary(apply: boolean): Promise<LibraryRescan> {
-  const { data, error } = await api.POST('/library/rescans', { body: { apply } })
+/**
+ * Compares the library with the disk; without apply, only says what would
+ * change. With addTitles it is a full import: the folders no title holds are
+ * brought in too.
+ */
+export async function rescanLibrary({ apply, addTitles }: { apply: boolean; addTitles: boolean }): Promise<LibraryRescan> {
+  const { data, error } = await api.POST('/library/rescans', { body: { apply, addTitles } })
   if (error) throw new ApiError(error)
 
   return data

@@ -302,6 +302,21 @@ export interface paths {
          *     cannot be read, or that holds nothing, is left alone and listed in
          *     `skippedRoots`.
          *
+         *     Every folder of a media is looked into: those named by one of its
+         *     titles or carrying its TMDb id, and those it holds files in. A series
+         *     holding files may be read by another episode group when that group
+         *     recognises more of its files and reads those it holds as the same
+         *     episodes.
+         *
+         *     With `addTitles` it is a full import: every other folder of the root
+         *     folders is identified on TMDb, as the import screen does. A folder of
+         *     a title the library has gives it its files; one of a title it does
+         *     not have adds that title, unmonitored, when the identification is
+         *     safe enough (exact, the year of the name, or the only title found);
+         *     the others are listed in `foldersUnresolved` for the import screen.
+         *     A media is removed for want of a folder only once the folders are
+         *     identified.
+         *
          *     Without `apply` nothing changes: the answer says what an applied
          *     rescan would do. With it the files are looked at again right away,
          *     so the health of the installation is up to date.
@@ -3107,6 +3122,11 @@ export interface components {
         LibraryRescanRequest: {
             /** @description Change the library. False when absent, which only reports. */
             apply?: boolean;
+            /**
+             * @description Also bring in the folders no media holds, adding the titles the
+             *     library does not have (a full import). False when absent.
+             */
+            addTitles?: boolean;
         };
         LibraryRescan: {
             applied: boolean;
@@ -3126,6 +3146,17 @@ export interface components {
             filesLinked: number;
             /** @description The media those files are for. */
             mediaLinked: components["schemas"]["RescanLinkedMedia"][];
+            /**
+             * @description The folders of media that hold videos matching none of their
+             *     films or episodes, or that could not be read: what the rescan
+             *     could not take, and why.
+             */
+            mediaUnmatched: components["schemas"]["RescanUnmatchedFolder"][];
+            /** @description The titles a full import adds, from the folders that are theirs; added when applied. */
+            titlesAdded: components["schemas"]["RescanAddedTitle"][];
+            /** @description The folders a full import could not tell the title of, left for the import screen. */
+            foldersUnresolved: components["schemas"]["RescanUnresolvedFolder"][];
+            titles: components["schemas"]["RescanTitleCounts"];
             /** @description The root folders left alone because they could not be read or hold nothing. */
             skippedRoots: string[];
         };
@@ -3147,6 +3178,58 @@ export interface components {
              *     when applied.
              */
             order?: string;
+        };
+        RescanUnmatchedFolder: {
+            /** Format: int64 */
+            mediaId: number;
+            kind: components["schemas"]["MediaKind"];
+            title: string;
+            /** @description The folder, from its root folder. */
+            folder: string;
+            /** @description How many videos of the folder are no film or episode of the media. */
+            videos: number;
+            /** @description A few of them, from the folder. */
+            examples: string[];
+            /** @description Why the folder could not be read, when it could not. */
+            error?: string;
+        };
+        RescanAddedTitle: {
+            kind: components["schemas"]["MediaKind"];
+            /** Format: int64 */
+            tmdbId: number;
+            title: string;
+            year?: number;
+            /** @description The folders of the title, from their root folder. */
+            folders: string[];
+            /** @description Whether the identification was exact; when not, the title is the most likely one and is worth a look. */
+            exact: boolean;
+            /**
+             * Format: int64
+             * @description The media added; absent from a preview.
+             */
+            mediaId?: number;
+            /** @description How many files it holds once added; absent from a preview. */
+            files?: number;
+        };
+        RescanUnresolvedFolder: {
+            /** Format: int64 */
+            rootFolderId: number;
+            folder: string;
+            /**
+             * @description `not_found`: TMDb has no title by that name; `uncertain`: no title
+             *     found is safe enough to take; `failed`: the folder could not be
+             *     identified or brought in, see `error`.
+             * @enum {string}
+             */
+            reason: "not_found" | "uncertain" | "failed";
+            /** @description The title thought most likely, with its year, when one was found. */
+            likely?: string;
+            error?: string;
+        };
+        /** @description How many titles of each kind the library holds once the rescan is applied. */
+        RescanTitleCounts: {
+            movies: number;
+            series: number;
         };
         RescanRemovedMedia: {
             /** Format: int64 */

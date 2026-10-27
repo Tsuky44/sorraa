@@ -126,6 +126,10 @@ type FolderImportResult struct {
 	Created    bool
 	Registered []RegisteredFile
 	Skipped    []core.SkippedFile
+	// Conflicts counts the files of the folder the version holds that the
+	// import reads as other units than those they are held for, or as
+	// none: an order that renumbers what the library knows.
+	Conflicts int
 }
 
 // FolderImporter is the use cases around the folders a root folder had
@@ -428,10 +432,17 @@ func (f *FolderImporter) Import(ctx context.Context, request FolderImport) (Fold
 
 	matches, skipped := core.MatchFiles(media, 0, named, candidates)
 	result.Skipped = skipped
+	held := heldIn(media, version.ID, root.ID, request.Folder, loose)
 	for _, match := range matches {
 		relative := request.Folder
 		if !loose {
 			relative += "/" + match.File.Path
+		}
+		if units, known := held[relative]; known {
+			if !sameUnits(units, match.Units) {
+				result.Conflicts++
+			}
+			delete(held, relative)
 		}
 		if request.DryRun {
 			var wanted []core.Unit
@@ -457,6 +468,8 @@ func (f *FolderImporter) Import(ctx context.Context, request FolderImport) (Fold
 		}
 		result.Registered = append(result.Registered, registered)
 	}
+	// What the version holds there and the import read as nothing.
+	result.Conflicts += len(held)
 
 	if result.Media, err = f.media.Media(ctx, mediaID); err != nil {
 		return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
@@ -468,6 +481,40 @@ func (f *FolderImporter) Import(ctx context.Context, request FolderImport) (Fold
 		"files", len(result.Registered), "skipped", len(result.Skipped), "monitoring", string(request.Monitoring))
 
 	return result, nil
+}
+
+// Identify tells which titles of a kind a folder of a root folder may be,
+// as the import screen proposes them; dir is false for a film in no folder.
+func (f *FolderImporter) Identify(ctx context.Context, kind core.MediaKind, name string, dir bool) (ExistingFolder, error) {
+	return f.propose(ctx, kind, name, dir)
+}
+
+// heldIn returns the files a version holds in a folder of a root folder,
+// by their path from the root folder, with the units each is held for.
+func heldIn(media core.Media, versionID, rootID int64, folder string, loose bool) map[string][]int64 {
+	held := map[string][]int64{}
+	for _, file := range media.Files {
+		inFolder := file.Path == folder || !loose && strings.HasPrefix(file.Path, folder+"/")
+		if file.VersionID == versionID && file.RootFolderID == rootID && inFolder {
+			held[file.Path] = append(held[file.Path], file.UnitID)
+		}
+	}
+
+	return held
+}
+
+// sameUnits tells whether units are those ids, in any order.
+func sameUnits(ids []int64, units []core.Unit) bool {
+	if len(ids) != len(units) {
+		return false
+	}
+	for _, unit := range units {
+		if !slices.Contains(ids, unit.ID) {
+			return false
+		}
+	}
+
+	return true
 }
 
 // register records a file of a folder as what the version holds for the

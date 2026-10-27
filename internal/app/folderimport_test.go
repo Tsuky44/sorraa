@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -480,4 +481,156 @@ func TestImportASeriesFolderWhoseFilesNumberOnlyTheirEpisode(t *testing.T) {
 	if len(result.Skipped) != 1 || result.Skipped[0].Path != "03 - Extrait.mkv" {
 		t.Errorf("Import() skipped %+v, want the file with no season", result.Skipped)
 	}
+}
+
+// libraryOf adds a title of the catalogue to the library of a fixture,
+// with nothing held and kept in its root folder.
+func (f folderFixture) libraryOf(t *testing.T, kind core.MediaKind, tmdbID int64) core.Media {
+	t.Helper()
+	ctx := context.Background()
+
+	meta, err := existingTitles.Title(ctx, kind, tmdbID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	media, err := core.NewMedia(meta, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range media.Versions {
+		media.Versions[i].RootFolderID = f.root.ID
+	}
+	created, err := f.db.CreateMedia(ctx, media)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return created
+}
+
+// rescan is the rescan of a fixture, over the real disk and importer.
+func (f folderFixture) rescan() *app.LibraryRescan {
+	return app.NewLibraryRescan(f.db, rescanFolders{f.root}, fileops.Dirs{}, f.importer, nil, nil)
+}
+
+func TestRescanTakesTheFilesOfEveryFolderOfAMedia(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFolderImporter(t)
+	f.libraryOf(t, core.MediaKindSeries, 1396)
+	// Two folders of the same title, as two tools left them.
+	f.file(t, "Breaking Bad/Season 1/Breaking Bad - S01E01 - Pilot.mkv", 1000)
+	f.file(t, "Breaking Bad (2008)/Season 01/Breaking.Bad.S01E02.720p.HDTV.mkv", 1000)
+	f.file(t, "Breaking Bad (2008)/Season 01/Breaking Bad - Making of.mkv", 1000)
+
+	report, err := f.rescan().Rescan(ctx, app.RescanRequest{})
+	if err != nil {
+		t.Fatalf("Rescan() error = %v", err)
+	}
+	if report.FilesLinked != 2 || len(report.MediaLinked) != 1 || report.MediaLinked[0].Files != 2 {
+		t.Errorf("Rescan() linked %d files, %+v; want one from each folder", report.FilesLinked, report.MediaLinked)
+	}
+	// The video that is no episode is said, with where it is.
+	want := []app.RescanUnmatched{{
+		MediaID: report.MediaLinked[0].MediaID, Kind: core.MediaKindSeries, Title: "Breaking Bad", Folder: "Breaking Bad (2008)",
+		Videos: 1, Examples: []string{"Breaking Bad (2008)/Season 01/Breaking Bad - Making of.mkv"},
+	}}
+	if !reflect.DeepEqual(report.MediaUnmatched, want) {
+		t.Errorf("Rescan() unmatched %+v\nwant %+v", report.MediaUnmatched, want)
+	}
+	if report.Series != 1 || report.Movies != 0 {
+		t.Errorf("Rescan() counts %d series, %d films; want the one series", report.Series, report.Movies)
+	}
+}
+
+func TestAFullImportBringsInEveryFolderItCanTellTheTitleOf(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFolderImporter(t)
+	// In the library under its title, on disk under another name, and
+	// followed by nothing: a plain rescan sees no folder of it.
+	series := f.libraryOf(t, core.MediaKindSeries, 1396)
+	if err := f.db.SetMediaMonitored(ctx, series.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	f.file(t, "Breaking/Season 1/Breaking Bad - S01E01 - Pilot.mkv", 1000)
+	// Not in the library: a film told by its title and year, twice.
+	f.file(t, "The Matrix (1999)/The.Matrix.1999.1080p.BluRay.x264-GRP.mkv", 1000)
+	f.file(t, "The.Matrix.1999.720p.WEB-DL.x264-GRP.mkv", 1000)
+	f.file(t, "Dune (1984)/Dune.1984.1080p.BluRay.x264-GRP.mkv", 1000)
+	// Two films go by that name and nothing tells which.
+	f.file(t, "Dune/Dune.mkv", 1000)
+	f.file(t, "Nothing Like It/movie.mkv", 1000)
+
+	plain, err := f.rescan().Rescan(ctx, app.RescanRequest{})
+	if err != nil {
+		t.Fatalf("Rescan() error = %v", err)
+	}
+	if len(plain.MediaRemoved) != 1 || len(plain.TitlesAdded) != 0 {
+		t.Fatalf("Rescan() = %+v; a plain rescan finds no folder for the series and adds nothing", plain)
+	}
+
+	full := app.RescanRequest{AddTitles: true}
+	preview, err := f.rescan().Rescan(ctx, full)
+	if err != nil {
+		t.Fatalf("Rescan(preview) error = %v", err)
+	}
+	if len(preview.MediaRemoved) != 0 || preview.FilesLinked != 1 || len(preview.MediaLinked) != 1 || preview.MediaLinked[0].MediaID != series.ID {
+		t.Errorf("preview kept %+v, linked %+v; want the series kept with the file of its folder", preview.MediaRemoved, preview.MediaLinked)
+	}
+	added := map[string][]string{}
+	for _, title := range preview.TitlesAdded {
+		added[titleWithYear(title.Title, title.Year)] = title.Folders
+		if !title.Exact || title.MediaID != 0 {
+			t.Errorf("preview added %+v: want an exact title, not added yet", title)
+		}
+	}
+	wantAdded := map[string][]string{
+		"Dune (1984)":       {"Dune (1984)"},
+		"The Matrix (1999)": {"The Matrix (1999)", "The.Matrix.1999.720p.WEB-DL.x264-GRP.mkv"},
+	}
+	if !reflect.DeepEqual(added, wantAdded) {
+		t.Errorf("preview added %v, want %v", added, wantAdded)
+	}
+	unresolved := map[string]app.UnresolvedReason{}
+	for _, folder := range preview.FoldersUnresolved {
+		unresolved[folder.Folder] = folder.Reason
+	}
+	if want := map[string]app.UnresolvedReason{"Dune": app.UnresolvedUncertain, "Nothing Like It": app.UnresolvedNotFound}; !reflect.DeepEqual(unresolved, want) {
+		t.Errorf("preview left %v, want %v", unresolved, want)
+	}
+	if preview.Movies != 2 || preview.Series != 1 {
+		t.Errorf("preview counts %d films, %d series; want 2 and 1", preview.Movies, preview.Series)
+	}
+	held, err := f.db.ListMedia(ctx, "", "", 0, 10)
+	if err != nil || len(held) != 1 {
+		t.Fatalf("after a preview the library holds %d media, %v; want it unchanged", len(held), err)
+	}
+
+	full.Apply = true
+	report, err := f.rescan().Rescan(ctx, full)
+	if err != nil {
+		t.Fatalf("Rescan(apply) error = %v", err)
+	}
+	for _, title := range report.TitlesAdded {
+		if title.MediaID == 0 || title.Files != 1 {
+			t.Errorf("added %+v: want a media holding one file", title)
+		}
+	}
+	held, err = f.db.ListMedia(ctx, "", "", 0, 10)
+	if err != nil || len(held) != 3 {
+		t.Fatalf("the library holds %d media, %v; want the series and two films", len(held), err)
+	}
+	for _, media := range held {
+		if media.Monitored || len(media.Files) == 0 {
+			t.Errorf("media %q: monitored %v, %d files; want it unmonitored, with its files", media.Title, media.Monitored, len(media.Files))
+		}
+	}
+	if report.Movies != 2 || report.Series != 1 {
+		t.Errorf("report counts %d films, %d series; want 2 and 1", report.Movies, report.Series)
+	}
+}
+
+func titleWithYear(title string, year int) string {
+	return title + " (" + strconv.Itoa(year) + ")"
 }
