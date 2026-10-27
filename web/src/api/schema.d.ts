@@ -282,6 +282,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/library/rescans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare the whole library with the disk
+         * @description Forgets the files the library holds that are gone from disk, and
+         *     removes the media that have no file left and no folder under their
+         *     root folder. A media that is monitored stays, since it may be waiting
+         *     for its first download. Nothing is deleted on disk. A root folder that
+         *     cannot be read, or that holds nothing, is left alone and listed in
+         *     `skippedRoots`.
+         *
+         *     Without `apply` nothing changes: the answer says what an applied
+         *     rescan would do. With it the files are looked at again right away,
+         *     so the health of the installation is up to date.
+         */
+        post: operations["rescanLibrary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/custom-formats": {
         parameters: {
             query?: never;
@@ -3073,6 +3102,36 @@ export interface components {
             /** @description Pass it as `cursor` to get the next page; absent on the last one. */
             nextCursor?: string;
         };
+        LibraryRescanRequest: {
+            /** @description Change the library. False when absent, which only reports. */
+            apply?: boolean;
+        };
+        LibraryRescan: {
+            applied: boolean;
+            mediaScanned: number;
+            rootsScanned: number;
+            /** @description How many files the library held that are gone from disk; they are forgotten when applied. */
+            filesGone: number;
+            /** @description A few of those files. */
+            goneExamples: components["schemas"]["RescanGoneFile"][];
+            /** @description The media that have no file and no folder; removed when applied. */
+            mediaRemoved: components["schemas"]["RescanRemovedMedia"][];
+            /** @description The root folders left alone because they could not be read or hold nothing. */
+            skippedRoots: string[];
+        };
+        RescanGoneFile: {
+            /** Format: int64 */
+            mediaId: number;
+            title: string;
+            path: string;
+        };
+        RescanRemovedMedia: {
+            /** Format: int64 */
+            id: number;
+            kind: components["schemas"]["MediaKind"];
+            title: string;
+            year?: number;
+        };
         /**
          * @description `degraded` as soon as one problem is a `warning` or an `error`; a
          *     problem that is only `info` does not degrade.
@@ -3585,6 +3644,32 @@ export interface operations {
                     "application/json": components["schemas"]["SystemHealth"];
                 };
             };
+            default: components["responses"]["Problem"];
+        };
+    };
+    rescanLibrary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryRescanRequest"];
+            };
+        };
+        responses: {
+            /** @description What the rescan found, and did when applied. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryRescan"];
+                };
+            };
+            400: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

@@ -415,6 +415,39 @@ paths:
                 $ref: "#/components/schemas/SystemHealth"
         default:
           $ref: "#/components/responses/Problem"
+  /library/rescans:
+    post:
+      operationId: rescanLibrary
+      summary: Compare the whole library with the disk
+      description: |
+        Forgets the files the library holds that are gone from disk, and
+        removes the media that have no file left and no folder under their
+        root folder. A media that is monitored stays, since it may be waiting
+        for its first download. Nothing is deleted on disk. A root folder that
+        cannot be read, or that holds nothing, is left alone and listed in
+        `skippedRoots`.
+
+        Without `apply` nothing changes: the answer says what an applied
+        rescan would do. With it the files are looked at again right away,
+        so the health of the installation is up to date.
+      tags: [media]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LibraryRescanRequest"
+      responses:
+        "200":
+          description: What the rescan found, and did when applied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryRescan"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /custom-formats:
     get:
       operationId: listCustomFormats
@@ -5072,6 +5105,64 @@ components:
         nextCursor:
           type: string
           description: Pass it as `cursor` to get the next page; absent on the last one.
+    LibraryRescanRequest:
+      type: object
+      properties:
+        apply:
+          type: boolean
+          description: Change the library. False when absent, which only reports.
+    LibraryRescan:
+      type: object
+      required: [applied, mediaScanned, rootsScanned, filesGone, goneExamples, mediaRemoved, skippedRoots]
+      properties:
+        applied:
+          type: boolean
+        mediaScanned:
+          type: integer
+        rootsScanned:
+          type: integer
+        filesGone:
+          type: integer
+          description: How many files the library held that are gone from disk; they are forgotten when applied.
+        goneExamples:
+          type: array
+          description: A few of those files.
+          items:
+            $ref: "#/components/schemas/RescanGoneFile"
+        mediaRemoved:
+          type: array
+          description: The media that have no file and no folder; removed when applied.
+          items:
+            $ref: "#/components/schemas/RescanRemovedMedia"
+        skippedRoots:
+          type: array
+          description: The root folders left alone because they could not be read or hold nothing.
+          items:
+            type: string
+    RescanGoneFile:
+      type: object
+      required: [mediaId, title, path]
+      properties:
+        mediaId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        path:
+          type: string
+    RescanRemovedMedia:
+      type: object
+      required: [id, kind, title]
+      properties:
+        id:
+          type: integer
+          format: int64
+        kind:
+          $ref: "#/components/schemas/MediaKind"
+        title:
+          type: string
+        year:
+          type: integer
     SystemHealthStatus:
       type: string
       description: |

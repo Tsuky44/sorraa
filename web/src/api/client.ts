@@ -24,6 +24,7 @@ export type FolderCandidate = components['schemas']['FolderCandidate']
 export type FolderImportResult = components['schemas']['FolderImportResult']
 export type FoundRelease = components['schemas']['FoundRelease']
 export type Grab = components['schemas']['Grab']
+export type LibraryRescan = components['schemas']['LibraryRescan']
 export type ImportMonitoring = components['schemas']['ImportMonitoring']
 export type ImportResult = components['schemas']['ImportResult']
 export type ImportSettings = components['schemas']['ImportSettings']
@@ -675,6 +676,14 @@ export async function listCutoffUnmet(query: WantedQuery): Promise<WantedPage> {
 /** What the last check found wrong with the installation. */
 export async function getSystemHealth(): Promise<SystemHealth> {
   const { data, error } = await api.GET('/system-health')
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Compares the library with the disk; without apply, only says what would change. */
+export async function rescanLibrary(apply: boolean): Promise<LibraryRescan> {
+  const { data, error } = await api.POST('/library/rescans', { body: { apply } })
   if (error) throw new ApiError(error)
 
   return data

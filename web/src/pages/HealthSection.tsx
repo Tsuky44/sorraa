@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 
-import { type HealthIssue, getSystemHealth, runHealthCheck } from '../api/client'
+import { type HealthIssue, type LibraryRescan, getSystemHealth, rescanLibrary, runHealthCheck } from '../api/client'
 import { fill } from '../decision'
 import { formatDateTime, t } from '../i18n'
 import { HEALTH_REFRESH, SYSTEM_HEALTH, describe, issueTitle } from '../visibility'
@@ -12,11 +13,27 @@ export function HealthSection() {
   const health = useQuery({ queryKey: SYSTEM_HEALTH, queryFn: getSystemHealth, refetchInterval: HEALTH_REFRESH })
   const check = useMutation({ mutationFn: runHealthCheck, onSuccess: checked => queryClient.setQueryData(SYSTEM_HEALTH, checked) })
 
+  const [preview, setPreview] = useState<LibraryRescan | undefined>()
+  const [done, setDone] = useState<LibraryRescan | undefined>()
+  const rescan = useMutation({
+    mutationFn: rescanLibrary,
+    onSuccess: (result, apply) => {
+      if (apply) {
+        setPreview(undefined)
+        setDone(result)
+        void queryClient.invalidateQueries()
+      } else {
+        setDone(undefined)
+        setPreview(result)
+      }
+    },
+  })
+
   return (
     <section aria-labelledby="health-title">
       <h2 id="health-title">{t('health.title')}</h2>
       <p role="alert" className="error">
-        {health.isError ? problemText(health.error) : check.isError ? problemText(check.error) : ''}
+        {health.isError ? problemText(health.error) : check.isError ? problemText(check.error) : rescan.isError ? problemText(rescan.error) : ''}
       </p>
       {health.data !== undefined && (
         <>
@@ -42,9 +59,51 @@ export function HealthSection() {
       <p>
         <button type="button" className="quiet" disabled={check.isPending} onClick={() => check.mutate()}>
           {check.isPending ? t('health.check.pending') : t('health.check')}
+        </button>{' '}
+        <button type="button" className="quiet" disabled={rescan.isPending} onClick={() => rescan.mutate(false)}>
+          {rescan.isPending ? t('health.rescan.pending') : t('health.rescan')}
         </button>
       </p>
+      {preview !== undefined && <RescanPreview preview={preview} pending={rescan.isPending} onApply={() => rescan.mutate(true)} onCancel={() => setPreview(undefined)} />}
+      {done !== undefined && (
+        <p role="status">{fill(t('health.rescan.done'), { files: String(done.filesGone), media: String(done.mediaRemoved.length) })}</p>
+      )}
     </section>
+  )
+}
+
+function RescanPreview({ preview, pending, onApply, onCancel }: { preview: LibraryRescan; pending: boolean; onApply: () => void; onCancel: () => void }) {
+  const nothing = preview.filesGone === 0 && preview.mediaRemoved.length === 0
+
+  return (
+    <div className="issues">
+      <p>
+        {nothing
+          ? t('health.rescan.nothing')
+          : fill(t('health.rescan.summary'), { files: String(preview.filesGone), media: String(preview.mediaRemoved.length) })}
+      </p>
+      {preview.mediaRemoved.length > 0 && (
+        <ul>
+          {preview.mediaRemoved.map(media => (
+            <li key={media.id}>
+              {media.title}
+              {media.year !== undefined && media.year !== 0 ? ` (${media.year})` : ''}
+            </li>
+          ))}
+        </ul>
+      )}
+      {preview.skippedRoots.length > 0 && <p className="meta">{fill(t('health.rescan.skipped'), { roots: preview.skippedRoots.join(', ') })}</p>}
+      <p>
+        {!nothing && (
+          <button type="button" disabled={pending} onClick={onApply}>
+            {t('health.rescan.apply')}
+          </button>
+        )}{' '}
+        <button type="button" className="quiet" onClick={onCancel}>
+          {t('health.rescan.cancel')}
+        </button>
+      </p>
+    </div>
   )
 }
 

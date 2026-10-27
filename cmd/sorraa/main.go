@@ -183,6 +183,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	runner.Every(app.JobDeliverWebhooks, app.WebhookInterval, webhooks.DeliverJob)
 	hubLinks := app.NewHubLinks(db, webhook.New(nil), webhooks, secrets, time.Now, logger)
 	runner.Every(app.JobPushHub, app.HubInterval, hubLinks.PushJob)
+	filesCheck := &app.FilesCheck{Folders: rootFolders, Index: db, Disk: fileops.Dirs{}, Now: time.Now}
 	health := app.NewHealth(db, []app.HealthCheck{
 		app.IndexerCheck{Indexers: indexers, Outcomes: indexerWatch},
 		app.DownloadClientCheck{Clients: downloadClients},
@@ -190,7 +191,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 			fileops.Dirs
 			*fileops.Files
 		}{fileops.Dirs{}, files}},
-		&app.FilesCheck{Folders: rootFolders, Index: db, Disk: fileops.Dirs{}, Now: time.Now},
+		filesCheck,
 	}, time.Now, logger)
 	runner.Every(app.JobCheckHealth, app.HealthInterval, health.CheckJob)
 	// What decides which release is taken runs one job at a time, or two
@@ -224,6 +225,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Webhooks:        webhooks,
 		HubLinks:        hubLinks,
 		Removal:         app.NewLibraryRemoval(db, files),
+		Rescan:          app.NewLibraryRescan(db, rootFolders, fileops.Dirs{}, filesCheck.Invalidate),
 		APIKeys:         app.NewAPIKeys(db, time.Now),
 		Decisions:       decisions,
 		Wanted:          app.NewWanted(db, app.NewQualityProfiles(db), time.Now),

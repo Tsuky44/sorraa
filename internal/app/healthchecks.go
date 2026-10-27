@@ -295,6 +295,14 @@ type FilesCheck struct {
 	lastRun time.Time
 }
 
+// Invalidate makes the next check look at the files again, whenever the last
+// look was.
+func (c *FilesCheck) Invalidate() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.lastRun = time.Time{}
+}
+
 // Check implements HealthCheck. Between two looks it keeps what the last
 // one found.
 func (c *FilesCheck) Check(ctx context.Context, previous map[string]core.HealthIssue) ([]core.HealthIssue, error) {

@@ -1,0 +1,151 @@
+package app_test
+
+import (
+	"context"
+	"io/fs"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/Tsuky44/sorraa/internal/app"
+	"github.com/Tsuky44/sorraa/internal/core"
+)
+
+type rescanStore struct {
+	media        []core.Media
+	forgotten    []int64
+	removedMedia []int64
+}
+
+func (s *rescanStore) ListMedia(_ context.Context, _ core.MediaKind, _ string, afterID int64, limit int) ([]core.Media, error) {
+	var page []core.Media
+	for _, media := range s.media {
+		if media.ID > afterID && len(page) < limit {
+			page = append(page, media)
+		}
+	}
+
+	return page, nil
+}
+
+func (s *rescanStore) DeleteMediaFile(_ context.Context, _, fileID int64) error {
+	s.forgotten = append(s.forgotten, fileID)
+
+	return nil
+}
+
+func (s *rescanStore) DeleteMedia(_ context.Context, id int64) error {
+	s.removedMedia = append(s.removedMedia, id)
+
+	return nil
+}
+
+type rescanFolders []core.RootFolder
+
+func (f rescanFolders) List(context.Context) ([]core.RootFolder, error) { return f, nil }
+
+// rescanDisk holds the entries of each root folder and the files that exist.
+type rescanDisk struct {
+	entries map[string][]core.FolderEntry
+	files   map[string]bool
+}
+
+func (d rescanDisk) Exists(path string) (bool, error) { return d.files[filepath.ToSlash(path)], nil }
+
+func (d rescanDisk) Entries(path string) ([]core.FolderEntry, error) {
+	entries, ok := d.entries[path]
+	if !ok {
+		return nil, fs.ErrNotExist
+	}
+
+	return entries, nil
+}
+
+func dir(name string) core.FolderEntry { return core.FolderEntry{Name: name, Dir: true} }
+
+func heldMedia(id int64, kind core.MediaKind, title string, year int, monitored bool, files ...core.MediaFile) core.Media {
+	return core.Media{
+		ID: id, Kind: kind, Title: title, Year: year, Monitored: monitored, Files: files,
+		Versions: []core.Version{{ID: id, RootFolderID: 1}},
+	}
+}
+
+func TestRescanForgetsGoneFilesAndRemovesMediaWithNoFolder(t *testing.T) {
+	t.Parallel()
+	store := &rescanStore{media: []core.Media{
+		heldMedia(1, core.MediaKindSeries, "Blue Box", 2024, false,
+			core.MediaFile{ID: 10, RootFolderID: 1, Path: "Blue Box/S01E01.mkv"},
+			core.MediaFile{ID: 11, RootFolderID: 1, Path: "Blue Box/S01E02.mkv"}),
+		heldMedia(2, core.MediaKindMovie, "Film", 2011, false),
+		heldMedia(3, core.MediaKindSeries, "Blue Lock", 2022, false),
+		heldMedia(4, core.MediaKindMovie, "Waiting For Download", 2025, true),
+		heldMedia(5, core.MediaKindMovie, "Fast & Furious", 2009, false),
+		heldMedia(6, core.MediaKindMovie, "Fast & Furious", 2013, false),
+	}}
+	disk := rescanDisk{
+		entries: map[string][]core.FolderEntry{"/media": {dir("BLUE LOCK"), dir("Fast & Furious (2009)")}},
+		files:   map[string]bool{"/media/Blue Box/S01E02.mkv": true},
+	}
+	rescan := app.NewLibraryRescan(store, rescanFolders{{ID: 1, Path: "/media"}}, disk, nil)
+
+	preview, err := rescan.Rescan(context.Background(), false)
+	if err != nil {
+		t.Fatalf("Rescan(preview) error = %v", err)
+	}
+	if len(store.forgotten) != 0 || len(store.removedMedia) != 0 {
+		t.Fatalf("a preview changed the library: forgot %v, removed %v", store.forgotten, store.removedMedia)
+	}
+	if preview.Applied || preview.FilesGone != 1 || len(preview.MediaRemoved) != 2 {
+		t.Fatalf("preview = %+v, want 1 file gone and 2 media to remove", preview)
+	}
+
+	report, err := rescan.Rescan(context.Background(), true)
+	if err != nil {
+		t.Fatalf("Rescan() error = %v", err)
+	}
+	if !slices.Equal(store.forgotten, []int64{10}) {
+		t.Errorf("forgotten files = %v, want only the one gone from disk", store.forgotten)
+	}
+	// Blue Box keeps one file and Blue Lock and the 2009 film have a folder,
+	// the monitored film is waiting for its download.
+	if want := []int64{2, 6}; !slices.Equal(store.removedMedia, want) {
+		t.Errorf("removed media = %v, want %v", store.removedMedia, want)
+	}
+	if !report.Applied || report.MediaScanned != 6 {
+		t.Errorf("report = %+v", report)
+	}
+}
+
+func TestRescanLeavesAnUnreadableOrEmptyRootFolderAlone(t *testing.T) {
+	t.Parallel()
+	store := &rescanStore{media: []core.Media{
+		heldMedia(1, core.MediaKindMovie, "Film", 2011, false, core.MediaFile{ID: 10, RootFolderID: 1, Path: "Film/Film.mkv"}),
+		heldMedia(2, core.MediaKindMovie, "Other", 2012, false),
+	}}
+	for name, disk := range map[string]rescanDisk{
+		"not mounted": {},
+		"emptied":     {entries: map[string][]core.FolderEntry{"/media": {}}},
+	} {
+		report, err := app.NewLibraryRescan(store, rescanFolders{{ID: 1, Path: "/media"}}, disk, nil).Rescan(context.Background(), true)
+		if err != nil {
+			t.Fatalf("%s: Rescan() error = %v", name, err)
+		}
+		if len(store.forgotten) != 0 || len(store.removedMedia) != 0 || len(report.SkippedRoots) != 1 {
+			t.Errorf("%s: forgot %v, removed %v, skipped %v, want nothing touched", name, store.forgotten, store.removedMedia, report.SkippedRoots)
+		}
+	}
+}
+
+func TestRescanLooksAtTheFilesAgainWhenApplied(t *testing.T) {
+	t.Parallel()
+	looked := 0
+	disk := rescanDisk{entries: map[string][]core.FolderEntry{"/media": {dir("X")}}}
+	rescan := app.NewLibraryRescan(&rescanStore{}, rescanFolders{{ID: 1, Path: "/media"}}, disk, func() { looked++ })
+
+	if _, err := rescan.Rescan(context.Background(), false); err != nil || looked != 0 {
+		t.Fatalf("preview: err = %v, looked = %d, want 0", err, looked)
+	}
+	if _, err := rescan.Rescan(context.Background(), true); err != nil || looked != 1 {
+		t.Fatalf("apply: err = %v, looked = %d, want 1", err, looked)
+	}
+}

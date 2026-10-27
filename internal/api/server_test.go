@@ -167,6 +167,7 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 			app.RootFolderCheck{Folders: folders, Disks: roomyDisks{}},
 		}, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		Accounts: accounts,
+		Rescan:   app.NewLibraryRescan(db, folders, fileops.Dirs{}, nil),
 	}
 
 	srv := httptest.NewServer(api.NewHandler(services, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))

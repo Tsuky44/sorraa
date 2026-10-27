@@ -78,6 +78,7 @@ type Services struct {
 	Webhooks        Webhooks
 	HubLinks        HubLinks
 	Removal         Removal
+	Rescan          Rescan
 	APIKeys         KeyRing
 	// Decisions, Wanted and Health are what lets a person see why the
 	// library is as it is.
