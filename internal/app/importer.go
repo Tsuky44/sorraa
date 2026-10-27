@@ -631,6 +631,7 @@ func (i *Importer) place(
 	if media.Kind == core.MediaKindSeries {
 		destination = settings.Naming.EpisodePath(media, match.Units, facts)
 	}
+	destination = inFolderOf(media, root.ID, destination)
 	imported := ImportedFile{Path: destination, Units: match.Units, Quality: info.Quality()}
 
 	// The files this one replaces, by where they are.
@@ -833,4 +834,34 @@ func (i *Importer) pause(ctx context.Context, pause core.UpgradePause) {
 	if err := i.store.PauseUpgrade(context.WithoutCancel(ctx), pause); err != nil {
 		i.logger.WarnContext(ctx, "upgrade pause not recorded", "media_id", pause.MediaID, "unit_id", pause.UnitID, "error", err)
 	}
+}
+
+// inFolderOf puts a destination in the folder the media already lives in
+// under the root folder, when it has files there: a folder that was made
+// under another name, by another tool or in another language, is kept
+// rather than a second one made next to it. Where most of the files are
+// decides when they are in several.
+func inFolderOf(media core.Media, rootID int64, destination string) string {
+	_, rest, nested := strings.Cut(destination, "/")
+	if !nested {
+		return destination
+	}
+
+	counts := map[string]int{}
+	var folder string
+	for _, file := range media.Files {
+		name, _, inFolder := strings.Cut(file.Path, "/")
+		if file.RootFolderID != rootID || !inFolder {
+			continue
+		}
+		counts[name]++
+		if folder == "" || counts[name] > counts[folder] {
+			folder = name
+		}
+	}
+	if folder == "" {
+		return destination
+	}
+
+	return folder + "/" + rest
 }

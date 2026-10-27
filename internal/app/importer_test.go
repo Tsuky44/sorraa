@@ -390,3 +390,38 @@ func TestImportSettings(t *testing.T) {
 		t.Errorf("PreviewNaming(invalid) error = %v, want %v", err, core.ErrInvalid)
 	}
 }
+
+func TestAnImportKeepsTheFolderTheMediaAlreadyLivesIn(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newImporter(t)
+	series := f.media(t, core.TitleMetadata{
+		Kind: core.MediaKindSeries, TMDBID: 1396, Title: "Breaking Bad", ReleaseDate: time.Date(2008, 1, 20, 0, 0, 0, 0, time.UTC),
+		Seasons: []core.SeasonMetadata{{Number: 1, Title: "Season 1", Episodes: []core.EpisodeMetadata{{Number: 1, Title: "Pilot"}, {Number: 2, Title: "Cat's in the Bag..."}}}},
+	})
+	// Season 1 episode 1 is held in a folder another tool made, under the
+	// name the series has in its original language.
+	var pilot int64
+	for _, unit := range series.Units {
+		if unit.Kind == core.UnitKindEpisode && unit.EpisodeNumber == 1 {
+			pilot = unit.ID
+		}
+	}
+	if _, err := f.db.SaveMediaFile(ctx, core.MediaFile{
+		MediaID: series.ID, UnitID: pilot, VersionID: series.Versions[0].ID, RootFolderID: f.root.ID,
+		Path: "Breaking Bad Original/Season 1/S01E01.mkv", Size: 1, Quality: core.QualityWebDL720p, Revision: 1, ImportedAt: f.now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	const release = "Breaking.Bad.S01E02.720p.WEB-DL.H264-GRP"
+	f.download(t, release+"/"+release+".mkv", 1000)
+	grab := f.completed(t, series, series.Units[0].ID, release, "/remote/"+release)
+	result, err := f.importer.Import(ctx, grab.ID)
+	if err != nil || len(result.Imported) != 1 {
+		t.Fatalf("Import() = %+v, %v", result.Imported, err)
+	}
+	if want := "Breaking Bad Original/Season 01/Breaking Bad - S01E02 - Cat's in the Bag WEB-DL-720p.mkv"; result.Imported[0].Path != want {
+		t.Errorf("imported at %q, want %q: the folder of the files held is kept", result.Imported[0].Path, want)
+	}
+}
