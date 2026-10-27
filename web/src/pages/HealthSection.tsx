@@ -66,22 +66,29 @@ export function HealthSection() {
       </p>
       {preview !== undefined && <RescanPreview preview={preview} pending={rescan.isPending} onApply={() => rescan.mutate(true)} onCancel={() => setPreview(undefined)} />}
       {done !== undefined && (
-        <p role="status">{fill(t('health.rescan.done'), { files: String(done.filesGone), media: String(done.mediaRemoved.length) })}</p>
+        <p role="status">{fill(t('health.rescan.done'), { files: String(done.filesGone), linked: String(done.filesLinked), media: String(done.mediaRemoved.length) })}</p>
       )}
     </section>
   )
 }
 
 function RescanPreview({ preview, pending, onApply, onCancel }: { preview: LibraryRescan; pending: boolean; onApply: () => void; onCancel: () => void }) {
-  const nothing = preview.filesGone === 0 && preview.mediaRemoved.length === 0
+  const nothing = preview.filesGone === 0 && preview.filesLinked === 0 && preview.mediaRemoved.length === 0
 
   return (
     <div className="issues">
       <p>
         {nothing
           ? t('health.rescan.nothing')
-          : fill(t('health.rescan.summary'), { files: String(preview.filesGone), media: String(preview.mediaRemoved.length) })}
+          : fill(t('health.rescan.summary'), { files: String(preview.filesGone), linked: String(preview.filesLinked), media: String(preview.mediaRemoved.length) })}
       </p>
+      {preview.mediaLinked.length > 0 && (
+        <ul>
+          {preview.mediaLinked.map(media => (
+            <li key={media.id}>{fill(t('health.rescan.linked'), { title: media.title, count: String(media.files) })}</li>
+          ))}
+        </ul>
+      )}
       {preview.mediaRemoved.length > 0 && (
         <ul>
           {preview.mediaRemoved.map(media => (

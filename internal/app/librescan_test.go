@@ -86,7 +86,7 @@ func TestRescanForgetsGoneFilesAndRemovesMediaWithNoFolder(t *testing.T) {
 		entries: map[string][]core.FolderEntry{"/media": {dir("BLUE LOCK"), dir("Fast & Furious (2009)")}},
 		files:   map[string]bool{"/media/Blue Box/S01E02.mkv": true},
 	}
-	rescan := app.NewLibraryRescan(store, rescanFolders{{ID: 1, Path: "/media"}}, disk, nil)
+	rescan := app.NewLibraryRescan(store, rescanFolders{{ID: 1, Path: "/media"}}, disk, nil, nil)
 
 	preview, err := rescan.Rescan(context.Background(), false)
 	if err != nil {
@@ -126,7 +126,7 @@ func TestRescanLeavesAnUnreadableOrEmptyRootFolderAlone(t *testing.T) {
 		"not mounted": {},
 		"emptied":     {entries: map[string][]core.FolderEntry{"/media": {}}},
 	} {
-		report, err := app.NewLibraryRescan(store, rescanFolders{{ID: 1, Path: "/media"}}, disk, nil).Rescan(context.Background(), true)
+		report, err := app.NewLibraryRescan(store, rescanFolders{{ID: 1, Path: "/media"}}, disk, nil, nil).Rescan(context.Background(), true)
 		if err != nil {
 			t.Fatalf("%s: Rescan() error = %v", name, err)
 		}
@@ -140,12 +140,53 @@ func TestRescanLooksAtTheFilesAgainWhenApplied(t *testing.T) {
 	t.Parallel()
 	looked := 0
 	disk := rescanDisk{entries: map[string][]core.FolderEntry{"/media": {dir("X")}}}
-	rescan := app.NewLibraryRescan(&rescanStore{}, rescanFolders{{ID: 1, Path: "/media"}}, disk, func() { looked++ })
+	rescan := app.NewLibraryRescan(&rescanStore{}, rescanFolders{{ID: 1, Path: "/media"}}, disk, nil, func() { looked++ })
 
 	if _, err := rescan.Rescan(context.Background(), false); err != nil || looked != 0 {
 		t.Fatalf("preview: err = %v, looked = %d, want 0", err, looked)
 	}
 	if _, err := rescan.Rescan(context.Background(), true); err != nil || looked != 1 {
 		t.Fatalf("apply: err = %v, looked = %d, want 1", err, looked)
+	}
+}
+
+// fakeAdopter records what it was asked and registers one file per call.
+type fakeAdopter struct{ requests []app.FolderImport }
+
+func (a *fakeAdopter) Import(_ context.Context, request app.FolderImport) (app.FolderImportResult, error) {
+	a.requests = append(a.requests, request)
+
+	return app.FolderImportResult{Registered: []app.RegisteredFile{{Path: request.Folder + "/S03E01.mkv"}}}, nil
+}
+
+func TestRescanTakesTheFilesAFolderHoldsForTheUnitsThatHaveNone(t *testing.T) {
+	t.Parallel()
+	episodes := []core.Unit{{ID: 1, Kind: core.UnitKindEpisode}, {ID: 2, Kind: core.UnitKindEpisode}}
+	partial := heldMedia(1, core.MediaKindSeries, "Blue Lock", 2022, true, core.MediaFile{ID: 10, UnitID: 1, RootFolderID: 1, Path: "BLUE LOCK/S01E01.mkv"})
+	partial.TMDBID, partial.Units = 131041, episodes
+	complete := heldMedia(2, core.MediaKindSeries, "Arcane", 2021, true, core.MediaFile{ID: 11, UnitID: 1, RootFolderID: 1, Path: "Arcane/S01E01.mkv"})
+	complete.Units = episodes[:1]
+	store := &rescanStore{media: []core.Media{partial, complete}}
+	disk := rescanDisk{
+		entries: map[string][]core.FolderEntry{"/media": {dir("BLUE LOCK"), dir("Arcane")}},
+		files:   map[string]bool{"/media/BLUE LOCK/S01E01.mkv": true, "/media/Arcane/S01E01.mkv": true},
+	}
+	adopter := &fakeAdopter{}
+	rescan := app.NewLibraryRescan(store, rescanFolders{{ID: 1, Path: "/media"}}, disk, adopter, nil)
+
+	preview, err := rescan.Rescan(context.Background(), false)
+	if err != nil || preview.FilesLinked != 1 || len(preview.MediaLinked) != 1 || preview.MediaLinked[0].Title != "Blue Lock" {
+		t.Fatalf("preview = %+v, %v, want one file for Blue Lock", preview, err)
+	}
+	want := app.FolderImport{RootFolderID: 1, Folder: "BLUE LOCK", Kind: core.MediaKindSeries, TMDBID: 131041, DryRun: true}
+	if len(adopter.requests) != 1 || adopter.requests[0] != want {
+		t.Fatalf("requests = %+v, want one dry run for %+v and none for the complete media", adopter.requests, want)
+	}
+
+	if _, err := rescan.Rescan(context.Background(), true); err != nil {
+		t.Fatal(err)
+	}
+	if got := adopter.requests[1]; got.DryRun || got.Folder != "BLUE LOCK" {
+		t.Errorf("applied request = %+v, want the same folder, not a dry run", got)
 	}
 }

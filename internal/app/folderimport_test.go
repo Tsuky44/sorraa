@@ -416,3 +416,33 @@ func TestImportAFolderErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestImportDryRunCountsWhatWouldBeTakenAndWritesNothing(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFolderImporter(t)
+	f.file(t, "Breaking Bad/Season 1/Breaking.Bad.S01E01.720p.HDTV.mkv", 1000)
+	f.file(t, "Breaking Bad/Season 1/Breaking.Bad.S01E02.720p.HDTV.mkv", 1000)
+	request := app.FolderImport{RootFolderID: f.root.ID, Folder: "Breaking Bad", Kind: core.MediaKindSeries, TMDBID: 1396, DryRun: true}
+
+	// A title the library does not have is not added by a dry run.
+	if result, err := f.importer.Import(ctx, request); err != nil || result.Created || len(result.Registered) != 0 {
+		t.Fatalf("Import(dry run, unknown title) = %+v, %v, want nothing", result, err)
+	}
+
+	request.DryRun = false
+	request.Monitoring = core.ImportMonitorNone
+	if _, err := f.importer.Import(ctx, app.FolderImport{RootFolderID: f.root.ID, Folder: "Breaking Bad", Kind: core.MediaKindSeries, TMDBID: 1396}); err != nil {
+		t.Fatal(err)
+	}
+	f.file(t, "Breaking Bad/Season 1/Breaking.Bad.S01E03.720p.HDTV.mkv", 1000)
+
+	request.DryRun = true
+	result, err := f.importer.Import(ctx, request)
+	if err != nil || len(result.Registered) != 1 || result.Registered[0].Units[0].EpisodeNumber != 3 {
+		t.Fatalf("Import(dry run) = %+v, %v, want only the third episode", result.Registered, err)
+	}
+	if len(result.Media.Files) != 2 {
+		t.Errorf("media holds %d files after a dry run, want the 2 of the first import", len(result.Media.Files))
+	}
+}

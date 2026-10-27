@@ -293,7 +293,9 @@ export interface paths {
         put?: never;
         /**
          * Compare the whole library with the disk
-         * @description Forgets the files the library holds that are gone from disk, and
+         * @description Forgets the files the library holds that are gone from disk, takes
+         *     for the units that hold none the videos the folder of a media holds
+         *     (as the import of an existing folder does, nothing is moved), and
          *     removes the media that have no file left and no folder under their
          *     root folder. A media that is monitored stays, since it may be waiting
          *     for its first download. Nothing is deleted on disk. A root folder that
@@ -3116,6 +3118,14 @@ export interface components {
             goneExamples: components["schemas"]["RescanGoneFile"][];
             /** @description The media that have no file and no folder; removed when applied. */
             mediaRemoved: components["schemas"]["RescanRemovedMedia"][];
+            /**
+             * @description How many files the folders of the media hold that the library did
+             *     not know it held; they are taken for the units that have none when
+             *     applied.
+             */
+            filesLinked: number;
+            /** @description The media those files are for. */
+            mediaLinked: components["schemas"]["RescanLinkedMedia"][];
             /** @description The root folders left alone because they could not be read or hold nothing. */
             skippedRoots: string[];
         };
@@ -3124,6 +3134,13 @@ export interface components {
             mediaId: number;
             title: string;
             path: string;
+        };
+        RescanLinkedMedia: {
+            /** Format: int64 */
+            id: number;
+            kind: components["schemas"]["MediaKind"];
+            title: string;
+            files: number;
         };
         RescanRemovedMedia: {
             /** Format: int64 */

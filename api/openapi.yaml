@@ -420,7 +420,9 @@ paths:
       operationId: rescanLibrary
       summary: Compare the whole library with the disk
       description: |
-        Forgets the files the library holds that are gone from disk, and
+        Forgets the files the library holds that are gone from disk, takes
+        for the units that hold none the videos the folder of a media holds
+        (as the import of an existing folder does, nothing is moved), and
         removes the media that have no file left and no folder under their
         root folder. A media that is monitored stays, since it may be waiting
         for its first download. Nothing is deleted on disk. A root folder that
@@ -5113,7 +5115,7 @@ components:
           description: Change the library. False when absent, which only reports.
     LibraryRescan:
       type: object
-      required: [applied, mediaScanned, rootsScanned, filesGone, goneExamples, mediaRemoved, skippedRoots]
+      required: [applied, mediaScanned, rootsScanned, filesGone, goneExamples, mediaRemoved, filesLinked, mediaLinked, skippedRoots]
       properties:
         applied:
           type: boolean
@@ -5134,6 +5136,17 @@ components:
           description: The media that have no file and no folder; removed when applied.
           items:
             $ref: "#/components/schemas/RescanRemovedMedia"
+        filesLinked:
+          type: integer
+          description: |
+            How many files the folders of the media hold that the library did
+            not know it held; they are taken for the units that have none when
+            applied.
+        mediaLinked:
+          type: array
+          description: The media those files are for.
+          items:
+            $ref: "#/components/schemas/RescanLinkedMedia"
         skippedRoots:
           type: array
           description: The root folders left alone because they could not be read or hold nothing.
@@ -5150,6 +5163,19 @@ components:
           type: string
         path:
           type: string
+    RescanLinkedMedia:
+      type: object
+      required: [id, kind, title, files]
+      properties:
+        id:
+          type: integer
+          format: int64
+        kind:
+          $ref: "#/components/schemas/MediaKind"
+        title:
+          type: string
+        files:
+          type: integer
     RescanRemovedMedia:
       type: object
       required: [id, kind, title]

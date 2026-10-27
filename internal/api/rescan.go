@@ -30,6 +30,8 @@ func (s *server) RescanLibrary(ctx context.Context, request apigen.RescanLibrary
 		SkippedRoots: append([]string{}, report.SkippedRoots...),
 		GoneExamples: make([]apigen.RescanGoneFile, 0, len(report.GoneExamples)),
 		MediaRemoved: make([]apigen.RescanRemovedMedia, 0, len(report.MediaRemoved)),
+		FilesLinked:  report.FilesLinked,
+		MediaLinked:  make([]apigen.RescanLinkedMedia, 0, len(report.MediaLinked)),
 	}
 	for _, gone := range report.GoneExamples {
 		out.GoneExamples = append(out.GoneExamples, apigen.RescanGoneFile{MediaId: gone.MediaID, Path: gone.Path, Title: gone.Title})
@@ -40,6 +42,10 @@ func (s *server) RescanLibrary(ctx context.Context, request apigen.RescanLibrary
 			item.Year = &orphan.Year
 		}
 		out.MediaRemoved = append(out.MediaRemoved, item)
+	}
+
+	for _, linked := range report.MediaLinked {
+		out.MediaLinked = append(out.MediaLinked, apigen.RescanLinkedMedia{Id: linked.MediaID, Kind: apigen.MediaKind(linked.Kind), Title: linked.Title, Files: linked.Files})
 	}
 
 	return out, nil

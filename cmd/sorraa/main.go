@@ -183,6 +183,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	runner.Every(app.JobDeliverWebhooks, app.WebhookInterval, webhooks.DeliverJob)
 	hubLinks := app.NewHubLinks(db, webhook.New(nil), webhooks, secrets, time.Now, logger)
 	runner.Every(app.JobPushHub, app.HubInterval, hubLinks.PushJob)
+	folderImporter := app.NewFolderImporter(db, fileops.Dirs{}, files, metadata, library, db, db, time.Now, logger)
 	filesCheck := &app.FilesCheck{Folders: rootFolders, Index: db, Disk: fileops.Dirs{}, Now: time.Now}
 	health := app.NewHealth(db, []app.HealthCheck{
 		app.IndexerCheck{Indexers: indexers, Outcomes: indexerWatch},
@@ -216,7 +217,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Blocklist:       app.NewBlocklist(db),
 		Importer:        importer,
 		Metadata:        metadataConfig,
-		FolderImporter:  app.NewFolderImporter(db, fileops.Dirs{}, files, metadata, library, db, db, time.Now, logger),
+		FolderImporter:  folderImporter,
 		PathMappings:    app.NewPathMappings(db),
 		RemoteShares:    remoteShares,
 		History:         app.NewHistory(db),
@@ -225,7 +226,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Webhooks:        webhooks,
 		HubLinks:        hubLinks,
 		Removal:         app.NewLibraryRemoval(db, files),
-		Rescan:          app.NewLibraryRescan(db, rootFolders, fileops.Dirs{}, filesCheck.Invalidate),
+		Rescan:          app.NewLibraryRescan(db, rootFolders, fileops.Dirs{}, folderImporter, filesCheck.Invalidate),
 		APIKeys:         app.NewAPIKeys(db, time.Now),
 		Decisions:       decisions,
 		Wanted:          app.NewWanted(db, app.NewQualityProfiles(db), time.Now),

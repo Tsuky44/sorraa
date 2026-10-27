@@ -101,6 +101,9 @@ type FolderImport struct {
 	// Monitoring is what is done by itself for the media from then on;
 	// nothing when empty.
 	Monitoring core.ImportMonitoring
+	// DryRun only tells what would be registered for a title the library
+	// already has: nothing is written.
+	DryRun bool
 }
 
 // RegisteredFile is a file of a folder the library now knows it holds.
@@ -378,6 +381,9 @@ func (f *FolderImporter) Import(ctx context.Context, request FolderImport) (Fold
 	if err != nil {
 		return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
 	}
+	if mediaID == 0 && request.DryRun {
+		return result, nil
+	}
 	if mediaID == 0 {
 		// The metadata lookup is network I/O: it runs before, never
 		// inside, the write transaction.
@@ -427,6 +433,19 @@ func (f *FolderImporter) Import(ctx context.Context, request FolderImport) (Fold
 		if !loose {
 			relative += "/" + match.File.Path
 		}
+		if request.DryRun {
+			var wanted []core.Unit
+			for _, unit := range match.Units {
+				if _, held := media.FileOf(unit.ID, version.ID); !held {
+					wanted = append(wanted, unit)
+				}
+			}
+			if len(wanted) > 0 {
+				result.Registered = append(result.Registered, RegisteredFile{Path: relative, Units: wanted})
+			}
+
+			continue
+		}
 		registered, err := f.register(ctx, media, version, root, target, named, match, relative)
 		if err != nil {
 			return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
@@ -441,6 +460,9 @@ func (f *FolderImporter) Import(ctx context.Context, request FolderImport) (Fold
 
 	if result.Media, err = f.media.Media(ctx, mediaID); err != nil {
 		return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
+	}
+	if request.DryRun {
+		return result, nil
 	}
 	f.logger.InfoContext(ctx, "folder imported", "media_id", mediaID, "root_folder_id", root.ID, "folder", request.Folder,
 		"files", len(result.Registered), "skipped", len(result.Skipped), "monitoring", string(request.Monitoring))

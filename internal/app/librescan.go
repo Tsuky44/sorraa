@@ -51,6 +51,21 @@ type RescanOrphan struct {
 	Year    int
 }
 
+// RescanLinked is a media whose folder holds files the library did not know
+// it held.
+type RescanLinked struct {
+	MediaID int64
+	Kind    core.MediaKind
+	Title   string
+	Files   int
+}
+
+// RescanAdopter is the port to taking the files of a folder for a title the
+// library has.
+type RescanAdopter interface {
+	Import(ctx context.Context, request FolderImport) (FolderImportResult, error)
+}
+
 // RescanReport is what a rescan found, and did when it was applied.
 type RescanReport struct {
 	// Applied tells whether the library was changed; without, the report is
@@ -60,6 +75,10 @@ type RescanReport struct {
 	FilesGone    int
 	GoneExamples []RescanGone
 	MediaRemoved []RescanOrphan
+	// FilesLinked counts the files found in the folder of a media that the
+	// library did not hold, and MediaLinked lists those media.
+	FilesLinked  int
+	MediaLinked  []RescanLinked
 	SkippedRoots []string
 	MediaScanned int
 	RootsScanned int
@@ -72,20 +91,33 @@ type LibraryRescan struct {
 	store   RescanStore
 	folders RescanFolders
 	disk    RescanDisk
+	adopter RescanAdopter
 	// afterwards runs once an applied rescan is done, to look at the files
 	// again right away.
 	afterwards func()
 }
 
 // NewLibraryRescan wires the rescan to its ports. afterwards may be nil.
-func NewLibraryRescan(store RescanStore, folders RescanFolders, disk RescanDisk, afterwards func()) *LibraryRescan {
-	return &LibraryRescan{store: store, folders: folders, disk: disk, afterwards: afterwards}
+func NewLibraryRescan(store RescanStore, folders RescanFolders, disk RescanDisk, adopter RescanAdopter, afterwards func()) *LibraryRescan {
+	return &LibraryRescan{store: store, folders: folders, disk: disk, adopter: adopter, afterwards: afterwards}
 }
 
 // rescanRoot is what the disk holds at a root folder.
 type rescanRoot struct {
 	folder  core.RootFolder
-	entries []folderName
+	entries []rescanEntry
+}
+
+// rescanEntry is a folder, or a loose video, of a root folder.
+type rescanEntry struct {
+	name string
+	read folderName
+}
+
+// rescanFolder is where the disk holds a media.
+type rescanFolder struct {
+	rootID int64
+	name   string
 }
 
 // Rescan walks the library. With apply false it only reports. A root folder
@@ -111,7 +143,7 @@ func (l *LibraryRescan) Rescan(ctx context.Context, apply bool) (RescanReport, e
 		root := &rescanRoot{folder: folder}
 		for _, entry := range entries {
 			if importable(entry) {
-				root.entries = append(root.entries, readFolderName(entry.Name, entry.Dir))
+				root.entries = append(root.entries, rescanEntry{name: entry.Name, read: readFolderName(entry.Name, entry.Dir)})
 			}
 		}
 		roots[folder.ID] = root
@@ -170,7 +202,11 @@ func (l *LibraryRescan) rescanMedia(ctx context.Context, media core.Media, roots
 		}
 	}
 
-	if remaining > 0 || media.Monitored || !l.hasNoFolder(media, roots) {
+	folder, found, unread := l.locate(media, roots)
+	if found {
+		return l.link(ctx, media, folder, apply, report)
+	}
+	if remaining > 0 || media.Monitored || unread {
 		return nil
 	}
 	report.MediaRemoved = append(report.MediaRemoved, RescanOrphan{MediaID: media.ID, Kind: media.Kind, Title: media.Title, Year: media.Year})
@@ -183,11 +219,50 @@ func (l *LibraryRescan) rescanMedia(ctx context.Context, media core.Media, roots
 	return nil
 }
 
-// hasNoFolder tells that a media has no folder, or loose file, under the
-// root folders it lives in, which are those of its versions, or every one
-// that was read when it has none. It is false whenever a root folder it
-// could live in was not read.
-func (l *LibraryRescan) hasNoFolder(media core.Media, roots map[int64]*rescanRoot) bool {
+// link takes, for the units the media holds no file of, the files its folder
+// holds. With apply false it only counts them.
+func (l *LibraryRescan) link(ctx context.Context, media core.Media, folder rescanFolder, apply bool, report *RescanReport) error {
+	if l.adopter == nil || !wantsFiles(media) {
+		return nil
+	}
+	result, err := l.adopter.Import(ctx, FolderImport{
+		RootFolderID: folder.rootID, Folder: folder.name, Kind: media.Kind, TMDBID: media.TMDBID, DryRun: !apply,
+	})
+	if err != nil {
+		// A folder that cannot be read now is the business of the health
+		// check; the rest of the library is still rescanned.
+		return nil //nolint:nilerr // see above
+	}
+	if len(result.Registered) == 0 {
+		return nil
+	}
+	files := len(result.Registered)
+	report.FilesLinked += files
+	report.MediaLinked = append(report.MediaLinked, RescanLinked{MediaID: media.ID, Kind: media.Kind, Title: media.Title, Files: files})
+
+	return nil
+}
+
+// wantsFiles tells whether a film or an episode of the media has no file.
+func wantsFiles(media core.Media) bool {
+	held := map[int64]bool{}
+	for _, file := range media.Files {
+		held[file.UnitID] = true
+	}
+	for _, unit := range media.Units {
+		if (unit.Kind == core.UnitKindMovie || unit.Kind == core.UnitKindEpisode) && !held[unit.ID] {
+			return true
+		}
+	}
+
+	return false
+}
+
+// locate finds the folder of a media under the root folders it lives in,
+// which are those of its versions, or every one that was read when it has
+// none. unread tells that a root folder it could live in was not read, in
+// which case nothing can be said.
+func (l *LibraryRescan) locate(media core.Media, roots map[int64]*rescanRoot) (folder rescanFolder, found, unread bool) {
 	var candidates []int64
 	for _, version := range media.Versions {
 		if version.RootFolderID != 0 && !slices.Contains(candidates, version.RootFolderID) {
@@ -198,30 +273,33 @@ func (l *LibraryRescan) hasNoFolder(media core.Media, roots map[int64]*rescanRoo
 		for id := range roots {
 			candidates = append(candidates, id)
 		}
+		slices.Sort(candidates)
 	}
 
 	titles := rescanTitles(media)
 	for _, id := range candidates {
 		root, readable := roots[id]
 		if !readable {
-			return false
+			unread = true
+
+			continue
 		}
 		for _, entry := range root.entries {
-			if entry.tmdbID != 0 && entry.tmdbID == media.TMDBID {
-				return false
+			if entry.read.tmdbID != 0 && entry.read.tmdbID == media.TMDBID {
+				return rescanFolder{rootID: id, name: entry.name}, true, unread
 			}
-			if !slices.Contains(titles, squash(entry.title)) {
+			if !slices.Contains(titles, squash(entry.read.title)) {
 				continue
 			}
-			if media.Kind == core.MediaKindMovie && entry.year != 0 && media.Year != 0 && entry.year != media.Year {
+			if media.Kind == core.MediaKindMovie && entry.read.year != 0 && media.Year != 0 && entry.read.year != media.Year {
 				continue
 			}
 
-			return false
+			return rescanFolder{rootID: id, name: entry.name}, true, unread
 		}
 	}
 
-	return true
+	return rescanFolder{}, false, unread
 }
 
 // rescanTitles lists the names a folder of the media may carry.
