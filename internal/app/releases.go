@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"path"
 	"strings"
 	"sync"
 	"time"
@@ -104,6 +105,35 @@ func (r *Releases) Evaluate(ctx context.Context, request EvaluationRequest) (Rel
 	return ReleaseEvaluation{Release: release, Decision: core.Decide(target, release)}, nil
 }
 
+// candidateFiles reads what the names of files of a download, or of the
+// folder of a media, say, and those of the folders they are in: a season
+// folder places the episodes a file numbers alone.
+func candidateFiles(files []core.DownloadedFile) []core.CandidateFile {
+	folders := map[string]core.ReleaseInfo{}
+	candidates := make([]core.CandidateFile, 0, len(files))
+	for _, file := range files {
+		base := path.Base(file.Path)
+		candidate := core.CandidateFile{
+			Path: file.Path, Source: file.Source, Size: file.Size, RemoteShareID: file.RemoteShareID,
+			Info: ReadReleaseName(strings.TrimSuffix(base, path.Ext(base))),
+		}
+		if dir := path.Dir(file.Path); dir != "." {
+			for _, name := range strings.Split(dir, "/") {
+				// The files of a pack share their folders: each is read once.
+				folder, read := folders[name]
+				if !read {
+					folder = ReadReleaseName(name)
+					folders[name] = folder
+				}
+				candidate.Folders = append(candidate.Folders, folder)
+			}
+		}
+		candidates = append(candidates, candidate)
+	}
+
+	return candidates
+}
+
 // ReadReleaseName reads what the name of a release says, in the terms of the
 // domain.
 func ReadReleaseName(name string) core.ReleaseInfo {
@@ -131,6 +161,7 @@ func ReadReleaseName(name string) core.ReleaseInfo {
 		Seasons:           parsed.Seasons,
 		Episodes:          parsed.Episodes,
 		Absolute:          parsed.Absolute,
+		Leading:           parsed.Leading,
 		Source:            core.Source(parsed.Source),
 		Remux:             parsed.Remux,
 		Resolution:        parsed.Resolution,

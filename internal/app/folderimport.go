@@ -368,14 +368,7 @@ func (f *FolderImporter) Import(ctx context.Context, request FolderImport) (Fold
 	if err != nil {
 		return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
 	}
-	candidates := make([]core.CandidateFile, 0, len(listed))
-	for _, file := range listed {
-		base := path.Base(file.Path)
-		candidates = append(candidates, core.CandidateFile{
-			Path: file.Path, Source: file.Source, Size: file.Size,
-			Info: ReadReleaseName(strings.TrimSuffix(base, path.Ext(base))),
-		})
-	}
+	candidates := candidateFiles(listed)
 	// A film in no folder: the entry of the root folder is the file.
 	loose := len(listed) == 1 && listed[0].Source == location
 	named := ReadReleaseName(request.Folder)

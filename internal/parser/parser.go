@@ -29,8 +29,16 @@ var (
 	seasonsMarker  = regexp.MustCompile(`(?i)\bS(\d{1,2})-S(\d{1,2})\b`)
 	seasonMarker   = regexp.MustCompile(`(?i)\bS(\d{1,2})\b`)
 	crossMarker    = regexp.MustCompile(`(?i)\b(\d{1,2})x(\d{2,3})\b`)
-	wordMarker     = regexp.MustCompile(`(?i)\b(?:season|saison|staffel|temporada)[. ]?(\d{1,2})\b`)
-	episodeNumber  = regexp.MustCompile(`(?i)E(\d{1,4})`)
+	// wordMarker is a season in words, and the episode that may follow it:
+	// "Saison 1 Episode 5".
+	wordMarker    = regexp.MustCompile(`(?i)\b(?:season|saison|staffel|temporada)[. ]?(\d{1,2})\b(?:[. -]*` + episodeWord + `[. ]?(\d{1,4})\b)?`)
+	episodeNumber = regexp.MustCompile(`(?i)E(\d{1,4})`)
+
+	// episodeAlone is an episode numbered without its season, as the files
+	// of a season pack are: "Title.E05", "Title - Ep 05", "Title Episode 5".
+	episodeAlone = regexp.MustCompile(`(?i)` + episodeWord + `[. ]?(\d{1,4})\b`)
+	// leadingNumber is a number opening a name: "01 - Pilot", "12".
+	leadingNumber = regexp.MustCompile(`^(\d{1,3})(?:$|\s*[-–]\s*[^\d\s])`)
 
 	// absoluteMarker reads the numbering anime releases use, an episode
 	// counted from the first of the series: "[Group] Title - 123 (1080p)".
@@ -58,6 +66,10 @@ var (
 	// germanDual is the German way to say "German and the original".
 	germanDual = regexp.MustCompile(`(?i)\b(?:german|ger)[. ]dl\b`)
 )
+
+// episodeWord is how a name says "episode" before its number. The accented
+// form has no \b: Go reads a word boundary in ASCII.
+const episodeWord = `(?:\b(?:e|ep|episode|episodio|folge)|épisode)`
 
 // sources are tried in order: the first that matches is the source.
 var sources = []struct {
@@ -173,18 +185,26 @@ func Parse(name string) Release {
 
 	// details is where technical words are looked for: after the title.
 	var titleEnd, details int
-	if start, end, ok := readMarker(name, &release); ok {
+	// endTitle ends the title where an episode marker starts, before the
+	// year that may close it.
+	endTitle := func(start, end int) {
 		titleEnd, details = start, end
 		if found := yearEndingTitle.FindStringSubmatchIndex(name[:start]); found != nil && found[0] > 0 {
 			release.Year, _ = strconv.Atoi(name[found[2]:found[3]])
 			titleEnd = found[0]
 		}
+	}
+	if start, end, ok := readMarker(name, &release); ok {
+		endTitle(start, end)
 	} else if found := absoluteMarker.FindStringSubmatchIndex(name); found != nil && readAbsolute(name, found, &release) {
 		titleEnd, details = found[5], found[1]
 		release.Title = cleanTitle(name[found[4]:found[5]])
 		if found[2] >= 0 {
 			release.Group = name[found[2]:found[3]]
 		}
+	} else if found := findEpisodeAlone(name); found != nil {
+		release.Absolute = []int{atoi(name[found[2]:found[3]])}
+		endTitle(found[0], found[1])
 	} else {
 		strong := firstStrongWord(name)
 		titleEnd, details = strong, strong
@@ -194,6 +214,9 @@ func Parse(name string) Release {
 				release.Year, _ = strconv.Atoi(name[found[0]:found[1]])
 				titleEnd, details = found[0], found[1]
 			}
+		}
+		if found := leadingNumber.FindStringSubmatch(name); found != nil {
+			release.Leading = atoi(found[1])
 		}
 	}
 	if release.Title == "" {
@@ -239,10 +262,30 @@ func readMarker(name string, release *Release) (start, end int, ok bool) {
 		take(found, []int{atoi(name[found[2]:found[3]])}, []int{atoi(name[found[4]:found[5]])})
 	}
 	if found := wordMarker.FindStringSubmatchIndex(name); found != nil {
-		take(found, []int{atoi(name[found[2]:found[3]])}, nil)
+		var episodes []int
+		if found[4] >= 0 {
+			episodes = []int{atoi(name[found[4]:found[5]])}
+		}
+		take(found, []int{atoi(name[found[2]:found[3]])}, episodes)
 	}
 
 	return start, end, ok
+}
+
+// findEpisodeAlone returns the submatches of the episode a name numbers
+// without its season, or nil. The marker must follow a title and come
+// before the technical words; a year after it makes it a film of a saga
+// ("Star.Wars.Episode.1…1999").
+func findEpisodeAlone(name string) []int {
+	found := episodeAlone.FindStringSubmatchIndex(name)
+	if found == nil || found[0] == 0 || found[0] > firstStrongWord(name) || year.MatchString(name[found[1]:]) {
+		return nil
+	}
+	if atoi(name[found[2]:found[3]]) == 0 {
+		return nil
+	}
+
+	return found
 }
 
 // readAbsolute records the absolute numbers an anime name gives, from the

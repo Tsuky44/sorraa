@@ -180,3 +180,164 @@ func TestMatchFilesOfASeries(t *testing.T) {
 		t.Errorf("MatchFiles(one unnamed file for a season) = %+v, %+v; want it skipped", matches, skipped)
 	}
 }
+
+func TestMatchFilesReadsEpisodesNamedWithoutTheirSeason(t *testing.T) {
+	t.Parallel()
+
+	episode := func(id int64, season, number int) core.Unit {
+		return core.Unit{ID: id, Kind: core.UnitKindEpisode, SeasonNumber: season, EpisodeNumber: number}
+	}
+	// Three episodes a season: counted from the first of the series, the
+	// second season runs from 4 to 6.
+	series := core.Media{Kind: core.MediaKindSeries, Title: "Dororo", Units: []core.Unit{
+		episode(1, 0, 1),
+		episode(11, 1, 1), episode(12, 1, 2), episode(13, 1, 3),
+		episode(21, 2, 1), episode(22, 2, 2), episode(23, 2, 3),
+	}}
+	folder := func(name string, info core.ReleaseInfo) core.ReleaseInfo {
+		info.Name = name
+
+		return info
+	}
+	file := func(path string, info core.ReleaseInfo, folders ...core.ReleaseInfo) core.CandidateFile {
+		return core.CandidateFile{Path: path, Size: 1 << 30, Info: info, Folders: folders}
+	}
+	pack := func(season int) core.ReleaseInfo { return core.ReleaseInfo{Seasons: []int{season}} }
+	ids := func(matches []core.FileMatch) map[string][]int64 {
+		out := map[string][]int64{}
+		for _, match := range matches {
+			for _, unit := range match.Units {
+				out[match.File.Path] = append(out[match.File.Path], unit.ID)
+			}
+		}
+
+		return out
+	}
+
+	tests := []struct {
+		name    string
+		media   core.Media
+		release core.ReleaseInfo
+		files   []core.CandidateFile
+		want    map[string][]int64
+		skipped []string
+	}{
+		{
+			// Dororo.S01.VOSTFR.1080p.Bluray…-SubsJudas: the pack says the
+			// season, each file only its episode.
+			name: "the season of the pack", media: series, release: pack(1),
+			files: []core.CandidateFile{
+				file("Dororo.S01/Dororo.E01.mkv", core.ReleaseInfo{Absolute: []int{1}}, pack(1)),
+				file("Dororo.S01/Dororo.E03.mkv", core.ReleaseInfo{Absolute: []int{3}}, pack(1)),
+			},
+			want: map[string][]int64{"Dororo.S01/Dororo.E01.mkv": {11}, "Dororo.S01/Dororo.E03.mkv": {13}},
+		},
+		{
+			name: "a pack of a later season numbered within it", media: series, release: pack(2),
+			files: []core.CandidateFile{
+				file("Dororo - 01.mkv", core.ReleaseInfo{Absolute: []int{1}}),
+				file("Dororo - 03.mkv", core.ReleaseInfo{Absolute: []int{3}}),
+			},
+			want: map[string][]int64{"Dororo - 01.mkv": {21}, "Dororo - 03.mkv": {23}},
+		},
+		{
+			name: "a pack of a later season counted from the first episode", media: series, release: pack(2),
+			files: []core.CandidateFile{
+				file("Dororo - 04.mkv", core.ReleaseInfo{Absolute: []int{4}}),
+				file("Dororo - 06.mkv", core.ReleaseInfo{Absolute: []int{6}}),
+			},
+			want: map[string][]int64{"Dororo - 04.mkv": {21}, "Dororo - 06.mkv": {23}},
+		},
+		{
+			name: "season folders, deepest first", media: series, release: core.ReleaseInfo{Title: "Dororo"},
+			files: []core.CandidateFile{
+				file("Season 2/Dororo - E03.mkv", core.ReleaseInfo{Absolute: []int{3}}, folder("Season 2", pack(2))),
+				file("Saison 1/01 - Pilote.mkv", core.ReleaseInfo{Leading: 1}, folder("Saison 1", pack(1))),
+				file("Specials/Dororo - E01.mkv", core.ReleaseInfo{Absolute: []int{1}}, folder("Specials", core.ReleaseInfo{Title: "Specials"})),
+				file("2/02.mkv", core.ReleaseInfo{Leading: 2}, folder("2", core.ReleaseInfo{Title: "2", Leading: 2})),
+				file("Dororo.S01.1080p/Season 2/Dororo.E01.mkv", core.ReleaseInfo{Absolute: []int{1}}, pack(1), folder("Season 2", pack(2))),
+			},
+			want: map[string][]int64{
+				"Season 2/Dororo - E03.mkv": {23}, "Saison 1/01 - Pilote.mkv": {11},
+				"Specials/Dororo - E01.mkv": {1}, "2/02.mkv": {22},
+				"Dororo.S01.1080p/Season 2/Dororo.E01.mkv": {21},
+			},
+		},
+		{
+			// A number alone, with no season anywhere, counts from the
+			// first episode, as anime releases do; a number opening the
+			// name is too weak a sign without a season folder.
+			name: "no season anywhere", media: series, release: core.ReleaseInfo{Title: "Dororo"},
+			files: []core.CandidateFile{
+				file("[Judas] Dororo - 05.mkv", core.ReleaseInfo{Absolute: []int{5}}),
+				file("01 - Pilote.mkv", core.ReleaseInfo{Leading: 1}),
+			},
+			want:    map[string][]int64{"[Judas] Dororo - 05.mkv": {22}},
+			skipped: []string{"01 - Pilote.mkv"},
+		},
+		{
+			name: "an unnamed file in the folder of its episode", media: series, release: pack(2),
+			files: []core.CandidateFile{
+				file("Dororo.S02E03.1080p/a8f7d0.mkv", core.ReleaseInfo{}, core.ReleaseInfo{Seasons: []int{2}, Episodes: []int{3}}),
+				file("Dororo.S02E01.1080p/b1c2d3.mkv", core.ReleaseInfo{}, core.ReleaseInfo{Seasons: []int{2}, Episodes: []int{1}}),
+			},
+			want: map[string][]int64{"Dororo.S02E03.1080p/a8f7d0.mkv": {23}, "Dororo.S02E01.1080p/b1c2d3.mkv": {21}},
+		},
+		{
+			name: "a number past the season", media: series, release: pack(1),
+			files: []core.CandidateFile{
+				file("Dororo.E09.mkv", core.ReleaseInfo{Absolute: []int{9}}),
+				file("Dororo.E02.mkv", core.ReleaseInfo{Absolute: []int{2}}),
+			},
+			want:    map[string][]int64{"Dororo.E02.mkv": {12}},
+			skipped: []string{"Dororo.E09.mkv"},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			matches, skipped := core.MatchFiles(test.media, 0, test.release, test.files)
+			if got := ids(matches); !reflect.DeepEqual(got, test.want) {
+				t.Errorf("matched %v, want %v", got, test.want)
+			}
+			var gotSkipped []string
+			for _, file := range skipped {
+				gotSkipped = append(gotSkipped, file.Path)
+			}
+			if !reflect.DeepEqual(gotSkipped, test.skipped) {
+				t.Errorf("skipped %v, want %v", gotSkipped, test.skipped)
+			}
+		})
+	}
+}
+
+func TestMatchFilesFollowsTheOrderOfTheMedia(t *testing.T) {
+	t.Parallel()
+
+	// The source runs the series as one season of four; the order chosen
+	// numbers it in two seasons of two, as the releases do.
+	series := core.Media{
+		Kind: core.MediaKindSeries, Title: "Blue Lock", EpisodeGroupID: "g",
+		Units: []core.Unit{
+			{ID: 11, Kind: core.UnitKindEpisode, SeasonNumber: 1, EpisodeNumber: 1},
+			{ID: 12, Kind: core.UnitKindEpisode, SeasonNumber: 1, EpisodeNumber: 2},
+			{ID: 13, Kind: core.UnitKindEpisode, SeasonNumber: 1, EpisodeNumber: 3},
+			{ID: 14, Kind: core.UnitKindEpisode, SeasonNumber: 1, EpisodeNumber: 4},
+		},
+		EpisodeGroups: []core.EpisodeGroup{{ID: "g", Entries: []core.EpisodeMapping{
+			{GroupSeason: 1, GroupEpisode: 1, Season: 1, Episode: 1},
+			{GroupSeason: 1, GroupEpisode: 2, Season: 1, Episode: 2},
+			{GroupSeason: 2, GroupEpisode: 1, Season: 1, Episode: 3},
+			{GroupSeason: 2, GroupEpisode: 2, Season: 1, Episode: 4},
+		}}},
+	}
+	files := []core.CandidateFile{
+		{Path: "Blue.Lock.S02E01.mkv", Size: 1 << 30, Info: core.ReleaseInfo{Seasons: []int{2}, Episodes: []int{1}}},
+		{Path: "Blue.Lock.S02E02.mkv", Size: 1 << 30, Info: core.ReleaseInfo{Seasons: []int{2}, Episodes: []int{2}}},
+	}
+	matches, skipped := core.MatchFiles(series, 0, core.ReleaseInfo{Seasons: []int{2}}, files)
+	if len(skipped) != 0 || len(matches) != 2 || matches[0].Units[0].ID != 13 || matches[1].Units[0].ID != 14 {
+		t.Errorf("MatchFiles = %+v, skipped %+v; want S02E01 and S02E02 to be the third and fourth episodes", matches, skipped)
+	}
+}

@@ -4,7 +4,7 @@
 # must read in it. Fields left out are empty. A bug in the parser starts
 # with a record added here; none leaves without a reason in the commit.
 #
-# title="…" year= seasons= episodes= abs= source= remux res= video= audio=
+# title="…" year= seasons= episodes= abs= lead= source= remux res= video= audio=
 # channels= atmos hdr= lang= subs= edition="…" proper repack revision= group=
 
 # --- Films ---------------------------------------------------------------
@@ -323,3 +323,39 @@ abc123def456
 
 Movie Title - 2049 1080p BluRay x264-GRP
     title="Movie Title" year=2049 source=bluray res=1080 video=h264 group=GRP
+
+# --- Episodes named without their season ----------------------------------
+# The files of a season pack often carry the episode alone; the season is
+# the one of the pack or of the folder (see core.MatchFiles).
+
+Dororo.E01.VOSTFR.1080p.Bluray.Opus.2.0.x265-SubsJudas
+    title="Dororo" abs=1 source=bluray res=1080 video=h265 audio=opus channels=2.0 subs=fr group=SubsJudas
+
+Dororo - Ep 07 [1080p]
+    title="Dororo" abs=7 res=1080
+
+Kaamelott - Episode 12
+    title="Kaamelott" abs=12
+
+Show Title Épisode 3 FRENCH 720p HDTV
+    title="Show Title" abs=3 source=tv res=720 lang=fr
+
+Breaking Bad - Saison 1 Episode 5
+    title="Breaking Bad" seasons=1 episodes=5
+
+Show.Title.Season.2.Episode.03.1080p.WEB-DL.x264-GRP
+    title="Show Title" seasons=2 episodes=3 source=webdl res=1080 video=h264 group=GRP
+
+# A film numbered as an episode of a saga keeps its number in its title.
+Star.Wars.Episode.1.The.Phantom.Menace.1999.1080p.BluRay.x264-GRP
+    title="Star Wars Episode 1 The Phantom Menace" year=1999 source=bluray res=1080 video=h264 group=GRP
+
+# A number opening the name is an episode only inside a season folder.
+01 - Pilot
+    title="01 - Pilot" lead=1
+
+12
+    title="12" lead=12
+
+300.2006.1080p.BluRay.x264-GRP.mkv
+    title="300" year=2006 source=bluray res=1080 video=h264 group=GRP

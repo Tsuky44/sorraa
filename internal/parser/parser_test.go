@@ -92,6 +92,7 @@ func describe(release parser.Release) string {
 	add("seasons", numbers(release.Seasons))
 	add("episodes", numbers(release.Episodes))
 	add("abs", numbers(release.Absolute))
+	add("lead", number(release.Leading))
 	add("source", string(release.Source))
 	flag("remux", release.Remux)
 	add("res", number(release.Resolution))

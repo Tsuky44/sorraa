@@ -471,16 +471,8 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 		return result, "", err
 	}
 
-	candidates := make([]core.CandidateFile, 0, len(downloaded))
-	for _, file := range downloaded {
-		base := path.Base(file.Path)
-		candidates = append(candidates, core.CandidateFile{
-			Path: file.Path, Source: file.Source, Size: file.Size, RemoteShareID: file.RemoteShareID,
-			Info: ReadReleaseName(strings.TrimSuffix(base, path.Ext(base))),
-		})
-	}
 	release := ReadReleaseName(grab.ReleaseName)
-	matches, skipped := core.MatchFiles(media, grab.UnitID, release, candidates)
+	matches, skipped := core.MatchFiles(media, grab.UnitID, release, candidateFiles(downloaded))
 	result.Skipped = skipped
 	if len(matches) == 0 {
 		return result, "no video of the download is a film or an episode of this media", nil

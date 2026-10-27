@@ -446,3 +446,38 @@ func TestImportDryRunCountsWhatWouldBeTakenAndWritesNothing(t *testing.T) {
 		t.Errorf("media holds %d files after a dry run, want the 2 of the first import", len(result.Media.Files))
 	}
 }
+
+func TestImportASeriesFolderWhoseFilesNumberOnlyTheirEpisode(t *testing.T) {
+	t.Parallel()
+	f := newFolderImporter(t)
+	// The season comes from the folder; the files say only their episode.
+	f.file(t, "Breaking Bad/Saison 1/01 - Pilote.mkv", 1000)
+	f.file(t, "Breaking Bad/Saison 1/Breaking Bad - Episode 2.mkv", 1000)
+	f.file(t, "Breaking Bad/Specials/Breaking.Bad.E01.mkv", 1000)
+	// Without a season folder, a number opening the name says nothing.
+	f.file(t, "Breaking Bad/03 - Extrait.mkv", 1000)
+
+	result, err := f.importer.Import(context.Background(), app.FolderImport{
+		RootFolderID: f.root.ID, Folder: "Breaking Bad", Kind: core.MediaKindSeries, TMDBID: 1396,
+	})
+	if err != nil {
+		t.Fatalf("Import() error = %v", err)
+	}
+	got := map[string][2]int{}
+	for _, registered := range result.Registered {
+		for _, unit := range registered.Units {
+			got[registered.Path] = [2]int{unit.SeasonNumber, unit.EpisodeNumber}
+		}
+	}
+	want := map[string][2]int{
+		"Breaking Bad/Saison 1/01 - Pilote.mkv":              {1, 1},
+		"Breaking Bad/Saison 1/Breaking Bad - Episode 2.mkv": {1, 2},
+		"Breaking Bad/Specials/Breaking.Bad.E01.mkv":         {0, 1},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Import() registered %v, want %v", got, want)
+	}
+	if len(result.Skipped) != 1 || result.Skipped[0].Path != "03 - Extrait.mkv" {
+		t.Errorf("Import() skipped %+v, want the file with no season", result.Skipped)
+	}
+}

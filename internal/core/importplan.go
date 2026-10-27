@@ -178,6 +178,9 @@ type CandidateFile struct {
 	RemoteShareID int64
 	// Info is what the name of the file says.
 	Info ReleaseInfo
+	// Folders is what the names of the folders the file is in say, from
+	// the download, or the folder of the media, down to the file.
+	Folders []ReleaseInfo
 }
 
 // FileMatch is a file of a download and the units of the media it holds:
@@ -213,9 +216,12 @@ type SkippedFile struct {
 // release is what the name of the release says.
 //
 // A film is the largest video of the download. An episode is told by the
-// name of its file; a download that is a single video whose name says
-// nothing is what the release says it is or, failing that, the episode it
-// was grabbed for.
+// name of its file, in the order the media is numbered by: its season and
+// episode, or a number alone ("Title.E05", "Title - 05", "05 - Title" in a
+// season folder) that the season of its folders or of the release places.
+// A file whose name says nothing is the episode its folder names; a
+// download that is a single such video is what the release says it is or,
+// failing that, the episode it was grabbed for.
 func MatchFiles(media Media, unitID int64, release ReleaseInfo, files []CandidateFile) ([]FileMatch, []SkippedFile) {
 	var (
 		videos  []CandidateFile
@@ -236,13 +242,15 @@ func MatchFiles(media Media, unitID int64, release ReleaseInfo, files []Candidat
 		return matchFilm(media, videos, skipped, files)
 	}
 
+	readings := make([]episodeReading, len(videos))
+	for i, video := range videos {
+		readings[i] = readEpisode(video, release, len(videos) == 1)
+	}
+	countings := media.countings(readings)
+
 	var matches []FileMatch
-	for _, video := range videos {
-		info := video.Info
-		if len(info.Seasons) == 0 && len(videos) == 1 {
-			info = release
-		}
-		units := episodesOf(media, info)
+	for i, video := range videos {
+		units := media.episodesRead(readings[i], countings)
 		if len(units) == 0 && len(videos) == 1 {
 			if unit, found := unitByID(media, unitID); found && unit.Kind == UnitKindEpisode {
 				units = []Unit{unit}
@@ -322,28 +330,207 @@ func inExtraFolder(path string) bool {
 	return false
 }
 
-// episodesOf returns the episodes of the media a name stands for: those of
-// its one season whose numbers it lists.
-func episodesOf(media Media, info ReleaseInfo) []Unit {
-	if len(info.Seasons) != 1 || len(info.Episodes) == 0 {
-		return nil
+// episodeReading is what the names around a file of a series say of the
+// episodes it holds.
+type episodeReading struct {
+	// seasoned tells that the episodes come with their season, in the
+	// order of the media; without, they are numbers alone, which the hint
+	// places when there is one.
+	seasoned bool
+	season   int
+	episodes []int
+	// hint is the season of the folders of the file or of the release.
+	hinted bool
+	hint   int
+}
+
+// readEpisode reads a file of a series: its own name first, then its
+// folders, deepest first, then, for a download of a single video, the
+// release.
+func readEpisode(video CandidateFile, release ReleaseInfo, single bool) episodeReading {
+	var reading episodeReading
+	reading.hint, reading.hinted = seasonAround(video, release)
+
+	switch info := video.Info; {
+	case len(info.Seasons) == 1 && len(info.Episodes) > 0:
+		return episodeReading{seasoned: true, season: info.Seasons[0], episodes: info.Episodes}
+	case len(info.Seasons) > 0:
+		// A file named as a whole season says nothing of its episode.
+		return episodeReading{}
+	case len(info.Absolute) > 0:
+		reading.episodes = info.Absolute
+
+		return reading
+	case info.Leading > 0 && reading.hinted:
+		reading.episodes = []int{info.Leading}
+
+		return reading
 	}
 
-	var units []Unit
-	for _, number := range info.Episodes {
-		for _, unit := range media.Units {
-			if unit.Kind == UnitKindEpisode && unit.SeasonNumber == info.Seasons[0] && unit.EpisodeNumber == number {
-				units = append(units, unit)
-			}
+	for i := len(video.Folders) - 1; i >= 0; i-- {
+		if folder := video.Folders[i]; len(folder.Seasons) == 1 && len(folder.Episodes) > 0 {
+			return episodeReading{seasoned: true, season: folder.Seasons[0], episodes: folder.Episodes}
 		}
 	}
-	// A file that holds an episode the media does not have is not known
-	// well enough to be imported.
-	if len(units) != len(info.Episodes) {
+	switch {
+	case !single:
+		return episodeReading{}
+	case len(release.Seasons) == 1 && len(release.Episodes) > 0:
+		return episodeReading{seasoned: true, season: release.Seasons[0], episodes: release.Episodes}
+	case len(release.Seasons) == 0 && len(release.Absolute) > 0:
+		return episodeReading{episodes: release.Absolute}
+	}
+
+	return episodeReading{}
+}
+
+// seasonAround returns the season the folders of a file stand for, the
+// deepest first, or else the one of the release when it names one.
+func seasonAround(video CandidateFile, release ReleaseInfo) (int, bool) {
+	for i := len(video.Folders) - 1; i >= 0; i-- {
+		if season, ok := folderSeason(video.Folders[i]); ok {
+			return season, true
+		}
+	}
+	if len(release.Seasons) == 1 {
+		return release.Seasons[0], true
+	}
+
+	return 0, false
+}
+
+// specialsFolders are the names given to the folder of season 0.
+var specialsFolders = []string{"specials", "special", "speciaux", "spéciaux", "special episodes"}
+
+// maxSeasonFolder is the highest bare number taken for a season folder.
+const maxSeasonFolder = 50
+
+// folderSeason tells the season a folder of a download or of a media
+// stands for: the one it names ("Season 2", "S02"), the specials, or a
+// bare number ("2").
+func folderSeason(folder ReleaseInfo) (int, bool) {
+	name := strings.ToLower(strings.TrimSpace(folder.Name))
+	switch {
+	case len(folder.Seasons) == 1:
+		return folder.Seasons[0], true
+	case slices.Contains(specialsFolders, name):
+		return 0, true
+	case folder.Leading > 0 && folder.Leading <= maxSeasonFolder && strings.Trim(name, "0123456789") == "":
+		return folder.Leading, true
+	}
+
+	return 0, false
+}
+
+// counting is how the numbers alone of the files of a season count.
+type counting int
+
+const (
+	// countWithin: from the first episode of the season.
+	countWithin counting = iota
+	// countFromFirst: from the first episode of the series.
+	countFromFirst
+	// countEach: neither way fits them all; each number is read alone.
+	countEach
+)
+
+// countings decides, season by season, how the numbers alone of the files
+// count. When both ways fit, numbers that do not start at 1 count from the
+// first episode of the series: a pack of a later season of an anime is
+// numbered that way far more often than it holds only the end of it.
+func (m Media) countings(readings []episodeReading) map[int]counting {
+	numbers := map[int][]int{}
+	for _, reading := range readings {
+		if !reading.seasoned && reading.hinted {
+			numbers[reading.hint] = append(numbers[reading.hint], reading.episodes...)
+		}
+	}
+	countings := make(map[int]counting, len(numbers))
+	for season, listed := range numbers {
+		within, fromFirst := true, true
+		for _, number := range listed {
+			_, inSeason := m.episodeNumbered(season, number)
+			_, counted := m.episodeCounted(season, number)
+			within, fromFirst = within && inSeason, fromFirst && counted
+		}
+		switch {
+		case fromFirst && (!within || slices.Min(listed) > 1):
+			countings[season] = countFromFirst
+		case within:
+			countings[season] = countWithin
+		default:
+			countings[season] = countEach
+		}
+	}
+
+	return countings
+}
+
+// episodesRead returns the episodes of the media a reading stands for. A
+// file that holds an episode the media does not have is not known well
+// enough to be imported.
+func (m Media) episodesRead(reading episodeReading, countings map[int]counting) []Unit {
+	if len(reading.episodes) == 0 {
 		return nil
+	}
+	units := make([]Unit, 0, len(reading.episodes))
+	for _, number := range reading.episodes {
+		var (
+			unit  Unit
+			found bool
+		)
+		switch {
+		case reading.seasoned:
+			unit, found = m.episodeNumbered(reading.season, number)
+		case !reading.hinted:
+			unit, found = m.unitAbsolute(number)
+		case countings[reading.hint] == countWithin:
+			unit, found = m.episodeNumbered(reading.hint, number)
+		case countings[reading.hint] == countFromFirst:
+			unit, found = m.episodeCounted(reading.hint, number)
+		default:
+			if unit, found = m.episodeNumbered(reading.hint, number); !found {
+				unit, found = m.episodeCounted(reading.hint, number)
+			}
+		}
+		if !found {
+			return nil
+		}
+		units = append(units, unit)
 	}
 
 	return units
+}
+
+// episodeNumbered returns the episode a season and a number name in the
+// order the media is numbered by.
+func (m Media) episodeNumbered(season, number int) (Unit, bool) {
+	season, number, listed := m.airedEpisode(season, number)
+	if !listed {
+		return Unit{}, false
+	}
+	for _, unit := range m.Units {
+		if unit.Kind == UnitKindEpisode && unit.SeasonNumber == season && unit.EpisodeNumber == number {
+			return unit, true
+		}
+	}
+
+	return Unit{}, false
+}
+
+// episodeCounted returns the episode a number counted from the first of
+// the series names, when it is of the given season in the order of the
+// media.
+func (m Media) episodeCounted(season, number int) (Unit, bool) {
+	unit, found := m.unitAbsolute(number)
+	if !found {
+		return Unit{}, false
+	}
+	if numbered, _ := m.ReleaseNumbers(unit); numbered != season {
+		return Unit{}, false
+	}
+
+	return unit, true
 }
 
 func unitByID(media Media, id int64) (Unit, bool) {

@@ -425,3 +425,38 @@ func TestAnImportKeepsTheFolderTheMediaAlreadyLivesIn(t *testing.T) {
 		t.Errorf("imported at %q, want %q: the folder of the files held is kept", result.Imported[0].Path, want)
 	}
 }
+
+func TestImportASeasonPackWhoseFilesNumberOnlyTheirEpisode(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newImporter(t)
+	series := f.media(t, core.TitleMetadata{
+		Kind: core.MediaKindSeries, TMDBID: 83100, Title: "Dororo", ReleaseDate: time.Date(2019, 1, 7, 0, 0, 0, 0, time.UTC),
+		Seasons: []core.SeasonMetadata{{Number: 1, Title: "Season 1", Episodes: []core.EpisodeMetadata{
+			{Number: 1, Title: "The Story of Daigo"}, {Number: 2, Title: "The Story of Bandai"},
+		}}},
+	})
+
+	// The pack names the season; its files, anime style, the episode only.
+	const release = "Dororo.S01.VOSTFR.1080p.Bluray.Opus.2.0.x265-SubsJudas"
+	f.download(t, release+"/[SubsJudas] Dororo - 01 [1080p].mkv", 1000)
+	f.download(t, release+"/Dororo.E02.VOSTFR.1080p.Bluray.Opus.2.0.x265-SubsJudas.mkv", 1000)
+	grab := f.completed(t, series, series.Units[0].ID, release, "/remote/"+release)
+
+	result, err := f.importer.Import(ctx, grab.ID)
+	if err != nil {
+		t.Fatalf("Import() error = %v", err)
+	}
+	if result.Grab.Status != core.GrabImported || len(result.Imported) != 2 {
+		t.Fatalf("Import() = %+v, %q; want both episodes imported", result.Imported, result.Grab.Message)
+	}
+	held := map[int]bool{}
+	for _, imported := range result.Imported {
+		for _, unit := range imported.Units {
+			held[unit.SeasonNumber*100+unit.EpisodeNumber] = true
+		}
+	}
+	if !held[101] || !held[102] || len(held) != 2 {
+		t.Errorf("Import() = %+v, want S01E01 and S01E02", result.Imported)
+	}
+}
