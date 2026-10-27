@@ -24,6 +24,7 @@ const PATHS = {
   chevronLeft: 'M15 6l-6 6 6 6',
   chevronRight: 'M9 6l6 6-6 6',
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  bookmark: 'M7 4h10v16l-5-4-5 4z',
 } as const
 
 export type IconName = keyof typeof PATHS

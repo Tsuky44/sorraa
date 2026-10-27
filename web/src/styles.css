@@ -1395,9 +1395,28 @@ section > .meta {
   letter-spacing: 0.02em;
 }
 
-.grid li[data-monitored='false'] .poster {
-  opacity: 0.45;
-  filter: grayscale(0.7);
+/* A bookmark on the poster: filled in the accent when monitored, an empty outline when not. */
+
+.poster-flag {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: #000000a6;
+  color: #ffffffb3;
+}
+
+.poster-flag[data-monitored='true'] {
+  background: var(--accent);
+  color: #fff;
+}
+
+.poster-flag[data-monitored='true'] .icon {
+  fill: currentColor;
 }
 
 .card .title {

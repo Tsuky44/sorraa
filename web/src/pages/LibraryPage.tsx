@@ -186,6 +186,9 @@ function Grid({ items }: { items: Media[] }) {
               <span className="poster-frame">
                 <Poster path={media.posterPath} title={media.title} />
                 <Progress media={media} />
+                <span className="poster-flag" data-monitored={media.monitored} aria-hidden="true">
+                  <Icon name="bookmark" size={14} />
+                </span>
               </span>
               <span className="title">{media.title}</span>
             </Link>
