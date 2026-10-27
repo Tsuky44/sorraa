@@ -1,26 +1,30 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useId, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 
 import { ApiError, type Media, type MediaKind, type Title, addMedia, listRootFolders, searchTitles } from '../api/client'
 import { t } from '../i18n'
+import { Icon } from '../layout/Icon'
 import { Page } from '../layout/Layout'
 import { Poster } from '../layout/Poster'
-import { LIBRARY } from './LibraryPage'
+import { LIBRARY } from '../library'
 import { problemText } from './problem'
 import { ROOT_FOLDERS } from './SettingsPage'
 
 const KINDS = ['movie', 'series'] as const satisfies readonly MediaKind[]
 
 export function AddPage() {
-  const [kind, setKind] = useState<MediaKind>('movie')
-  const [query, setQuery] = useState('')
+  // The palette can send a title to look up, as a film or as a series.
+  const [params] = useSearchParams()
+  const [kind, setKind] = useState<MediaKind>(params.get('kind') === 'series' ? 'series' : 'movie')
+  const [query, setQuery] = useState(params.get('q') ?? '')
   // What was last submitted: results stay on screen while the form is edited.
-  const [asked, setAsked] = useState<{ kind: MediaKind; query: string } | null>(null)
+  const [asked, setAsked] = useState<{ kind: MediaKind; query: string } | null>(() =>
+    query.trim() === '' ? null : { kind, query: query.trim() },
+  )
   // The root folder new titles go to; undefined leaves it to the default of the kind.
   const [rootFolderId, setRootFolderId] = useState<number>()
   const [searchNow, setSearchNow] = useState(true)
-  const kindId = useId()
   const queryId = useId()
   const folderId = useId()
   const folders = useQuery({ queryKey: ROOT_FOLDERS, queryFn: listRootFolders })
@@ -38,24 +42,33 @@ export function AddPage() {
 
   return (
     <Page title={t('add.title')}>
-      <form role="search" className="search" onSubmit={submit}>
-        <label htmlFor={kindId}>{t('add.kind')}</label>
-        <select id={kindId} value={kind} onChange={event => setKind(event.target.value as MediaKind)}>
+      <form role="search" className="search add-search" onSubmit={submit}>
+        <div className="segmented" role="group" aria-label={t('add.kind')}>
           {KINDS.map(option => (
-            <option key={option} value={option}>
+            <button key={option} type="button" aria-pressed={kind === option} onClick={() => setKind(option)}>
+              <Icon name={option} size={16} />
               {t(`library.kind.${option}`)}
-            </option>
+            </button>
           ))}
-        </select>
-        <label htmlFor={queryId}>{t('add.query')}</label>
-        <input
-          id={queryId}
-          type="search"
-          required
-          maxLength={200}
-          value={query}
-          onChange={event => setQuery(event.target.value)}
-        />
+        </div>
+        <span className="library-search grow">
+          <label htmlFor={queryId} className="visually-hidden">
+            {t('add.query')}
+          </label>
+          <Icon name="search" size={16} />
+          <input
+            id={queryId}
+            type="search"
+            required
+            maxLength={200}
+            placeholder={t('add.placeholder')}
+            // The screen is there to type a title: it starts in the field.
+            // eslint-disable-next-line jsx-a11y/no-autofocus
+            autoFocus
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+          />
+        </span>
         <button type="submit" disabled={query.trim() === '' || search.isFetching}>
           {search.isFetching ? t('add.searching') : t('add.search')}
         </button>
@@ -112,14 +125,19 @@ function Result({ title, rootFolderId, searchNow }: { title: Title; rootFolderId
       <Poster path={title.posterPath} title={title.title} />
       <div className="grow">
         <span className="title">{title.title}</span>{' '}
-        <span className="meta">{title.year ?? t('library.year.unknown')}</span>
+        <span className="meta">
+          {t(`library.kind.${title.kind}`)} · {title.year ?? t('library.year.unknown')}
+        </span>
         {title.overview !== '' && <p className="overview">{title.overview}</p>}
         <p role="alert" className="error">
           {add.isError && !exists ? problemText(add.error) : ''}
         </p>
       </div>
       {add.data ? (
-        <Link to={`/media/${add.data.id}`}>{t('add.done')}</Link>
+        <Link to={`/media/${add.data.id}`} className="button quiet">
+          {t('add.done')}
+          <Icon name="forward" size={16} />
+        </Link>
       ) : (
         <button
           type="button"

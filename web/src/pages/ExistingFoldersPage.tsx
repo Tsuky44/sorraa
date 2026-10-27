@@ -15,7 +15,7 @@ import {
 import { type FolderChoice, candidatesOf, chosenTitle, sureOf } from '../folders'
 import { plural, t } from '../i18n'
 import { Page } from '../layout/Layout'
-import { LIBRARY } from './LibraryPage'
+import { LIBRARY } from '../library'
 import { problemText } from './problem'
 import { ROOT_FOLDERS } from './SettingsPage'
 
@@ -95,10 +95,7 @@ export function ExistingFoldersPage() {
   }
 
   return (
-    <Page title={t('existing.title')}>
-      <p className="back">
-        <Link to="/settings">{t('existing.back')}</Link>
-      </p>
+    <Page title={t('existing.title')} back={{ to: '/settings/folders', label: t('settings.folders.title') }}>
       {roots.isError && (
         <p role="alert" className="error">
           {problemText(roots.error)}

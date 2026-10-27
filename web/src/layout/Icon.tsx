@@ -11,18 +11,31 @@ const PATHS = {
   search: 'M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM20 20l-4.9-4.9',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
   refresh: 'M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5',
+  movie: 'M4 4h16v16H4zM8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4',
+  series: 'M3 7h18v12H3zM8 3l4 4 4-4',
+  sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
+  help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.4M12 17h.01',
+  close: 'M6 6l12 12M18 6L6 18',
+  signOut: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
+  grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+  forward: 'M5 12h14M13 6l6 6-6 6',
+  chevronLeft: 'M15 6l-6 6 6 6',
+  chevronRight: 'M9 6l6 6-6 6',
+  download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
 } as const
 
 export type IconName = keyof typeof PATHS
 
 /** A decorative line icon; the control it sits in carries the label. */
-export function Icon({ name }: { name: IconName }) {
+export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   return (
     <svg
       className="icon"
       viewBox="0 0 24 24"
-      width="20"
-      height="20"
+      width={size}
+      height={size}
       fill="none"
       stroke="currentColor"
       strokeWidth="1.8"
@@ -32,6 +45,16 @@ export function Icon({ name }: { name: IconName }) {
       focusable="false"
     >
       <path d={PATHS[name]} />
+    </svg>
+  )
+}
+
+/** The mark of sorraa, beside its name. */
+export function BrandMark() {
+  return (
+    <svg className="brand-mark" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+      <rect width="24" height="24" rx="6" fill="currentColor" />
+      <path d="M7 8h6M7 12h10M7 16h6" stroke="var(--surface)" strokeWidth="2" strokeLinecap="round" />
     </svg>
   )
 }

@@ -35,7 +35,7 @@ export function ImportProgressSection({ mediaId }: { mediaId: number }) {
   return (
     <section aria-labelledby="import-progress-title">
       <h2 id="import-progress-title">{t('importprogress.title')}</h2>
-      <ul>
+      <ul className="import-list">
         {shown.map(grab => {
           const progress = grab.importProgress
           if (progress === undefined) return null

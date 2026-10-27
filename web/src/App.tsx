@@ -22,7 +22,7 @@ export function App() {
           <Route path="calendar" element={<CalendarPage />} />
           <Route path="wanted" element={<WantedPage />} />
           <Route path="activity" element={<ActivityPage />} />
-          <Route path="settings" element={<SettingsPage />} />
+          <Route path="settings/:section?" element={<SettingsPage />} />
           <Route path="root-folders/:rootFolderId/import" element={<ExistingFoldersPage />} />
           <Route path="system" element={<SystemPage />} />
           <Route path="*" element={<NotFoundPage />} />

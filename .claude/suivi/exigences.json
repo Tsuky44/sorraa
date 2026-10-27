@@ -637,7 +637,7 @@
       "statut": "en_cours",
       "titre": "Application web responsive, thèmes clair et sombre",
       "preuves": [],
-      "notes": "Cadre à menu latéral (tiroir sous 48rem, fermé par Échap), thème système, clair ou sombre mémorisé par navigateur ; routes par React Router (ADR 0011). Constaté à la main sur ordinateur et en 375 px, pas de test automatisé du rendu. Les entrées Calendrier, Activité et Manquants du menu sont inactives (« bientôt »)."
+      "notes": "Refonte de l'interface (2026-10-27) : jetons de couleur clair et sombre, menu latéral groupé avec compteur des téléchargements et pastille de santé, en-tête de page collant avec fil d'Ariane, onglets (fiche, activité), réglages découpés en pages (/settings/:section). Tiroir sous 48rem, fermé par Échap ; thème système, clair ou sombre mémorisé par navigateur ; routes par React Router (ADR 0011). Constaté à la main sur ordinateur et en 375 px, pas de test automatisé du rendu."
     },
     {
       "id": "UI-02",
@@ -665,10 +665,13 @@
       "id": "UI-04",
       "section": "9",
       "prio": "M",
-      "statut": "a_faire",
+      "statut": "fait",
       "titre": "Recherche globale avec raccourci clavier",
-      "preuves": [],
-      "notes": ""
+      "preuves": [
+        "web/src/navigation.test.ts",
+        "internal/api/server_test.go"
+      ],
+      "notes": "Palette de commande (Ctrl K ou ⌘ K partout, / hors d'un champ, bouton « Rechercher… » du menu) : écrans, parties des réglages, titres de la bibliothèque (GET /media?q=) et recherche d'un nouveau film ou d'une nouvelle série (/add?kind=&q=). Clavier : flèches, Entrée, Échap."
     },
     {
       "id": "UI-05",

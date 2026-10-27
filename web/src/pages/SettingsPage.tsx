@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, useId, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { type FormEvent, type ReactNode, useId, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
 
 import {
   type MediaKind,
@@ -12,6 +12,7 @@ import {
 } from '../api/client'
 import { t } from '../i18n'
 import { Page } from '../layout/Layout'
+import { SETTINGS_SECTIONS, type SettingsSlug, settingsSection } from '../navigation'
 import { ApiKeysSection } from './ApiKeysSection'
 import { CustomFormatsSection } from './CustomFormatsSection'
 import { DownloadClientsSection } from './DownloadClientsSection'
@@ -28,19 +29,36 @@ export const ROOT_FOLDERS = ['root-folders'] as const
 
 const KINDS = ['movie', 'series'] as const satisfies readonly MediaKind[]
 
+/** What each part of the settings shows. */
+const SECTIONS: Record<SettingsSlug, () => ReactNode> = {
+  folders: () => <RootFolders />,
+  profiles: () => <QualityProfilesSection />,
+  formats: () => <CustomFormatsSection />,
+  indexers: () => <IndexersSection />,
+  clients: () => <DownloadClientsSection />,
+  shares: () => <RemoteSharesSection />,
+  import: () => <ImportSection />,
+  metadata: () => <MetadataSection />,
+  apikeys: () => <ApiKeysSection />,
+  tester: () => <ReleaseTester />,
+}
+
+/** The settings, one part at a time, with the list of the parts beside it. */
 export function SettingsPage() {
+  const section = settingsSection(useParams().section)
+
   return (
     <Page title={t('settings.title')}>
-      <RootFolders />
-      <MetadataSection />
-      <QualityProfilesSection />
-      <CustomFormatsSection />
-      <IndexersSection />
-      <DownloadClientsSection />
-      <RemoteSharesSection />
-      <ImportSection />
-      <ApiKeysSection />
-      <ReleaseTester />
+      <div className="settings">
+        <nav className="settings-nav" aria-label={t('settings.sections')}>
+          {SETTINGS_SECTIONS.map(({ slug, label }) => (
+            <Link key={slug} to={`/settings/${slug}`} aria-current={slug === section ? 'page' : undefined}>
+              {t(label)}
+            </Link>
+          ))}
+        </nav>
+        <div className="settings-panel">{SECTIONS[section]()}</div>
+      </div>
     </Page>
   )
 }

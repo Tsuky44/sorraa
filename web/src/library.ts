@@ -1,5 +1,8 @@
 import type { MetadataChange, Unit } from './api/client'
 
+/** Every query on the content of the library starts with this key. */
+export const LIBRARY = ['media'] as const
+
 /** A season of a series with its episodes, in the order the API lists them. */
 export interface Season {
   unit: Unit
@@ -51,4 +54,13 @@ export function countChanges(changes: readonly MetadataChange[]): ChangeCounts {
     renamed: count('unit_renamed'),
     dates: count('release_date_changed'),
   }
+}
+
+/** How much of a media is on disk: the film or the aired episodes that have a file, out of those that came out. Specials aside. */
+export function availability(units: readonly Unit[]): { held: number; aired: number } {
+  const aired = units.filter(
+    unit => unit.kind !== 'season' && unit.seasonNumber !== 0 && unit.status !== undefined && unit.status !== 'upcoming',
+  )
+
+  return { held: aired.filter(unit => unit.status === 'downloaded' || unit.status === 'upgradable').length, aired: aired.length }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { MetadataChange, Unit } from './api/client'
-import { countChanges, countUnits, seasonsOf } from './library'
+import { availability, countChanges, countUnits, seasonsOf } from './library'
 
 const season = (seasonNumber: number): Unit => ({
   id: seasonNumber * 100,
@@ -56,5 +56,30 @@ describe('countChanges', () => {
 
   it('finds nothing in a refresh without news', () => {
     expect(countChanges([])).toEqual({ details: false, added: 0, renamed: 0, dates: 0 })
+  })
+})
+
+describe('availability', () => {
+  const held = (unit: Unit, status: Unit['status']): Unit => ({ ...unit, status })
+
+  it('counts the aired episodes that have a file, specials and upcoming ones aside', () => {
+    const units = [
+      season(0),
+      held(episode(0, 1), 'downloaded'),
+      season(1),
+      held(episode(1, 1), 'downloaded'),
+      held(episode(1, 2), 'upgradable'),
+      held(episode(1, 3), 'missing'),
+      held(episode(1, 4), 'upcoming'),
+    ]
+
+    expect(availability(units)).toEqual({ held: 2, aired: 3 })
+  })
+
+  it('counts a film once, and nothing that has no state yet', () => {
+    const film: Unit = { id: 1, kind: 'movie', title: 'Film', monitored: true }
+
+    expect(availability([held(film, 'missing')])).toEqual({ held: 0, aired: 1 })
+    expect(availability([film])).toEqual({ held: 0, aired: 0 })
   })
 })

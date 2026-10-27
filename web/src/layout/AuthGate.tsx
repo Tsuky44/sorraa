@@ -4,6 +4,7 @@ import { type FormEvent, type ReactNode, useEffect, useId, useState } from 'reac
 import { UNAUTHORIZED_EVENT, getAuthStatus, login, setupAccount } from '../api/client'
 import { t } from '../i18n'
 import { problemText } from '../pages/problem'
+import { BrandMark } from './Icon'
 
 /** The query key of the sign-in state of this browser. */
 export const AUTH = ['auth'] as const
@@ -54,6 +55,10 @@ function SignIn({ accountExists }: { accountExists: boolean }) {
 
   return (
     <form className="sign-in" onSubmit={event => void submit(event)}>
+      <span className="brand">
+        <BrandMark />
+        {t('app.title')}
+      </span>
       <h1>{accountExists ? t('auth.title.signIn') : t('auth.title.setup')}</h1>
       <p className="meta">{accountExists ? t('auth.hint.signIn') : t('auth.hint.setup')}</p>
       <p role="alert" className="error">

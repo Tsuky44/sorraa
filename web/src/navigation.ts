@@ -1,0 +1,60 @@
+import type { MessageKey } from './i18n'
+import type { IconName } from './layout/Icon'
+
+/** A screen the main menu and the command palette lead to. */
+export interface Destination {
+  to: string
+  label: MessageKey
+  icon: IconName
+}
+
+/** The screens of everyday use, in the order of the menu. */
+export const MAIN: readonly Destination[] = [
+  { to: '/', label: 'nav.library', icon: 'library' },
+  { to: '/add', label: 'nav.add', icon: 'add' },
+  { to: '/calendar', label: 'nav.calendar', icon: 'calendar' },
+  { to: '/wanted', label: 'nav.wanted', icon: 'wanted' },
+  { to: '/activity', label: 'nav.activity', icon: 'activity' },
+]
+
+/** The screens that set sorraa up and watch over it. */
+export const ADMIN: readonly Destination[] = [
+  { to: '/settings', label: 'nav.settings', icon: 'settings' },
+  { to: '/system', label: 'nav.system', icon: 'system' },
+]
+
+/** The parts of the settings, each on a page of its own under `/settings/{slug}`. */
+export const SETTINGS_SECTIONS = [
+  { slug: 'folders', label: 'settings.folders.title' },
+  { slug: 'profiles', label: 'settings.profiles.title' },
+  { slug: 'formats', label: 'settings.formats.title' },
+  { slug: 'indexers', label: 'settings.indexers.title' },
+  { slug: 'clients', label: 'settings.clients.title' },
+  { slug: 'shares', label: 'settings.shares.title' },
+  { slug: 'import', label: 'settings.import.title' },
+  { slug: 'metadata', label: 'settings.metadata.title' },
+  { slug: 'apikeys', label: 'settings.apikeys.title' },
+  { slug: 'tester', label: 'tester.title' },
+] as const satisfies readonly { slug: string; label: MessageKey }[]
+
+export type SettingsSlug = (typeof SETTINGS_SECTIONS)[number]['slug']
+
+/** The section a slug of the address names; the first one for an unknown or missing slug. */
+export function settingsSection(slug: string | undefined): SettingsSlug {
+  return SETTINGS_SECTIONS.find(section => section.slug === slug)?.slug ?? SETTINGS_SECTIONS[0].slug
+}
+
+/** Text as compared by a search: lower case, without accents. */
+function folded(text: string): string {
+  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+}
+
+/** Whether every word of a query is found in a text, whatever the case and the accents. */
+export function matches(text: string, query: string): boolean {
+  const haystack = folded(text)
+
+  return folded(query)
+    .split(/\s+/)
+    .filter(word => word !== '')
+    .every(word => haystack.includes(word))
+}

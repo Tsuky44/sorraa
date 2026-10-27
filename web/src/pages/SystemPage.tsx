@@ -16,14 +16,16 @@ export function SystemPage() {
         </p>
       )}
       {health.data && (
-        <section className="summary">
-          <dl>
-            <dt>{t('system.status')}</dt>
-            <dd>{t(`system.status.${health.data.status}`)}</dd>
-            <dt>{t('system.version')}</dt>
-            <dd>{health.data.version}</dd>
-          </dl>
-        </section>
+        <dl className="system-facts">
+          <div className="stat">
+            <dt className="label">{t('system.status')}</dt>
+            <dd className="value">{t(`system.status.${health.data.status}`)}</dd>
+          </div>
+          <div className="stat">
+            <dt className="label">{t('system.version')}</dt>
+            <dd className="value">{health.data.version}</dd>
+          </div>
+        </dl>
       )}
       <HealthSection />
     </Page>

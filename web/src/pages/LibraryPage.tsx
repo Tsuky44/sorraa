@@ -3,14 +3,13 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import { type Media, type MediaKind, listMedia } from '../api/client'
+import { fill } from '../decision'
 import { formatDate, plural, t } from '../i18n'
+import { Icon } from '../layout/Icon'
 import { Page } from '../layout/Layout'
 import { Monitored } from '../layout/Monitored'
 import { Poster } from '../layout/Poster'
-import { countUnits } from '../library'
-
-/** Every query on the content of the library starts with this key. */
-export const LIBRARY = ['media'] as const
+import { LIBRARY, availability, countUnits } from '../library'
 
 const FILTERS = ['all', 'movie', 'series'] as const
 const VIEWS = ['grid', 'list'] as const
@@ -68,6 +67,7 @@ export function LibraryPage() {
         <label htmlFor="library-search" className="visually-hidden">
           {t('library.search.label')}
         </label>
+        <Icon name="search" size={16} />
         <input
           id="library-search"
           type="search"
@@ -91,17 +91,31 @@ export function LibraryPage() {
       </nav>
       <nav className="segmented" aria-label={t('library.view.label')}>
         {VIEWS.map(option => (
-          <Link key={option} to={address(kind, option, q)} aria-current={view === option ? 'true' : undefined}>
-            {t(`library.view.${option}`)}
+          <Link
+            key={option}
+            to={address(kind, option, q)}
+            aria-current={view === option ? 'true' : undefined}
+            aria-label={t(`library.view.${option}`)}
+            title={t(`library.view.${option}`)}
+          >
+            <Icon name={option} size={16} />
           </Link>
         ))}
       </nav>
+      <Link to="/add" className="button">
+        <Icon name="add" size={16} />
+        {t('library.add')}
+      </Link>
     </div>
   )
 
   return (
-    <Page title={t('library.title')} toolbar={toolbar}>
-      {library.isPending && <p>{t('library.loading')}</p>}
+    <Page
+      title={t('library.title')}
+      count={library.isSuccess && !library.hasNextPage && items.length > 0 ? items.length : undefined}
+      toolbar={toolbar}
+    >
+      {library.isPending && <p className="meta">{t('library.loading')}</p>}
       {library.isError && (
         <p role="alert" className="error">
           {t('library.error')}
@@ -109,14 +123,23 @@ export function LibraryPage() {
       )}
       {library.isSuccess && items.length === 0 && q !== '' && <p className="empty">{t('library.search.none')}</p>}
       {library.isSuccess && items.length === 0 && q === '' && (
-        <p className="empty">
-          {t('library.empty')} <Link to="/add">{t('library.empty.add')}</Link>
-        </p>
+        <div className="empty">
+          <p>{t('library.empty')}</p>
+          <Link to="/add" className="button">
+            <Icon name="add" size={16} />
+            {t('library.empty.add')}
+          </Link>
+        </div>
       )}
       {items.length > 0 && (view === 'grid' ? <Grid items={items} /> : <List items={items} />)}
       {library.hasNextPage && (
-        <p>
-          <button type="button" disabled={library.isFetchingNextPage} onClick={() => void library.fetchNextPage()}>
+        <p className="more">
+          <button
+            type="button"
+            className="quiet"
+            disabled={library.isFetchingNextPage}
+            onClick={() => void library.fetchNextPage()}
+          >
             {library.isFetchingNextPage ? t('library.more.loading') : t('library.more')}
           </button>
         </p>
@@ -132,20 +155,55 @@ function content(media: Media): string {
   return `${seasons} ${plural(seasons, 'library.seasons')} · ${episodes} ${plural(episodes, 'library.episodes')}`
 }
 
+/** How much of a media is on disk, as a bar; nothing while nothing came out. */
+function Progress({ media }: { media: Media }) {
+  const { held, aired } = availability(media.units)
+  if (aired === 0) return null
+
+  return (
+    <span className="bar" data-complete={held === aired} aria-hidden="true">
+      <span style={{ width: `${(held / aired) * 100}%` }} />
+    </span>
+  )
+}
+
+/** How much of a media is on disk, in words. */
+function heldText(media: Media): string {
+  const { held, aired } = availability(media.units)
+
+  return fill(t('library.held'), { held: String(held), aired: String(aired) })
+}
+
 function Grid({ items }: { items: Media[] }) {
   return (
     <ul className="grid">
-      {items.map(media => (
-        <li key={media.id}>
-          <Link to={`/media/${media.id}`} className="card">
-            <Poster path={media.posterPath} title={media.title} />
-            <span className="title">{media.title}</span>
-          </Link>
-          <span className="meta">
-            <Monitored monitored={media.monitored} /> {t(`library.kind.${media.kind}`)} · {media.year ?? '—'}
-          </span>
-        </li>
-      ))}
+      {items.map(media => {
+        const { aired } = availability(media.units)
+
+        return (
+          <li key={media.id} data-monitored={media.monitored}>
+            <Link to={`/media/${media.id}`} className="card">
+              <span className="poster-frame">
+                <Poster path={media.posterPath} title={media.title} />
+                <Progress media={media} />
+              </span>
+              <span className="title">{media.title}</span>
+            </Link>
+            <span className="meta">
+              <Monitored monitored={media.monitored} />
+              {t(`library.kind.${media.kind}`)} · {media.year ?? '—'}
+              {media.kind === 'series' && aired > 0 && (
+                <span className="ratio" title={heldText(media)}>
+                  <span className="visually-hidden">{heldText(media)}</span>
+                  <span aria-hidden="true">
+                    {availability(media.units).held}/{aired}
+                  </span>
+                </span>
+              )}
+            </span>
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -162,6 +220,7 @@ function List({ items }: { items: Media[] }) {
             <th scope="col">{t('library.column.title')}</th>
             <th scope="col">{t('library.column.kind')}</th>
             <th scope="col">{t('library.column.year')}</th>
+            <th scope="col">{t('library.column.held')}</th>
             <th scope="col" className="wide-only">
               {t('library.column.content')}
             </th>
@@ -181,8 +240,14 @@ function List({ items }: { items: Media[] }) {
               </th>
               <td>{t(`library.kind.${media.kind}`)}</td>
               <td>{media.year ?? '—'}</td>
+              <td>
+                <span className="list-progress">
+                  <Progress media={media} />
+                  <span className="ratio">{heldText(media)}</span>
+                </span>
+              </td>
               <td className="wide-only">{content(media)}</td>
-              <td className="wide-only">{formatDate(media.addedAt)}</td>
+              <td className="wide-only nowrap">{formatDate(media.addedAt)}</td>
             </tr>
           ))}
         </tbody>

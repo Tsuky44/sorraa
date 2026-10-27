@@ -18,7 +18,9 @@ export function HistorySection({ mediaId }: { mediaId?: number }) {
 
   return (
     <section aria-labelledby="history-section-title">
-      <h2 id="history-section-title">{t('history.title')}</h2>
+      <h2 id="history-section-title" className="visually-hidden">
+        {t('history.title')}
+      </h2>
       {events.isError && (
         <p role="alert" className="error">
           {problemText(events.error)}

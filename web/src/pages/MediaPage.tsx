@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 
 import {
   type Media,
@@ -19,18 +19,18 @@ import {
   setVersionQualityProfile,
   setVersionRootFolder,
 } from '../api/client'
+import { fill } from '../decision'
 import { formatDate, plural, t } from '../i18n'
 import { languageName } from '../languages'
 import { Icon } from '../layout/Icon'
 import { Page } from '../layout/Layout'
 import { MonitorToggle } from '../layout/Monitored'
 import { Poster } from '../layout/Poster'
-import { type Season, countChanges, seasonsOf } from '../library'
+import { LIBRARY, type Season, availability, countChanges, seasonsOf } from '../library'
 import { formatSize, unitCode } from '../search'
 import { HistorySection } from './HistorySection'
 import { ImportProgressSection } from './ImportProgressSection'
 import { InteractiveSearch } from './InteractiveSearch'
-import { LIBRARY } from './LibraryPage'
 import { problemText } from './problem'
 import { QUALITY_PROFILES } from './QualityProfilesSection'
 import { ReleaseSearchPanel } from './ReleaseSearchPanel'
@@ -51,6 +51,10 @@ type SearchUnit = (unit: Unit) => void
 
 /** Opens the reason a unit of the media on screen is as it is. */
 type WhyUnit = (unit: Unit) => void
+
+/** The parts of the page of a media below its summary; a film has no episodes. */
+const TABS = ['episodes', 'releases', 'history'] as const
+type Tab = (typeof TABS)[number]
 
 export function MediaPage() {
   const mediaId = Number(useParams().mediaId)
@@ -85,48 +89,37 @@ export function MediaPage() {
   const [searched, setSearched] = useState<Unit>()
   // The unit whose reason is open, if any.
   const [why, setWhy] = useState<WhyTarget>()
+  const [params, setParams] = useSearchParams()
   const failure = monitorMedia.error ?? monitorUnit.error ?? refresh.error ?? setProfile.error ?? setFolder.error ?? remove.error ?? automatic.error
 
-  const back = (
-    <Link to="/" className="back">
-      <Icon name="back" />
-      {t('media.back')}
-    </Link>
-  )
+  const back = { to: '/', label: t('library.title') }
   const toolbar = (
     <div className="toolbar">
-      {back}
-      <button type="button" className="quiet with-icon" disabled={refresh.isPending} onClick={() => refresh.mutate(mediaId)}>
-        <Icon name="refresh" />
+      <button type="button" className="quiet" disabled={refresh.isPending} onClick={() => refresh.mutate(mediaId)}>
+        <Icon name="refresh" size={16} />
         {refresh.isPending ? t('refresh.pending') : t('refresh.submit')}
       </button>
-      <button
-        type="button"
-        className="quiet with-icon"
-        disabled={automatic.isPending}
-        title={t('search.automatic.hint')}
-        onClick={() => automatic.mutate(mediaId)}
-      >
-        <Icon name="search" />
-        {t('search.automatic')}
-      </button>
-      <button type="button" className="quiet with-icon" aria-expanded={removing} onClick={() => setRemoving(!removing)}>
-        <Icon name="trash" />
+      <button type="button" className="quiet" aria-expanded={removing} onClick={() => setRemoving(!removing)}>
+        <Icon name="trash" size={16} />
         {t('media.remove')}
+      </button>
+      <button type="button" disabled={automatic.isPending} title={t('search.automatic.hint')} onClick={() => automatic.mutate(mediaId)}>
+        <Icon name="search" size={16} />
+        {t('search.automatic')}
       </button>
     </div>
   )
 
   if (media.isPending) {
     return (
-      <Page title={t('media.loading')} toolbar={back}>
-        <p>{t('media.loading')}</p>
+      <Page title={t('media.loading')} back={back}>
+        <p className="meta">{t('media.loading')}</p>
       </Page>
     )
   }
   if (media.isError) {
     return (
-      <Page title={t('library.title')} toolbar={back}>
+      <Page title={t('library.title')} back={back}>
         <p role="alert" className="error">
           {problemText(media.error)}
         </p>
@@ -135,9 +128,13 @@ export function MediaPage() {
   }
 
   const onMonitorUnit: MonitorUnit = (unit, monitored) => monitorUnit.mutate({ mediaId, unitId: unit.id, monitored })
+  const onWhy: WhyUnit = unit => setWhy({ mediaId, unitId: unit.id, label: whyLabel(media.data.title, unit) })
+  const tabs = TABS.filter(name => name !== 'episodes' || media.data.kind === 'series')
+  const asked = params.get('tab')
+  const tab: Tab = tabs.find(name => name === asked) ?? tabs[0] ?? 'releases'
 
   return (
-    <Page title={media.data.title} toolbar={toolbar}>
+    <Page title={media.data.title} back={back} toolbar={toolbar}>
       <p role="alert" className="error">
         {failure === null ? '' : problemText(failure)}
       </p>
@@ -149,12 +146,14 @@ export function MediaPage() {
         <section className="summary" aria-labelledby="remove-title">
           <h2 id="remove-title">{t('media.remove.title')}</h2>
           <p className="meta">{t('media.remove.hint')}</p>
-          <label>
-            <input type="checkbox" checked={deleteFiles} onChange={event => setDeleteFiles(event.target.checked)} />{' '}
-            {t('media.remove.files')}
-          </label>
+          <p>
+            <label>
+              <input type="checkbox" checked={deleteFiles} onChange={event => setDeleteFiles(event.target.checked)} />
+              {t('media.remove.files')}
+            </label>
+          </p>
           <div className="toolbar">
-            <button type="button" disabled={remove.isPending} onClick={() => remove.mutate({ mediaId, deleteFiles })}>
+            <button type="button" className="danger" disabled={remove.isPending} onClick={() => remove.mutate({ mediaId, deleteFiles })}>
               {remove.isPending ? t('media.remove.pending') : t('media.remove.confirm')}
             </button>
             <button type="button" className="quiet" disabled={remove.isPending} onClick={() => setRemoving(false)}>
@@ -168,18 +167,36 @@ export function MediaPage() {
         onMonitor={monitored => monitorMedia.mutate({ mediaId, monitored })}
         onMonitorUnit={onMonitorUnit}
         onSearch={setSearched}
-        onWhy={unit => setWhy({ mediaId, unitId: unit.id, label: whyLabel(media.data.title, unit) })}
+        onWhy={onWhy}
         onProfile={(version, qualityProfileId) => setProfile.mutate({ mediaId, versionId: version.id, qualityProfileId })}
         onFolder={(version, rootFolderId) => setFolder.mutate({ mediaId, versionId: version.id, rootFolderId })}
       />
+      <ImportProgressSection mediaId={media.data.id} />
+      <nav className="tabs" aria-label={t('media.tabs')}>
+        {tabs.map(name => (
+          <button
+            key={name}
+            type="button"
+            className="tab"
+            aria-current={tab === name ? 'page' : undefined}
+            onClick={() => setParams(name === tabs[0] ? {} : { tab: name }, { replace: true })}
+          >
+            {t(`media.tab.${name}`)}
+          </button>
+        ))}
+      </nav>
+      {/* Every part stays mounted: a search or a scroll survives a look at another. */}
       {media.data.kind === 'series' && (
-        <Seasons
-          seasons={seasonsOf(media.data.units)}
-          onMonitorUnit={onMonitorUnit}
-          onSearch={setSearched}
-          onWhy={unit => setWhy({ mediaId, unitId: unit.id, label: whyLabel(media.data.title, unit) })}
-        />
+        <div className="tab-panel" hidden={tab !== 'episodes'}>
+          <Seasons seasons={seasonsOf(media.data.units)} onMonitorUnit={onMonitorUnit} onSearch={setSearched} onWhy={onWhy} />
+        </div>
       )}
+      <div className="tab-panel" hidden={tab !== 'releases'}>
+        <ReleaseSearchPanel key={media.data.id} media={media.data} />
+      </div>
+      <div className="tab-panel" hidden={tab !== 'history'}>
+        <HistorySection mediaId={media.data.id} />
+      </div>
       {why !== undefined && (
         <WhyDialog
           key={why.unitId}
@@ -191,9 +208,6 @@ export function MediaPage() {
       {searched !== undefined && (
         <InteractiveSearch key={searched.id} media={media.data} unit={searched} onClose={() => setSearched(undefined)} />
       )}
-      <ReleaseSearchPanel key={media.data.id} media={media.data} />
-      <ImportProgressSection mediaId={media.data.id} />
-      <HistorySection mediaId={media.data.id} />
     </Page>
   )
 }
@@ -219,20 +233,28 @@ function Summary({
   const folders = useQuery({ queryKey: ROOT_FOLDERS, queryFn: listRootFolders })
   const facts = [t(`library.kind.${media.kind}`), String(media.year ?? t('library.year.unknown'))]
   if (media.originalTitle !== '' && media.originalTitle !== media.title) facts.push(media.originalTitle)
+  if (media.originalLanguage !== undefined) facts.push(languageName(media.originalLanguage))
+  const { held, aired } = availability(media.units)
 
   return (
-    <section className="summary with-poster">
+    <section className="summary with-poster" aria-label={media.title}>
       <Poster path={media.posterPath} title={media.title} />
       <div>
         <p className="facts">
-          <MonitorToggle monitored={media.monitored} name={media.title} onToggle={onMonitor} /> {facts.join(' · ')}
+          <MonitorToggle monitored={media.monitored} name={media.title} onToggle={onMonitor} />
+          {facts.map(fact => (
+            <span key={fact} className="chip">
+              {fact}
+            </span>
+          ))}
+          {media.kind === 'series' && aired > 0 && (
+            <span className="chip">{fill(t('library.held'), { held: String(held), aired: String(aired) })}</span>
+          )}
         </p>
-        <p>{media.overview === '' ? t('media.overview.none') : media.overview}</p>
+        <p className="overview-text">{media.overview === '' ? t('media.overview.none') : media.overview}</p>
         <dl>
           {film !== undefined && (
             <>
-              <dt>{t('media.release')}</dt>
-              <dd>{film.releaseDate === undefined ? t('media.date.unknown') : formatDate(film.releaseDate)}</dd>
               <dt>{t('media.column.status')}</dt>
               <dd className="with-toggle">
                 <MonitorToggle
@@ -242,8 +264,10 @@ function Summary({
                 />
                 <Status unit={film} />
                 <SearchButton name={media.title} onSearch={() => onSearch(film)} labelled />
-                <WhyButton name={media.title} onWhy={() => onWhy(film)} />
+                <WhyButton name={media.title} onWhy={() => onWhy(film)} labelled />
               </dd>
+              <dt>{t('media.release')}</dt>
+              <dd>{film.releaseDate === undefined ? t('media.date.unknown') : formatDate(film.releaseDate)}</dd>
               {media.files
                 ?.filter(file => file.unitId === film.id)
                 .map(file => (
@@ -257,12 +281,6 @@ function Summary({
               <VersionLine key={version.id} version={version} folders={folders.data ?? []} onProfile={onProfile} onFolder={onFolder} />
             ))}
           </dd>
-          {media.originalLanguage !== undefined && (
-            <>
-              <dt>{t('media.language')}</dt>
-              <dd>{languageName(media.originalLanguage)}</dd>
-            </>
-          )}
           <dt>{t('library.column.added')}</dt>
           <dd>{formatDate(media.addedAt)}</dd>
           <dt>{t('media.refreshed')}</dt>
@@ -370,27 +388,34 @@ function Status({ unit }: { unit: Unit }) {
   )
 }
 
-/** Opens the interactive search of what name names: an icon in a table, a button with its label elsewhere. */
+/** Opens the interactive search of what name names: an icon in a list, a button with its label elsewhere. */
 function SearchButton({ name, onSearch, labelled = false }: { name: string; onSearch: () => void; labelled?: boolean }) {
   return (
     <button
       type="button"
-      className={labelled ? 'quiet with-icon' : 'icon-button'}
+      className={labelled ? 'quiet' : 'icon-button'}
       aria-label={`${t('search.interactive')} : ${name}`}
       title={t('search.interactive')}
       onClick={onSearch}
     >
-      <Icon name="search" />
+      <Icon name="search" size={16} />
       {labelled && t('search.interactive')}
     </button>
   )
 }
 
-/** Opens the reason a unit is as it is. */
-function WhyButton({ name, onWhy }: { name: string; onWhy: () => void }) {
+/** Opens the reason a unit is as it is: an icon in a list, a button with its label elsewhere. */
+function WhyButton({ name, onWhy, labelled = false }: { name: string; onWhy: () => void; labelled?: boolean }) {
   return (
-    <button type="button" className="quiet" aria-label={`${t('why.open')} : ${name}`} onClick={onWhy}>
-      {t('why.open')}
+    <button
+      type="button"
+      className={labelled ? 'quiet' : 'icon-button'}
+      aria-label={`${t('why.open')} : ${name}`}
+      title={t('why.open')}
+      onClick={onWhy}
+    >
+      <Icon name="help" size={16} />
+      {labelled && t('why.open')}
     </button>
   )
 }
@@ -419,82 +444,117 @@ function Seasons({
 
   return (
     <section aria-labelledby="seasons-title">
-      <h2 id="seasons-title">{t('media.seasons')}</h2>
+      <h2 id="seasons-title" className="visually-hidden">
+        {t('media.seasons')}
+      </h2>
       {ordered.length === 0 && <p className="empty">{t('media.seasons.none')}</p>}
-      {ordered.map((season, index) => (
-        <details key={season.unit.id} className="season" open={index === 0}>
-          <summary>
-            <MonitorToggle
-              monitored={season.unit.monitored}
-              name={season.unit.title}
-              onToggle={monitored => onMonitorUnit(season.unit, monitored)}
-            />
-            <span className="title">{season.unit.title}</span>
-            <span className="meta">
-              {season.episodes.length} {plural(season.episodes.length, 'library.episodes')}
-              {' · '}
-              {availableCount(season.episodes)} {plural(availableCount(season.episodes), 'library.available')}
-            </span>
-            <SearchButton name={season.unit.title} onSearch={() => onSearch(season.unit)} />
-            <WhyButton name={season.unit.title} onWhy={() => onWhy(season.unit)} />
-          </summary>
-          {season.episodes.length === 0 ? (
-            <p className="empty">{t('media.episodes.none')}</p>
-          ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col" className="narrow">
-                    <span className="visually-hidden">{t('monitored.yes')}</span>
-                  </th>
-                  <th scope="col" className="narrow">
-                    {t('media.column.number')}
-                  </th>
-                  <th scope="col">{t('media.column.title')}</th>
-                  <th scope="col">{t('media.column.date')}</th>
-                  <th scope="col">{t('media.column.status')}</th>
-                  <th scope="col" className="narrow">
-                    <span className="visually-hidden">{`${t('search.interactive')}, ${t('why.open')}`}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {season.episodes.map(episode => (
-                  <tr key={episode.id}>
-                    <td className="narrow">
-                      <MonitorToggle
-                        monitored={episode.monitored}
-                        name={`${season.unit.title}, ${episode.episodeNumber}. ${episode.title}`}
-                        onToggle={monitored => onMonitorUnit(episode, monitored)}
-                      />
-                    </td>
-                    <td className="narrow">{episode.episodeNumber}</td>
-                    <th scope="row">{episode.title}</th>
-                    <td>{episode.releaseDate === undefined ? t('media.date.unknown') : formatDate(episode.releaseDate)}</td>
-                    <td>
-                      <Status unit={episode} />
-                    </td>
-                    <td className="narrow">
-                      <SearchButton
-                        name={`${season.unit.title}, ${episode.episodeNumber}. ${episode.title}`}
-                        onSearch={() => onSearch(episode)}
-                      />
-                      <WhyButton name={`${season.unit.title}, ${episode.episodeNumber}. ${episode.title}`} onWhy={() => onWhy(episode)} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </details>
-      ))}
+      <div className="season-list">
+        {ordered.map((season, index) => (
+          <SeasonBlock
+            key={season.unit.id}
+            season={season}
+            open={index === 0}
+            onMonitorUnit={onMonitorUnit}
+            onSearch={onSearch}
+            onWhy={onWhy}
+          />
+        ))}
+      </div>
     </section>
   )
 }
 
-/** How many episodes have a file in the library, upgradable ones included. */
-function availableCount(episodes: readonly Unit[]): number {
-  return episodes.filter(episode => episode.status === 'downloaded' || episode.status === 'upgradable').length
+function SeasonBlock({
+  season,
+  open,
+  onMonitorUnit,
+  onSearch,
+  onWhy,
+}: {
+  season: Season
+  open: boolean
+  onMonitorUnit: MonitorUnit
+  onSearch: SearchUnit
+  onWhy: WhyUnit
+}) {
+  const { held, aired } = availability(season.episodes)
+  const count = season.episodes.length
+
+  return (
+    <details className="season" open={open}>
+      <summary>
+        <MonitorToggle
+          monitored={season.unit.monitored}
+          name={season.unit.title}
+          onToggle={monitored => onMonitorUnit(season.unit, monitored)}
+        />
+        <span className="title">{season.unit.title}</span>
+        <span className="season-progress">
+          {aired > 0 && (
+            <span className="bar" data-complete={held === aired} aria-hidden="true">
+              <span style={{ width: `${(held / aired) * 100}%` }} />
+            </span>
+          )}
+          <span className="ratio">
+            {held}/{count} {plural(held, 'library.available')}
+          </span>
+        </span>
+        <span className="actions">
+          <SearchButton name={season.unit.title} onSearch={() => onSearch(season.unit)} />
+          <WhyButton name={season.unit.title} onWhy={() => onWhy(season.unit)} />
+        </span>
+      </summary>
+      {count === 0 ? (
+        <p className="empty">{t('media.episodes.none')}</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th scope="col" className="narrow">
+                <span className="visually-hidden">{t('monitored.yes')}</span>
+              </th>
+              <th scope="col" className="narrow">
+                {t('media.column.number')}
+              </th>
+              <th scope="col">{t('media.column.title')}</th>
+              <th scope="col" className="wide-only">
+                {t('media.column.date')}
+              </th>
+              <th scope="col">{t('media.column.status')}</th>
+              <th scope="col" className="narrow">
+                <span className="visually-hidden">{`${t('search.interactive')}, ${t('why.open')}`}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {season.episodes.map(episode => {
+              const name = `${season.unit.title}, ${episode.episodeNumber}. ${episode.title}`
+
+              return (
+                <tr key={episode.id}>
+                  <td className="narrow">
+                    <MonitorToggle monitored={episode.monitored} name={name} onToggle={monitored => onMonitorUnit(episode, monitored)} />
+                  </td>
+                  <td className="narrow episode-number">{episode.episodeNumber}</td>
+                  <th scope="row">{episode.title}</th>
+                  <td className="wide-only nowrap">
+                    {episode.releaseDate === undefined ? t('media.date.unknown') : formatDate(episode.releaseDate)}
+                  </td>
+                  <td>
+                    <Status unit={episode} />
+                  </td>
+                  <td className="narrow">
+                    <SearchButton name={name} onSearch={() => onSearch(episode)} />
+                    <WhyButton name={name} onWhy={() => onWhy(episode)} />
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
+    </details>
+  )
 }
 
 function order(season: Unit): number {
