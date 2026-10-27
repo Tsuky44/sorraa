@@ -85,7 +85,11 @@ function RescanPreview({ preview, pending, onApply, onCancel }: { preview: Libra
       {preview.mediaLinked.length > 0 && (
         <ul>
           {preview.mediaLinked.map(media => (
-            <li key={media.id}>{fill(t('health.rescan.linked'), { title: media.title, count: String(media.files) })}</li>
+            <li key={media.id}>
+              {media.order === undefined
+                ? fill(t('health.rescan.linked'), { title: media.title, count: String(media.files) })
+                : fill(t('health.rescan.order'), { title: media.title, count: String(media.files), order: media.order })}
+            </li>
           ))}
         </ul>
       )}

@@ -226,7 +226,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Webhooks:        webhooks,
 		HubLinks:        hubLinks,
 		Removal:         app.NewLibraryRemoval(db, files),
-		Rescan:          app.NewLibraryRescan(db, rootFolders, fileops.Dirs{}, folderImporter, filesCheck.Invalidate),
+		Rescan:          app.NewLibraryRescan(db, rootFolders, fileops.Dirs{}, folderImporter, library, filesCheck.Invalidate),
 		APIKeys:         app.NewAPIKeys(db, time.Now),
 		Decisions:       decisions,
 		Wanted:          app.NewWanted(db, app.NewQualityProfiles(db), time.Now),

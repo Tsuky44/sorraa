@@ -45,7 +45,11 @@ func (s *server) RescanLibrary(ctx context.Context, request apigen.RescanLibrary
 	}
 
 	for _, linked := range report.MediaLinked {
-		out.MediaLinked = append(out.MediaLinked, apigen.RescanLinkedMedia{Id: linked.MediaID, Kind: apigen.MediaKind(linked.Kind), Title: linked.Title, Files: linked.Files})
+		item := apigen.RescanLinkedMedia{Id: linked.MediaID, Kind: apigen.MediaKind(linked.Kind), Title: linked.Title, Files: linked.Files}
+		if linked.Order != "" {
+			item.Order = &linked.Order
+		}
+		out.MediaLinked = append(out.MediaLinked, item)
 	}
 
 	return out, nil

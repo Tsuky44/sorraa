@@ -3141,6 +3141,12 @@ export interface components {
             kind: components["schemas"]["MediaKind"];
             title: string;
             files: number;
+            /**
+             * @description The episode group of the series the files are numbered by, when the
+             *     aired order does not tell them apart: it is chosen for the series
+             *     when applied.
+             */
+            order?: string;
         };
         RescanRemovedMedia: {
             /** Format: int64 */

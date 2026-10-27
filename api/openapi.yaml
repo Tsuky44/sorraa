@@ -5176,6 +5176,12 @@ components:
           type: string
         files:
           type: integer
+        order:
+          type: string
+          description: |
+            The episode group of the series the files are numbered by, when the
+            aired order does not tell them apart: it is chosen for the series
+            when applied.
     RescanRemovedMedia:
       type: object
       required: [id, kind, title]

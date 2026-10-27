@@ -58,12 +58,20 @@ type RescanLinked struct {
 	Kind    core.MediaKind
 	Title   string
 	Files   int
+	// Order is the name of the episode group the files were read by, when
+	// it is not the aired order.
+	Order string
 }
 
 // RescanAdopter is the port to taking the files of a folder for a title the
 // library has.
 type RescanAdopter interface {
 	Import(ctx context.Context, request FolderImport) (FolderImportResult, error)
+}
+
+// RescanOrder is the port to choosing the order a series is numbered in.
+type RescanOrder interface {
+	SetEpisodeOrder(ctx context.Context, mediaID int64, groupID string) (core.Media, error)
 }
 
 // RescanReport is what a rescan found, and did when it was applied.
@@ -92,14 +100,15 @@ type LibraryRescan struct {
 	folders RescanFolders
 	disk    RescanDisk
 	adopter RescanAdopter
+	order   RescanOrder
 	// afterwards runs once an applied rescan is done, to look at the files
 	// again right away.
 	afterwards func()
 }
 
 // NewLibraryRescan wires the rescan to its ports. afterwards may be nil.
-func NewLibraryRescan(store RescanStore, folders RescanFolders, disk RescanDisk, adopter RescanAdopter, afterwards func()) *LibraryRescan {
-	return &LibraryRescan{store: store, folders: folders, disk: disk, adopter: adopter, afterwards: afterwards}
+func NewLibraryRescan(store RescanStore, folders RescanFolders, disk RescanDisk, adopter RescanAdopter, order RescanOrder, afterwards func()) *LibraryRescan {
+	return &LibraryRescan{store: store, folders: folders, disk: disk, adopter: adopter, order: order, afterwards: afterwards}
 }
 
 // rescanRoot is what the disk holds at a root folder.
@@ -225,20 +234,47 @@ func (l *LibraryRescan) link(ctx context.Context, media core.Media, folder resca
 	if l.adopter == nil || !wantsFiles(media) {
 		return nil
 	}
-	result, err := l.adopter.Import(ctx, FolderImport{
-		RootFolderID: folder.rootID, Folder: folder.name, Kind: media.Kind, TMDBID: media.TMDBID, DryRun: !apply,
-	})
+	request := FolderImport{RootFolderID: folder.rootID, Folder: folder.name, Kind: media.Kind, TMDBID: media.TMDBID, DryRun: true}
+	// A folder that cannot be read now is the business of the health check;
+	// the rest of the library is still rescanned.
+	result, err := l.adopter.Import(ctx, request)
 	if err != nil {
-		// A folder that cannot be read now is the business of the health
-		// check; the rest of the library is still rescanned.
 		return nil //nolint:nilerr // see above
 	}
-	if len(result.Registered) == 0 {
+	files, order := len(result.Registered), core.EpisodeGroup{}
+
+	// A series that holds nothing, whose files the order it is stored in
+	// does not tell apart, may be numbered by another order of the source,
+	// as TVDB numbers the seasons of an anime the source runs as one.
+	if media.Kind == core.MediaKindSeries && len(media.Files) == 0 && l.order != nil {
+		for _, group := range media.EpisodeGroups {
+			if group.ID == media.EpisodeGroupID {
+				continue
+			}
+			trial := request
+			trial.EpisodeGroupID = group.ID
+			if tried, err := l.adopter.Import(ctx, trial); err == nil && len(tried.Registered) > files {
+				files, order = len(tried.Registered), group
+			}
+		}
+	}
+	if files == 0 {
 		return nil
 	}
-	files := len(result.Registered)
+
+	if apply {
+		request.DryRun = false
+		if order.ID != "" {
+			if _, err := l.order.SetEpisodeOrder(ctx, media.ID, order.ID); err != nil {
+				return fmt.Errorf("rescan: %w", err)
+			}
+		}
+		if _, err := l.adopter.Import(ctx, request); err != nil {
+			return nil //nolint:nilerr // see above
+		}
+	}
 	report.FilesLinked += files
-	report.MediaLinked = append(report.MediaLinked, RescanLinked{MediaID: media.ID, Kind: media.Kind, Title: media.Title, Files: files})
+	report.MediaLinked = append(report.MediaLinked, RescanLinked{MediaID: media.ID, Kind: media.Kind, Title: media.Title, Files: files, Order: order.Name})
 
 	return nil
 }

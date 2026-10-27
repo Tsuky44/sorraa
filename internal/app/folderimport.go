@@ -104,6 +104,10 @@ type FolderImport struct {
 	// DryRun only tells what would be registered for a title the library
 	// already has: nothing is written.
 	DryRun bool
+	// EpisodeGroupID reads the files as numbered by that episode group of
+	// the title, whatever order the title is stored with; nothing is
+	// changed about the order.
+	EpisodeGroupID string
 }
 
 // RegisteredFile is a file of a folder the library now knows it holds.
@@ -419,6 +423,9 @@ func (f *FolderImporter) Import(ctx context.Context, request FolderImport) (Fold
 	}
 	if len(media.Versions) == 0 {
 		return FolderImportResult{}, fmt.Errorf("import folder %q: media %d has no version", request.Folder, mediaID)
+	}
+	if request.EpisodeGroupID != "" {
+		media.EpisodeGroupID = request.EpisodeGroupID
 	}
 	version := media.Versions[0]
 	target, err := scoreTarget(ctx, f.profiles, f.formats, version, media)
