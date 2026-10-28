@@ -82,8 +82,11 @@ const failedByUser = "marked as failed by the user"
 const (
 	// JobTrackDownloads follows every active grab in its download client.
 	JobTrackDownloads = "downloads.track"
-	// TrackInterval is how often it runs.
-	TrackInterval = 20 * time.Second
+	// TrackInterval is how often it runs. OnyxHub draws its progress bars
+	// from what this records: every 10 s keeps them close to the truth for
+	// one request per client and a write per active grab, and nothing more
+	// than a read when nothing is downloading.
+	TrackInterval = 10 * time.Second
 
 	// maxTracked bounds the grabs followed in one pass.
 	maxTracked = 1000
