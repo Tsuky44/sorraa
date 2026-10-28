@@ -631,7 +631,7 @@
         "internal/store/visibility_test.go",
         "internal/api/visibility_test.go"
       ],
-      "notes": "ADR 0020 : l'historique sert de boîte d'envoi (curseur par webhook), livraison ordonnée, signée HMAC-SHA256, avec l'état des demandes du média. API /webhooks et /webhooks/{id}/test. Reste : écran des webhooks dans l'interface, événements propres aux demandes, élagage de l'historique qui garde ce qu'un webhook n'a pas lu. Événements health_degraded et health_restored (ADR 0024) : sans média, livrés par le même mécanisme ; events.media_id devient nullable."
+      "notes": "ADR 0020 : l'historique sert de boîte d'envoi (curseur par webhook), livraison ordonnée, signée HMAC-SHA256, avec l'état des demandes du média. API /webhooks et /webhooks/{id}/test. Reste : écran des webhooks dans l'interface, événements propres aux demandes, élagage de l'historique qui garde ce qu'un webhook n'a pas lu. Événements health_degraded et health_restored (ADR 0024) : sans média, livrés par le même mécanisme ; events.media_id devient nullable. Liaison OnyxHub (ADR 0021) : section « OnyxHub » des réglages (relier, tester, délier) sur /hub-link ; le suivi des téléchargements passe à 10 s pour les barres d'OnyxHub."
     },
     {
       "id": "UI-01",

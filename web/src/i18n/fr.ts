@@ -414,6 +414,21 @@ export const fr: Messages = {
   'search.automatic.hint':
     'Cherche tout ce qui manque à ce titre (suivi, sorti, pas encore détenu) et confie au client la meilleure release acceptée.',
   'search.automatic.queued': 'Recherche lancée : suivez-la dans Activité.',
+  'settings.onyxhub.title': 'OnyxHub',
+  'settings.onyxhub.hint':
+    'sorraa dit à OnyxHub ce qui arrive à la bibliothèque et où en sont les téléchargements, pour leurs barres de progression. OnyxHub peut faire cette liaison lui-même (Réglages → sorraa → « Relier sorraa ») ; sinon, renseigne-la ici.',
+  'settings.onyxhub.linked': 'Relié à {url}.',
+  'settings.onyxhub.unlinked': 'Pas relié : OnyxHub ne sait rien des téléchargements.',
+  'settings.onyxhub.lastError': 'Dernier envoi refusé : {error}',
+  'settings.onyxhub.url': 'Adresse d’OnyxHub',
+  'settings.onyxhub.key': 'Clé pour sorraa',
+  'settings.onyxhub.key.hint':
+    'Générée dans OnyxHub (Réglages → sorraa → « Générer une clé ») et affichée une seule fois. Elle est chiffrée ici et jamais réaffichée.',
+  'settings.onyxhub.link': 'Relier',
+  'settings.onyxhub.test': 'Tester',
+  'settings.onyxhub.unlink': 'Délier',
+  'settings.onyxhub.test.ok': 'OnyxHub a répondu.',
+  'settings.onyxhub.test.failed': 'OnyxHub ne répond pas : {error}',
   'settings.metadata.title': 'Langue des titres',
   'settings.metadata.hint':
     'Les titres, les noms d’épisodes et les résumés s’écrivent dans cette langue. Quand TMDb n’a pas de traduction, il garde l’original. Les releases nommées dans n’importe quelle langue restent reconnues, et les fichiers prennent le nom des titres dans cette langue.',

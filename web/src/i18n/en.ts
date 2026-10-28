@@ -411,6 +411,21 @@ export const en = {
   'search.automatic.hint':
     'Looks for everything this title is missing (monitored, released, not held yet) and hands the best accepted release to the client.',
   'search.automatic.queued': 'Search started: follow it in Activity.',
+  'settings.onyxhub.title': 'OnyxHub',
+  'settings.onyxhub.hint':
+    'sorraa tells OnyxHub what happens to the library and how far the downloads are, for their progress bars. OnyxHub can make this link itself (Settings → sorraa → “Relier sorraa”); otherwise, set it here.',
+  'settings.onyxhub.linked': 'Linked to {url}.',
+  'settings.onyxhub.unlinked': 'Not linked: OnyxHub knows nothing of the downloads.',
+  'settings.onyxhub.lastError': 'Last push refused: {error}',
+  'settings.onyxhub.url': 'Address of OnyxHub',
+  'settings.onyxhub.key': 'Key for sorraa',
+  'settings.onyxhub.key.hint':
+    'Made in OnyxHub (Settings → sorraa → “Générer une clé”) and shown once. It is stored encrypted here and never shown again.',
+  'settings.onyxhub.link': 'Link',
+  'settings.onyxhub.test': 'Test',
+  'settings.onyxhub.unlink': 'Unlink',
+  'settings.onyxhub.test.ok': 'OnyxHub answered.',
+  'settings.onyxhub.test.failed': 'OnyxHub does not answer: {error}',
   'settings.metadata.title': 'Language of titles',
   'settings.metadata.hint':
     'Titles, episode names and overviews are written in this language. Where TMDb has no translation it keeps the original. Releases named in any language are still recognised, and files are named after the titles in this language.',
