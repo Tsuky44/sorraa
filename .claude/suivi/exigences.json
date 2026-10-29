@@ -625,12 +625,13 @@
         "internal/store/webhook_test.go",
         "internal/app/webhooks_test.go",
         "internal/api/webhooks_test.go",
+        "web/src/webhooks.test.ts",
         "internal/connector/notify/webhook/webhook_test.go",
         "internal/core/visibility_test.go",
         "internal/store/visibility_test.go",
         "internal/api/visibility_test.go"
       ],
-      "notes": "ADR 0020 : l'historique sert de boîte d'envoi (curseur par webhook), livraison ordonnée, signée HMAC-SHA256, avec l'état des demandes du média. API /webhooks et /webhooks/{id}/test. Événement request_changed (ADR 0029, API-04). Reste : écran des webhooks dans l'interface, élagage de l'historique qui garde ce qu'un webhook n'a pas lu. Événements health_degraded et health_restored (ADR 0024) : sans média, livrés par le même mécanisme ; events.media_id devient nullable. Le suivi des téléchargements passe à 10 s pour les barres de progression. La liaison OnyxHub (ADR 0021) est retirée (ADR 0028)."
+      "notes": "ADR 0020 : l'historique sert de boîte d'envoi (curseur par webhook), livraison ordonnée, signée HMAC-SHA256, avec l'état des demandes du média. API /webhooks et /webhooks/{id}/test. Événement request_changed (ADR 0029, API-04). Écran Webhooks dans les réglages (liste, ajout et édition, test, activer/désactiver, suppression, aide MediaHub). Reste : élagage de l'historique qui garde ce qu'un webhook n'a pas lu. Événements health_degraded et health_restored (ADR 0024) : sans média, livrés par le même mécanisme ; events.media_id devient nullable. Le suivi des téléchargements passe à 10 s pour les barres de progression. La liaison OnyxHub (ADR 0021) est retirée (ADR 0028)."
     },
     {
       "id": "API-04",

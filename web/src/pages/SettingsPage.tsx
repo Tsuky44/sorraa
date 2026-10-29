@@ -23,6 +23,7 @@ import { problemText } from './problem'
 import { QualityProfilesSection } from './QualityProfilesSection'
 import { ReleaseTester } from './ReleaseTester'
 import { RemoteSharesSection } from './RemoteSharesSection'
+import { WebhooksSection } from './WebhooksSection'
 
 /** The query key of the root folders, shared by every screen that lists them. */
 export const ROOT_FOLDERS = ['root-folders'] as const
@@ -40,6 +41,7 @@ const SECTIONS: Record<SettingsSlug, () => ReactNode> = {
   import: () => <ImportSection />,
   metadata: () => <MetadataSection />,
   apikeys: () => <ApiKeysSection />,
+  webhooks: () => <WebhooksSection />,
   tester: () => <ReleaseTester />,
 }
 

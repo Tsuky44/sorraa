@@ -24,6 +24,9 @@ export type FolderCandidate = components['schemas']['FolderCandidate']
 export type FolderImportResult = components['schemas']['FolderImportResult']
 export type FoundRelease = components['schemas']['FoundRelease']
 export type Grab = components['schemas']['Grab']
+export type Webhook = components['schemas']['Webhook']
+export type WebhookDraft = components['schemas']['WebhookDraft']
+export type WebhookEventKind = components['schemas']['WebhookEventKind']
 export type WebhookTest = components['schemas']['WebhookTest']
 export type LibraryRescan = components['schemas']['LibraryRescan']
 export type ImportMonitoring = components['schemas']['ImportMonitoring']
@@ -414,6 +417,45 @@ export async function testDownloadClient(downloadClientId: number): Promise<Down
   const { data, error } = await api.POST('/download-clients/{downloadClientId}/test', {
     params: { path: { downloadClientId } },
   })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** The webhooks, by name. */
+export async function listWebhooks(): Promise<Webhook[]> {
+  const { data, error } = await api.GET('/webhooks')
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+export async function addWebhook(draft: WebhookDraft): Promise<Webhook> {
+  const { data, error } = await api.POST('/webhooks', { body: draft })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Changes the settings of a webhook; it keeps its secret unless the draft states one. */
+export async function replaceWebhook(change: { webhookId: number; draft: WebhookDraft }): Promise<Webhook> {
+  const { data, error } = await api.PUT('/webhooks/{webhookId}', {
+    params: { path: { webhookId: change.webhookId } },
+    body: change.draft,
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function removeWebhook(webhookId: number): Promise<void> {
+  const { error } = await api.DELETE('/webhooks/{webhookId}', { params: { path: { webhookId } } })
+  if (error) throw new ApiError(error)
+}
+
+/** Sends a webhook a test delivery; a receiver that refuses it is an outcome, not an error. */
+export async function testWebhook(webhookId: number): Promise<WebhookTest> {
+  const { data, error } = await api.POST('/webhooks/{webhookId}/test', { params: { path: { webhookId } } })
   if (error) throw new ApiError(error)
 
   return data
