@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -24,10 +25,23 @@ import (
 // BasePath is where version 1 of the API is mounted.
 const BasePath = "/api/v1"
 
+// apiVersion is raised only when the API breaks, which it does not under
+// BasePath.
+const apiVersion = 1
+
+// capabilities name what this version offers beyond the first one, so that
+// a companion can use what it finds (see System in the contract).
+var capabilities = []string{
+	"requests", "external-ids", "availability", "request-progress", "webhook-request-changed", "webhook-paths",
+}
+
 // Library is the port to the library use cases.
 type Library interface {
 	SearchTitles(ctx context.Context, kind core.MediaKind, query string) ([]core.TitleMetadata, error)
-	AddMedia(ctx context.Context, kind core.MediaKind, tmdbID, rootFolderID int64) (core.Media, error)
+	AddMediaWithProfile(ctx context.Context, kind core.MediaKind, tmdbID, rootFolderID, qualityProfileID int64) (core.Media, error)
+	ResolveTMDB(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error)
+	LookupTitle(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (core.TitleMetadata, error)
+	FindMedia(ctx context.Context, filter core.MediaFilter, afterID int64, limit int) (app.MediaPage, error)
 	Media(ctx context.Context, id int64) (core.Media, error)
 	SetMediaMonitored(ctx context.Context, id int64, monitored bool) (core.Media, error)
 	SetUnitMonitored(ctx context.Context, mediaID, unitID int64, monitored bool) (core.Media, error)
@@ -36,7 +50,6 @@ type Library interface {
 	AddAlias(ctx context.Context, mediaID int64, title string) (core.Media, error)
 	RemoveAlias(ctx context.Context, mediaID int64, title string) (core.Media, error)
 	SetEpisodeOrder(ctx context.Context, mediaID int64, groupID string) (core.Media, error)
-	ListMedia(ctx context.Context, kind core.MediaKind, search string, afterID int64, limit int) (app.MediaPage, error)
 }
 
 // Refresher is the port to the metadata refresh use case.
@@ -116,12 +129,76 @@ func NewHandler(services Services, version string, logger *slog.Logger) http.Han
 	}))
 }
 
+func (s *server) GetSystem(ctx context.Context, _ apigen.GetSystemRequestObject) (apigen.GetSystemResponseObject, error) {
+	who := callerOf(ctx)
+	if who.keyPresented && !who.keyValid {
+		// A key that sorraa does not know is refused even where none is
+		// needed: it is what proves that a companion was given the right one.
+		return nil, core.ErrUnauthorized
+	}
+	enforced, err := s.APIKeys.Enforced(ctx)
+	if err != nil {
+		return nil, err
+	}
+	signedIn, err := s.Accounts.Authenticate(ctx, who.session)
+	if err != nil {
+		return nil, err
+	}
+
+	out := apigen.System{Version: s.version, ApiVersion: apiVersion, Capabilities: capabilities}
+	out.Access.Required = enforced && !who.local
+	out.Access.Authenticated = who.keyValid || signedIn
+	switch {
+	case who.keyValid:
+		out.Access.Via, out.Access.KeyName = apigen.SystemAccessViaKey, optional(who.keyName)
+	case signedIn:
+		out.Access.Via = apigen.SystemAccessViaSession
+	case who.local:
+		out.Access.Via = apigen.SystemAccessViaLocal
+	default:
+		out.Access.Via = apigen.SystemAccessViaNone
+	}
+
+	return apigen.GetSystem200JSONResponse(out), nil
+}
+
 func (s *server) GetHealth(context.Context, apigen.GetHealthRequestObject) (apigen.GetHealthResponseObject, error) {
 	return apigen.GetHealth200JSONResponse{Status: apigen.Ok, Version: s.version}, nil
 }
 
 func (s *server) SearchTitles(ctx context.Context, request apigen.SearchTitlesRequestObject) (apigen.SearchTitlesResponseObject, error) {
-	titles, err := s.Library.SearchTitles(ctx, core.MediaKind(request.Params.Kind), request.Params.Query)
+	kind := core.MediaKind(request.Params.Kind)
+	ref := core.TitleRef{}
+	if request.Params.TmdbId != nil {
+		ref.TMDBID = *request.Params.TmdbId
+	}
+	if request.Params.TvdbId != nil {
+		ref.TVDBID = *request.Params.TvdbId
+	}
+	if request.Params.ImdbId != nil {
+		ref.IMDBID = *request.Params.ImdbId
+	}
+
+	var (
+		titles []core.TitleMetadata
+		err    error
+	)
+	switch {
+	case ref != (core.TitleRef{}):
+		if request.Params.Query != nil {
+			return nil, fmt.Errorf("%w: ask by query or by number, not both", core.ErrInvalid)
+		}
+		var title core.TitleMetadata
+		if title, err = s.Library.LookupTitle(ctx, kind, ref); err == nil {
+			titles = []core.TitleMetadata{title}
+		} else if errors.Is(err, core.ErrTitleNotFound) {
+			err = nil
+		}
+	case request.Params.Query == nil:
+		return nil, fmt.Errorf("%w: give a query, or one of tmdbId, tvdbId and imdbId", core.ErrInvalid)
+	default:
+		titles, err = s.Library.SearchTitles(ctx, kind, *request.Params.Query)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +236,27 @@ func (s *server) AddMedia(ctx context.Context, request apigen.AddMediaRequestObj
 		rootFolderID = *request.Body.RootFolderId
 	}
 
-	media, err := s.Library.AddMedia(ctx, core.MediaKind(request.Body.Kind), request.Body.TmdbId, rootFolderID)
+	var ref core.TitleRef
+	if request.Body.TmdbId != nil {
+		ref.TMDBID = *request.Body.TmdbId
+	}
+	if request.Body.TvdbId != nil {
+		ref.TVDBID = *request.Body.TvdbId
+	}
+	if request.Body.ImdbId != nil {
+		ref.IMDBID = *request.Body.ImdbId
+	}
+	var profileID int64
+	if request.Body.QualityProfileId != nil {
+		profileID = *request.Body.QualityProfileId
+	}
+
+	kind := core.MediaKind(request.Body.Kind)
+	tmdbID, err := s.Library.ResolveTMDB(ctx, kind, ref)
+	if err != nil {
+		return nil, err
+	}
+	media, err := s.Library.AddMediaWithProfile(ctx, kind, tmdbID, rootFolderID, profileID)
 	if err != nil {
 		return nil, err
 	}
@@ -331,7 +428,17 @@ func (s *server) ListMedia(ctx context.Context, request apigen.ListMediaRequestO
 		search = *request.Params.Q
 	}
 
-	page, err := s.Library.ListMedia(ctx, kind, search, afterID, limit)
+	filter := core.MediaFilter{Kind: kind, Search: search}
+	if request.Params.TmdbId != nil {
+		filter.TMDBID = *request.Params.TmdbId
+	}
+	if request.Params.TvdbId != nil {
+		filter.TVDBID = *request.Params.TvdbId
+	}
+	if request.Params.ImdbId != nil {
+		filter.IMDBID = *request.Params.ImdbId
+	}
+	page, err := s.Library.FindMedia(ctx, filter, afterID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -379,6 +486,8 @@ func toTitle(title core.TitleMetadata) apigen.Title {
 		OriginalLanguage: optional(title.OriginalLanguage),
 		Overview:         title.Overview,
 		PosterPath:       title.PosterPath,
+		TvdbId:           optionalID(title.TVDBID),
+		ImdbId:           optional(title.IMDBID),
 	}
 	if !title.ReleaseDate.IsZero() {
 		year := title.ReleaseDate.Year()
@@ -400,6 +509,8 @@ func toMedia(media core.Media) apigen.Media {
 		Overview:         media.Overview,
 		PosterPath:       media.PosterPath,
 		TmdbId:           media.TMDBID,
+		TvdbId:           optionalID(media.TVDBID),
+		ImdbId:           optional(media.IMDBID),
 		Monitored:        media.Monitored,
 		AddedAt:          media.AddedAt,
 		RefreshedAt:      media.RefreshedAt,

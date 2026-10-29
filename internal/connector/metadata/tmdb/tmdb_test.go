@@ -25,23 +25,27 @@ const (
 
 // recorded maps the paths TMDb answers to the file holding the answer.
 var recorded = map[string]string{
-	"/movie/603?append_to_response=alternative_titles%2Ctranslations": "testdata/movie_603.json",
-	"/tv/1396?append_to_response=alternative_titles%2Ctranslations":   "testdata/tv_1396.json",
+	"/movie/603?append_to_response=alternative_titles%2Ctranslations%2Cexternal_ids": "testdata/movie_603.json",
+	"/tv/1396?append_to_response=alternative_titles%2Ctranslations%2Cexternal_ids":   "testdata/tv_1396.json",
 	"/tv/1396/season/0": "testdata/tv_1396_season_0.json",
 	"/tv/1396/season/1": "testdata/tv_1396_season_1.json",
 	"/tv/1396/season/2": "testdata/tv_1396_season_2.json",
 	// A series whose second season cannot be read.
-	"/tv/77?append_to_response=alternative_titles%2Ctranslations": "testdata/tv_1396.json",
+	"/tv/77?append_to_response=alternative_titles%2Ctranslations%2Cexternal_ids": "testdata/tv_1396.json",
 	"/tv/77/season/0": "testdata/tv_1396_season_0.json",
 	"/tv/77/season/1": "testdata/tv_1396_season_1.json",
 
 	// A series with other titles and another episode order.
-	"/tv/2000?append_to_response=alternative_titles%2Ctranslations": "testdata/tv_1396.json",
+	"/tv/2000?append_to_response=alternative_titles%2Ctranslations%2Cexternal_ids": "testdata/tv_1396.json",
 	"/tv/2000/season/0":       "testdata/tv_1396_season_0.json",
 	"/tv/2000/season/1":       "testdata/tv_1396_season_1.json",
 	"/tv/2000/season/2":       "testdata/tv_1396_season_2.json",
 	"/tv/2000/episode_groups": "testdata/tv_2000_episode_groups.json",
 	"/tv/episode_group/grp1":  "testdata/episode_group_grp1.json",
+
+	"/find/tt0133093?external_source=imdb_id": "testdata/find_imdb_movie.json",
+	"/find/81189?external_source=tvdb_id":     "testdata/find_tvdb_series.json",
+	"/find/tt0000001?external_source=imdb_id": "testdata/find_empty.json",
 
 	"/search/movie?query=the+matrix": "testdata/search_movie_matrix.json",
 	"/search/tv?query=breaking":      "testdata/search_tv_breaking.json",
@@ -163,6 +167,7 @@ func TestTitle(t *testing.T) {
 				AlternativeTitles: []string{"Matrix", "The Matrix (Remastered)", "Matrix"},
 				Overview:          "A hacker learns that the world he lives in is a simulation and joins the people fighting it.",
 				PosterPath:        "/poster603.jpg",
+				IMDBID:            "tt0133093",
 				ReleaseDate:       date(1999, 3, 31),
 			},
 		},
@@ -178,6 +183,8 @@ func TestTitle(t *testing.T) {
 				AlternativeTitles: []string{"Braking Good", "Breaking Bad : Le Chimiste"},
 				Overview:          "A chemistry teacher diagnosed with cancer starts making methamphetamine to provide for his family.",
 				PosterPath:        "/poster1396.jpg",
+				TVDBID:            81189,
+				IMDBID:            "tt0903747",
 				ReleaseDate:       date(2008, 1, 20),
 				Seasons: []core.SeasonMetadata{
 					{Number: 0, Title: "Specials", ReleaseDate: date(2009, 2, 17), Episodes: []core.EpisodeMetadata{
@@ -494,5 +501,63 @@ func TestTheLanguageAskedForTravelsWithEveryRequest(t *testing.T) {
 	}
 	if asked["/search/tv"] != "" {
 		t.Errorf("without a language, the request asked for %q, want none", asked["/search/tv"])
+	}
+}
+
+func TestTitleCarriesTheOtherNumbersOfTheTitle(t *testing.T) {
+	client := newClient(serve(t), token)
+
+	film, err := client.Title(context.Background(), core.MediaKindMovie, 603)
+	if err != nil {
+		t.Fatalf("Title(film) error = %v", err)
+	}
+	if film.IMDBID != "tt0133093" || film.TVDBID != 0 {
+		t.Errorf("film numbers = %q, %d, want tt0133093 and none", film.IMDBID, film.TVDBID)
+	}
+
+	series, err := client.Title(context.Background(), core.MediaKindSeries, 1396)
+	if err != nil {
+		t.Fatalf("Title(series) error = %v", err)
+	}
+	if series.TVDBID != 81189 || series.IMDBID != "tt0903747" {
+		t.Errorf("series numbers = %d, %q, want 81189 and tt0903747", series.TVDBID, series.IMDBID)
+	}
+}
+
+func TestResolveFindsTheTitleANumberNames(t *testing.T) {
+	client := newClient(serve(t), token)
+	tests := []struct {
+		name    string
+		kind    core.MediaKind
+		ref     core.TitleRef
+		want    int64
+		wantErr error
+	}{
+		{name: "an IMDb number names a film", kind: core.MediaKindMovie, ref: core.TitleRef{IMDBID: "tt0133093"}, want: 603},
+		{name: "a TVDB number names a series", kind: core.MediaKindSeries, ref: core.TitleRef{TVDBID: 81189}, want: 1396},
+		{name: "a TMDb number is already the answer", kind: core.MediaKindMovie, ref: core.TitleRef{TMDBID: 42}, want: 42},
+		{name: "an IMDb number of a series is not a film", kind: core.MediaKindMovie, ref: core.TitleRef{IMDBID: "tt0000001"}, wantErr: core.ErrTitleNotFound},
+		{name: "a TVDB number does not name a film", kind: core.MediaKindMovie, ref: core.TitleRef{TVDBID: 81189}, wantErr: core.ErrInvalid},
+		{name: "two numbers name nothing", kind: core.MediaKindSeries, ref: core.TitleRef{TMDBID: 1, TVDBID: 2}, wantErr: core.ErrInvalid},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := client.Resolve(context.Background(), tt.kind, tt.ref)
+			if !errors.Is(err, tt.wantErr) || got != tt.want {
+				t.Errorf("Resolve() = %d, %v; want %d, %v", got, err, tt.want, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestLookupReadsTheTitleWithoutItsSeasons(t *testing.T) {
+	client := newClient(serve(t), token)
+
+	series, err := client.Lookup(context.Background(), core.MediaKindSeries, core.TitleRef{TVDBID: 81189})
+	if err != nil {
+		t.Fatalf("Lookup() error = %v", err)
+	}
+	if series.TMDBID != 1396 || series.TVDBID != 81189 || len(series.Seasons) != 0 {
+		t.Errorf("Lookup() = tmdb %d, tvdb %d, %d seasons; want 1396, 81189 and no season", series.TMDBID, series.TVDBID, len(series.Seasons))
 	}
 }

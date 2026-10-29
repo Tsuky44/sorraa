@@ -6,6 +6,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -31,6 +32,13 @@ type MetadataProvider interface {
 	// Search returns the titles of one kind matching query, best match
 	// first, without their seasons: a bounded list, one page of the source.
 	Search(ctx context.Context, kind core.MediaKind, query string) ([]core.TitleMetadata, error)
+	// Resolve returns the number the source gives a title named by one of
+	// the numbers of another source. It returns core.ErrTitleNotFound when
+	// the source has no such title.
+	Resolve(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error)
+	// Lookup returns what the source knows about a title named by one of
+	// its numbers, without the seasons of a series.
+	Lookup(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (core.TitleMetadata, error)
 }
 
 // MediaStore is the port to the persisted library.
@@ -45,6 +53,10 @@ type MediaStore interface {
 	// ListMedia returns up to limit media whose id is above afterID, by id.
 	// An empty kind lists every kind.
 	ListMedia(ctx context.Context, kind core.MediaKind, search string, afterID int64, limit int) ([]core.Media, error)
+	// ListMediaFiltered is ListMedia with every way of narrowing the list.
+	ListMediaFiltered(ctx context.Context, filter core.MediaFilter, afterID int64, limit int) ([]core.Media, error)
+	// MediaIDByRef returns 0 for a title the library does not have.
+	MediaIDByRef(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error)
 }
 
 // MonitoringStore is the port to what the library is asked to watch.
@@ -153,6 +165,15 @@ func NewLibrary(
 // under the root folder asked for or, when rootFolderID is 0, under the
 // default one of its kind.
 func (l *Library) AddMedia(ctx context.Context, kind core.MediaKind, tmdbID, rootFolderID int64) (core.Media, error) {
+	return l.AddMediaWithProfile(ctx, kind, tmdbID, rootFolderID, 0)
+}
+
+// AddMediaWithProfile is AddMedia that also gives the new media the quality
+// profile asked for, when qualityProfileID is not 0, instead of the default
+// of its kind. An unknown profile is refused before anything is added.
+func (l *Library) AddMediaWithProfile(
+	ctx context.Context, kind core.MediaKind, tmdbID, rootFolderID, qualityProfileID int64,
+) (core.Media, error) {
 	if !kind.Valid() {
 		return core.Media{}, fmt.Errorf("%w: unknown kind %q", core.ErrInvalid, kind)
 	}
@@ -163,6 +184,15 @@ func (l *Library) AddMedia(ctx context.Context, kind core.MediaKind, tmdbID, roo
 	rootFolderID, err := l.folders.Choose(ctx, kind, rootFolderID)
 	if err != nil {
 		return core.Media{}, fmt.Errorf("add %s %d: %w", kind, tmdbID, err)
+	}
+	if qualityProfileID != 0 {
+		profiles, err := l.view.profiles.QualityProfiles(ctx)
+		if err != nil {
+			return core.Media{}, fmt.Errorf("add %s %d: quality profiles: %w", kind, tmdbID, err)
+		}
+		if !slices.ContainsFunc(profiles, func(p core.QualityProfile) bool { return p.ID == qualityProfileID }) {
+			return core.Media{}, fmt.Errorf("add %s %d: %w", kind, tmdbID, core.ErrQualityProfileNotFound)
+		}
 	}
 	// The metadata lookup is network I/O: it runs before, never inside, the
 	// write transaction.
@@ -176,6 +206,7 @@ func (l *Library) AddMedia(ctx context.Context, kind core.MediaKind, tmdbID, roo
 	}
 	for i := range media.Versions {
 		media.Versions[i].RootFolderID = rootFolderID
+		media.Versions[i].QualityProfileID = qualityProfileID
 	}
 	created, err := l.store.CreateMedia(ctx, media)
 	if err != nil {
@@ -183,6 +214,51 @@ func (l *Library) AddMedia(ctx context.Context, kind core.MediaKind, tmdbID, roo
 	}
 
 	return l.view.one(ctx, created)
+}
+
+// ResolveTMDB returns the TMDb number of the title a reference names. A
+// title the library holds is answered from the library; the metadata source
+// is asked otherwise, and core.ErrTitleNotFound is returned for a title it
+// does not know.
+func (l *Library) ResolveTMDB(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error) {
+	ref, err := ref.Normalize(kind)
+	if err != nil {
+		return 0, err
+	}
+	if ref.TMDBID != 0 {
+		return ref.TMDBID, nil
+	}
+	if id, err := l.store.MediaIDByRef(ctx, kind, ref); err != nil {
+		return 0, fmt.Errorf("resolve %s: %w", kind, err)
+	} else if id != 0 {
+		media, err := l.store.Media(ctx, id)
+		if err != nil {
+			return 0, fmt.Errorf("resolve %s: %w", kind, err)
+		}
+
+		return media.TMDBID, nil
+	}
+	tmdbID, err := l.metadata.Resolve(ctx, kind, ref)
+	if err != nil {
+		return 0, fmt.Errorf("resolve %s: %w", kind, err)
+	}
+
+	return tmdbID, nil
+}
+
+// LookupTitle returns the title a reference names as the metadata source
+// describes it, with its TVDB and IMDb numbers when the source has them.
+func (l *Library) LookupTitle(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (core.TitleMetadata, error) {
+	ref, err := ref.Normalize(kind)
+	if err != nil {
+		return core.TitleMetadata{}, err
+	}
+	meta, err := l.metadata.Lookup(ctx, kind, ref)
+	if err != nil {
+		return core.TitleMetadata{}, fmt.Errorf("look up %s title: %w", kind, err)
+	}
+
+	return meta, nil
 }
 
 // SearchTitles looks for films or series by title in the metadata source.
@@ -325,6 +401,39 @@ func (l *Library) ListMedia(ctx context.Context, kind core.MediaKind, search str
 
 	// One row more than asked tells whether another page follows.
 	items, err := l.store.ListMedia(ctx, kind, search, afterID, limit+1)
+	if err != nil {
+		return MediaPage{}, fmt.Errorf("list media: %w", err)
+	}
+	if err := l.view.complete(ctx, items); err != nil {
+		return MediaPage{}, fmt.Errorf("list media: %w", err)
+	}
+	page := MediaPage{Items: items}
+	if len(items) > limit {
+		page.Items = items[:limit]
+		page.NextAfterID = page.Items[limit-1].ID
+	}
+
+	return page, nil
+}
+
+// FindMedia returns the page of the library that follows afterID and holds
+// the media the filter keeps: those with a given number at a metadata
+// source, for one. A limit of 0 means the default page size.
+func (l *Library) FindMedia(ctx context.Context, filter core.MediaFilter, afterID int64, limit int) (MediaPage, error) {
+	if filter.Kind != "" && !filter.Kind.Valid() {
+		return MediaPage{}, fmt.Errorf("%w: unknown kind %q", core.ErrInvalid, filter.Kind)
+	}
+	switch {
+	case limit == 0:
+		limit = DefaultPageSize
+	case limit < 0 || limit > MaxPageSize:
+		return MediaPage{}, fmt.Errorf("%w: limit must be between 1 and %d, got %d", core.ErrInvalid, MaxPageSize, limit)
+	}
+	if afterID < 0 || filter.TMDBID < 0 || filter.TVDBID < 0 {
+		return MediaPage{}, fmt.Errorf("%w: cursor or title number", core.ErrInvalid)
+	}
+
+	items, err := l.store.ListMediaFiltered(ctx, filter, afterID, limit+1)
 	if err != nil {
 		return MediaPage{}, fmt.Errorf("list media: %w", err)
 	}

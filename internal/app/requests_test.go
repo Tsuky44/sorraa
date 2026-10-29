@@ -17,7 +17,7 @@ import (
 )
 
 var requestedShow = core.TitleMetadata{
-	Kind: core.MediaKindSeries, TMDBID: 1396, Title: "Breaking Bad",
+	Kind: core.MediaKindSeries, TMDBID: 1396, TVDBID: 81189, IMDBID: "tt0903747", Title: "Breaking Bad",
 	Seasons: []core.SeasonMetadata{
 		{Number: 0, Title: "Specials", Episodes: []core.EpisodeMetadata{{Number: 1}}},
 		{Number: 1, Title: "Season 1", Episodes: []core.EpisodeMetadata{

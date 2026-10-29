@@ -378,9 +378,9 @@ func TestCalendarListsUnitsByTheDayTheyComeOut(t *testing.T) {
 	}
 	got, err := s.Calendar(ctx, day(1999, 1, 1), day(2008, 12, 31), 100)
 	want := []core.CalendarEntry{
-		{MediaID: film.ID, MediaTitle: "The Matrix", MediaKind: core.MediaKindMovie, UnitID: film.Units[0].ID, UnitKind: core.UnitKindMovie, Date: day(1999, 3, 31)},
+		{MediaID: film.ID, MediaTitle: "The Matrix", MediaKind: core.MediaKindMovie, TMDBID: film.TMDBID, UnitID: film.Units[0].ID, UnitKind: core.UnitKindMovie, Date: day(1999, 3, 31)},
 		{
-			MediaID: show.ID, MediaTitle: "Breaking Bad", MediaKind: core.MediaKindSeries, UnitID: pilot.ID, UnitKind: core.UnitKindEpisode,
+			MediaID: show.ID, MediaTitle: "Breaking Bad", MediaKind: core.MediaKindSeries, TMDBID: show.TMDBID, UnitID: pilot.ID, UnitKind: core.UnitKindEpisode,
 			SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", Date: day(2008, 1, 20), Monitored: true, Status: core.UnitStatusDownloaded,
 		},
 	}

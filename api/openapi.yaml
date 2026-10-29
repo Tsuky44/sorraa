@@ -22,6 +22,7 @@ tags:
   - name: auth
   - name: releases
   - name: requests
+  - name: availability
 paths:
   /health:
     get:
@@ -35,6 +36,115 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+  /system:
+    get:
+      operationId: getSystem
+      summary: Prove the connection and the key, and learn what this sorraa can do
+      description: |
+        The call a companion makes to test its settings. Unlike `/health` it
+        is not open: it is answered with 401 when a key is required and none
+        valid is presented, and also, whatever the access rule, when a key is
+        presented that sorraa does not know, so that a wrong key never passes
+        for a good one. `access` says how the call was let in. `capabilities`
+        names the features of this version, so that a client can use the ones
+        it finds and do without the others.
+      tags: [system]
+      responses:
+        "200":
+          description: The service, and how this call was recognised.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/System"
+              example:
+                version: 0.1.0
+                apiVersion: 1
+                capabilities: [requests, external-ids, availability, request-progress, webhook-request-changed]
+                access:
+                  required: true
+                  authenticated: true
+                  via: key
+                  keyName: MediaHub
+        "401":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /availability:
+    get:
+      operationId: getAvailability
+      summary: Where one title stands in the library, by one of its numbers
+      description: |
+        Whether the library has the title, and how far it is served. The
+        title is named by its kind and exactly one of `tmdbId`, `tvdbId`
+        (series) and `imdbId`. A title the library lacks is `absent`, which
+        is exact for `tmdbId`; the TVDB and IMDb numbers are those the library
+        learned when it read the title, so a title added a moment ago, before
+        its numbers are known, is found by `tmdbId` first.
+      tags: [availability]
+      parameters:
+        - name: kind
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/MediaKind"
+        - name: tmdbId
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: tvdbId
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: imdbId
+          in: query
+          schema:
+            type: string
+            pattern: "^tt[0-9]{7,10}$"
+      responses:
+        "200":
+          description: The title and where it stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Availability"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /availability-queries:
+    post:
+      operationId: queryAvailability
+      summary: Where several titles stand in the library, in one call
+      description: |
+        The batch form of `GET /availability`, for the results of a search or
+        the cards of a page: at most 100 titles, answered in the order asked.
+        It is a read, sent as a `POST` for the length of what it carries.
+      tags: [availability]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AvailabilityQuery"
+            example:
+              items:
+                - { kind: series, tvdbId: 81189 }
+                - { kind: movie, tmdbId: 603 }
+      responses:
+        "200":
+          description: One answer per title asked, in the same order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AvailabilityList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /media:
     get:
       operationId: listMedia
@@ -51,6 +161,26 @@ paths:
           description: Keep the media whose title or original title contains this text, whatever the case.
           schema:
             type: string
+        - name: tmdbId
+          in: query
+          description: Keep the media with this TMDb number (with `kind`, since films and series are numbered apart).
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: tvdbId
+          in: query
+          description: Keep the media with this TVDB number.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: imdbId
+          in: query
+          description: Keep the media with this IMDb number.
+          schema:
+            type: string
+            pattern: "^tt[0-9]{7,10}$"
         - name: limit
           in: query
           description: Maximum number of media in the page.
@@ -1904,6 +2034,12 @@ paths:
         title, best first. The list is bounded: one page of the source.
         Add a result to the library by posting its `kind` and `tmdbId` to
         `/media`.
+
+        Give either `query`, to search by name, or exactly one of `tmdbId`,
+        `tvdbId` (series) and `imdbId`, to look up the title that number
+        names: the list then holds that title alone, with its TVDB and IMDb
+        numbers when the source has them, and is empty when it has no such
+        title.
       tags: [titles]
       parameters:
         - name: kind
@@ -1913,12 +2049,28 @@ paths:
             $ref: "#/components/schemas/MediaKind"
         - name: query
           in: query
-          required: true
           description: The title, or part of it.
           schema:
             type: string
             minLength: 1
             maxLength: 200
+        - name: tmdbId
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: tvdbId
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: imdbId
+          in: query
+          schema:
+            type: string
+            pattern: "^tt[0-9]{7,10}$"
       responses:
         "200":
           description: The matching titles.
@@ -2566,7 +2718,10 @@ components:
           type: boolean
     AddMediaRequest:
       type: object
-      required: [kind, tmdbId]
+      required: [kind]
+      description: |
+        The title to add, named by exactly one of `tmdbId`, `tvdbId` (series)
+        and `imdbId`.
       properties:
         kind:
           $ref: "#/components/schemas/MediaKind"
@@ -2577,6 +2732,22 @@ components:
           description: |
             The identifier of the title at TMDb. Films and series are numbered
             apart there: the same number names a film and an unrelated series.
+        tvdbId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The identifier of a series at TVDB.
+        imdbId:
+          type: string
+          pattern: "^tt[0-9]{7,10}$"
+          description: The identifier of the title at IMDb.
+        qualityProfileId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: |
+            The quality profile to give the title; the default of its kind
+            when absent.
         rootFolderId:
           type: integer
           format: int64
@@ -2606,6 +2777,13 @@ components:
         originalLanguage:
           type: string
           description: The ISO 639-1 code of the language the title was made in; absent when unknown.
+        tvdbId:
+          type: integer
+          format: int64
+          description: The number of a series at TVDB; only in the answer to a lookup by number, absent when unknown.
+        imdbId:
+          type: string
+          description: The number of the title at IMDb; only in the answer to a lookup by number, absent when unknown.
         year:
           type: integer
           description: The release year; absent when unknown.
@@ -2655,6 +2833,13 @@ components:
         tmdbId:
           type: integer
           format: int64
+        tvdbId:
+          type: integer
+          format: int64
+          description: The number of the series at TVDB; absent while unknown.
+        imdbId:
+          type: string
+          description: The number of the title at IMDb; absent while unknown.
         monitored:
           type: boolean
         addedAt:
@@ -3385,6 +3570,16 @@ components:
           type: string
         mediaKind:
           $ref: "#/components/schemas/MediaKind"
+        tmdbId:
+          type: integer
+          format: int64
+        tvdbId:
+          type: integer
+          format: int64
+          description: Absent while unknown.
+        imdbId:
+          type: string
+          description: Absent while unknown.
         unitId:
           type: integer
           format: int64
@@ -3649,7 +3844,10 @@ components:
             by the name when it is absent.
     RequestDraft:
       type: object
-      required: [kind, tmdbId, requester]
+      required: [kind, requester]
+      description: |
+        What is asked for: the title, named by exactly one of `tmdbId`,
+        `tvdbId` (series) and `imdbId`, and who asks.
       properties:
         kind:
           $ref: "#/components/schemas/MediaKind"
@@ -3657,6 +3855,30 @@ components:
           type: integer
           format: int64
           minimum: 1
+        tvdbId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The number of a series at TVDB.
+        imdbId:
+          type: string
+          pattern: "^tt[0-9]{7,10}$"
+        rootFolderId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: |
+            Where to keep the title when this request adds it to the library;
+            the default folder of its kind when absent. A title the library
+            holds already stays where it is.
+        qualityProfileId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: |
+            The quality profile to give the title when this request adds it;
+            the default of its kind when absent. A title the library holds
+            already keeps its own.
         seasons:
           type: array
           maxItems: 200
@@ -3670,13 +3892,28 @@ components:
           $ref: "#/components/schemas/Requester"
     RequestSeason:
       type: object
-      required: [number, state]
+      required: [number, state, episodesHeld, episodesReleased, episodesTotal]
       properties:
         number:
           type: integer
           minimum: 0
         state:
           $ref: "#/components/schemas/RequestState"
+        episodesHeld:
+          type: integer
+          minimum: 0
+          description: How many episodes a version holds a file of.
+        episodesReleased:
+          type: integer
+          minimum: 0
+          description: How many episodes are out, held or not.
+        episodesTotal:
+          type: integer
+          minimum: 0
+          description: How many episodes the season lists. A film is a season 0 of one episode.
+        monitored:
+          type: boolean
+          description: Whether the season is monitored. Present in an availability only.
     RequestWaiting:
       type: object
       description: |
@@ -3728,6 +3965,18 @@ components:
           description: The state of each season asked for; absent for a film.
           items:
             $ref: "#/components/schemas/RequestSeason"
+        progress:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          description: |
+            How much of what is being downloaded for the request is here,
+            summed over its downloads by size; a download waiting to be
+            imported counts as whole. Absent while nothing is downloading.
+        etaSeconds:
+          type: integer
+          description: The longest time the download clients think is left; absent when none can say.
         waiting:
           $ref: "#/components/schemas/RequestWaiting"
     RequestPage:
@@ -3745,10 +3994,23 @@ components:
     WebhookEventKind:
       type: string
       description: |
-        The kinds of event a webhook can be given. `health_degraded` and
-        `health_restored` are about no media: a problem appeared (`message`
-        names the problems), and the installation is healthy again.
-      enum: [searched, grabbed, imported, upgraded, download_failed, import_failed, health_degraded, health_restored]
+        The kinds of event a webhook can be given. `request_changed` tells that
+        a request is served further or less than it was when last told, with
+        no grab or import to say so (a file removed, a rescan, a season that
+        came out): `requestId` names it, `requests` says how it stands.
+        `health_degraded` and `health_restored` are about no media: a problem
+        appeared (`message` names the problems), and the installation is
+        healthy again.
+      enum:
+        - searched
+        - grabbed
+        - imported
+        - upgraded
+        - download_failed
+        - import_failed
+        - request_changed
+        - health_degraded
+        - health_restored
     Webhook:
       type: object
       required: [id, name, url, hasSecret, events, enabled]
@@ -3764,7 +4026,7 @@ components:
           type: boolean
         events:
           type: array
-          maxItems: 6
+          maxItems: 10
           description: The events delivered; empty means all of them.
           items:
             $ref: "#/components/schemas/WebhookEventKind"
@@ -3793,7 +4055,7 @@ components:
           description: Signs the deliveries. Stored encrypted. Required to declare a webhook; absent keeps the one there is.
         events:
           type: array
-          maxItems: 6
+          maxItems: 10
           description: The events to deliver. All of them when absent or empty.
           items:
             $ref: "#/components/schemas/WebhookEventKind"
@@ -3897,6 +4159,143 @@ components:
         required:
           type: boolean
           description: Whether a call from beyond the local machine needs an API key.
+    System:
+      type: object
+      required: [version, apiVersion, capabilities, access]
+      properties:
+        version:
+          type: string
+          description: The version of sorraa.
+        apiVersion:
+          type: integer
+          description: Raised only when the API breaks, which it does not under `/api/v1`.
+        capabilities:
+          type: array
+          maxItems: 100
+          description: |
+            What this version offers, by name. `requests`: the requests API.
+            `external-ids`: titles are named and found by TMDb, TVDB and IMDb
+            numbers. `availability`: `/availability` and
+            `/availability-queries`. `request-progress`: `progress`,
+            `etaSeconds` and episode counts on requests.
+            `webhook-request-changed`: the `request_changed` event.
+            `webhook-paths`: `path` and external numbers in the deliveries.
+          items:
+            type: string
+        access:
+          type: object
+          required: [required, authenticated, via]
+          properties:
+            required:
+              type: boolean
+              description: Whether a call from beyond the local machine needs a key.
+            authenticated:
+              type: boolean
+              description: Whether this call carries a valid key or a live session.
+            via:
+              type: string
+              description: |
+                How the call was recognised: `key`, `session`, `local` (from
+                the machine itself, which needs none) or `none` (no key
+                is required and none was presented).
+              enum: [key, session, local, none]
+            keyName:
+              type: string
+              description: The name of the key, when `via` is `key`.
+    TitleRef:
+      type: object
+      required: [kind]
+      description: A title named by its kind and exactly one of its numbers.
+      properties:
+        kind:
+          $ref: "#/components/schemas/MediaKind"
+        tmdbId:
+          type: integer
+          format: int64
+          minimum: 1
+        tvdbId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: A series only.
+        imdbId:
+          type: string
+          pattern: "^tt[0-9]{7,10}$"
+    AvailabilityQuery:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/TitleRef"
+    AvailabilityState:
+      type: string
+      description: |
+        `absent`: the library does not have the title. Otherwise how far it
+        is served, as for a request (`RequestState`), read for a series from
+        the seasons that are monitored or hold something, specials left out.
+      enum: [absent, pending, processing, partial, available]
+    Availability:
+      type: object
+      required: [ref, inLibrary, state]
+      properties:
+        ref:
+          allOf:
+            - $ref: "#/components/schemas/TitleRef"
+          description: The title as it was asked about.
+        inLibrary:
+          type: boolean
+        state:
+          $ref: "#/components/schemas/AvailabilityState"
+        mediaId:
+          type: integer
+          format: int64
+          description: The media of the library; absent when the title is absent.
+        title:
+          type: string
+          description: The title in the library; absent when the title is absent.
+        tmdbId:
+          type: integer
+          format: int64
+          description: The numbers the library has for the title, when it has it.
+        tvdbId:
+          type: integer
+          format: int64
+        imdbId:
+          type: string
+        monitored:
+          type: boolean
+          description: Whether the media is monitored; absent when the title is absent.
+        seasons:
+          type: array
+          maxItems: 200
+          description: |
+            The seasons of a series, specials included, or the film as a
+            season 0; absent when the title is absent.
+          items:
+            $ref: "#/components/schemas/RequestSeason"
+        progress:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          description: As in a `Request`; absent while nothing is downloading.
+        etaSeconds:
+          type: integer
+        waiting:
+          $ref: "#/components/schemas/RequestWaiting"
+    AvailabilityList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Availability"
     WebhookPayload:
       type: object
       description: |
@@ -3912,7 +4311,7 @@ components:
           description: The event in the history; 0 for a test.
         event:
           type: string
-          enum: [test, searched, grabbed, imported, upgraded, download_failed, import_failed, health_degraded, health_restored]
+          enum: [test, searched, grabbed, imported, upgraded, download_failed, import_failed, request_changed, health_degraded, health_restored]
         at:
           type: string
           format: date-time
@@ -3928,6 +4327,13 @@ components:
             tmdbId:
               type: integer
               format: int64
+            tvdbId:
+              type: integer
+              format: int64
+              description: Absent while unknown.
+            imdbId:
+              type: string
+              description: Absent while unknown.
             title:
               type: string
         unit:
@@ -3944,12 +4350,25 @@ components:
               type: integer
             episode:
               type: integer
+            title:
+              type: string
+              description: The title of the film, season or episode; absent when it has none.
         quality:
           type: string
         release:
           type: string
         message:
           type: string
+        path:
+          type: string
+          description: |
+            For `imported` and `upgraded`: where the file was put, relative to
+            the root folder of the version, with slashes. The same as
+            `message`.
+        requestId:
+          type: integer
+          format: int64
+          description: For `request_changed`, the request whose state changed.
         requests:
           type: array
           items:
@@ -3961,12 +4380,25 @@ components:
                 format: int64
               requester:
                 type: string
+                description: How the requester is shown.
+              requesterRef:
+                type: string
+                description: What the application that made the request knows the requester by, as it gave it; absent when it gave none.
               state:
                 $ref: "#/components/schemas/RequestState"
               seasons:
                 type: array
                 items:
                   $ref: "#/components/schemas/RequestSeason"
+              progress:
+                type: number
+                format: double
+                minimum: 0
+                maximum: 1
+                description: As in a `Request`; absent while nothing is downloading.
+              etaSeconds:
+                type: integer
+                description: As in a `Request`; absent when no client can say.
     IndexerProtocol:
       type: string
       enum: [newznab, torznab]

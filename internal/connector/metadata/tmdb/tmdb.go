@@ -149,6 +149,49 @@ func (c *Client) Search(ctx context.Context, kind core.MediaKind, query string) 
 	return titles, nil
 }
 
+// Resolve returns the TMDb number of the title a TVDB or an IMDb number names,
+// or the number itself for a reference by TMDb number.
+//
+// It returns core.ErrTitleNotFound when TMDb knows no title of the kind by
+// that number, and an error wrapping core.ErrMetadataUnavailable when TMDb
+// cannot answer.
+func (c *Client) Resolve(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error) {
+	ref, err := ref.Normalize(kind)
+	if err != nil {
+		return 0, fmt.Errorf("tmdb resolve: %w", err)
+	}
+	if ref.TMDBID != 0 {
+		return ref.TMDBID, nil
+	}
+
+	source, external := "imdb_id", ref.IMDBID
+	if ref.TVDBID != 0 {
+		source, external = "tvdb_id", strconv.FormatInt(ref.TVDBID, 10)
+	}
+	var body findResponse
+	if err := c.get(ctx, &body, url.Values{"external_source": {source}}, "find", external); err != nil {
+		return 0, fmt.Errorf("tmdb find %s %s: %w", kind, external, err)
+	}
+	results := body.TVResults
+	if kind == core.MediaKindMovie {
+		results = body.MovieResults
+	}
+	if len(results) == 0 {
+		return 0, fmt.Errorf("tmdb find %s %s: %w", kind, external, core.ErrTitleNotFound)
+	}
+
+	return results[0].ID, nil
+}
+
+type findResponse struct {
+	MovieResults []struct {
+		ID int64 `json:"id"`
+	} `json:"movie_results"`
+	TVResults []struct {
+		ID int64 `json:"id"`
+	} `json:"tv_results"`
+}
+
 type searchResponse struct {
 	Results []struct {
 		ID            int64  `json:"id"`
@@ -180,6 +223,9 @@ type movieResponse struct {
 		} `json:"titles"`
 	} `json:"alternative_titles"`
 	Translations translations `json:"translations"`
+	ExternalIDs  struct {
+		IMDBID string `json:"imdb_id"`
+	} `json:"external_ids"`
 }
 
 // translations is how TMDb lists the names a title has in other languages;
@@ -206,7 +252,7 @@ func (t translations) names() []string {
 }
 
 // withOtherTitles asks TMDb for the other names of a title along with it.
-var withOtherTitles = url.Values{"append_to_response": {"alternative_titles,translations"}}
+var withOtherTitles = url.Values{"append_to_response": {"alternative_titles,translations,external_ids"}}
 
 func (body movieResponse) otherTitles() []string {
 	var names []string
@@ -234,6 +280,7 @@ func (c *Client) movie(ctx context.Context, tmdbID int64) (core.TitleMetadata, e
 		AlternativeTitles: body.otherTitles(),
 		Overview:          body.Overview,
 		PosterPath:        body.PosterPath,
+		IMDBID:            body.ExternalIDs.IMDBID,
 		ReleaseDate:       parseDate(body.ReleaseDate),
 	}, nil
 }
@@ -260,6 +307,10 @@ type seriesResponse struct {
 		} `json:"results"`
 	} `json:"alternative_titles"`
 	Translations translations `json:"translations"`
+	ExternalIDs  struct {
+		IMDBID string `json:"imdb_id"`
+		TVDBID int64  `json:"tvdb_id"`
+	} `json:"external_ids"`
 }
 
 func (body seriesResponse) otherTitles() []string {
@@ -284,12 +335,12 @@ type seasonResponse struct {
 
 // series reads a series, then each of its seasons: TMDb lists episodes per
 // season only.
-func (c *Client) series(ctx context.Context, tmdbID int64) (core.TitleMetadata, error) {
-	id := strconv.FormatInt(tmdbID, 10)
-
+// seriesDetails reads a series without its episodes, and lists the numbers
+// of the seasons it has.
+func (c *Client) seriesDetails(ctx context.Context, tmdbID int64) (core.TitleMetadata, []int, error) {
 	var body seriesResponse
-	if err := c.get(ctx, &body, withOtherTitles, "tv", id); err != nil {
-		return core.TitleMetadata{}, err
+	if err := c.get(ctx, &body, withOtherTitles, "tv", strconv.FormatInt(tmdbID, 10)); err != nil {
+		return core.TitleMetadata{}, nil, err
 	}
 	meta := core.TitleMetadata{
 		Kind:          core.MediaKindSeries,
@@ -302,20 +353,58 @@ func (c *Client) series(ctx context.Context, tmdbID int64) (core.TitleMetadata, 
 		AlternativeTitles: body.otherTitles(),
 		Overview:          body.Overview,
 		PosterPath:        body.PosterPath,
+		TVDBID:            body.ExternalIDs.TVDBID,
+		IMDBID:            body.ExternalIDs.IMDBID,
 		ReleaseDate:       parseDate(body.FirstAirDate),
-		Seasons:           make([]core.SeasonMetadata, 0, len(body.Seasons)),
+	}
+	numbers := make([]int, 0, len(body.Seasons))
+	for _, listed := range body.Seasons {
+		numbers = append(numbers, listed.SeasonNumber)
 	}
 
-	for _, listed := range body.Seasons {
+	return meta, numbers, nil
+}
+
+// Lookup returns the title a reference names, without the seasons of a
+// series: one call to the source for the title, and one to find it when the
+// reference is not a TMDb number.
+func (c *Client) Lookup(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (core.TitleMetadata, error) {
+	tmdbID, err := c.Resolve(ctx, kind, ref)
+	if err != nil {
+		return core.TitleMetadata{}, err
+	}
+	var meta core.TitleMetadata
+	if kind == core.MediaKindMovie {
+		meta, err = c.movie(ctx, tmdbID)
+	} else {
+		meta, _, err = c.seriesDetails(ctx, tmdbID)
+	}
+	if err != nil {
+		return core.TitleMetadata{}, fmt.Errorf("tmdb %s %d: %w", kind, tmdbID, err)
+	}
+
+	return meta, nil
+}
+
+func (c *Client) series(ctx context.Context, tmdbID int64) (core.TitleMetadata, error) {
+	id := strconv.FormatInt(tmdbID, 10)
+
+	meta, listedSeasons, err := c.seriesDetails(ctx, tmdbID)
+	if err != nil {
+		return core.TitleMetadata{}, err
+	}
+	meta.Seasons = make([]core.SeasonMetadata, 0, len(listedSeasons))
+
+	for _, number := range listedSeasons {
 		var season seasonResponse
-		err := c.get(ctx, &season, nil, "tv", id, "season", strconv.Itoa(listed.SeasonNumber))
+		err := c.get(ctx, &season, nil, "tv", id, "season", strconv.Itoa(number))
 		if errors.Is(err, core.ErrTitleNotFound) {
 			// The series exists: a season it lists and cannot show is a
 			// failure of the source, not an unknown title.
 			err = fmt.Errorf("%w: TMDb lists a season it does not have", core.ErrMetadataUnavailable)
 		}
 		if err != nil {
-			return core.TitleMetadata{}, fmt.Errorf("season %d: %w", listed.SeasonNumber, err)
+			return core.TitleMetadata{}, fmt.Errorf("season %d: %w", number, err)
 		}
 
 		episodes := make([]core.EpisodeMetadata, 0, len(season.Episodes))
@@ -327,7 +416,7 @@ func (c *Client) series(ctx context.Context, tmdbID int64) (core.TitleMetadata, 
 			})
 		}
 		meta.Seasons = append(meta.Seasons, core.SeasonMetadata{
-			Number:      listed.SeasonNumber,
+			Number:      number,
 			Title:       season.Name,
 			ReleaseDate: parseDate(season.AirDate),
 			Episodes:    episodes,

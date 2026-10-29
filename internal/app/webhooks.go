@@ -49,9 +49,12 @@ type WebhookSender interface {
 	Send(ctx context.Context, address string, headers map[string]string, body []byte) error
 }
 
-// RequestLister is the port to the requests an event is about.
+// RequestLister is the port to the requests an event is about, and to the
+// watch that turns a request served further or less into an event.
 type RequestLister interface {
 	List(ctx context.Context, filter core.RequestFilter, afterID int64, limit int) (RequestPage, error)
+	// RecordChanges writes down the requests whose state changed.
+	RecordChanges(ctx context.Context) error
 }
 
 // WebhookSettings is what an administrator states of a webhook.
@@ -84,6 +87,11 @@ type WebhookPayload struct {
 	Quality string         `json:"quality,omitempty"`
 	Release string         `json:"release,omitempty"`
 	Message string         `json:"message,omitempty"`
+	// Path is where a file was put, for an import or an upgrade: relative
+	// to the root folder of the version, with slashes.
+	Path string `json:"path,omitempty"`
+	// RequestID is the request an event is about, for request_changed.
+	RequestID int64 `json:"requestId,omitempty"`
 	// Requests are the requests for the media, as they stand after the
 	// event: a receiver need not ask for them.
 	Requests []PayloadRequest `json:"requests,omitempty"`
@@ -94,6 +102,8 @@ type PayloadMedia struct {
 	ID     int64          `json:"id"`
 	Kind   core.MediaKind `json:"kind"`
 	TMDBID int64          `json:"tmdbId"`
+	TVDBID int64          `json:"tvdbId,omitempty"`
+	IMDBID string         `json:"imdbId,omitempty"`
 	Title  string         `json:"title"`
 }
 
@@ -104,20 +114,31 @@ type PayloadUnit struct {
 	Kind    core.UnitKind `json:"kind"`
 	Season  int           `json:"season,omitempty"`
 	Episode int           `json:"episode,omitempty"`
+	Title   string        `json:"title,omitempty"`
 }
 
 // PayloadRequest is how far a request is served.
 type PayloadRequest struct {
-	ID        int64                `json:"id"`
-	Requester string               `json:"requester,omitempty"`
-	State     core.RequestState    `json:"state"`
-	Seasons   []PayloadSeasonState `json:"seasons,omitempty"`
+	ID int64 `json:"id"`
+	// Requester is how the requester is shown, RequesterRef what the
+	// application that made the request knows them by, as it gave it.
+	Requester    string               `json:"requester,omitempty"`
+	RequesterRef string               `json:"requesterRef,omitempty"`
+	State        core.RequestState    `json:"state"`
+	Seasons      []PayloadSeasonState `json:"seasons,omitempty"`
+	// Progress and ETASeconds sum up the downloads under way for the
+	// request; absent while none is.
+	Progress   *float64 `json:"progress,omitempty"`
+	ETASeconds int      `json:"etaSeconds,omitempty"`
 }
 
 // PayloadSeasonState is the state of one season of a request.
 type PayloadSeasonState struct {
-	Number int               `json:"number"`
-	State  core.RequestState `json:"state"`
+	Number           int               `json:"number"`
+	State            core.RequestState `json:"state"`
+	EpisodesHeld     int               `json:"episodesHeld"`
+	EpisodesReleased int               `json:"episodesReleased"`
+	EpisodesTotal    int               `json:"episodesTotal"`
 }
 
 // Webhooks is the use cases around webhooks (API-03).
@@ -217,6 +238,12 @@ func (w *Webhooks) Test(ctx context.Context, id int64) (WebhookTest, error) {
 // tried again from the same event at the next pass; it does not fail the
 // job, which has other webhooks to serve.
 func (w *Webhooks) DeliverJob(ctx context.Context, _ string) error {
+	// What changed since the last pass is written to the history first, so
+	// that this pass tells it. A failure to look must not stop the others
+	// from being told.
+	if err := w.requests.RecordChanges(ctx); err != nil && ctx.Err() == nil {
+		w.logger.WarnContext(ctx, "request changes not recorded", "error", err)
+	}
 	hooks, err := w.store.Webhooks(ctx)
 	if err != nil {
 		return fmt.Errorf("deliver webhooks: %w", err)
@@ -301,14 +328,24 @@ func (w *Webhooks) Payload(ctx context.Context, event core.DeliveredEvent) Webho
 		Release: event.ReleaseName,
 		Message: event.Message,
 	}
+	if event.Kind == core.EventImported || event.Kind == core.EventUpgraded {
+		payload.Path = event.Message
+	}
+	if event.Kind == core.EventRequestChanged {
+		payload.RequestID = event.RequestID
+	}
 	if event.MediaID == 0 {
 		// An event about no media, such as a change of health, has nothing
 		// to say of media or requests.
 		return payload
 	}
-	payload.Media = &PayloadMedia{ID: event.MediaID, Kind: event.MediaKind, TMDBID: event.TMDBID, Title: event.MediaTitle}
+	payload.Media = &PayloadMedia{
+		ID: event.MediaID, Kind: event.MediaKind, TMDBID: event.TMDBID, TVDBID: event.TVDBID, IMDBID: event.IMDBID, Title: event.MediaTitle,
+	}
 	if event.UnitKind != "" {
-		payload.Unit = &PayloadUnit{ID: event.UnitID, Kind: event.UnitKind, Season: event.Season, Episode: event.Episode}
+		payload.Unit = &PayloadUnit{
+			ID: event.UnitID, Kind: event.UnitKind, Season: event.Season, Episode: event.Episode, Title: event.UnitTitle,
+		}
 	}
 
 	page, err := w.requests.List(ctx, core.RequestFilter{Kind: event.MediaKind, TMDBID: event.TMDBID}, 0, requestsPerEvent)
@@ -318,11 +355,20 @@ func (w *Webhooks) Payload(ctx context.Context, event core.DeliveredEvent) Webho
 		return payload
 	}
 	for _, view := range page.Items {
-		request := PayloadRequest{ID: view.ID, Requester: view.RequesterName, State: view.Progress.State}
+		request := PayloadRequest{
+			ID: view.ID, Requester: view.RequesterName, RequesterRef: view.RequesterRef, State: view.Progress.State,
+		}
 		if view.Kind == core.MediaKindSeries {
 			for _, season := range view.Progress.Seasons {
-				request.Seasons = append(request.Seasons, PayloadSeasonState{Number: season.Season, State: season.State})
+				request.Seasons = append(request.Seasons, PayloadSeasonState{
+					Number: season.Season, State: season.State,
+					EpisodesHeld: season.Held, EpisodesReleased: season.Released, EpisodesTotal: season.Total,
+				})
 			}
+		}
+		if view.Download != nil {
+			fraction := view.Download.Fraction
+			request.Progress, request.ETASeconds = &fraction, int(view.Download.ETA.Seconds())
 		}
 		payload.Requests = append(payload.Requests, request)
 	}

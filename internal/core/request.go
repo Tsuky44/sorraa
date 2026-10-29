@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -37,6 +38,9 @@ type Request struct {
 	RequesterName string
 	RequesterRef  string
 	CreatedAt     time.Time
+	// StateDigest is the Progress.Digest the request was last told in; empty
+	// until it has been.
+	StateDigest string
 }
 
 // RequestFilter narrows a listing of requests; a zero field keeps all.
@@ -51,12 +55,61 @@ type RequestFilter struct {
 type SeasonProgress struct {
 	Season int
 	State  RequestState
+	// Held counts the episodes (or the film) a version holds a file of,
+	// Released those that are out, Total all the episodes the season lists.
+	Held, Released, Total int
+	// Monitored is whether the season (or the film) is monitored.
+	Monitored bool
 }
 
 // Progress is how far a request is served, per season and overall.
 type Progress struct {
 	State   RequestState
 	Seasons []SeasonProgress
+}
+
+// DownloadSummary is how far the downloads under way for a request or a media have
+// come.
+type DownloadSummary struct {
+	// Fraction is how much of the bytes of the releases under way is here,
+	// between 0 and 1. A release waiting to be imported counts as whole.
+	Fraction float64
+	// ETA is the longest time the clients think is left; 0 when none can
+	// say.
+	ETA time.Duration
+}
+
+// SummariseDownloads sums up the grabs under way (downloading or waiting to be
+// imported) that serve the given seasons of the media. A grab of the whole
+// media, or of a unit that is no season of the media, counts for any. It
+// returns false when no grab is under way.
+func SummariseDownloads(media Media, seasons []int, grabs []Grab) (DownloadSummary, bool) {
+	season := make(map[int64]int, len(media.Units))
+	for _, unit := range media.Units {
+		season[unit.ID] = unit.SeasonNumber
+	}
+
+	var total, left float64
+	var eta time.Duration
+	for _, grab := range grabs {
+		if !grab.Status.Active() && !grab.Status.Importable() {
+			continue
+		}
+		if number, ok := season[grab.UnitID]; ok && seasons != nil && !slices.Contains(seasons, number) {
+			continue
+		}
+		size := float64(max(grab.Size, 1))
+		total += size
+		if grab.Status.Active() {
+			left += size * (1 - min(max(grab.Progress, 0), 1))
+			eta = max(eta, grab.ETA)
+		}
+	}
+	if total <= 0 {
+		return DownloadSummary{}, false
+	}
+
+	return DownloadSummary{Fraction: 1 - left/total, ETA: eta}, true
 }
 
 // RequestProgress returns how far the media serves what the request asked
@@ -70,20 +123,20 @@ func RequestProgress(request Request, media Media, busy []int64) (Progress, erro
 			return Progress{}, err
 		}
 
-		return Progress{State: state, Seasons: []SeasonProgress{{Season: 0, State: state}}}, nil
+		return Progress{State: state, Seasons: []SeasonProgress{movieProgress(media, state)}}, nil
 	}
 
 	progress := Progress{Seasons: make([]SeasonProgress, 0, len(request.Seasons))}
 	states := make([]RequestState, 0, len(request.Seasons))
 	for _, number := range request.Seasons {
-		state, err := seasonState(media, number, busy)
+		season, err := SeasonStatus(media, number, busy)
 		if err != nil {
 			return Progress{}, err
 		}
-		progress.Seasons = append(progress.Seasons, SeasonProgress{Season: number, State: state})
-		states = append(states, state)
+		progress.Seasons = append(progress.Seasons, season)
+		states = append(states, season.State)
 	}
-	progress.State = overallState(states)
+	progress.State = OverallState(states)
 
 	return progress, nil
 }
@@ -106,9 +159,35 @@ func movieState(media Media, busy []int64) (RequestState, error) {
 	return "", fmt.Errorf("%w: media %d has no film unit", ErrInvalid, media.ID)
 }
 
-func seasonState(media Media, number int, busy []int64) (RequestState, error) {
+// movieProgress is the film as a season 0 of one episode.
+func movieProgress(media Media, state RequestState) SeasonProgress {
+	progress := SeasonProgress{Season: 0, State: state, Total: 1}
+	for _, unit := range media.Units {
+		if unit.Kind != UnitKindMovie {
+			continue
+		}
+		progress.Monitored = unit.Monitored
+		progress.Held = boolToCount(unit.Status == UnitStatusDownloaded)
+		progress.Released = boolToCount(unit.Status == UnitStatusDownloaded || unit.Status == UnitStatusMissing)
+	}
+
+	return progress
+}
+
+func boolToCount(b bool) int {
+	if b {
+		return 1
+	}
+
+	return 0
+}
+
+// SeasonStatus returns how far a season of a series is served and how many
+// of its episodes are held. media must be evaluated at the time of the call
+// and busy lists the units a download is under way for.
+func SeasonStatus(media Media, number int, busy []int64) (SeasonProgress, error) {
 	known := false
-	var released, held int
+	progress := SeasonProgress{Season: number}
 	working := false
 	for _, unit := range media.Units {
 		if unit.SeasonNumber != number {
@@ -117,38 +196,42 @@ func seasonState(media Media, number int, busy []int64) (RequestState, error) {
 		switch unit.Kind {
 		case UnitKindSeason:
 			known = true
+			progress.Monitored = unit.Monitored
 			working = working || slices.Contains(busy, unit.ID)
 		case UnitKindEpisode:
 			working = working || slices.Contains(busy, unit.ID)
+			progress.Total++
 			switch unit.Status {
 			case UnitStatusDownloaded:
-				released++
-				held++
+				progress.Released++
+				progress.Held++
 			case UnitStatusMissing:
-				released++
+				progress.Released++
 			}
 		}
 	}
 	if !known {
-		return "", fmt.Errorf("%w: media %d has no season %d", ErrInvalid, media.ID, number)
+		return SeasonProgress{}, fmt.Errorf("%w: media %d has no season %d", ErrInvalid, media.ID, number)
 	}
 
 	switch {
-	case released > 0 && held == released:
-		return RequestAvailable, nil
+	case progress.Released > 0 && progress.Held == progress.Released:
+		progress.State = RequestAvailable
 	case working:
-		return RequestProcessing, nil
-	case held > 0:
-		return RequestPartial, nil
+		progress.State = RequestProcessing
+	case progress.Held > 0:
+		progress.State = RequestPartial
 	default:
-		return RequestPending, nil
+		progress.State = RequestPending
 	}
+
+	return progress, nil
 }
 
-// overallState is the state of a request made of several seasons: served
+// OverallState is the state of a request made of several seasons: served
 // when all are, pending when none has moved, being worked on as soon as one
 // is, partial otherwise.
-func overallState(states []RequestState) RequestState {
+func OverallState(states []RequestState) RequestState {
 	count := func(wanted RequestState) int {
 		return len(slices.DeleteFunc(slices.Clone(states), func(s RequestState) bool { return s != wanted }))
 	}
@@ -162,4 +245,18 @@ func overallState(states []RequestState) RequestState {
 	default:
 		return RequestPending
 	}
+}
+
+// Digest stands for the states of a request: the overall one and that of
+// each season, nothing else. Two progress values with the same digest tell a
+// companion the same thing, so a change of digest is worth reporting and a
+// download that merely advanced is not.
+func (p Progress) Digest() string {
+	var digest strings.Builder
+	digest.WriteString(string(p.State))
+	for _, season := range p.Seasons {
+		fmt.Fprintf(&digest, ";%d=%s", season.Season, season.State)
+	}
+
+	return digest.String()
 }

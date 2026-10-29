@@ -17,7 +17,7 @@ type KeyRing interface {
 	Create(ctx context.Context, name string) (core.APIKey, string, error)
 	List(ctx context.Context) ([]core.APIKey, error)
 	Revoke(ctx context.Context, id int64) error
-	Authenticate(ctx context.Context, token string) (bool, error)
+	Identify(ctx context.Context, token string) (core.APIKey, bool, error)
 	Enforced(ctx context.Context) (bool, error)
 	SetEnforced(ctx context.Context, enforced bool) error
 }
@@ -98,6 +98,17 @@ func guard(keys KeyRing, accounts SignIn, logger *slog.Logger, next http.Handler
 		if cookie, err := r.Cookie(sessionCookie); err == nil {
 			who.session = cookie.Value
 		}
+		// A key that is presented is looked at whatever the access rule, so
+		// that the system call can tell a wrong key from a good one.
+		if token := presentedKey(r); token != "" {
+			key, valid, err := keys.Identify(r.Context(), token)
+			if err != nil {
+				writeProblem(logger, w, r, err)
+
+				return
+			}
+			who.keyPresented, who.keyValid, who.keyName = true, valid, key.Name
+		}
 		ctx := context.WithValue(r.Context(), callerKey{}, who)
 		r = r.WithContext(ctx)
 
@@ -124,15 +135,7 @@ func guard(keys KeyRing, accounts SignIn, logger *slog.Logger, next http.Handler
 
 			return
 		}
-		valid := signedIn
-		if !valid {
-			if valid, err = keys.Authenticate(ctx, presentedKey(r)); err != nil {
-				writeProblem(logger, w, r, err)
-
-				return
-			}
-		}
-		if !valid {
+		if !signedIn && !who.keyValid {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="sorraa"`)
 			writeProblem(logger, w, r, core.ErrUnauthorized)
 

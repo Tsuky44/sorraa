@@ -9,7 +9,7 @@ VALUES (?, ?);
 
 -- name: GetRequest :one
 SELECT requests.id, requests.media_id, media.kind, media.tmdb_id, requests.requester_name, requests.requester_ref,
-       requests.created_at
+       requests.created_at, requests.state_digest
 FROM requests
 JOIN media ON media.id = requests.media_id
 WHERE requests.id = ?;
@@ -17,7 +17,7 @@ WHERE requests.id = ?;
 -- name: ListRequests :many
 -- An empty kind, a tmdb_id of 0 or an empty requester_ref keeps every request.
 SELECT requests.id, requests.media_id, media.kind, media.tmdb_id, requests.requester_name, requests.requester_ref,
-       requests.created_at
+       requests.created_at, requests.state_digest
 FROM requests
 JOIN media ON media.id = requests.media_id
 WHERE requests.id > sqlc.arg(after_id)
@@ -35,4 +35,9 @@ ORDER BY season_number;
 
 -- name: DeleteRequest :execrows
 DELETE FROM requests
+WHERE id = ?;
+
+-- name: SetRequestDigest :exec
+UPDATE requests
+SET state_digest = ?
 WHERE id = ?;

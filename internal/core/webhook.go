@@ -24,7 +24,7 @@ const (
 // EventKinds lists the kinds of event of the history, which are the events
 // a webhook can be given.
 func EventKinds() []EventKind {
-	return []EventKind{EventSearched, EventGrabbed, EventImported, EventUpgraded, EventDownloadFailed, EventImportFailed, EventHealthDegraded, EventHealthRestored}
+	return []EventKind{EventSearched, EventGrabbed, EventImported, EventUpgraded, EventDownloadFailed, EventImportFailed, EventRequestChanged, EventHealthDegraded, EventHealthRestored}
 }
 
 // Valid reports whether k is a kind of event of the history.
@@ -122,6 +122,12 @@ type DeliveredEvent struct {
 	Event
 	MediaKind MediaKind
 	TMDBID    int64
+	// TVDBID and IMDBID are the other numbers of the media, 0 and empty
+	// when unknown.
+	TVDBID int64
+	IMDBID string
+	// UnitTitle is the title of the unit the event is about.
+	UnitTitle string
 	// UnitKind is empty for an event about the whole media; Season and
 	// Episode are meaningful for seasons and episodes only.
 	UnitKind UnitKind

@@ -35,6 +35,14 @@ type RequestStore interface {
 	RemoveRequestSeasons(ctx context.Context, id int64, seasons []int) error
 	// MediaIDByTMDB returns 0 for a title the library does not have.
 	MediaIDByTMDB(ctx context.Context, kind core.MediaKind, tmdbID int64) (int64, error)
+	// MediaIDByRef is MediaIDByTMDB for a title named by any of its numbers.
+	MediaIDByRef(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error)
+	// SetRequestDigest records the digest of the state a request is known
+	// in.
+	SetRequestDigest(ctx context.Context, id int64, digest string) error
+	// RecordRequestChange records a change of state in the history and the
+	// digest the request is now known by, together.
+	RecordRequestChange(ctx context.Context, id int64, digest string, event core.Event) error
 	// Grabs is the port of GrabStore that tells what is being downloaded.
 	Grabs(ctx context.Context, mediaID, beforeID int64, activeOnly bool, limit int) ([]core.Grab, error)
 	// UnitSearches returns what the active search remembers of the units of
@@ -44,8 +52,12 @@ type RequestStore interface {
 
 // RequestLibrary is the port to the library a request is served from.
 type RequestLibrary interface {
-	AddMedia(ctx context.Context, kind core.MediaKind, tmdbID, rootFolderID int64) (core.Media, error)
+	// AddMediaWithProfile adds a title under a root folder and with a
+	// quality profile; 0 for the default of its kind.
+	AddMediaWithProfile(ctx context.Context, kind core.MediaKind, tmdbID, rootFolderID, qualityProfileID int64) (core.Media, error)
 	Media(ctx context.Context, id int64) (core.Media, error)
+	// ResolveTMDB returns the TMDb number of the title a reference names.
+	ResolveTMDB(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error)
 }
 
 // SearchQueue is the port to the automatic search of a media.
@@ -55,8 +67,16 @@ type SearchQueue interface {
 
 // NewRequest is what someone asks for.
 type NewRequest struct {
-	Kind   core.MediaKind
+	Kind core.MediaKind
+	// TMDBID, TVDBID and IMDBID name the title; exactly one is set.
 	TMDBID int64
+	TVDBID int64
+	IMDBID string
+	// RootFolderID and QualityProfileID say where and how a title the
+	// request adds is kept; 0 for the defaults of its kind. A title the
+	// library already holds keeps what it has.
+	RootFolderID     int64
+	QualityProfileID int64
 	// Seasons are the seasons of a series asked for; none means all of
 	// them, specials left out. A film takes none.
 	Seasons []int
@@ -71,6 +91,9 @@ type NewRequest struct {
 type RequestView struct {
 	core.Request
 	Progress core.Progress
+	// Download sums up the downloads under way for the request; nil when
+	// none is.
+	Download *core.DownloadSummary
 	// Waiting says why the request is not being downloaded, when searches
 	// found no release for it; nil otherwise.
 	Waiting *RequestWaiting
@@ -116,6 +139,9 @@ func (r *Requests) Create(ctx context.Context, in NewRequest) (RequestView, bool
 	if err != nil {
 		return RequestView{}, false, err
 	}
+	if in.TMDBID, err = r.library.ResolveTMDB(ctx, in.Kind, core.TitleRef{TMDBID: in.TMDBID, TVDBID: in.TVDBID, IMDBID: in.IMDBID}); err != nil {
+		return RequestView{}, false, fmt.Errorf("request %s: %w", in.Kind, err)
+	}
 
 	media, added, err := r.mediaFor(ctx, in)
 	if err != nil {
@@ -154,8 +180,15 @@ func (r *Requests) Create(ctx context.Context, in NewRequest) (RequestView, bool
 	}
 
 	view, err := r.view(ctx, request)
+	if err != nil {
+		return RequestView{}, true, err
+	}
+	// A companion that just asked knows how far the request is served.
+	if err := r.store.SetRequestDigest(ctx, request.ID, view.Progress.Digest()); err != nil {
+		r.logger.WarnContext(ctx, "request state not remembered", "request_id", request.ID, "error", err)
+	}
 
-	return view, true, err
+	return view, true, nil
 }
 
 // Request returns one request. It returns core.ErrRequestNotFound for an
@@ -316,7 +349,7 @@ func (r *Requests) mediaFor(ctx context.Context, in NewRequest) (core.Media, boo
 		return media, false, err
 	}
 
-	media, err := r.library.AddMedia(ctx, in.Kind, in.TMDBID, 0)
+	media, err := r.library.AddMediaWithProfile(ctx, in.Kind, in.TMDBID, in.RootFolderID, in.QualityProfileID)
 	if errors.Is(err, core.ErrMediaExists) {
 		// Added by someone else since the lookup.
 		if id, lookupErr := r.store.MediaIDByTMDB(ctx, in.Kind, in.TMDBID); lookupErr == nil && id != 0 {
@@ -392,6 +425,9 @@ func (r *Requests) view(ctx context.Context, request core.Request) (RequestView,
 	}
 
 	view := RequestView{Request: request, Progress: progress}
+	if download, ok := core.SummariseDownloads(media, requestSeasons(request), grabs); ok {
+		view.Download = &download
+	}
 	if progress.State == core.RequestPending || progress.State == core.RequestPartial {
 		view.Waiting, err = r.waiting(ctx, request, media)
 		if err != nil {
@@ -433,14 +469,27 @@ func (r *Requests) waiting(ctx context.Context, request core.Request, media core
 	return waiting, nil
 }
 
+// requestSeasons are the seasons whose downloads serve a request: those it
+// asked for, or none in particular for a film.
+func requestSeasons(request core.Request) []int {
+	if request.Kind == core.MediaKindMovie {
+		return nil
+	}
+
+	return request.Seasons
+}
+
 func cleanRequest(in NewRequest) (NewRequest, error) {
 	in.RequesterName = strings.TrimSpace(in.RequesterName)
 	in.RequesterRef = strings.TrimSpace(in.RequesterRef)
+	ref, err := core.TitleRef{TMDBID: in.TMDBID, TVDBID: in.TVDBID, IMDBID: in.IMDBID}.Normalize(in.Kind)
+	if err != nil {
+		return NewRequest{}, err
+	}
+	in.TMDBID, in.TVDBID, in.IMDBID = ref.TMDBID, ref.TVDBID, ref.IMDBID
 	switch {
-	case !in.Kind.Valid():
-		return NewRequest{}, fmt.Errorf("%w: unknown kind %q", core.ErrInvalid, in.Kind)
-	case in.TMDBID <= 0:
-		return NewRequest{}, fmt.Errorf("%w: TMDb id must be positive, got %d", core.ErrInvalid, in.TMDBID)
+	case in.RootFolderID < 0 || in.QualityProfileID < 0:
+		return NewRequest{}, fmt.Errorf("%w: root folder or quality profile", core.ErrInvalid)
 	case in.RequesterName == "" || utf8.RuneCountInString(in.RequesterName) > maxRequesterNameLength:
 		return NewRequest{}, fmt.Errorf("%w: the requester name must be 1 to %d characters long", core.ErrInvalid, maxRequesterNameLength)
 	case utf8.RuneCountInString(in.RequesterRef) > maxRequesterRefLength:

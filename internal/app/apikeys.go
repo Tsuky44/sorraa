@@ -88,20 +88,28 @@ func (a *APIKeys) Revoke(ctx context.Context, id int64) error {
 // Authenticate reports whether a token is the one of a key, and writes down
 // that the key was used.
 func (a *APIKeys) Authenticate(ctx context.Context, token string) (bool, error) {
+	_, found, err := a.Identify(ctx, token)
+
+	return found, err
+}
+
+// Identify is Authenticate that also returns the key the token is the one
+// of.
+func (a *APIKeys) Identify(ctx context.Context, token string) (core.APIKey, bool, error) {
 	if token == "" {
-		return false, nil
+		return core.APIKey{}, false, nil
 	}
 	key, found, err := a.store.APIKeyByHash(ctx, core.HashAPIKey(token))
 	if err != nil || !found {
-		return false, err
+		return core.APIKey{}, false, err
 	}
 	if now := a.now(); now.Sub(key.LastUsedAt) >= touchEvery {
 		if err := a.store.TouchAPIKey(ctx, key.ID, now); err != nil {
-			return false, err
+			return core.APIKey{}, false, err
 		}
 	}
 
-	return true, nil
+	return key, true, nil
 }
 
 // Enforced reports whether calls from beyond the local machine need a key.

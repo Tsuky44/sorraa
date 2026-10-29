@@ -1,6 +1,8 @@
 package core_test
 
 import (
+	"errors"
+	"math"
 	"testing"
 
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -153,5 +155,112 @@ func TestRequestProgressRefusesWhatTheMediaLacks(t *testing.T) {
 	_, err := core.RequestProgress(core.Request{Kind: core.MediaKindSeries, Seasons: []int{3}}, core.Media{ID: 7}, nil)
 	if err == nil {
 		t.Fatal("RequestProgress() of a season the media lacks = nil, want an error")
+	}
+}
+
+func TestSeasonStatusCountsTheEpisodes(t *testing.T) {
+	t.Parallel()
+
+	media := core.Media{ID: 1, Units: []core.Unit{
+		{ID: 100, Kind: core.UnitKindSeason, SeasonNumber: 1, Monitored: true},
+		{ID: 101, Kind: core.UnitKindEpisode, SeasonNumber: 1, EpisodeNumber: 1, Status: core.UnitStatusDownloaded},
+		{ID: 102, Kind: core.UnitKindEpisode, SeasonNumber: 1, EpisodeNumber: 2, Status: core.UnitStatusMissing},
+		{ID: 103, Kind: core.UnitKindEpisode, SeasonNumber: 1, EpisodeNumber: 3, Status: core.UnitStatusUpcoming},
+	}}
+
+	got, err := core.SeasonStatus(media, 1, nil)
+	want := core.SeasonProgress{Season: 1, State: core.RequestPartial, Held: 1, Released: 2, Total: 3, Monitored: true}
+	if err != nil || got != want {
+		t.Errorf("SeasonStatus() = %+v, %v; want %+v", got, err, want)
+	}
+	if _, err := core.SeasonStatus(media, 2, nil); err == nil {
+		t.Error("SeasonStatus(unknown season) error = nil, want one")
+	}
+}
+
+func TestDigestIgnoresWhatIsNotAState(t *testing.T) {
+	t.Parallel()
+
+	progress := core.Progress{State: core.RequestProcessing, Seasons: []core.SeasonProgress{
+		{Season: 1, State: core.RequestProcessing, Held: 1, Released: 3, Total: 3},
+		{Season: 2, State: core.RequestPending, Total: 5},
+	}}
+	more := progress
+	more.Seasons = []core.SeasonProgress{{Season: 1, State: core.RequestProcessing, Held: 2, Released: 3, Total: 3}, progress.Seasons[1]}
+
+	if progress.Digest() != more.Digest() {
+		t.Errorf("Digest() = %q then %q, want an episode more held to change nothing", progress.Digest(), more.Digest())
+	}
+	more.Seasons[1].State = core.RequestAvailable
+	if progress.Digest() == more.Digest() {
+		t.Errorf("Digest() = %q for two different states", progress.Digest())
+	}
+}
+
+func TestSummariseDownloads(t *testing.T) {
+	t.Parallel()
+
+	media := core.Media{Units: []core.Unit{
+		{ID: 100, Kind: core.UnitKindSeason, SeasonNumber: 1},
+		{ID: 101, Kind: core.UnitKindEpisode, SeasonNumber: 1, EpisodeNumber: 1},
+		{ID: 200, Kind: core.UnitKindSeason, SeasonNumber: 2},
+	}}
+	grabs := []core.Grab{
+		{UnitID: 101, Size: 1000, Progress: 0.5, ETA: 90e9, Status: core.GrabDownloading},
+		{UnitID: 200, Size: 1000, Progress: 0.1, ETA: 300e9, Status: core.GrabDownloading},
+		{UnitID: 100, Size: 2000, Progress: 1, Status: core.GrabCompleted},
+		{UnitID: 100, Size: 9000, Progress: 0.2, Status: core.GrabFailed},
+		{UnitID: 0, Size: 1000, Progress: 0, Status: core.GrabQueued},
+	}
+
+	tests := []struct {
+		name    string
+		seasons []int
+		want    core.DownloadSummary
+		found   bool
+	}{
+		{"season 1, with the grab of the whole media", []int{1}, core.DownloadSummary{Fraction: 0.625, ETA: 90e9}, true},
+		{"season 2, with the grab of the whole media", []int{2}, core.DownloadSummary{Fraction: 0.05, ETA: 300e9}, true},
+		{"a film asks for every grab", nil, core.DownloadSummary{Fraction: 0.52, ETA: 300e9}, true},
+	}
+	for _, tt := range tests {
+		got, found := core.SummariseDownloads(media, tt.seasons, grabs)
+		if math.Abs(got.Fraction-tt.want.Fraction) < 1e-9 {
+			got.Fraction = tt.want.Fraction
+		}
+		if found != tt.found || got != tt.want {
+			t.Errorf("%s: SummariseDownloads() = %+v, %v; want %+v, %v", tt.name, got, found, tt.want, tt.found)
+		}
+	}
+	if _, found := core.SummariseDownloads(media, nil, []core.Grab{{Size: 10, Status: core.GrabFailed}, {Size: 10, Status: core.GrabImported}}); found {
+		t.Error("SummariseDownloads(only ended grabs) found a download, want none")
+	}
+}
+
+func TestTitleRefNamesATitleByOneNumber(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		kind core.MediaKind
+		ref  core.TitleRef
+		want core.TitleRef
+		ok   bool
+	}{
+		{"a TMDb number", core.MediaKindMovie, core.TitleRef{TMDBID: 603}, core.TitleRef{TMDBID: 603}, true},
+		{"a TVDB number names a series", core.MediaKindSeries, core.TitleRef{TVDBID: 81189}, core.TitleRef{TVDBID: 81189}, true},
+		{"an IMDb number is lower-cased", core.MediaKindMovie, core.TitleRef{IMDBID: " TT0133093 "}, core.TitleRef{IMDBID: "tt0133093"}, true},
+		{"no number", core.MediaKindMovie, core.TitleRef{}, core.TitleRef{}, false},
+		{"two numbers", core.MediaKindSeries, core.TitleRef{TMDBID: 1, IMDBID: "tt0903747"}, core.TitleRef{}, false},
+		{"a TVDB number does not name a film", core.MediaKindMovie, core.TitleRef{TVDBID: 1}, core.TitleRef{}, false},
+		{"an IMDb number is tt and digits", core.MediaKindMovie, core.TitleRef{IMDBID: "0133093"}, core.TitleRef{}, false},
+		{"a negative number", core.MediaKindMovie, core.TitleRef{TMDBID: -3}, core.TitleRef{}, false},
+		{"an unknown kind", core.MediaKind("book"), core.TitleRef{TMDBID: 1}, core.TitleRef{}, false},
+	}
+	for _, tt := range tests {
+		got, err := tt.ref.Normalize(tt.kind)
+		if (err == nil) != tt.ok || got != tt.want || (err != nil && !errors.Is(err, core.ErrInvalid)) {
+			t.Errorf("%s: Normalize() = %+v, %v; want %+v, ok=%v", tt.name, got, err, tt.want, tt.ok)
+		}
 	}
 }

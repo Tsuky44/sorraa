@@ -1,6 +1,33 @@
 {
-  "alternative_titles": { "id": 1396, "results": [ { "iso_3166_1": "BR", "title": "Braking Good", "type": "" } ] },
-  "translations": { "id": 1396, "translations": [ { "iso_639_1": "fr", "data": { "name": "Breaking Bad : Le Chimiste", "overview": "" } }, { "iso_639_1": "en", "data": { "name": "", "overview": "" } } ] },
+  "alternative_titles": {
+    "id": 1396,
+    "results": [
+      {
+        "iso_3166_1": "BR",
+        "title": "Braking Good",
+        "type": ""
+      }
+    ]
+  },
+  "translations": {
+    "id": 1396,
+    "translations": [
+      {
+        "iso_639_1": "fr",
+        "data": {
+          "name": "Breaking Bad : Le Chimiste",
+          "overview": ""
+        }
+      },
+      {
+        "iso_639_1": "en",
+        "data": {
+          "name": "",
+          "overview": ""
+        }
+      }
+    ]
+  },
   "adult": false,
   "backdrop_path": "/backdrop1396.jpg",
   "episode_run_time": [],
@@ -17,12 +44,45 @@
   "popularity": 100.0,
   "poster_path": "/poster1396.jpg",
   "seasons": [
-    { "air_date": "2009-02-17", "episode_count": 1, "id": 3577, "name": "Specials", "overview": "", "poster_path": null, "season_number": 0, "vote_average": 0.0 },
-    { "air_date": "2008-01-20", "episode_count": 2, "id": 3572, "name": "Season 1", "overview": "", "poster_path": "/season1.jpg", "season_number": 1, "vote_average": 8.3 },
-    { "air_date": null, "episode_count": 1, "id": 3573, "name": "Season 2", "overview": "", "poster_path": "/season2.jpg", "season_number": 2, "vote_average": 8.4 }
+    {
+      "air_date": "2009-02-17",
+      "episode_count": 1,
+      "id": 3577,
+      "name": "Specials",
+      "overview": "",
+      "poster_path": null,
+      "season_number": 0,
+      "vote_average": 0.0
+    },
+    {
+      "air_date": "2008-01-20",
+      "episode_count": 2,
+      "id": 3572,
+      "name": "Season 1",
+      "overview": "",
+      "poster_path": "/season1.jpg",
+      "season_number": 1,
+      "vote_average": 8.3
+    },
+    {
+      "air_date": null,
+      "episode_count": 1,
+      "id": 3573,
+      "name": "Season 2",
+      "overview": "",
+      "poster_path": "/season2.jpg",
+      "season_number": 2,
+      "vote_average": 8.4
+    }
   ],
   "status": "Ended",
   "type": "Scripted",
   "vote_average": 8.9,
-  "vote_count": 15000
+  "vote_count": 15000,
+  "external_ids": {
+    "id": 1396,
+    "imdb_id": "tt0903747",
+    "tvdb_id": 81189,
+    "wikidata_id": "Q1079"
+  }
 }

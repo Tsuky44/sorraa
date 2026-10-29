@@ -208,6 +208,15 @@ func toDecision(decision core.Decision) apigen.Decision {
 }
 
 // optional returns nil for an empty text: the field is left out.
+// optionalID is an identifier that may be unknown, which is 0.
+func optionalID(id int64) *int64 {
+	if id == 0 {
+		return nil
+	}
+
+	return &id
+}
+
 func optional(text string) *string {
 	if text == "" {
 		return nil

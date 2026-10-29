@@ -36,6 +36,33 @@ func (f fakeMetadata) Title(_ context.Context, kind core.MediaKind, tmdbID int64
 	return meta, nil
 }
 
+func (f fakeMetadata) Resolve(_ context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error) {
+	if f.err != nil {
+		return 0, f.err
+	}
+	if ref.TMDBID != 0 {
+		return ref.TMDBID, nil
+	}
+	for key, meta := range f.titles {
+		if key.kind == kind && (ref.TVDBID != 0 && meta.TVDBID == ref.TVDBID || ref.IMDBID != "" && meta.IMDBID == ref.IMDBID) {
+			return key.id, nil
+		}
+	}
+
+	return 0, core.ErrTitleNotFound
+}
+
+func (f fakeMetadata) Lookup(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (core.TitleMetadata, error) {
+	id, err := f.Resolve(ctx, kind, ref)
+	if err != nil {
+		return core.TitleMetadata{}, err
+	}
+	meta, err := f.Title(ctx, kind, id)
+	meta.Seasons = nil
+
+	return meta, err
+}
+
 func (f fakeMetadata) Search(_ context.Context, kind core.MediaKind, query string) ([]core.TitleMetadata, error) {
 	if f.err != nil {
 		return nil, f.err
@@ -90,6 +117,34 @@ func (f *fakeStore) ListMedia(_ context.Context, kind core.MediaKind, _ string, 
 	}
 
 	return page, nil
+}
+
+func (f *fakeStore) ListMediaFiltered(ctx context.Context, filter core.MediaFilter, afterID int64, limit int) ([]core.Media, error) {
+	var page []core.Media
+	for _, media := range f.media {
+		switch {
+		case media.ID <= afterID || len(page) >= limit:
+		case filter.Kind != "" && media.Kind != filter.Kind:
+		case filter.TMDBID != 0 && media.TMDBID != filter.TMDBID:
+		case filter.TVDBID != 0 && media.TVDBID != filter.TVDBID:
+		case filter.IMDBID != "" && media.IMDBID != filter.IMDBID:
+		default:
+			page = append(page, media)
+		}
+	}
+
+	return page, nil
+}
+
+func (f *fakeStore) MediaIDByRef(_ context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error) {
+	for _, media := range f.media {
+		if media.Kind == kind && (ref.TMDBID != 0 && media.TMDBID == ref.TMDBID || ref.TVDBID != 0 && media.TVDBID == ref.TVDBID ||
+			ref.IMDBID != "" && media.IMDBID == ref.IMDBID) {
+			return media.ID, nil
+		}
+	}
+
+	return 0, nil
 }
 
 func (f *fakeStore) SetMediaMonitored(_ context.Context, mediaID int64, monitored bool) error {

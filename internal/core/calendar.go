@@ -16,8 +16,13 @@ type CalendarEntry struct {
 	MediaID    int64
 	MediaTitle string
 	MediaKind  MediaKind
-	UnitID     int64
-	UnitKind   UnitKind
+	// TMDBID, TVDBID and IMDBID are the numbers of the media at the
+	// metadata sources; 0 and empty when unknown.
+	TMDBID   int64
+	TVDBID   int64
+	IMDBID   string
+	UnitID   int64
+	UnitKind UnitKind
 	// SeasonNumber and EpisodeNumber are meaningful for episodes only.
 	SeasonNumber  int
 	EpisodeNumber int

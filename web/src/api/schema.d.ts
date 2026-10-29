@@ -21,6 +21,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Prove the connection and the key, and learn what this sorraa can do
+         * @description The call a companion makes to test its settings. Unlike `/health` it
+         *     is not open: it is answered with 401 when a key is required and none
+         *     valid is presented, and also, whatever the access rule, when a key is
+         *     presented that sorraa does not know, so that a wrong key never passes
+         *     for a good one. `access` says how the call was let in. `capabilities`
+         *     names the features of this version, so that a client can use the ones
+         *     it finds and do without the others.
+         */
+        get: operations["getSystem"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where one title stands in the library, by one of its numbers
+         * @description Whether the library has the title, and how far it is served. The
+         *     title is named by its kind and exactly one of `tmdbId`, `tvdbId`
+         *     (series) and `imdbId`. A title the library lacks is `absent`, which
+         *     is exact for `tmdbId`; the TVDB and IMDb numbers are those the library
+         *     learned when it read the title, so a title added a moment ago, before
+         *     its numbers are known, is found by `tmdbId` first.
+         */
+        get: operations["getAvailability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/availability-queries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Where several titles stand in the library, in one call
+         * @description The batch form of `GET /availability`, for the results of a search or
+         *     the cards of a page: at most 100 titles, answered in the order asked.
+         *     It is a read, sent as a `POST` for the length of what it carries.
+         */
+        post: operations["queryAvailability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/media": {
         parameters: {
             query?: never;
@@ -1227,6 +1300,12 @@ export interface paths {
          *     title, best first. The list is bounded: one page of the source.
          *     Add a result to the library by posting its `kind` and `tmdbId` to
          *     `/media`.
+         *
+         *     Give either `query`, to search by name, or exactly one of `tmdbId`,
+         *     `tvdbId` (series) and `imdbId`, to look up the title that number
+         *     names: the list then holds that title alone, with its TVDB and IMDb
+         *     numbers when the source has them, and is empty when it has no such
+         *     title.
          */
         get: operations["searchTitles"];
         put?: never;
@@ -1563,6 +1642,10 @@ export interface components {
         MonitoringUpdate: {
             monitored?: boolean;
         };
+        /**
+         * @description The title to add, named by exactly one of `tmdbId`, `tvdbId` (series)
+         *     and `imdbId`.
+         */
         AddMediaRequest: {
             kind: components["schemas"]["MediaKind"];
             /**
@@ -1570,7 +1653,20 @@ export interface components {
              * @description The identifier of the title at TMDb. Films and series are numbered
              *     apart there: the same number names a film and an unrelated series.
              */
-            tmdbId: number;
+            tmdbId?: number;
+            /**
+             * Format: int64
+             * @description The identifier of a series at TVDB.
+             */
+            tvdbId?: number;
+            /** @description The identifier of the title at IMDb. */
+            imdbId?: string;
+            /**
+             * Format: int64
+             * @description The quality profile to give the title; the default of its kind
+             *     when absent.
+             */
+            qualityProfileId?: number;
             /**
              * Format: int64
              * @description The root folder to keep the title under. When absent, the default
@@ -1592,6 +1688,13 @@ export interface components {
             originalTitle: string;
             /** @description The ISO 639-1 code of the language the title was made in; absent when unknown. */
             originalLanguage?: string;
+            /**
+             * Format: int64
+             * @description The number of a series at TVDB; only in the answer to a lookup by number, absent when unknown.
+             */
+            tvdbId?: number;
+            /** @description The number of the title at IMDb; only in the answer to a lookup by number, absent when unknown. */
+            imdbId?: string;
             /** @description The release year; absent when unknown. */
             year?: number;
             /**
@@ -1621,6 +1724,13 @@ export interface components {
             posterPath: string;
             /** Format: int64 */
             tmdbId: number;
+            /**
+             * Format: int64
+             * @description The number of the series at TVDB; absent while unknown.
+             */
+            tvdbId?: number;
+            /** @description The number of the title at IMDb; absent while unknown. */
+            imdbId?: string;
             monitored: boolean;
             /** Format: date-time */
             addedAt: string;
@@ -2056,6 +2166,15 @@ export interface components {
             mediaTitle: string;
             mediaKind: components["schemas"]["MediaKind"];
             /** Format: int64 */
+            tmdbId?: number;
+            /**
+             * Format: int64
+             * @description Absent while unknown.
+             */
+            tvdbId?: number;
+            /** @description Absent while unknown. */
+            imdbId?: string;
+            /** Format: int64 */
             unitId: number;
             unitKind: components["schemas"]["UnitKind"];
             seasonNumber?: number;
@@ -2232,10 +2351,34 @@ export interface components {
              */
             ref?: string;
         };
+        /**
+         * @description What is asked for: the title, named by exactly one of `tmdbId`,
+         *     `tvdbId` (series) and `imdbId`, and who asks.
+         */
         RequestDraft: {
             kind: components["schemas"]["MediaKind"];
             /** Format: int64 */
-            tmdbId: number;
+            tmdbId?: number;
+            /**
+             * Format: int64
+             * @description The number of a series at TVDB.
+             */
+            tvdbId?: number;
+            imdbId?: string;
+            /**
+             * Format: int64
+             * @description Where to keep the title when this request adds it to the library;
+             *     the default folder of its kind when absent. A title the library
+             *     holds already stays where it is.
+             */
+            rootFolderId?: number;
+            /**
+             * Format: int64
+             * @description The quality profile to give the title when this request adds it;
+             *     the default of its kind when absent. A title the library holds
+             *     already keeps its own.
+             */
+            qualityProfileId?: number;
             /**
              * @description The seasons of a series to ask for. All of them, specials left
              *     out, when absent. A film takes none.
@@ -2246,6 +2389,14 @@ export interface components {
         RequestSeason: {
             number: number;
             state: components["schemas"]["RequestState"];
+            /** @description How many episodes a version holds a file of. */
+            episodesHeld: number;
+            /** @description How many episodes are out, held or not. */
+            episodesReleased: number;
+            /** @description How many episodes the season lists. A film is a season 0 of one episode. */
+            episodesTotal: number;
+            /** @description Whether the season is monitored. Present in an availability only. */
+            monitored?: boolean;
         };
         /**
          * @description Why a request is not being downloaded: searches ran and found no
@@ -2282,6 +2433,15 @@ export interface components {
             state: components["schemas"]["RequestState"];
             /** @description The state of each season asked for; absent for a film. */
             seasons?: components["schemas"]["RequestSeason"][];
+            /**
+             * Format: double
+             * @description How much of what is being downloaded for the request is here,
+             *     summed over its downloads by size; a download waiting to be
+             *     imported counts as whole. Absent while nothing is downloading.
+             */
+            progress?: number;
+            /** @description The longest time the download clients think is left; absent when none can say. */
+            etaSeconds?: number;
             waiting?: components["schemas"]["RequestWaiting"];
         };
         RequestPage: {
@@ -2290,12 +2450,16 @@ export interface components {
             nextCursor?: string;
         };
         /**
-         * @description The kinds of event a webhook can be given. `health_degraded` and
-         *     `health_restored` are about no media: a problem appeared (`message`
-         *     names the problems), and the installation is healthy again.
+         * @description The kinds of event a webhook can be given. `request_changed` tells that
+         *     a request is served further or less than it was when last told, with
+         *     no grab or import to say so (a file removed, a rescan, a season that
+         *     came out): `requestId` names it, `requests` says how it stands.
+         *     `health_degraded` and `health_restored` are about no media: a problem
+         *     appeared (`message` names the problems), and the installation is
+         *     healthy again.
          * @enum {string}
          */
-        WebhookEventKind: "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed" | "health_degraded" | "health_restored";
+        WebhookEventKind: "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed" | "request_changed" | "health_degraded" | "health_restored";
         Webhook: {
             /** Format: int64 */
             id: number;
@@ -2370,6 +2534,97 @@ export interface components {
             /** @description Whether a call from beyond the local machine needs an API key. */
             required: boolean;
         };
+        System: {
+            /** @description The version of sorraa. */
+            version: string;
+            /** @description Raised only when the API breaks, which it does not under `/api/v1`. */
+            apiVersion: number;
+            /**
+             * @description What this version offers, by name. `requests`: the requests API.
+             *     `external-ids`: titles are named and found by TMDb, TVDB and IMDb
+             *     numbers. `availability`: `/availability` and
+             *     `/availability-queries`. `request-progress`: `progress`,
+             *     `etaSeconds` and episode counts on requests.
+             *     `webhook-request-changed`: the `request_changed` event.
+             *     `webhook-paths`: `path` and external numbers in the deliveries.
+             */
+            capabilities: string[];
+            access: {
+                /** @description Whether a call from beyond the local machine needs a key. */
+                required: boolean;
+                /** @description Whether this call carries a valid key or a live session. */
+                authenticated: boolean;
+                /**
+                 * @description How the call was recognised: `key`, `session`, `local` (from
+                 *     the machine itself, which needs none) or `none` (no key
+                 *     is required and none was presented).
+                 * @enum {string}
+                 */
+                via: "key" | "session" | "local" | "none";
+                /** @description The name of the key, when `via` is `key`. */
+                keyName?: string;
+            };
+        };
+        /** @description A title named by its kind and exactly one of its numbers. */
+        TitleRef: {
+            kind: components["schemas"]["MediaKind"];
+            /** Format: int64 */
+            tmdbId?: number;
+            /**
+             * Format: int64
+             * @description A series only.
+             */
+            tvdbId?: number;
+            imdbId?: string;
+        };
+        AvailabilityQuery: {
+            items: components["schemas"]["TitleRef"][];
+        };
+        /**
+         * @description `absent`: the library does not have the title. Otherwise how far it
+         *     is served, as for a request (`RequestState`), read for a series from
+         *     the seasons that are monitored or hold something, specials left out.
+         * @enum {string}
+         */
+        AvailabilityState: "absent" | "pending" | "processing" | "partial" | "available";
+        Availability: {
+            /** @description The title as it was asked about. */
+            ref: components["schemas"]["TitleRef"];
+            inLibrary: boolean;
+            state: components["schemas"]["AvailabilityState"];
+            /**
+             * Format: int64
+             * @description The media of the library; absent when the title is absent.
+             */
+            mediaId?: number;
+            /** @description The title in the library; absent when the title is absent. */
+            title?: string;
+            /**
+             * Format: int64
+             * @description The numbers the library has for the title, when it has it.
+             */
+            tmdbId?: number;
+            /** Format: int64 */
+            tvdbId?: number;
+            imdbId?: string;
+            /** @description Whether the media is monitored; absent when the title is absent. */
+            monitored?: boolean;
+            /**
+             * @description The seasons of a series, specials included, or the film as a
+             *     season 0; absent when the title is absent.
+             */
+            seasons?: components["schemas"]["RequestSeason"][];
+            /**
+             * Format: double
+             * @description As in a `Request`; absent while nothing is downloading.
+             */
+            progress?: number;
+            etaSeconds?: number;
+            waiting?: components["schemas"]["RequestWaiting"];
+        };
+        AvailabilityList: {
+            items: components["schemas"]["Availability"][];
+        };
         /**
          * @description The body of a delivery. It changes additively. `media` and `unit` are
          *     absent from a `test` and from the health events; `unit` is absent
@@ -2383,7 +2638,7 @@ export interface components {
              */
             id: number;
             /** @enum {string} */
-            event: "test" | "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed" | "health_degraded" | "health_restored";
+            event: "test" | "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed" | "request_changed" | "health_degraded" | "health_restored";
             /** Format: date-time */
             at: string;
             media?: {
@@ -2392,6 +2647,13 @@ export interface components {
                 kind: components["schemas"]["MediaKind"];
                 /** Format: int64 */
                 tmdbId: number;
+                /**
+                 * Format: int64
+                 * @description Absent while unknown.
+                 */
+                tvdbId?: number;
+                /** @description Absent while unknown. */
+                imdbId?: string;
                 title: string;
             };
             unit?: {
@@ -2401,16 +2663,39 @@ export interface components {
                 kind: "movie" | "season" | "episode";
                 season?: number;
                 episode?: number;
+                /** @description The title of the film, season or episode; absent when it has none. */
+                title?: string;
             };
             quality?: string;
             release?: string;
             message?: string;
+            /**
+             * @description For `imported` and `upgraded`: where the file was put, relative to
+             *     the root folder of the version, with slashes. The same as
+             *     `message`.
+             */
+            path?: string;
+            /**
+             * Format: int64
+             * @description For `request_changed`, the request whose state changed.
+             */
+            requestId?: number;
             requests?: {
                 /** Format: int64 */
                 id: number;
+                /** @description How the requester is shown. */
                 requester?: string;
+                /** @description What the application that made the request knows the requester by, as it gave it; absent when it gave none. */
+                requesterRef?: string;
                 state: components["schemas"]["RequestState"];
                 seasons?: components["schemas"]["RequestSeason"][];
+                /**
+                 * Format: double
+                 * @description As in a `Request`; absent while nothing is downloading.
+                 */
+                progress?: number;
+                /** @description As in a `Request`; absent when no client can say. */
+                etaSeconds?: number;
             }[];
         };
         /** @enum {string} */
@@ -3302,6 +3587,114 @@ export interface operations {
             };
         };
     };
+    getSystem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The service, and how this call was recognised. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "version": "0.1.0",
+                     *       "apiVersion": 1,
+                     *       "capabilities": [
+                     *         "requests",
+                     *         "external-ids",
+                     *         "availability",
+                     *         "request-progress",
+                     *         "webhook-request-changed"
+                     *       ],
+                     *       "access": {
+                     *         "required": true,
+                     *         "authenticated": true,
+                     *         "via": "key",
+                     *         "keyName": "MediaHub"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["System"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getAvailability: {
+        parameters: {
+            query: {
+                kind: components["schemas"]["MediaKind"];
+                tmdbId?: number;
+                tvdbId?: number;
+                imdbId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The title and where it stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Availability"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    queryAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "items": [
+                 *         {
+                 *           "kind": "series",
+                 *           "tvdbId": 81189
+                 *         },
+                 *         {
+                 *           "kind": "movie",
+                 *           "tmdbId": 603
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["AvailabilityQuery"];
+            };
+        };
+        responses: {
+            /** @description One answer per title asked, in the same order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailabilityList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
     listMedia: {
         parameters: {
             query?: {
@@ -3309,6 +3702,12 @@ export interface operations {
                 kind?: components["schemas"]["MediaKind"];
                 /** @description Keep the media whose title or original title contains this text, whatever the case. */
                 q?: string;
+                /** @description Keep the media with this TMDb number (with `kind`, since films and series are numbered apart). */
+                tmdbId?: number;
+                /** @description Keep the media with this TVDB number. */
+                tvdbId?: number;
+                /** @description Keep the media with this IMDb number. */
+                imdbId?: string;
                 /** @description Maximum number of media in the page. */
                 limit?: number;
                 /** @description The `nextCursor` of the previous page. */
@@ -5162,7 +5561,10 @@ export interface operations {
             query: {
                 kind: components["schemas"]["MediaKind"];
                 /** @description The title, or part of it. */
-                query: string;
+                query?: string;
+                tmdbId?: number;
+                tvdbId?: number;
+                imdbId?: string;
             };
             header?: never;
             path?: never;

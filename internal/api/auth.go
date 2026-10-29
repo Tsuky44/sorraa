@@ -31,6 +31,11 @@ type caller struct {
 	secure bool
 	// session is the token of the session cookie, if there is one.
 	session string
+	// keyPresented is true for a call that carries an API key; keyValid when
+	// sorraa knows it, and keyName is then the name of the key.
+	keyPresented bool
+	keyValid     bool
+	keyName      string
 }
 
 type callerKey struct{}

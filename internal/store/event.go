@@ -16,26 +16,32 @@ import (
 // gone is dropped: it has no history any more.
 func (s *Store) RecordEvent(ctx context.Context, event core.Event) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
-		err := sqlcgen.New(tx).InsertEvent(ctx, sqlcgen.InsertEventParams{
-			MediaID:            sql.NullInt64{Int64: event.MediaID, Valid: event.MediaID != 0},
-			UnitID:             sql.NullInt64{Int64: event.UnitID, Valid: event.UnitID != 0},
-			Kind:               string(event.Kind),
-			ReleaseName:        event.ReleaseName,
-			Quality:            string(event.Quality),
-			IndexerName:        event.Indexer,
-			DownloadClientName: event.DownloadClient,
-			Message:            event.Message,
-			At:                 event.At.Unix(),
-		})
-		if isForeignKeyViolation(err) {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("insert event: %w", err)
-		}
-
-		return nil
+		return insertEvent(ctx, sqlcgen.New(tx), event)
 	})
+}
+
+// insertEvent writes an event; one about a media that is gone is dropped.
+func insertEvent(ctx context.Context, q *sqlcgen.Queries, event core.Event) error {
+	err := q.InsertEvent(ctx, sqlcgen.InsertEventParams{
+		MediaID:            sql.NullInt64{Int64: event.MediaID, Valid: event.MediaID != 0},
+		UnitID:             sql.NullInt64{Int64: event.UnitID, Valid: event.UnitID != 0},
+		Kind:               string(event.Kind),
+		ReleaseName:        event.ReleaseName,
+		Quality:            string(event.Quality),
+		IndexerName:        event.Indexer,
+		DownloadClientName: event.DownloadClient,
+		Message:            event.Message,
+		At:                 event.At.Unix(),
+		RequestID:          sql.NullInt64{Int64: event.RequestID, Valid: event.RequestID != 0},
+	})
+	if isForeignKeyViolation(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("insert event: %w", err)
+	}
+
+	return nil
 }
 
 // Events returns at most limit events, the latest first, older than

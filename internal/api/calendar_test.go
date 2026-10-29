@@ -22,11 +22,11 @@ func TestCalendar(t *testing.T) {
 	}
 
 	film := map[string]any{
-		"mediaId": 1.0, "mediaTitle": "The Matrix", "mediaKind": "movie", "unitId": 1.0, "unitKind": "movie",
+		"mediaId": 1.0, "mediaTitle": "The Matrix", "mediaKind": "movie", "tmdbId": 603.0, "imdbId": "tt0133093", "unitId": 1.0, "unitKind": "movie",
 		"date": "1999-03-31", "monitored": true, "status": "missing",
 	}
 	pilot := map[string]any{
-		"mediaId": 2.0, "mediaTitle": "Breaking Bad", "mediaKind": "series", "unitId": 5.0, "unitKind": "episode",
+		"mediaId": 2.0, "mediaTitle": "Breaking Bad", "mediaKind": "series", "tmdbId": 1396.0, "tvdbId": 81189.0, "imdbId": "tt0903747", "unitId": 5.0, "unitKind": "episode",
 		"seasonNumber": 1.0, "episodeNumber": 1.0, "title": "Pilot", "date": "2008-01-20", "monitored": true, "status": "missing",
 	}
 	resp, calendar := call(t, srv, http.MethodGet, "/api/v1/calendar?from=1999-01-01&to=1999-12-31", "")

@@ -86,6 +86,7 @@ type Event struct {
 	DownloadClientName string
 	Message            string
 	At                 int64
+	RequestID          sql.NullInt64
 }
 
 type FeedCursor struct {
@@ -185,6 +186,8 @@ type Media struct {
 	OriginalLanguage  string
 	AlternativeTitles string
 	RuntimeMinutes    int64
+	TvdbID            int64
+	ImdbID            string
 }
 
 type MediaAlias struct {
@@ -272,6 +275,7 @@ type Request struct {
 	RequesterName string
 	RequesterRef  string
 	CreatedAt     int64
+	StateDigest   string
 }
 
 type RequestSeason struct {

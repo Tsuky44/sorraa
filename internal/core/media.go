@@ -72,8 +72,12 @@ type Media struct {
 	Overview   string
 	PosterPath string
 	TMDBID     int64
-	Monitored  bool
-	AddedAt    time.Time
+	// TVDBID and IMDBID are the numbers of the title at TVDB and IMDb, when
+	// the metadata source knows them: 0 and empty otherwise.
+	TVDBID    int64
+	IMDBID    string
+	Monitored bool
+	AddedAt   time.Time
 	// RefreshedAt is when the metadata were last read from the source.
 	RefreshedAt time.Time
 	Units       []Unit
@@ -90,6 +94,18 @@ type Media struct {
 	// Files lists what the versions hold: at most one file per unit and
 	// version. Nil when nothing is held.
 	Files []MediaFile
+}
+
+// MediaFilter narrows a listing of the library; a zero field keeps all.
+type MediaFilter struct {
+	Kind MediaKind
+	// Search keeps the media whose title or original title contains it,
+	// whatever the case.
+	Search string
+	// TMDBID, TVDBID and IMDBID keep the media with that number.
+	TMDBID int64
+	TVDBID int64
+	IMDBID string
 }
 
 // MediaFile is the file a version of a media holds for one unit. A file
@@ -266,6 +282,10 @@ type TitleMetadata struct {
 	AlternativeTitles []string
 	Overview          string
 	PosterPath        string
+	// TVDBID and IMDBID are the other numbers the source gives the title; 0
+	// and empty when it has none.
+	TVDBID int64
+	IMDBID string
 	// ReleaseDate is the release of a film or the first airing of a series;
 	// the zero time when the source has none.
 	ReleaseDate time.Time
@@ -339,6 +359,8 @@ func NewMedia(meta TitleMetadata, now time.Time) (Media, error) {
 		Overview:          meta.Overview,
 		PosterPath:        meta.PosterPath,
 		TMDBID:            meta.TMDBID,
+		TVDBID:            max(meta.TVDBID, 0),
+		IMDBID:            strings.TrimSpace(meta.IMDBID),
 		Monitored:         true,
 		AddedAt:           now.UTC(),
 		RefreshedAt:       now.UTC(),

@@ -1,7 +1,7 @@
 -- name: InsertMedia :one
 INSERT INTO media (kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at,
-                   original_language, alternative_titles, runtime_minutes)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   original_language, alternative_titles, runtime_minutes, tvdb_id, imdb_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id;
 
 -- name: InsertUnit :one
@@ -10,20 +10,23 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id;
 
 -- name: InsertVersion :one
-INSERT INTO versions (media_id, name, root_folder_id)
-VALUES (?, ?, ?)
+INSERT INTO versions (media_id, name, root_folder_id, quality_profile_id)
+VALUES (?, ?, ?, ?)
 RETURNING id;
 
 -- name: GetMedia :one
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles, runtime_minutes
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles, runtime_minutes, tvdb_id, imdb_id
 FROM media
 WHERE id = ?;
 
 -- name: ListMedia :many
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles, runtime_minutes
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles, runtime_minutes, tvdb_id, imdb_id
 FROM media
 WHERE (sqlc.arg(kind) = '' OR kind = sqlc.arg(kind))
   AND (sqlc.arg(search) = '' OR instr(lower(title), sqlc.arg(search)) > 0 OR instr(lower(original_title), sqlc.arg(search)) > 0)
+  AND (CAST(sqlc.arg(tmdb_id) AS INTEGER) = 0 OR tmdb_id = CAST(sqlc.arg(tmdb_id) AS INTEGER))
+  AND (CAST(sqlc.arg(tvdb_id) AS INTEGER) = 0 OR tvdb_id = CAST(sqlc.arg(tvdb_id) AS INTEGER))
+  AND (CAST(sqlc.arg(imdb_id) AS TEXT) = '' OR imdb_id = CAST(sqlc.arg(imdb_id) AS TEXT))
   AND id > sqlc.arg(after_id)
 ORDER BY id
 LIMIT sqlc.arg(page_size);
@@ -53,7 +56,7 @@ WHERE id = ? AND media_id = ?;
 -- name: UpdateMediaDetails :execrows
 UPDATE media
 SET title = ?, original_title = ?, year = ?, overview = ?, poster_path = ?, refreshed_at = ?, original_language = ?,
-    alternative_titles = ?, runtime_minutes = ?
+    alternative_titles = ?, runtime_minutes = ?, tvdb_id = ?, imdb_id = ?
 WHERE id = ?;
 
 -- name: UpdateUnitDetails :execrows
@@ -94,6 +97,7 @@ LIMIT sqlc.arg(page_size);
 -- whether a version holds a file of them.
 SELECT units.id, units.media_id, units.kind, units.season_number, units.episode_number, units.title, units.release_date,
        units.monitored, media.title AS media_title, media.kind AS media_kind, media.monitored AS media_monitored,
+       media.tmdb_id AS media_tmdb_id, media.tvdb_id AS media_tvdb_id, media.imdb_id AS media_imdb_id,
        (SELECT count(*) FROM media_files WHERE media_files.unit_id = units.id) AS held
 FROM units
 JOIN media ON media.id = units.media_id
@@ -102,6 +106,16 @@ WHERE units.kind IN ('movie', 'episode')
   AND units.release_date <= sqlc.arg(to_date)
 ORDER BY units.release_date, media.title, units.season_number, units.episode_number, units.id
 LIMIT sqlc.arg(page_size);
+
+-- name: GetMediaIDByTVDB :one
+SELECT id
+FROM media
+WHERE kind = ? AND tvdb_id = ?;
+
+-- name: GetMediaIDByIMDB :one
+SELECT id
+FROM media
+WHERE kind = ? AND imdb_id = ?;
 
 -- name: GetMediaIDByTMDB :one
 SELECT id

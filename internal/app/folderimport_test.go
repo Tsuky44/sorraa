@@ -33,6 +33,30 @@ func (c catalogue) Title(_ context.Context, kind core.MediaKind, tmdbID int64) (
 	return core.TitleMetadata{}, core.ErrTitleNotFound
 }
 
+func (c catalogue) Resolve(_ context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error) {
+	if ref.TMDBID != 0 {
+		return ref.TMDBID, nil
+	}
+	for _, title := range c {
+		if title.Kind == kind && (ref.TVDBID != 0 && title.TVDBID == ref.TVDBID || ref.IMDBID != "" && title.IMDBID == ref.IMDBID) {
+			return title.TMDBID, nil
+		}
+	}
+
+	return 0, core.ErrTitleNotFound
+}
+
+func (c catalogue) Lookup(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (core.TitleMetadata, error) {
+	id, err := c.Resolve(ctx, kind, ref)
+	if err != nil {
+		return core.TitleMetadata{}, err
+	}
+	title, err := c.Title(ctx, kind, id)
+	title.Seasons = nil
+
+	return title, err
+}
+
 func (c catalogue) Search(_ context.Context, kind core.MediaKind, query string) ([]core.TitleMetadata, error) {
 	if query == "Unreachable" {
 		return nil, core.ErrMetadataUnavailable

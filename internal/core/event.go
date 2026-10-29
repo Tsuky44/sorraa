@@ -24,6 +24,11 @@ const (
 	// EventImportFailed: a completed download could not be brought into
 	// the library. Message says why.
 	EventImportFailed EventKind = "import_failed"
+	// EventRequestChanged: a request is served further or less than it was
+	// when its companion was last told, without a grab or an import to say
+	// so (a file removed, a rescan, a season that came out). Message says
+	// the new state.
+	EventRequestChanged EventKind = "request_changed"
 )
 
 // Event is one line of the history of a media: what was searched, grabbed,
@@ -46,6 +51,9 @@ type Event struct {
 	// Message says what happened: a path, a reason.
 	Message string
 	At      time.Time
+	// RequestID is the request the event is about, for the events that are
+	// about one; 0 otherwise.
+	RequestID int64
 }
 
 // Event returns the line of history a grab stands for, of the kind and

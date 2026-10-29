@@ -52,6 +52,30 @@ func (m metadata) Title(_ context.Context, kind core.MediaKind, tmdbID int64) (c
 	return meta, nil
 }
 
+func (m metadata) Resolve(_ context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error) {
+	if ref.TMDBID != 0 {
+		return ref.TMDBID, nil
+	}
+	for id, meta := range m {
+		if meta.Kind == kind && (ref.TVDBID != 0 && meta.TVDBID == ref.TVDBID || ref.IMDBID != "" && meta.IMDBID == ref.IMDBID) {
+			return id, nil
+		}
+	}
+
+	return 0, core.ErrTitleNotFound
+}
+
+func (m metadata) Lookup(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (core.TitleMetadata, error) {
+	id, err := m.Resolve(ctx, kind, ref)
+	if err != nil {
+		return core.TitleMetadata{}, err
+	}
+	meta, err := m.Title(ctx, kind, id)
+	meta.Seasons = nil
+
+	return meta, err
+}
+
 func (m metadata) Search(_ context.Context, kind core.MediaKind, query string) ([]core.TitleMetadata, error) {
 	if query == "unavailable" {
 		return nil, core.ErrMetadataUnavailable
@@ -59,7 +83,8 @@ func (m metadata) Search(_ context.Context, kind core.MediaKind, query string) (
 	found := []core.TitleMetadata{}
 	for _, id := range []int64{603, 604, 1396} {
 		if meta := m[id]; meta.Kind == kind && strings.Contains(strings.ToLower(meta.Title), strings.ToLower(query)) {
-			meta.Seasons = nil
+			// A search result carries the number of the source only.
+			meta.Seasons, meta.TVDBID, meta.IMDBID = nil, 0, ""
 			found = append(found, meta)
 		}
 	}
@@ -108,10 +133,10 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 		t.Fatal(err)
 	}
 	source := metadata{
-		603: {Kind: core.MediaKindMovie, TMDBID: 603, Title: "The Matrix", ReleaseDate: time.Date(1999, 3, 31, 0, 0, 0, 0, time.UTC)},
+		603: {Kind: core.MediaKindMovie, TMDBID: 603, IMDBID: "tt0133093", Title: "The Matrix", ReleaseDate: time.Date(1999, 3, 31, 0, 0, 0, 0, time.UTC)},
 		604: {Kind: core.MediaKindMovie, TMDBID: 604, Title: "The Matrix Reloaded"},
 		1396: {
-			Kind: core.MediaKindSeries, TMDBID: 1396, Title: "Breaking Bad", ReleaseDate: time.Date(2008, 1, 20, 0, 0, 0, 0, time.UTC),
+			Kind: core.MediaKindSeries, TMDBID: 1396, TVDBID: 81189, IMDBID: "tt0903747", Title: "Breaking Bad", ReleaseDate: time.Date(2008, 1, 20, 0, 0, 0, 0, time.UTC),
 			Seasons: []core.SeasonMetadata{
 				{Number: 0, Title: "Specials", Episodes: []core.EpisodeMetadata{{Number: 1, Title: "Good Cop / Bad Cop"}}},
 				{Number: 1, Title: "Season 1", Episodes: []core.EpisodeMetadata{

@@ -24,7 +24,7 @@ func (q *Queries) DeleteRequest(ctx context.Context, id int64) (int64, error) {
 
 const getRequest = `-- name: GetRequest :one
 SELECT requests.id, requests.media_id, media.kind, media.tmdb_id, requests.requester_name, requests.requester_ref,
-       requests.created_at
+       requests.created_at, requests.state_digest
 FROM requests
 JOIN media ON media.id = requests.media_id
 WHERE requests.id = ?
@@ -38,6 +38,7 @@ type GetRequestRow struct {
 	RequesterName string
 	RequesterRef  string
 	CreatedAt     int64
+	StateDigest   string
 }
 
 func (q *Queries) GetRequest(ctx context.Context, id int64) (GetRequestRow, error) {
@@ -51,6 +52,7 @@ func (q *Queries) GetRequest(ctx context.Context, id int64) (GetRequestRow, erro
 		&i.RequesterName,
 		&i.RequesterRef,
 		&i.CreatedAt,
+		&i.StateDigest,
 	)
 	return i, err
 }
@@ -127,7 +129,7 @@ func (q *Queries) ListRequestSeasons(ctx context.Context, requestID int64) ([]in
 
 const listRequests = `-- name: ListRequests :many
 SELECT requests.id, requests.media_id, media.kind, media.tmdb_id, requests.requester_name, requests.requester_ref,
-       requests.created_at
+       requests.created_at, requests.state_digest
 FROM requests
 JOIN media ON media.id = requests.media_id
 WHERE requests.id > ?1
@@ -154,6 +156,7 @@ type ListRequestsRow struct {
 	RequesterName string
 	RequesterRef  string
 	CreatedAt     int64
+	StateDigest   string
 }
 
 // An empty kind, a tmdb_id of 0 or an empty requester_ref keeps every request.
@@ -180,6 +183,7 @@ func (q *Queries) ListRequests(ctx context.Context, arg ListRequestsParams) ([]L
 			&i.RequesterName,
 			&i.RequesterRef,
 			&i.CreatedAt,
+			&i.StateDigest,
 		); err != nil {
 			return nil, err
 		}
@@ -192,4 +196,20 @@ func (q *Queries) ListRequests(ctx context.Context, arg ListRequestsParams) ([]L
 		return nil, err
 	}
 	return items, nil
+}
+
+const setRequestDigest = `-- name: SetRequestDigest :exec
+UPDATE requests
+SET state_digest = ?
+WHERE id = ?
+`
+
+type SetRequestDigestParams struct {
+	StateDigest string
+	ID          int64
+}
+
+func (q *Queries) SetRequestDigest(ctx context.Context, arg SetRequestDigestParams) error {
+	_, err := q.db.ExecContext(ctx, setRequestDigest, arg.StateDigest, arg.ID)
+	return err
 }

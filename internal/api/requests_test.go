@@ -64,7 +64,7 @@ func TestRequestSeasonsOfASeries(t *testing.T) {
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("POST /requests: status %d, body %v", resp.StatusCode, created)
 	}
-	if want := []any{map[string]any{"number": 1.0, "state": "pending"}}; !reflect.DeepEqual(created["seasons"], want) {
+	if want := []any{map[string]any{"number": 1.0, "state": "pending", "episodesHeld": 0.0, "episodesReleased": 1.0, "episodesTotal": 2.0}}; !reflect.DeepEqual(created["seasons"], want) {
 		t.Errorf("seasons = %v, want %v", created["seasons"], want)
 	}
 	if requester := created["requester"].(map[string]any); requester["ref"] != nil {

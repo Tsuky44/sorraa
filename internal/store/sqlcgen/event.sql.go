@@ -11,8 +11,8 @@ import (
 )
 
 const insertEvent = `-- name: InsertEvent :exec
-INSERT INTO events (media_id, unit_id, kind, release_name, quality, indexer_name, download_client_name, message, at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO events (media_id, unit_id, kind, release_name, quality, indexer_name, download_client_name, message, at, request_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertEventParams struct {
@@ -25,6 +25,7 @@ type InsertEventParams struct {
 	DownloadClientName string
 	Message            string
 	At                 int64
+	RequestID          sql.NullInt64
 }
 
 func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) error {
@@ -38,15 +39,17 @@ func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) error 
 		arg.DownloadClientName,
 		arg.Message,
 		arg.At,
+		arg.RequestID,
 	)
 	return err
 }
 
 const listEvents = `-- name: ListEvents :many
-SELECT events.id, events.media_id, events.unit_id, events.kind, events.release_name, events.quality, events.indexer_name, events.download_client_name, events.message, events.at, media.title AS media_title
+SELECT events.id, events.media_id, events.unit_id, events.kind, events.release_name, events.quality, events.indexer_name, events.download_client_name, events.message, events.at, events.request_id, media.title AS media_title
 FROM events
 JOIN media ON media.id = events.media_id
 WHERE events.id < ?1
+  AND events.kind <> 'request_changed'
   AND (CAST(?2 AS INTEGER) = 0 OR events.media_id = CAST(?2 AS INTEGER))
 ORDER BY events.id DESC
 LIMIT ?3
@@ -84,6 +87,7 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 			&i.Event.DownloadClientName,
 			&i.Event.Message,
 			&i.Event.At,
+			&i.Event.RequestID,
 			&i.MediaTitle,
 		); err != nil {
 			return nil, err

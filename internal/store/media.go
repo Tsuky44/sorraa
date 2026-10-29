@@ -34,6 +34,8 @@ func (s *Store) CreateMedia(ctx context.Context, media core.Media) (core.Media, 
 			Overview:          media.Overview,
 			PosterPath:        media.PosterPath,
 			TmdbID:            media.TMDBID,
+			TvdbID:            media.TVDBID,
+			ImdbID:            media.IMDBID,
 			Monitored:         boolToInt(media.Monitored),
 			AddedAt:           media.AddedAt.Unix(),
 			RefreshedAt:       media.RefreshedAt.Unix(),
@@ -55,9 +57,10 @@ func (s *Store) CreateMedia(ctx context.Context, media core.Media) (core.Media, 
 
 		for i, version := range media.Versions {
 			versionID, err := q.InsertVersion(ctx, sqlcgen.InsertVersionParams{
-				MediaID:      id,
-				Name:         version.Name,
-				RootFolderID: sql.NullInt64{Int64: version.RootFolderID, Valid: version.RootFolderID != 0},
+				MediaID:          id,
+				Name:             version.Name,
+				RootFolderID:     sql.NullInt64{Int64: version.RootFolderID, Valid: version.RootFolderID != 0},
+				QualityProfileID: sql.NullInt64{Int64: version.QualityProfileID, Valid: version.QualityProfileID != 0},
 			})
 			if isForeignKeyViolation(err) {
 				return fmt.Errorf("version %q: %w", version.Name, core.ErrRootFolderNotFound)
@@ -141,6 +144,8 @@ func (s *Store) UpdateMedia(ctx context.Context, media core.Media) (core.Media, 
 			Year:              int64(media.Year),
 			Overview:          media.Overview,
 			PosterPath:        media.PosterPath,
+			TvdbID:            media.TVDBID,
+			ImdbID:            media.IMDBID,
 			RefreshedAt:       media.RefreshedAt.Unix(),
 			ID:                media.ID,
 		})
@@ -226,11 +231,19 @@ func (s *Store) Media(ctx context.Context, id int64) (core.Media, error) {
 // search keeps the media whose title or original title contains it, whatever
 // the case.
 func (s *Store) ListMedia(ctx context.Context, kind core.MediaKind, search string, afterID int64, limit int) ([]core.Media, error) {
+	return s.ListMediaFiltered(ctx, core.MediaFilter{Kind: kind, Search: search}, afterID, limit)
+}
+
+// ListMediaFiltered is ListMedia with every way of narrowing the listing.
+func (s *Store) ListMediaFiltered(ctx context.Context, filter core.MediaFilter, afterID int64, limit int) ([]core.Media, error) {
 	q := s.reader()
 
 	rows, err := q.ListMedia(ctx, sqlcgen.ListMediaParams{
-		Kind:     string(kind),
-		Search:   strings.ToLower(strings.TrimSpace(search)),
+		Kind:     string(filter.Kind),
+		Search:   strings.ToLower(strings.TrimSpace(filter.Search)),
+		TmdbID:   filter.TMDBID,
+		TvdbID:   filter.TVDBID,
+		ImdbID:   strings.ToLower(filter.IMDBID),
 		AfterID:  afterID,
 		PageSize: int64(limit),
 	})
@@ -343,6 +356,9 @@ func (s *Store) Calendar(ctx context.Context, from, to time.Time, limit int) ([]
 			EpisodeNumber: int(row.EpisodeNumber),
 			Date:          date,
 			Monitored:     row.Monitored != 0 && row.MediaMonitored != 0,
+			TMDBID:        row.MediaTmdbID,
+			TVDBID:        row.MediaTvdbID,
+			IMDBID:        row.MediaImdbID,
 		}
 		// The title of a film is the title of its media.
 		if entry.UnitKind == core.UnitKindEpisode {
@@ -402,6 +418,34 @@ func (s *Store) MediaIDByTMDB(ctx context.Context, kind core.MediaKind, tmdbID i
 	return id, nil
 }
 
+// MediaIDByRef returns the media of the library a title is, named by one of
+// its numbers, or 0 when the library does not have it.
+func (s *Store) MediaIDByRef(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error) {
+	var (
+		id  int64
+		err error
+	)
+	q := s.reader()
+	switch {
+	case ref.TMDBID != 0:
+		id, err = q.GetMediaIDByTMDB(ctx, sqlcgen.GetMediaIDByTMDBParams{Kind: string(kind), TmdbID: ref.TMDBID})
+	case ref.TVDBID != 0:
+		id, err = q.GetMediaIDByTVDB(ctx, sqlcgen.GetMediaIDByTVDBParams{Kind: string(kind), TvdbID: ref.TVDBID})
+	case ref.IMDBID != "":
+		id, err = q.GetMediaIDByIMDB(ctx, sqlcgen.GetMediaIDByIMDBParams{Kind: string(kind), ImdbID: strings.ToLower(ref.IMDBID)})
+	default:
+		return 0, fmt.Errorf("%w: a title reference names a title by one number", core.ErrInvalid)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("select %s %v: %w", kind, ref, err)
+	}
+
+	return id, nil
+}
+
 // SetVersionRootFolder keeps a version of a media in a root folder. It
 // returns core.ErrRootFolderNotFound for a root folder that does not exist.
 func (s *Store) SetVersionRootFolder(ctx context.Context, mediaID, versionID, rootFolderID int64) error {
@@ -439,6 +483,8 @@ func withChildren(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Media) (c
 		Overview:          row.Overview,
 		PosterPath:        row.PosterPath,
 		TMDBID:            row.TmdbID,
+		TVDBID:            row.TvdbID,
+		IMDBID:            row.ImdbID,
 		Monitored:         row.Monitored != 0,
 		AddedAt:           time.Unix(row.AddedAt, 0).UTC(),
 		RefreshedAt:       time.Unix(row.RefreshedAt, 0).UTC(),
