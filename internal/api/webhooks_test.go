@@ -17,12 +17,12 @@ func TestWebhookLifecycle(t *testing.T) {
 	srv := newAPI(t)
 
 	resp, created := call(t, srv, http.MethodPost, "/api/v1/webhooks",
-		`{"name":"OnyxHub","url":"https://onyx.example/hook","secret":"s3cret","events":["imported","grabbed"]}`)
+		`{"name":"MediaHub","url":"https://onyx.example/hook","secret":"s3cret","events":["imported","grabbed"]}`)
 	if resp.StatusCode != http.StatusCreated || resp.Header.Get("Location") != "/api/v1/webhooks/1" {
 		t.Fatalf("POST /webhooks: status %d, location %q, body %v; want 201 at /api/v1/webhooks/1", resp.StatusCode, resp.Header.Get("Location"), created)
 	}
 	want := map[string]any{
-		"id": 1.0, "name": "OnyxHub", "url": "https://onyx.example/hook", "hasSecret": true, "enabled": true,
+		"id": 1.0, "name": "MediaHub", "url": "https://onyx.example/hook", "hasSecret": true, "enabled": true,
 		"events": []any{"grabbed", "imported"},
 	}
 	if !reflect.DeepEqual(created, want) {

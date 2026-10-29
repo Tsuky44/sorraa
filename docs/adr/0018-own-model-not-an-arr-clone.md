@@ -1,6 +1,6 @@
 # 0018. sorraa has its own model and API, and clients adapt to it
 
-- Status: Accepted
+- Status: Accepted (its clauses about OnyxHub are superseded by 0028)
 - Date: 2026-10-23
 - Amends 0017 (the provider clause) and 0007 (MediaHub is replaced by OnyxHub, and the additive-only rule starts at the first release).
 

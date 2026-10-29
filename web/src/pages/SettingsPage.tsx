@@ -19,7 +19,6 @@ import { DownloadClientsSection } from './DownloadClientsSection'
 import { ImportSection } from './ImportSection'
 import { MetadataSection } from './MetadataSection'
 import { IndexersSection } from './IndexersSection'
-import { OnyxHubSection } from './OnyxHubSection'
 import { problemText } from './problem'
 import { QualityProfilesSection } from './QualityProfilesSection'
 import { ReleaseTester } from './ReleaseTester'
@@ -41,7 +40,6 @@ const SECTIONS: Record<SettingsSlug, () => ReactNode> = {
   import: () => <ImportSection />,
   metadata: () => <MetadataSection />,
   apikeys: () => <ApiKeysSection />,
-  onyxhub: () => <OnyxHubSection />,
   tester: () => <ReleaseTester />,
 }
 

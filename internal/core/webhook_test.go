@@ -11,7 +11,7 @@ import (
 func TestNewWebhook(t *testing.T) {
 	t.Parallel()
 
-	valid := core.WebhookDraft{Name: " OnyxHub ", URL: "https://onyx.example/api/webhooks/sorraa", Secret: "s3cret", Enabled: true}
+	valid := core.WebhookDraft{Name: " MediaHub ", URL: "https://onyx.example/api/webhooks/sorraa", Secret: "s3cret", Enabled: true}
 	tests := []struct {
 		name   string
 		edit   func(*core.WebhookDraft)
@@ -38,7 +38,7 @@ func TestNewWebhook(t *testing.T) {
 			if err != nil && !errors.Is(err, core.ErrInvalid) {
 				t.Errorf("error = %v, want %v", err, core.ErrInvalid)
 			}
-			if err == nil && webhook.Name != "OnyxHub" {
+			if err == nil && webhook.Name != "MediaHub" {
 				t.Errorf("Name = %q, want it trimmed", webhook.Name)
 			}
 		})

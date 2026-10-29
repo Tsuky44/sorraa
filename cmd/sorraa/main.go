@@ -181,8 +181,6 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	requests := app.NewRequests(db, library, grabs, time.Now, logger)
 	webhooks := app.NewWebhooks(db, webhook.New(nil), requests, secrets, time.Now, logger)
 	runner.Every(app.JobDeliverWebhooks, app.WebhookInterval, webhooks.DeliverJob)
-	hubLinks := app.NewHubLinks(db, webhook.New(nil), webhooks, secrets, time.Now, logger)
-	runner.Every(app.JobPushHub, app.HubInterval, hubLinks.PushJob)
 	folderImporter := app.NewFolderImporter(db, fileops.Dirs{}, files, metadata, library, db, db, time.Now, logger)
 	filesCheck := &app.FilesCheck{Folders: rootFolders, Index: db, Disk: fileops.Dirs{}, Now: time.Now}
 	health := app.NewHealth(db, []app.HealthCheck{
@@ -224,7 +222,6 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Calendar:        app.NewCalendar(db, time.Now),
 		Requests:        requests,
 		Webhooks:        webhooks,
-		HubLinks:        hubLinks,
 		Removal:         app.NewLibraryRemoval(db, files),
 		Rescan:          app.NewLibraryRescan(db, rootFolders, fileops.Dirs{}, folderImporter, library, filesCheck.Invalidate),
 		APIKeys:         app.NewAPIKeys(db, time.Now),

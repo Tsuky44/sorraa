@@ -1,6 +1,6 @@
 # 0020. Webhooks follow the history
 
-- Status: Accepted
+- Status: Accepted (its mentions of OnyxHub are superseded by 0028)
 - Date: 2026-10-23
 
 ## Context

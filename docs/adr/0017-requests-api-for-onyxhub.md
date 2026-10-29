@@ -1,6 +1,6 @@
 # 0017. A native requests API for OnyxHub
 
-- Status: Accepted
+- Status: Superseded by 0028
 - Date: 2026-10-23
 
 ## Context

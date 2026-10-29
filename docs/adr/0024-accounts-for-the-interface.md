@@ -5,7 +5,7 @@
 
 ## Context
 
-ADR 0023 let tools reach the API with a key and left the interface with none: once keys are required, a browser that does not come from the machine itself (a container's network, another computer) is refused like any tool. People should sign in with an account, and keys should stay for tools such as OnyxHub (NF-04).
+ADR 0023 let tools reach the API with a key and left the interface with none: once keys are required, a browser that does not come from the machine itself (a container's network, another computer) is refused like any tool. People should sign in with an account, and keys should stay for tools such as MediaHub (NF-04).
 
 ## Decision
 

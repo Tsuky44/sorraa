@@ -1,6 +1,6 @@
 # 0022. OnyxHub asks for and removes titles through the API
 
-- Status: Accepted
+- Status: Superseded by 0028
 - Date: 2026-10-23
 
 ## Context

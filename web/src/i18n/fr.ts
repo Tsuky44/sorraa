@@ -414,21 +414,6 @@ export const fr: Messages = {
   'search.automatic.hint':
     'Cherche tout ce qui manque à ce titre (suivi, sorti, pas encore détenu) et confie au client la meilleure release acceptée.',
   'search.automatic.queued': 'Recherche lancée : suivez-la dans Activité.',
-  'settings.onyxhub.title': 'OnyxHub',
-  'settings.onyxhub.hint':
-    'sorraa dit à OnyxHub ce qui arrive à la bibliothèque et où en sont les téléchargements, pour leurs barres de progression. OnyxHub peut faire cette liaison lui-même (Réglages → sorraa → « Relier sorraa ») ; sinon, renseigne-la ici.',
-  'settings.onyxhub.linked': 'Relié à {url}.',
-  'settings.onyxhub.unlinked': 'Pas relié : OnyxHub ne sait rien des téléchargements.',
-  'settings.onyxhub.lastError': 'Dernier envoi refusé : {error}',
-  'settings.onyxhub.url': 'Adresse d’OnyxHub',
-  'settings.onyxhub.key': 'Clé pour sorraa',
-  'settings.onyxhub.key.hint':
-    'Générée dans OnyxHub (Réglages → sorraa → « Générer une clé ») et affichée une seule fois. Elle est chiffrée ici et jamais réaffichée.',
-  'settings.onyxhub.link': 'Relier',
-  'settings.onyxhub.test': 'Tester',
-  'settings.onyxhub.unlink': 'Délier',
-  'settings.onyxhub.test.ok': 'OnyxHub a répondu.',
-  'settings.onyxhub.test.failed': 'OnyxHub ne répond pas : {error}',
   'settings.metadata.title': 'Langue des titres',
   'settings.metadata.hint':
     'Les titres, les noms d’épisodes et les résumés s’écrivent dans cette langue. Quand TMDb n’a pas de traduction, il garde l’original. Les releases nommées dans n’importe quelle langue restent reconnues, et les fichiers prennent le nom des titres dans cette langue.',
@@ -529,7 +514,7 @@ export const fr: Messages = {
   'auth.title.signIn': 'Connexion',
   'auth.title.setup': 'Créer le premier compte',
   'auth.hint.signIn': 'Connectez-vous pour utiliser sorraa.',
-  'auth.hint.setup': 'Choisissez le nom d’utilisateur et le mot de passe de votre connexion. Les outils comme OnyxHub continuent d’utiliser une clé d’API.',
+  'auth.hint.setup': 'Choisissez le nom d’utilisateur et le mot de passe de votre connexion. Les outils comme MediaHub continuent d’utiliser une clé d’API.',
   'auth.username': 'Nom d’utilisateur',
   'auth.password': 'Mot de passe',
   'auth.password.hint': 'Au moins 8 caractères.',
@@ -541,10 +526,10 @@ export const fr: Messages = {
   'problem.account_exists': 'Un compte existe déjà : connectez-vous avec lui.',
   'settings.apikeys.title': 'Clés d’API',
   'settings.apikeys.hint':
-    'Un outil comme OnyxHub parle à l’API avec une clé, envoyée dans l’en-tête Authorization: Bearer suivi de la clé. Une clé n’est montrée qu’une fois, à sa création : copiez-la alors.',
+    'Un outil comme MediaHub parle à l’API avec une clé, envoyée dans l’en-tête Authorization: Bearer suivi de la clé. Une clé n’est montrée qu’une fois, à sa création : copiez-la alors.',
   'settings.apikeys.none': 'Aucune clé d’API.',
   'settings.apikeys.name': 'Nom',
-  'settings.apikeys.name.hint': 'À quoi sert la clé, par exemple OnyxHub.',
+  'settings.apikeys.name.hint': 'À quoi sert la clé, par exemple MediaHub.',
   'settings.apikeys.make': 'Générer une clé',
   'settings.apikeys.prefix': 'Clé',
   'settings.apikeys.created': 'Créée',
@@ -557,7 +542,6 @@ export const fr: Messages = {
   'settings.apikeys.required': 'Exiger une clé pour les appels venant d’autres machines',
   'settings.apikeys.required.hint':
     'L’interface reste utilisable sur la machine où tourne sorraa. Activez-le avant d’ouvrir sorraa au réseau.',
-  'problem.hub_not_linked': "Aucun OnyxHub n'est lié à sorraa.",
   'problem.grab_not_active': 'Ce téléchargement est déjà arrivé à son terme.',
   'problem.blocked_release_not_found': 'Cette release n’est plus sur la liste noire.',
   'activity.queue': 'File de téléchargement',

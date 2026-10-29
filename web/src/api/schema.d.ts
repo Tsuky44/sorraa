@@ -1375,60 +1375,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/hub-link": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read the link to OnyxHub
-         * @description sorraa reports to OnyxHub through its API, with no webhook in between:
-         *     the events of the history in order (as `WebhookPayload`, none
-         *     skipped, tried again from the same event when OnyxHub does not
-         *     answer) to `/api/integration/sorraa/events`, and how far the downloads
-         *     under way are, when it changes and at least every minute, to
-         *     `/api/integration/sorraa/downloads`. Both are `POST` of JSON with
-         *     `Authorization: Bearer <integration key of OnyxHub>`. The key is
-         *     never returned.
-         */
-        get: operations["getHubLink"];
-        /**
-         * Link sorraa to an OnyxHub
-         * @description OnyxHub is told what happens from now on, and the downloads under way at once.
-         */
-        put: operations["setHubLink"];
-        post?: never;
-        /** Unlink OnyxHub */
-        delete: operations["clearHubLink"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/hub-link/test": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Prove the link to OnyxHub
-         * @description Posts an empty list of events to OnyxHub, which proves its address
-         *     and the key. A refusal is an outcome, answered with 200: `detail`
-         *     says why.
-         */
-        post: operations["testHubLink"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api-keys": {
         parameters: {
             query?: never;
@@ -1438,7 +1384,7 @@ export interface paths {
         };
         /**
          * List the API keys
-         * @description A tool such as OnyxHub talks to the API with a key, sent as
+         * @description A tool such as MediaHub talks to the API with a key, sent as
          *     `Authorization: Bearer <key>` (or `X-Api-Key`). The key itself is
          *     shown once, when it is made; only its beginning is listed.
          */
@@ -2381,19 +2327,6 @@ export interface components {
             /** @description Why the delivery failed; absent when it did not. */
             detail?: string;
         };
-        HubLink: {
-            linked: boolean;
-            /** @description The address of OnyxHub; absent when not linked. */
-            url?: string;
-            /** @description Why the last push failed; absent when it did not. */
-            lastError?: string;
-        };
-        HubLinkDraft: {
-            /** @description The http or https address of OnyxHub, without credentials, query or fragment. */
-            url: string;
-            /** @description The integration key of OnyxHub. Stored encrypted. */
-            key: string;
-        };
         ApiKey: {
             /** Format: int64 */
             id: number;
@@ -2409,7 +2342,7 @@ export interface components {
             lastUsedAt?: string;
         };
         ApiKeyDraft: {
-            /** @description What the key is for, like OnyxHub. */
+            /** @description What the key is for, like MediaHub. */
             name: string;
         };
         ApiKeyCreated: {
@@ -3303,7 +3236,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "hub_not_linked" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
         };
     };
     responses: {
@@ -5483,94 +5416,6 @@ export interface operations {
             path: {
                 webhookId: components["parameters"]["WebhookId"];
             };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The outcome of the test. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WebhookTest"];
-                };
-            };
-            404: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    getHubLink: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The link; `linked` is false when there is none. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HubLink"];
-                };
-            };
-            default: components["responses"]["Problem"];
-        };
-    };
-    setHubLink: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["HubLinkDraft"];
-            };
-        };
-        responses: {
-            /** @description The link. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HubLink"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    clearHubLink: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OnyxHub is no longer told anything. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            default: components["responses"]["Problem"];
-        };
-    };
-    testHubLink: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
             cookie?: never;
         };
         requestBody?: never;

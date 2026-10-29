@@ -411,21 +411,6 @@ export const en = {
   'search.automatic.hint':
     'Looks for everything this title is missing (monitored, released, not held yet) and hands the best accepted release to the client.',
   'search.automatic.queued': 'Search started: follow it in Activity.',
-  'settings.onyxhub.title': 'OnyxHub',
-  'settings.onyxhub.hint':
-    'sorraa tells OnyxHub what happens to the library and how far the downloads are, for their progress bars. OnyxHub can make this link itself (Settings → sorraa → “Relier sorraa”); otherwise, set it here.',
-  'settings.onyxhub.linked': 'Linked to {url}.',
-  'settings.onyxhub.unlinked': 'Not linked: OnyxHub knows nothing of the downloads.',
-  'settings.onyxhub.lastError': 'Last push refused: {error}',
-  'settings.onyxhub.url': 'Address of OnyxHub',
-  'settings.onyxhub.key': 'Key for sorraa',
-  'settings.onyxhub.key.hint':
-    'Made in OnyxHub (Settings → sorraa → “Générer une clé”) and shown once. It is stored encrypted here and never shown again.',
-  'settings.onyxhub.link': 'Link',
-  'settings.onyxhub.test': 'Test',
-  'settings.onyxhub.unlink': 'Unlink',
-  'settings.onyxhub.test.ok': 'OnyxHub answered.',
-  'settings.onyxhub.test.failed': 'OnyxHub does not answer: {error}',
   'settings.metadata.title': 'Language of titles',
   'settings.metadata.hint':
     'Titles, episode names and overviews are written in this language. Where TMDb has no translation it keeps the original. Releases named in any language are still recognised, and files are named after the titles in this language.',
@@ -526,7 +511,7 @@ export const en = {
   'auth.title.signIn': 'Sign in',
   'auth.title.setup': 'Make the first account',
   'auth.hint.signIn': 'Sign in to use sorraa.',
-  'auth.hint.setup': 'Choose the username and the password you will sign in with. Tools such as OnyxHub keep using an API key.',
+  'auth.hint.setup': 'Choose the username and the password you will sign in with. Tools such as MediaHub keep using an API key.',
   'auth.username': 'Username',
   'auth.password': 'Password',
   'auth.password.hint': 'At least 8 characters.',
@@ -538,10 +523,10 @@ export const en = {
   'problem.account_exists': 'An account already exists: sign in with it.',
   'settings.apikeys.title': 'API keys',
   'settings.apikeys.hint':
-    'A tool such as OnyxHub talks to the API with a key, sent as Authorization: Bearer followed by the key. A key is shown once, when it is made: copy it then.',
+    'A tool such as MediaHub talks to the API with a key, sent as Authorization: Bearer followed by the key. A key is shown once, when it is made: copy it then.',
   'settings.apikeys.none': 'No API key.',
   'settings.apikeys.name': 'Name',
-  'settings.apikeys.name.hint': 'What the key is for, like OnyxHub.',
+  'settings.apikeys.name.hint': 'What the key is for, like MediaHub.',
   'settings.apikeys.make': 'Generate a key',
   'settings.apikeys.prefix': 'Key',
   'settings.apikeys.created': 'Made',
@@ -554,7 +539,6 @@ export const en = {
   'settings.apikeys.required': 'Require a key for calls from other machines',
   'settings.apikeys.required.hint':
     'The interface keeps working on the machine sorraa runs on. Turn this on before opening sorraa to the network.',
-  'problem.hub_not_linked': 'No OnyxHub is linked to sorraa.',
   'problem.grab_not_active': 'This download already came to its end.',
   'problem.blocked_release_not_found': 'This release is no longer on the blocklist.',
   'activity.queue': 'Download queue',

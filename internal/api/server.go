@@ -76,7 +76,6 @@ type Services struct {
 	Calendar        Calendar
 	Requests        Requests
 	Webhooks        Webhooks
-	HubLinks        HubLinks
 	Removal         Removal
 	Rescan          Rescan
 	APIKeys         KeyRing

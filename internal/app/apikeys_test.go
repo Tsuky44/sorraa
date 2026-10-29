@@ -34,7 +34,7 @@ func TestAnAPIKeyIsShownOnceAndOnlyItsHashIsKept(t *testing.T) {
 	keys, db := newAPIKeys(t)
 	ctx := context.Background()
 
-	key, token, err := keys.Create(ctx, "OnyxHub")
+	key, token, err := keys.Create(ctx, "MediaHub")
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
@@ -43,7 +43,7 @@ func TestAnAPIKeyIsShownOnceAndOnlyItsHashIsKept(t *testing.T) {
 		t.Errorf("token = %q, key = %+v, want a long token that starts with the prefix shown", token, key)
 	}
 	listed, err := keys.List(ctx)
-	if err != nil || len(listed) != 1 || listed[0].Name != "OnyxHub" || strings.Contains(listed[0].Prefix, token[12:]) {
+	if err != nil || len(listed) != 1 || listed[0].Name != "MediaHub" || strings.Contains(listed[0].Prefix, token[12:]) {
 		t.Fatalf("List() = %+v, %v, want the key with its prefix only", listed, err)
 	}
 	if _, found, _ := db.APIKeyByHash(ctx, token); found {
@@ -63,7 +63,7 @@ func TestAnAPIKeyIsShownOnceAndOnlyItsHashIsKept(t *testing.T) {
 		t.Error("lastUsedAt is empty after the key was used")
 	}
 
-	if _, _, err := keys.Create(ctx, "onyxhub"); !errors.Is(err, core.ErrAPIKeyExists) {
+	if _, _, err := keys.Create(ctx, "mediahub"); !errors.Is(err, core.ErrAPIKeyExists) {
 		t.Errorf("Create() with the same name error = %v, want ErrAPIKeyExists", err)
 	}
 	if _, _, err := keys.Create(ctx, "  "); !errors.Is(err, core.ErrInvalid) {
@@ -79,7 +79,7 @@ func TestARevokedKeyOpensNothingAndTheLastOneReleasesTheLock(t *testing.T) {
 	if err := keys.SetEnforced(ctx, true); !errors.Is(err, core.ErrInvalid) {
 		t.Errorf("SetEnforced() without a key error = %v, want ErrInvalid", err)
 	}
-	key, token, err := keys.Create(ctx, "OnyxHub")
+	key, token, err := keys.Create(ctx, "MediaHub")
 	if err != nil {
 		t.Fatal(err)
 	}

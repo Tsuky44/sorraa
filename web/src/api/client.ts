@@ -24,8 +24,6 @@ export type FolderCandidate = components['schemas']['FolderCandidate']
 export type FolderImportResult = components['schemas']['FolderImportResult']
 export type FoundRelease = components['schemas']['FoundRelease']
 export type Grab = components['schemas']['Grab']
-export type HubLink = components['schemas']['HubLink']
-export type HubLinkDraft = components['schemas']['HubLinkDraft']
 export type WebhookTest = components['schemas']['WebhookTest']
 export type LibraryRescan = components['schemas']['LibraryRescan']
 export type ImportMonitoring = components['schemas']['ImportMonitoring']
@@ -564,34 +562,6 @@ export async function getMetadataSettings(): Promise<MetadataSettings> {
 /** Changes the language of titles; every title of the library is queued for a refresh. */
 export async function setMetadataSettings(settings: MetadataSettings): Promise<MetadataSettings> {
   const { data, error } = await api.PUT('/settings/metadata', { body: settings })
-  if (error) throw new ApiError(error)
-
-  return data
-}
-
-/** Where sorraa tells OnyxHub what happens; the key is never returned. */
-export async function getHubLink(): Promise<HubLink> {
-  const { data, error } = await api.GET('/hub-link')
-  if (error) throw new ApiError(error)
-
-  return data
-}
-
-export async function setHubLink(draft: HubLinkDraft): Promise<HubLink> {
-  const { data, error } = await api.PUT('/hub-link', { body: draft })
-  if (error) throw new ApiError(error)
-
-  return data
-}
-
-export async function clearHubLink(): Promise<void> {
-  const { error } = await api.DELETE('/hub-link')
-  if (error) throw new ApiError(error)
-}
-
-/** Posts an empty list of events to OnyxHub: a refusal is an outcome, not an error. */
-export async function testHubLink(): Promise<WebhookTest> {
-  const { data, error } = await api.POST('/hub-link/test')
   if (error) throw new ApiError(error)
 
   return data

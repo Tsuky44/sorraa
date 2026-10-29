@@ -119,7 +119,7 @@ func TestAnAccountKeepsTheRequirementWhenTheLastKeyGoes(t *testing.T) {
 	t.Parallel()
 	accounts, keys, _ := newAccounts(t, func() time.Time { return now })
 	ctx := context.Background()
-	key, _, err := keys.Create(ctx, "OnyxHub")
+	key, _, err := keys.Create(ctx, "MediaHub")
 	if err != nil {
 		t.Fatal(err)
 	}

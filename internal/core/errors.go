@@ -110,8 +110,6 @@ var (
 	// ErrWebhookSecretUnreadable reports a secret that can no longer be
 	// opened: the secret key changed, and the secret has to be entered again.
 	ErrWebhookSecretUnreadable = errors.New("webhook secret cannot be read: enter it again")
-	// ErrHubNotLinked reports an OnyxHub that sorraa is not linked to.
-	ErrHubNotLinked = errors.New("OnyxHub not linked")
 	// ErrAPIKeyNotFound reports an API key that does not exist.
 	ErrAPIKeyNotFound = errors.New("API key not found")
 	// ErrAPIKeyExists reports a name another API key has.

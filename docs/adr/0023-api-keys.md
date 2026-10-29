@@ -5,7 +5,7 @@
 
 ## Context
 
-OnyxHub (ADR 0017, 0021, 0022) and any other tool talk to the API. Until now nothing identified them, so sorraa listened on the local machine only (NF-04). A tool on another machine needs a way in that an administrator hands out and takes back.
+Tools that take requests, such as MediaHub, and any other tool talk to the API. Until now nothing identified them, so sorraa listened on the local machine only (NF-04). A tool on another machine needs a way in that an administrator hands out and takes back.
 
 ## Decision
 

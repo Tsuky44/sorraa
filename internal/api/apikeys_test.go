@@ -15,13 +15,13 @@ func TestAPIKeysAreMadeShownOnceAndRevoked(t *testing.T) {
 	t.Parallel()
 	srv := newAPI(t)
 
-	resp, created := call(t, srv, http.MethodPost, "/api/v1/api-keys", `{"name":"OnyxHub"}`)
+	resp, created := call(t, srv, http.MethodPost, "/api/v1/api-keys", `{"name":"MediaHub"}`)
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("POST /api-keys status = %d, body %v, want 201", resp.StatusCode, created)
 	}
 	key, _ := created["key"].(string)
 	made, _ := created["apiKey"].(map[string]any)
-	if !strings.HasPrefix(key, "srr_") || made["name"] != "OnyxHub" || !strings.HasPrefix(key, made["prefix"].(string)) {
+	if !strings.HasPrefix(key, "srr_") || made["name"] != "MediaHub" || !strings.HasPrefix(key, made["prefix"].(string)) {
 		t.Errorf("POST /api-keys body = %v, want the key and its listing", created)
 	}
 
@@ -33,7 +33,7 @@ func TestAPIKeysAreMadeShownOnceAndRevoked(t *testing.T) {
 	for _, c := range []struct {
 		body, code string
 		status     int
-	}{{`{"name":"onyxhub"}`, "api_key_exists", 409}, {`{"name":""}`, "invalid_request", 400}} {
+	}{{`{"name":"mediahub"}`, "api_key_exists", 409}, {`{"name":""}`, "invalid_request", 400}} {
 		if resp, problem := call(t, srv, http.MethodPost, "/api/v1/api-keys", c.body); resp.StatusCode != c.status || problem["code"] != c.code {
 			t.Errorf("POST /api-keys %s: status %d, body %v; want %d %s", c.body, resp.StatusCode, problem, c.status, c.code)
 		}
@@ -58,7 +58,7 @@ func TestACallFromAnotherMachineNeedsAKeyWhileKeysAreRequired(t *testing.T) {
 	srv, _, services := newAPIWithServices(t)
 	handler := api.NewHandler(services, "test", slog.New(slog.NewTextHandler(io.Discard, nil)))
 
-	_, created := call(t, srv, http.MethodPost, "/api/v1/api-keys", `{"name":"OnyxHub"}`)
+	_, created := call(t, srv, http.MethodPost, "/api/v1/api-keys", `{"name":"MediaHub"}`)
 	key := created["key"].(string)
 
 	send := func(remote, path, authorization string) int {

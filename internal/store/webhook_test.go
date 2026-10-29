@@ -37,7 +37,7 @@ func TestWebhooksStartAfterTheHistoryAndKeepTheirPlace(t *testing.T) {
 	}
 
 	hook, err := s.CreateWebhook(ctx, core.Webhook{
-		Name: "OnyxHub", URL: "https://onyx.example/hook", Secret: "sealed", Events: []core.EventKind{core.EventGrabbed, core.EventImported}, Enabled: true,
+		Name: "MediaHub", URL: "https://onyx.example/hook", Secret: "sealed", Events: []core.EventKind{core.EventGrabbed, core.EventImported}, Enabled: true,
 	})
 	if err != nil {
 		t.Fatalf("CreateWebhook() error = %v", err)

@@ -1,6 +1,6 @@
 # 0021. OnyxHub is told through its API
 
-- Status: Accepted
+- Status: Superseded by 0028
 - Date: 2026-10-23
 
 ## Context
