@@ -2004,6 +2004,12 @@ export interface components {
             versionId: number;
             /** @description From the root folder of the version, with slashes. */
             path: string;
+            /**
+             * @description `path` under its root folder, as sorraa sees it (the path of a
+             *     Windows root folder keeps its backslashes). Absent when the root
+             *     folder is gone.
+             */
+            absolutePath?: string;
             /** Format: int64 */
             size: number;
             /** @description The id of the quality of the file. */
@@ -2133,6 +2139,8 @@ export interface components {
         ImportedFile: {
             /** @description Where the file is now, from its root folder. */
             path: string;
+            /** @description `path` under its root folder, as sorraa sees it. */
+            absolutePath?: string;
             /**
              * @description How it was brought in.
              * @enum {string}
@@ -2675,6 +2683,13 @@ export interface components {
              *     `message`.
              */
             path?: string;
+            /**
+             * @description `path` under its root folder, as sorraa sees it, for a receiver
+             *     that must find the file. Absent when the media no longer holds a
+             *     file at that path (replaced or removed since), in which case
+             *     `path` stands alone.
+             */
+            absolutePath?: string;
             /**
              * Format: int64
              * @description For `request_changed`, the request whose state changed.

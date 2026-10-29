@@ -3295,6 +3295,12 @@ components:
         path:
           type: string
           description: From the root folder of the version, with slashes.
+        absolutePath:
+          type: string
+          description: |
+            `path` under its root folder, as sorraa sees it (the path of a
+            Windows root folder keeps its backslashes). Absent when the root
+            folder is gone.
         size:
           type: integer
           format: int64
@@ -3517,6 +3523,9 @@ components:
         path:
           type: string
           description: Where the file is now, from its root folder.
+        absolutePath:
+          type: string
+          description: '`path` under its root folder, as sorraa sees it.'
         kind:
           type: string
           description: How it was brought in.
@@ -4365,6 +4374,13 @@ components:
             For `imported` and `upgraded`: where the file was put, relative to
             the root folder of the version, with slashes. The same as
             `message`.
+        absolutePath:
+          type: string
+          description: |
+            `path` under its root folder, as sorraa sees it, for a receiver
+            that must find the file. Absent when the media no longer holds a
+            file at that path (replaced or removed since), in which case
+            `path` stands alone.
         requestId:
           type: integer
           format: int64

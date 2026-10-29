@@ -198,3 +198,22 @@ func equalMedia(a, b core.Media) bool {
 		a.Year == b.Year && a.Overview == b.Overview && a.PosterPath == b.PosterPath && a.TMDBID == b.TMDBID &&
 		a.Monitored == b.Monitored && a.AddedAt.Equal(b.AddedAt)
 }
+
+func TestAbsolutePathPutsAFileUnderItsRootFolder(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name, root, path, want string
+	}{
+		{"a Unix root", "/media/tv", "Breaking Bad/Season 01/S01E01.mkv", "/media/tv/Breaking Bad/Season 01/S01E01.mkv"},
+		{"a root with a trailing slash", "/media/tv/", "a.mkv", "/media/tv/a.mkv"},
+		{"a Windows root keeps its backslashes", `D:\Series`, "Show/Season 01/a.mkv", `D:\Series\Show\Season 01\a.mkv`},
+		{"no root folder, no absolute path", "", "a.mkv", ""},
+		{"no path, no absolute path", "/media/tv", "", ""},
+	}
+	for _, tt := range tests {
+		if got := (core.MediaFile{RootPath: tt.root, Path: tt.path}).AbsolutePath(); got != tt.want {
+			t.Errorf("%s: AbsolutePath() = %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}

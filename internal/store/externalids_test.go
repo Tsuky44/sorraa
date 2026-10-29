@@ -138,3 +138,32 @@ func TestARequestChangeIsRecordedWithItsDigestAndKeptOutOfTheHistory(t *testing.
 		t.Errorf("Events() = %+v, %v; want the history of the media to leave the change out", listed, err)
 	}
 }
+
+func TestAHeldFileKnowsItsRootFolderPath(t *testing.T) {
+	t.Parallel()
+	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
+	ctx := context.Background()
+
+	folder, err := s.CreateRootFolder(ctx, core.RootFolder{Path: "/media/films"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	film, err := s.CreateMedia(ctx, movie(t, 603, "The Matrix"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveMediaFile(ctx, core.MediaFile{
+		MediaID: film.ID, UnitID: film.Units[0].ID, VersionID: film.Versions[0].ID, RootFolderID: folder.ID,
+		Path: "The Matrix (1999)/The Matrix (1999).mkv", Quality: core.QualityUnknown,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.Media(ctx, film.ID)
+	if err != nil || len(got.Files) != 1 {
+		t.Fatalf("Media() = %+v, %v; want the one file", got, err)
+	}
+	if want := "/media/films/The Matrix (1999)/The Matrix (1999).mkv"; got.Files[0].AbsolutePath() != want {
+		t.Errorf("AbsolutePath() = %q, want %q", got.Files[0].AbsolutePath(), want)
+	}
+}

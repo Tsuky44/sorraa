@@ -521,7 +521,7 @@ func toMedia(media core.Media) apigen.Media {
 		files := make([]apigen.MediaFile, 0, len(media.Files))
 		for _, file := range media.Files {
 			files = append(files, apigen.MediaFile{
-				UnitId: file.UnitID, VersionId: file.VersionID, Path: file.Path, Size: file.Size,
+				UnitId: file.UnitID, VersionId: file.VersionID, Path: file.Path, AbsolutePath: optional(file.AbsolutePath()), Size: file.Size,
 				Quality: string(file.Quality), ReleaseName: file.ReleaseName, ImportedAt: file.ImportedAt,
 			})
 		}

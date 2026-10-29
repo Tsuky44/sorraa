@@ -42,6 +42,9 @@ type WebhookStore interface {
 	AdvanceWebhook(ctx context.Context, id, cursor int64, lastError string) error
 	// EventsAfter returns at most limit events above afterID, oldest first.
 	EventsAfter(ctx context.Context, afterID int64, limit int) ([]core.DeliveredEvent, error)
+	// Media returns a media with the files it holds and where their root
+	// folders are.
+	Media(ctx context.Context, id int64) (core.Media, error)
 }
 
 // WebhookSender is the port to the receivers.
@@ -90,6 +93,9 @@ type WebhookPayload struct {
 	// Path is where a file was put, for an import or an upgrade: relative
 	// to the root folder of the version, with slashes.
 	Path string `json:"path,omitempty"`
+	// AbsolutePath is Path under its root folder, as the service sees it.
+	// Absent when the file is no longer the one the media holds.
+	AbsolutePath string `json:"absolutePath,omitempty"`
 	// RequestID is the request an event is about, for request_changed.
 	RequestID int64 `json:"requestId,omitempty"`
 	// Requests are the requests for the media, as they stand after the
@@ -330,6 +336,7 @@ func (w *Webhooks) Payload(ctx context.Context, event core.DeliveredEvent) Webho
 	}
 	if event.Kind == core.EventImported || event.Kind == core.EventUpgraded {
 		payload.Path = event.Message
+		payload.AbsolutePath = w.absolutePath(ctx, event)
 	}
 	if event.Kind == core.EventRequestChanged {
 		payload.RequestID = event.RequestID
@@ -374,6 +381,29 @@ func (w *Webhooks) Payload(ctx context.Context, event core.DeliveredEvent) Webho
 	}
 
 	return payload
+}
+
+// absolutePath puts the path an import reported under the root folder of the
+// file the media holds at that path. It is empty when the media holds no such
+// file any more (replaced or removed since): the event is still worth
+// delivering with the relative path.
+func (w *Webhooks) absolutePath(ctx context.Context, event core.DeliveredEvent) string {
+	if event.MediaID == 0 || event.Message == "" {
+		return ""
+	}
+	media, err := w.store.Media(ctx, event.MediaID)
+	if err != nil {
+		w.logger.WarnContext(ctx, "files not read for a delivery", "event_id", event.ID, "error", err)
+
+		return ""
+	}
+	for _, file := range media.Files {
+		if file.Path == event.Message && (event.UnitID == 0 || file.UnitID == event.UnitID) {
+			return file.AbsolutePath()
+		}
+	}
+
+	return ""
 }
 
 // build validates settings and seals the secret they state; without one the

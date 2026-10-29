@@ -361,3 +361,51 @@ func TestAnImportedFileIsDeliveredWithItsPathAndNumbers(t *testing.T) {
 		t.Errorf("payload = %+v, want the path, the episode and the numbers of the series", payload)
 	}
 }
+
+func TestAnImportedFileIsDeliveredWithItsAbsolutePath(t *testing.T) {
+	t.Parallel()
+	f := newWebhooks(t)
+	ctx := context.Background()
+
+	view, _, err := f.requests.Create(ctx, app.NewRequest{Kind: core.MediaKindMovie, TMDBID: 603, RequesterName: "Ana"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.add(t, core.EventImported, core.EventUpgraded)
+	media, err := f.db.Media(ctx, view.MediaID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder, err := f.db.CreateRootFolder(ctx, core.RootFolder{Path: "/media/films"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const relative = "The Matrix (1999)/The Matrix (1999).mkv"
+	if _, err := f.db.SaveMediaFile(ctx, core.MediaFile{
+		MediaID: media.ID, UnitID: media.Units[0].ID, VersionID: media.Versions[0].ID, RootFolderID: folder.ID, Path: relative, Quality: core.QualityBluray1080p,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.record(t, core.Event{MediaID: media.ID, UnitID: media.Units[0].ID, Kind: core.EventImported, Message: relative})
+	f.record(t, core.Event{MediaID: media.ID, UnitID: media.Units[0].ID, Kind: core.EventUpgraded, Message: "an/older/file.mkv"})
+
+	if err := f.webhooks.DeliverJob(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.receiver.deliveries) != 2 {
+		t.Fatalf("deliveries = %d, want 2", len(f.receiver.deliveries))
+	}
+	var imported, replaced app.WebhookPayload
+	if err := json.Unmarshal(f.receiver.deliveries[0].body, &imported); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(f.receiver.deliveries[1].body, &replaced); err != nil {
+		t.Fatal(err)
+	}
+	if imported.Path != relative || imported.AbsolutePath != "/media/films/"+relative {
+		t.Errorf("imported = path %q, absolute %q; want both", imported.Path, imported.AbsolutePath)
+	}
+	if replaced.Path != "an/older/file.mkv" || replaced.AbsolutePath != "" {
+		t.Errorf("a file the media no longer holds = path %q, absolute %q; want the relative path alone", replaced.Path, replaced.AbsolutePath)
+	}
+}

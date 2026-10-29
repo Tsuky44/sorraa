@@ -111,6 +111,8 @@ type NamingExamples struct {
 type ImportedFile struct {
 	// Path is where the file is now, from its root folder.
 	Path string
+	// RootPath is that root folder, as the service sees it.
+	RootPath string
 	// Kind is how it was brought in.
 	Kind core.FileOperationKind
 	// Units are the film or the episodes it holds.
@@ -624,7 +626,7 @@ func (i *Importer) place(
 		destination = settings.Naming.EpisodePath(media, match.Units, facts)
 	}
 	destination = inFolderOf(media, root.ID, destination)
-	imported := ImportedFile{Path: destination, Units: match.Units, Quality: info.Quality()}
+	imported := ImportedFile{Path: destination, RootPath: root.Path, Units: match.Units, Quality: info.Quality()}
 
 	// The files this one replaces, by where they are.
 	var replaced []string

@@ -119,7 +119,10 @@ type MediaFile struct {
 	// RootFolderID is the root folder Path starts from; Path uses slashes.
 	RootFolderID int64
 	Path         string
-	Size         int64
+	// RootPath is the path of that root folder as the service sees it; empty
+	// when the folder is gone or the file was not read with it.
+	RootPath string
+	Size     int64
 	// Quality, Revision, Languages and FormatScore are what the decision
 	// engine judges an upgrade on.
 	Quality   Quality
@@ -136,6 +139,26 @@ type MediaFile struct {
 	// GrabID is the grab the file came from; 0 when it came another way.
 	GrabID     int64
 	ImportedAt time.Time
+}
+
+// AbsolutePath is Path put under the root folder, written as the root folder
+// is (slashes, or backslashes for a Windows path); empty when the root folder
+// is not known.
+func (f MediaFile) AbsolutePath() string {
+	return AbsolutePath(f.RootPath, f.Path)
+}
+
+// AbsolutePath puts a path with slashes, from a root folder, under that root
+// folder.
+func AbsolutePath(rootPath, relative string) string {
+	if rootPath == "" || relative == "" {
+		return ""
+	}
+	if strings.Contains(rootPath, `\`) && !strings.Contains(rootPath, "/") {
+		return strings.TrimRight(rootPath, `\`) + `\` + strings.ReplaceAll(strings.TrimLeft(relative, "/"), "/", `\`)
+	}
+
+	return strings.TrimRight(rootPath, "/") + "/" + strings.TrimLeft(relative, "/")
 }
 
 // Held returns the file as the decision engine weighs a release against

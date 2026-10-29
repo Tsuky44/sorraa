@@ -157,10 +157,11 @@ func (s *server) ImportGrab(ctx context.Context, request apigen.ImportGrabReques
 	}
 	for _, imported := range result.Imported {
 		out := apigen.ImportedFile{
-			Path:     imported.Path,
-			Kind:     apigen.ImportedFileKind(imported.Kind),
-			UnitIds:  make([]int64, 0, len(imported.Units)),
-			Replaced: optional(imported.Replaced),
+			Path:         imported.Path,
+			AbsolutePath: optional(core.AbsolutePath(imported.RootPath, imported.Path)),
+			Kind:         apigen.ImportedFileKind(imported.Kind),
+			UnitIds:      make([]int64, 0, len(imported.Units)),
+			Replaced:     optional(imported.Replaced),
 		}
 		for _, unit := range imported.Units {
 			out.UnitIds = append(out.UnitIds, unit.ID)

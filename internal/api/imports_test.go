@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/Tsuky44/sorraa/internal/app"
+	"github.com/Tsuky44/sorraa/internal/core"
 )
 
 func quote(t *testing.T, text string) string {
@@ -103,7 +104,7 @@ func TestACompletedDownloadIsImported(t *testing.T) {
 	held, _ := media["files"].([]any)
 	unit, _ := media["units"].([]any)[0].(map[string]any)
 	wantFile := map[string]any{
-		"unitId": 1.0, "versionId": 1.0, "path": name, "size": 8.0, "quality": "bluray-1080p",
+		"unitId": 1.0, "versionId": 1.0, "path": name, "absolutePath": core.AbsolutePath(library, name), "size": 8.0, "quality": "bluray-1080p",
 		"releaseName": "The.Matrix.1999.1080p.BluRay.x264-FILE", "importedAt": "2026-10-09T10:00:00Z",
 	}
 	if len(held) != 1 || !reflect.DeepEqual(held[0], wantFile) || unit["status"] != "downloaded" {

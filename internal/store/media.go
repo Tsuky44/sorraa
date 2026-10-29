@@ -535,8 +535,20 @@ func withChildren(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Media) (c
 		return core.Media{}, fmt.Errorf("select files of media %d: %w", row.ID, err)
 	}
 	// Nothing held stays nil: a media just created has no list either.
-	for _, file := range files {
-		media.Files = append(media.Files, toMediaFile(file))
+	if len(files) > 0 {
+		folders, err := q.ListRootFolders(ctx, maxRootFolders)
+		if err != nil {
+			return core.Media{}, fmt.Errorf("select root folders of media %d: %w", row.ID, err)
+		}
+		paths := make(map[int64]string, len(folders))
+		for _, folder := range folders {
+			paths[folder.ID] = folder.Path
+		}
+		for _, file := range files {
+			held := toMediaFile(file)
+			held.RootPath = paths[held.RootFolderID]
+			media.Files = append(media.Files, held)
+		}
 	}
 
 	return media, nil
