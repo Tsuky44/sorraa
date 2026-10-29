@@ -18,7 +18,7 @@ const (
 
 	firstRetryDelay = time.Minute
 	maxRetryDelay   = time.Hour
-	pollInterval    = 5 * time.Second
+	pollInterval    = time.Second
 
 	// lease is how long a job that runs is kept out of the queue's way: its
 	// row is rescheduled that far ahead while it runs, so that the queue goes

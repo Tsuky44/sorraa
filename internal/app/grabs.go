@@ -84,10 +84,12 @@ const (
 	JobTrackDownloads = "downloads.track"
 	// TrackInterval is how often it runs. The progress bars of the interface
 	// and of the tools that read the grabs draw from what this records: every
-	// 10 s keeps them close to the truth for one request per client and a
+	// 2 s keeps them close to the truth for one request per client and a
 	// write per active grab, and nothing more than a read when nothing is
-	// downloading.
-	TrackInterval = 10 * time.Second
+	// downloading. The client is asked for the torrents of the active grabs
+	// only (by info hash), never for the whole of its list, so a short period
+	// does not load a client that holds thousands of torrents.
+	TrackInterval = 2 * time.Second
 
 	// maxTracked bounds the grabs followed in one pass.
 	maxTracked = 1000
