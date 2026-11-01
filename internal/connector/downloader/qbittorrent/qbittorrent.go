@@ -25,6 +25,8 @@ import (
 const (
 	requestTimeout = 30 * time.Second
 	maxBodyBytes   = 1 << 20
+	// maxListBytes bounds the answer that lists every torrent of the client.
+	maxListBytes = 64 << 20
 	// sessionCookie is the cookie qBittorrent names a session by.
 	sessionCookie = "SID"
 	// settleTime is how long a torrent handed over may take to be listed;
@@ -361,6 +363,13 @@ func (c *Client) login(ctx context.Context, client core.DownloadClient) (string,
 func (c *Client) call(
 	ctx context.Context, client core.DownloadClient, session, method, operation, contentType string, body io.Reader,
 ) (string, error) {
+	return c.callLimited(ctx, client, session, method, operation, contentType, body, maxBodyBytes)
+}
+
+// callLimited is call for an answer that may be longer than maxBodyBytes.
+func (c *Client) callLimited(
+	ctx context.Context, client core.DownloadClient, session, method, operation, contentType string, body io.Reader, limit int64,
+) (string, error) {
 	req, err := c.request(ctx, client, method, operation, body)
 	if err != nil {
 		return "", err
@@ -404,7 +413,7 @@ func (c *Client) call(
 		return "", fmt.Errorf("%w: it answered HTTP %d", core.ErrDownloadClientUnreachable, resp.StatusCode)
 	}
 
-	answer, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+	answer, err := io.ReadAll(io.LimitReader(resp.Body, limit))
 	if err != nil {
 		return "", fmt.Errorf("%w: its answer stopped midway", core.ErrDownloadClientUnreachable)
 	}

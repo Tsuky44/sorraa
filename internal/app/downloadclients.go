@@ -28,6 +28,11 @@ type Downloader interface {
 	// States returns what the client says of the downloads it knows among
 	// ids, by id.
 	States(ctx context.Context, client core.DownloadClient, ids []string) (map[string]core.DownloadState, error)
+	// Space returns the torrents the client holds and the room left on its
+	// disk.
+	Space(ctx context.Context, client core.DownloadClient) (core.ClientSpace, error)
+	// Remove deletes torrents from the client, with their files.
+	Remove(ctx context.Context, client core.DownloadClient, hashes []string) error
 }
 
 // DownloadClientSettings is what an administrator states of a download
@@ -190,6 +195,27 @@ func (d *DownloadClients) States(ctx context.Context, client core.DownloadClient
 	}
 
 	return d.downloader.States(ctx, opened, ids)
+}
+
+// Space returns the torrents a client holds and the room left on its disk.
+func (d *DownloadClients) Space(ctx context.Context, client core.DownloadClient) (core.ClientSpace, error) {
+	opened, err := d.opened(client)
+	if err != nil {
+		return core.ClientSpace{}, err
+	}
+
+	return d.downloader.Space(ctx, opened)
+}
+
+// RemoveTorrents deletes torrents from a client, with their files: it is
+// what a cleanup rule does (ADR 0030).
+func (d *DownloadClients) RemoveTorrents(ctx context.Context, client core.DownloadClient, hashes []string) error {
+	opened, err := d.opened(client)
+	if err != nil {
+		return err
+	}
+
+	return d.downloader.Remove(ctx, opened, hashes)
 }
 
 // build validates settings and seals the password they state; without one

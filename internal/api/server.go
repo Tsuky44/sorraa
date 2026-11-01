@@ -89,6 +89,7 @@ type Services struct {
 	Calendar        Calendar
 	Requests        Requests
 	Webhooks        Webhooks
+	Cleanups        Cleanups
 	Removal         Removal
 	Rescan          Rescan
 	APIKeys         KeyRing

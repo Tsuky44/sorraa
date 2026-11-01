@@ -35,6 +35,7 @@ export const SETTINGS_SECTIONS = [
   { slug: 'metadata', label: 'settings.metadata.title' },
   { slug: 'apikeys', label: 'settings.apikeys.title' },
   { slug: 'webhooks', label: 'settings.webhooks.title' },
+  { slug: 'cleanup', label: 'settings.cleanup.title' },
   { slug: 'tester', label: 'tester.title' },
 ] as const satisfies readonly { slug: string; label: MessageKey }[]
 

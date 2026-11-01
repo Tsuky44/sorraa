@@ -36,9 +36,12 @@ type added struct {
 type fake struct {
 	*httptest.Server
 
-	mu     sync.Mutex
-	added  []added
-	refuse bool
+	mu      sync.Mutex
+	added   []added
+	refuse  bool
+	deleted []string
+	// deletedFiles tells that the files went with the torrents.
+	deletedFiles string
 }
 
 func newFake(t *testing.T) *fake {
@@ -108,6 +111,23 @@ func newFake(t *testing.T) *fake {
 		}
 		f.added = append(f.added, entry)
 		_, _ = w.Write([]byte("Ok."))
+	}))
+	mux.HandleFunc("GET /api/v2/sync/maindata", authorized(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("rid") != "0" {
+			t.Errorf("sync/maindata rid = %q, want 0 (the full list)", r.URL.Query().Get("rid"))
+		}
+		_, _ = w.Write([]byte(`{"rid":1,"full_update":true,
+			"server_state":{"free_space_on_disk":123456789},
+			"torrents":{
+				"AAAA":{"name":"Film","category":"films","tags":"keep, cross-seed","size":1000,"progress":1,"content_path":"/dl/Film","added_on":1700000000,"completion_on":1700003600,"last_activity":1700007200},
+				"bbbb":{"name":"Pack","category":"","tags":"","size":50,"progress":0.5,"content_path":"/dl/Pack","added_on":1700000000,"completion_on":-1,"last_activity":0}
+			}}`))
+	}))
+	mux.HandleFunc("POST /api/v2/torrents/delete", authorized(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.deleted = strings.Split(r.FormValue("hashes"), "|")
+		f.deletedFiles = r.FormValue("deleteFiles")
 	}))
 	f.Server = httptest.NewServer(mux)
 	t.Cleanup(f.Close)
@@ -405,5 +425,51 @@ func TestStates(t *testing.T) {
 	}
 	if _, err := qbittorrent.New(nil).States(context.Background(), gone, []string{"aaaa"}); !errors.Is(err, core.ErrDownloadClientUnreachable) {
 		t.Errorf("States() of a client that is not there error = %v, want %v", err, core.ErrDownloadClientUnreachable)
+	}
+}
+
+func TestSpace(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+
+	got, err := qbittorrent.New(nil).Space(context.Background(), f.client())
+	if err != nil {
+		t.Fatalf("Space() error = %v", err)
+	}
+	if got.FreeBytes != 123456789 {
+		t.Errorf("FreeBytes = %d, want 123456789", got.FreeBytes)
+	}
+	want := []core.ClientTorrent{
+		{
+			Hash: "aaaa", Name: "Film", Category: "films", Tags: []string{"keep", "cross-seed"}, Size: 1000, Complete: true, ContentPath: "/dl/Film",
+			AddedAt: time.Unix(1700000000, 0).UTC(), CompletedAt: time.Unix(1700003600, 0).UTC(), LastActivity: time.Unix(1700007200, 0).UTC(),
+		},
+		{Hash: "bbbb", Name: "Pack", Size: 50, ContentPath: "/dl/Pack", AddedAt: time.Unix(1700000000, 0).UTC()},
+	}
+	if !reflect.DeepEqual(got.Torrents, want) {
+		t.Errorf("Torrents = %+v\nwant %+v", got.Torrents, want)
+	}
+}
+
+func TestRemoveDeletesTheTorrentsWithTheirFiles(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+
+	if err := qbittorrent.New(nil).Remove(context.Background(), f.client(), []string{"aaaa", "bbbb"}); err != nil {
+		t.Fatalf("Remove() error = %v", err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !reflect.DeepEqual(f.deleted, []string{"aaaa", "bbbb"}) || f.deletedFiles != "true" {
+		t.Errorf("deleted = %v with files %q, want both torrents with their files", f.deleted, f.deletedFiles)
+	}
+
+	gone := f.client()
+	gone.URL = "http://127.0.0.1:1"
+	if err := qbittorrent.New(nil).Remove(context.Background(), gone, nil); err != nil {
+		t.Errorf("Remove(nothing) error = %v, want no call", err)
+	}
+	if err := qbittorrent.New(nil).Remove(context.Background(), gone, []string{"aaaa"}); !errors.Is(err, core.ErrDownloadClientUnreachable) {
+		t.Errorf("Remove() of a client that is not there error = %v, want %v", err, core.ErrDownloadClientUnreachable)
 	}
 }

@@ -68,6 +68,8 @@ var problems = []struct {
 	{core.ErrRequestNotFound, http.StatusNotFound, apigen.RequestNotFound, "Request not found"},
 	{core.ErrWebhookNotFound, http.StatusNotFound, apigen.WebhookNotFound, "Webhook not found"},
 	{core.ErrWebhookExists, http.StatusConflict, apigen.WebhookExists, "Webhook name already used"},
+	{core.ErrCleanupRuleNotFound, http.StatusNotFound, apigen.CleanupRuleNotFound, "Cleanup rule not found"},
+	{core.ErrCleanupRuleExists, http.StatusConflict, apigen.CleanupRuleExists, "Cleanup rule name already used"},
 	{core.ErrAPIKeyNotFound, http.StatusNotFound, apigen.ApiKeyNotFound, "API key not found"},
 	{core.ErrAPIKeyExists, http.StatusConflict, apigen.ApiKeyExists, "API key name already used"},
 	{core.ErrUnauthorized, http.StatusUnauthorized, apigen.ApiKeyRequired, "API key or sign-in required"},

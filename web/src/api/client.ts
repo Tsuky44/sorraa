@@ -28,6 +28,12 @@ export type Webhook = components['schemas']['Webhook']
 export type WebhookDraft = components['schemas']['WebhookDraft']
 export type WebhookEventKind = components['schemas']['WebhookEventKind']
 export type WebhookTest = components['schemas']['WebhookTest']
+export type CleanupRule = components['schemas']['CleanupRule']
+export type CleanupRuleDraft = components['schemas']['CleanupRuleDraft']
+export type CleanupPlan = components['schemas']['CleanupPlan']
+export type CleanupItem = components['schemas']['CleanupItem']
+export type CleanupRun = components['schemas']['CleanupRun']
+export type CleanupSkipReason = components['schemas']['CleanupSkipReason']
 export type LibraryRescan = components['schemas']['LibraryRescan']
 export type ImportMonitoring = components['schemas']['ImportMonitoring']
 export type ImportResult = components['schemas']['ImportResult']
@@ -459,6 +465,60 @@ export async function testWebhook(webhookId: number): Promise<WebhookTest> {
   if (error) throw new ApiError(error)
 
   return data
+}
+
+/** The cleanup rules, by name. */
+export async function listCleanupRules(): Promise<CleanupRule[]> {
+  const { data, error } = await api.GET('/cleanup-rules')
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+export async function addCleanupRule(draft: CleanupRuleDraft): Promise<CleanupRule> {
+  const { data, error } = await api.POST('/cleanup-rules', { body: draft })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function replaceCleanupRule(change: { cleanupRuleId: number; draft: CleanupRuleDraft }): Promise<CleanupRule> {
+  const { data, error } = await api.PUT('/cleanup-rules/{cleanupRuleId}', {
+    params: { path: { cleanupRuleId: change.cleanupRuleId } },
+    body: change.draft,
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function removeCleanupRule(cleanupRuleId: number): Promise<void> {
+  const { error } = await api.DELETE('/cleanup-rules/{cleanupRuleId}', { params: { path: { cleanupRuleId } } })
+  if (error) throw new ApiError(error)
+}
+
+/** What a rule would remove now, whatever its mode: nothing is removed. */
+export async function previewCleanupRule(cleanupRuleId: number): Promise<CleanupPlan> {
+  const { data, error } = await api.POST('/cleanup-rules/{cleanupRuleId}/preview', { params: { path: { cleanupRuleId } } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Runs a rule now, in its own mode: a rule in dry run removes nothing. */
+export async function runCleanupRule(cleanupRuleId: number): Promise<CleanupRun> {
+  const { data, error } = await api.POST('/cleanup-rules/{cleanupRuleId}/run', { params: { path: { cleanupRuleId } } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** The latest runs of a rule, the latest first. */
+export async function listCleanupRuns(cleanupRuleId: number): Promise<CleanupRun[]> {
+  const { data, error } = await api.GET('/cleanup-rules/{cleanupRuleId}/runs', { params: { path: { cleanupRuleId } } })
+  if (error) throw new ApiError(error)
+
+  return data.items
 }
 
 /** The API keys, by name. */

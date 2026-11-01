@@ -14,6 +14,7 @@ import { t } from '../i18n'
 import { Page } from '../layout/Layout'
 import { SETTINGS_SECTIONS, type SettingsSlug, settingsSection } from '../navigation'
 import { ApiKeysSection } from './ApiKeysSection'
+import { CleanupSection } from './CleanupSection'
 import { CustomFormatsSection } from './CustomFormatsSection'
 import { DownloadClientsSection } from './DownloadClientsSection'
 import { ImportSection } from './ImportSection'
@@ -42,6 +43,7 @@ const SECTIONS: Record<SettingsSlug, () => ReactNode> = {
   metadata: () => <MetadataSection />,
   apikeys: () => <ApiKeysSection />,
   webhooks: () => <WebhooksSection />,
+  cleanup: () => <CleanupSection />,
   tester: () => <ReleaseTester />,
 }
 
