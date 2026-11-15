@@ -91,6 +91,7 @@ type Services struct {
 	Webhooks        Webhooks
 	Cleanups        Cleanups
 	Removal         Removal
+	Trash           TrashBin
 	Rescan          Rescan
 	APIKeys         KeyRing
 	// Decisions, Wanted and Health are what lets a person see why the

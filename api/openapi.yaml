@@ -267,9 +267,9 @@ paths:
       summary: Remove a media from the library
       description: |
         Removes the media with its requests, its grabs and its history, and
-        the search for it. With `deleteFiles` the files it holds go to the
-        trash of their root folder (`.sorraa-trash`), where they can be
-        recovered; without, they stay where they are, no longer known.
+        the search for it. With `deleteFiles` the files it holds are deleted
+        for good, with the folders they leave without a video (ADR 0031);
+        without, they stay where they are, no longer known.
       tags: [media]
       parameters:
         - $ref: "#/components/parameters/MediaId"
@@ -316,8 +316,8 @@ paths:
       description: |
         The library stops looking for the season, and the season leaves the
         requests of the series, which go with their last season. With
-        `deleteFiles` the files of its episodes go to the trash of their root
-        folder. The series and its other seasons stay.
+        `deleteFiles` the files of its episodes are deleted for good. The
+        series and its other seasons stay.
       tags: [media]
       parameters:
         - $ref: "#/components/parameters/MediaId"
@@ -980,7 +980,8 @@ paths:
         import that failed, once its cause is dealt with. Each video of the
         download that is a film or an episode of the media is placed under
         its name in the root folder of the version; the file it replaces
-        goes to the trash of that root folder. An import that cannot be
+        goes to the trash of that root folder, emptied each night at
+        midnight (ADR 0031). An import that cannot be
         done is an outcome, answered with 200: the grab is `import_failed`
         and its `message` says why.
       tags: [releases]
@@ -1832,6 +1833,41 @@ paths:
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /trash:
+    get:
+      operationId: getTrash
+      summary: Measure the trash of the root folders
+      description: |
+        What the trash of every root folder (`.sorraa-trash`) holds: the
+        files an upgrade replaced. It is emptied each night at midnight,
+        the day under way kept (ADR 0031).
+      tags: [settings]
+      responses:
+        "200":
+          description: What the trash holds.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrashContents"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: emptyTrash
+      summary: Empty the trash of the root folders now
+      description: |
+        Deletes for good everything the trash of every root folder holds,
+        the day under way included: a file an import has just replaced can
+        no longer be brought back.
+      tags: [settings]
+      responses:
+        "200":
+          description: What emptying the trash freed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrashContents"
         default:
           $ref: "#/components/responses/Problem"
   /root-folders:
@@ -2784,7 +2820,7 @@ components:
     DeleteFiles:
       name: deleteFiles
       in: query
-      description: Send the files to the trash of their root folder. False when absent.
+      description: Delete the files for good, without the trash. False when absent.
       schema:
         type: boolean
     MediaId:
@@ -2874,6 +2910,17 @@ components:
           enum: [ok]
         version:
           type: string
+    TrashContents:
+      type: object
+      required: [files, bytes]
+      properties:
+        files:
+          type: integer
+          description: How many files.
+        bytes:
+          type: integer
+          format: int64
+          description: Their size.
     MediaKind:
       type: string
       enum: [movie, series]

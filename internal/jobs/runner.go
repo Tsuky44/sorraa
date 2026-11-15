@@ -54,7 +54,7 @@ type Runner struct {
 	now      func() time.Time
 	logger   *slog.Logger
 	handlers map[string]Handler
-	periods  map[string]time.Duration
+	periods  map[string]schedule
 
 	laneOf  map[string]string
 	limits  map[string]int
@@ -71,7 +71,7 @@ func New(queue Queue, now func() time.Time, logger *slog.Logger) *Runner {
 		now:      now,
 		logger:   logger,
 		handlers: map[string]Handler{},
-		periods:  map[string]time.Duration{},
+		periods:  map[string]schedule{},
 		laneOf:   map[string]string{},
 		limits:   map[string]int{},
 		running:  map[int64]bool{},
@@ -99,14 +99,37 @@ func (r *Runner) Handle(kind string, handler Handler) {
 // end of each run.
 func (r *Runner) Every(kind string, interval time.Duration, handler Handler) {
 	r.handlers[kind] = handler
-	r.periods[kind] = interval
+	r.periods[kind] = schedule{
+		first: func(now time.Time) time.Time { return now },
+		next:  func(now time.Time) time.Time { return now.Add(interval) },
+	}
+}
+
+// Daily registers a job that runs each day at midnight, local time, and
+// not at start: what it does belongs to the turn of the day.
+func (r *Runner) Daily(kind string, handler Handler) {
+	r.handlers[kind] = handler
+	r.periods[kind] = schedule{first: NextMidnight, next: NextMidnight}
+}
+
+// schedule says when a periodic job first runs and when it runs again after
+// a run that ended at now.
+type schedule struct {
+	first, next func(now time.Time) time.Time
+}
+
+// NextMidnight is the first midnight after now, in the zone of now.
+func NextMidnight(now time.Time) time.Time {
+	y, m, d := now.Date()
+
+	return time.Date(y, m, d+1, 0, 0, 0, 0, now.Location())
 }
 
 // Start queues the periodic jobs that are not in the queue yet. One that is
 // keeps its time: a restart does not run it early.
 func (r *Runner) Start(ctx context.Context) error {
-	for kind := range r.periods {
-		if err := r.queue.EnqueueJob(ctx, kind, "", r.now()); err != nil {
+	for kind, schedule := range r.periods {
+		if err := r.queue.EnqueueJob(ctx, kind, "", schedule.first(r.now())); err != nil {
 			return fmt.Errorf("schedule %s: %w", kind, err)
 		}
 	}
@@ -265,11 +288,11 @@ func (r *Runner) run(ctx context.Context, job store.Job) error {
 	}
 	// The outcome is recorded even if the stop comes right now.
 	ctx = context.WithoutCancel(ctx)
-	period, periodic := r.periods[job.Kind]
+	schedule, periodic := r.periods[job.Kind]
 
 	switch {
 	case err == nil && periodic:
-		return r.queue.RescheduleJob(ctx, job.ID, r.now().Add(period), 0, "")
+		return r.queue.RescheduleJob(ctx, job.ID, schedule.next(r.now()), 0, "")
 	case err == nil:
 		return r.queue.DeleteJob(ctx, job.ID)
 	}
@@ -284,7 +307,7 @@ func (r *Runner) run(ctx context.Context, job store.Job) error {
 
 	logger.ErrorContext(ctx, "job given up", "attempts", attempts, "error", err)
 	if periodic {
-		return r.queue.RescheduleJob(ctx, job.ID, r.now().Add(period), 0, err.Error())
+		return r.queue.RescheduleJob(ctx, job.ID, schedule.next(r.now()), 0, err.Error())
 	}
 
 	return r.queue.DeleteJob(ctx, job.ID)

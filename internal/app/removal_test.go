@@ -10,13 +10,13 @@ import (
 	"github.com/Tsuky44/sorraa/internal/core"
 )
 
-// fakeTrash records the files sent to the trash.
-type fakeTrash struct{ trashed []string }
+// fakeRemover records the files deleted.
+type fakeRemover struct{ deleted []string }
 
-func (f *fakeTrash) Trash(_ context.Context, root, relative string) (string, error) {
-	f.trashed = append(f.trashed, root+"|"+relative)
+func (f *fakeRemover) Delete(_ context.Context, root, relative string) error {
+	f.deleted = append(f.deleted, root+"|"+relative)
 
-	return ".sorraa-trash/" + relative, nil
+	return nil
 }
 
 func askForShow(t *testing.T, f requestsFixture, requester string, seasons ...int) app.RequestView {
@@ -143,21 +143,21 @@ func heldShow(t *testing.T, f requestsFixture) (app.RequestView, core.Media) {
 	return view, media
 }
 
-func TestRemovingASeasonTrashesItsFilesAndLeavesTheRest(t *testing.T) {
+func TestRemovingASeasonDeletesItsFilesAndLeavesTheRest(t *testing.T) {
 	t.Parallel()
 	f := newRequests(t)
 	ctx := context.Background()
 	view, media := heldShow(t, f)
-	trash := &fakeTrash{}
-	removal := app.NewLibraryRemoval(f.db, trash)
+	remover := &fakeRemover{}
+	removal := app.NewLibraryRemoval(f.db, remover)
 
 	updated, err := removal.RemoveSeason(ctx, media.ID, 2, true)
 	if err != nil {
 		t.Fatalf("RemoveSeason() error = %v", err)
 	}
 
-	if want := []string{"/library/tv|Breaking Bad/S02E01.mkv"}; !slices.Equal(trash.trashed, want) {
-		t.Errorf("trashed = %v, want %v", trash.trashed, want)
+	if want := []string{"/library/tv|Breaking Bad/S02E01.mkv"}; !slices.Equal(remover.deleted, want) {
+		t.Errorf("deleted = %v, want %v", remover.deleted, want)
 	}
 	if len(updated.Files) != 1 {
 		t.Errorf("files = %d, want the file of season 1 only", len(updated.Files))
@@ -179,15 +179,15 @@ func TestRemovingAMediaTakesItsRequestsWithIt(t *testing.T) {
 	f := newRequests(t)
 	ctx := context.Background()
 	view, media := heldShow(t, f)
-	trash := &fakeTrash{}
-	removal := app.NewLibraryRemoval(f.db, trash)
+	remover := &fakeRemover{}
+	removal := app.NewLibraryRemoval(f.db, remover)
 
 	if err := removal.RemoveMedia(ctx, media.ID, false); err != nil {
 		t.Fatalf("RemoveMedia() error = %v", err)
 	}
 
-	if len(trash.trashed) != 0 {
-		t.Errorf("trashed = %v, want the files left alone without deleteFiles", trash.trashed)
+	if len(remover.deleted) != 0 {
+		t.Errorf("deleted = %v, want the files left alone without deleteFiles", remover.deleted)
 	}
 	if _, err := f.db.Media(ctx, media.ID); !errors.Is(err, core.ErrMediaNotFound) {
 		t.Errorf("Media() error = %v, want the media gone", err)
@@ -200,17 +200,17 @@ func TestRemovingAMediaTakesItsRequestsWithIt(t *testing.T) {
 	}
 }
 
-func TestRemovingAMediaWithItsFilesTrashesThem(t *testing.T) {
+func TestRemovingAMediaWithItsFilesDeletesThemForGood(t *testing.T) {
 	t.Parallel()
 	f := newRequests(t)
 	_, held := heldShow(t, f)
-	files := &fakeTrash{}
+	files := &fakeRemover{}
 
 	if err := app.NewLibraryRemoval(f.db, files).RemoveMedia(context.Background(), held.ID, true); err != nil {
 		t.Fatal(err)
 	}
 
-	if len(files.trashed) != 2 {
-		t.Errorf("trashed = %v, want both files in the trash", files.trashed)
+	if len(files.deleted) != 2 {
+		t.Errorf("deleted = %v, want both files deleted", files.deleted)
 	}
 }

@@ -196,6 +196,8 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		filesCheck,
 	}, time.Now, logger)
 	runner.Every(app.JobCheckHealth, app.HealthInterval, health.CheckJob)
+	trash := app.NewTrash(db, files, time.Now, logger)
+	runner.Daily(app.JobEmptyTrash, trash.EmptyJob)
 	// What decides which release is taken runs one job at a time, or two
 	// jobs could take the same release for the same unit.
 	runner.Lane("grabbing", 1, app.JobSearchMedia, app.JobRetryGrab, app.JobSweepSearches, app.JobSearchUnit, app.JobSyncFeeds)
@@ -227,6 +229,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Webhooks:        webhooks,
 		Cleanups:        cleanups,
 		Removal:         app.NewLibraryRemoval(db, files),
+		Trash:           trash,
 		Rescan:          app.NewLibraryRescan(db, rootFolders, fileops.Dirs{}, folderImporter, library, filesCheck.Invalidate),
 		APIKeys:         app.NewAPIKeys(db, time.Now),
 		Decisions:       decisions,

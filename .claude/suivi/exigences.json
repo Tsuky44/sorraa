@@ -370,9 +370,12 @@
       "titre": "Remplacement propre lors d'un upgrade, corbeille récupérable",
       "preuves": [
         "internal/fileops/files_test.go",
-        "internal/app/importer_test.go"
+        "internal/app/importer_test.go",
+        "internal/fileops/delete_test.go",
+        "internal/jobs/runner_test.go",
+        "internal/api/trash_test.go"
       ],
-      "notes": "À l'import, le fichier que la version détenait pour la même unité est déplacé dans la corbeille de son dossier racine (.sorraa-trash/<date>/), jamais supprimé ; deux fichiers de même nom le même jour gardent chacun leur place ; un fichier qui porte plusieurs épisodes ne part que lorsque plus aucun épisode ne s'y réfère. Reste en_cours : pas d'écran ni d'API pour voir la corbeille, restaurer un fichier ou la vider (EF-35) ; un import manuel d'une release moins bonne remplace aussi le fichier (c'est le choix de l'utilisateur, mais sans avertissement)."
+      "notes": "À l'import, le fichier que la version détenait pour la même unité est déplacé dans la corbeille de son dossier racine (.sorraa-trash/<date>/), jamais supprimé ; deux fichiers de même nom le même jour gardent chacun leur place ; un fichier qui porte plusieurs épisodes ne part que lorsque plus aucun épisode ne s'y réfère. Reste en_cours : pas d'écran ni d'API pour voir la corbeille, restaurer un fichier ou la vider (EF-35) ; un import manuel d'une release moins bonne remplace aussi le fichier (c'est le choix de l'utilisateur, mais sans avertissement). ADR 0031 : la corbeille est vidée chaque nuit à minuit (heure locale, tâche trash.empty) ; le jour en cours reste, pour qu'un import qui traverse minuit puisse encore restaurer l'ancien fichier. Bouton « Vider la corbeille » (Réglages → Import et nommage, GET/DELETE /trash) : vide tout, jour en cours compris, après confirmation."
     },
     {
       "id": "EF-34",
@@ -387,10 +390,13 @@
       "id": "EF-35",
       "section": "4.4",
       "prio": "S",
-      "statut": "a_faire",
+      "statut": "fait",
       "titre": "Suppression : corbeille ou définitive au choix",
-      "preuves": [],
-      "notes": ""
+      "preuves": [
+        "internal/fileops/delete_test.go",
+        "internal/app/removal_test.go"
+      ],
+      "notes": "Décision de l'utilisateur du 2026-11-13 (ADR 0031) : un retrait avec deleteFiles supprime définitivement (plus de corbeille pour les retraits), avec le dossier laissé sans vidéo ; le choix est garder les fichiers ou les supprimer pour de bon."
     },
     {
       "id": "EF-40",

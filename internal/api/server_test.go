@@ -194,6 +194,7 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 		}, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		Accounts: accounts,
 		Rescan:   app.NewLibraryRescan(db, folders, fileops.Dirs{}, nil, nil, nil),
+		Trash:    app.NewTrash(db, fileops.New(db, clock), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 	}
 
 	srv := httptest.NewServer(api.NewHandler(services, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))

@@ -129,9 +129,9 @@ export interface paths {
         /**
          * Remove a media from the library
          * @description Removes the media with its requests, its grabs and its history, and
-         *     the search for it. With `deleteFiles` the files it holds go to the
-         *     trash of their root folder (`.sorraa-trash`), where they can be
-         *     recovered; without, they stay where they are, no longer known.
+         *     the search for it. With `deleteFiles` the files it holds are deleted
+         *     for good, with the folders they leave without a video (ADR 0031);
+         *     without, they stay where they are, no longer known.
          */
         delete: operations["removeMedia"];
         options?: never;
@@ -158,8 +158,8 @@ export interface paths {
          * Remove a season of a series
          * @description The library stops looking for the season, and the season leaves the
          *     requests of the series, which go with their last season. With
-         *     `deleteFiles` the files of its episodes go to the trash of their root
-         *     folder. The series and its other seasons stay.
+         *     `deleteFiles` the files of its episodes are deleted for good. The
+         *     series and its other seasons stay.
          */
         delete: operations["removeSeason"];
         options?: never;
@@ -635,7 +635,8 @@ export interface paths {
          *     import that failed, once its cause is dealt with. Each video of the
          *     download that is a film or an episode of the media is placed under
          *     its name in the root folder of the version; the file it replaces
-         *     goes to the trash of that root folder. An import that cannot be
+         *     goes to the trash of that root folder, emptied each night at
+         *     midnight (ADR 0031). An import that cannot be
          *     done is an outcome, answered with 200: the grab is `import_failed`
          *     and its `message` says why.
          */
@@ -1178,6 +1179,34 @@ export interface paths {
          */
         post: operations["evaluateRelease"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Measure the trash of the root folders
+         * @description What the trash of every root folder (`.sorraa-trash`) holds: the
+         *     files an upgrade replaced. It is emptied each night at midnight,
+         *     the day under way kept (ADR 0031).
+         */
+        get: operations["getTrash"];
+        put?: never;
+        post?: never;
+        /**
+         * Empty the trash of the root folders now
+         * @description Deletes for good everything the trash of every root folder holds,
+         *     the day under way included: a file an import has just replaced can
+         *     no longer be brought back.
+         */
+        delete: operations["emptyTrash"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1750,6 +1779,15 @@ export interface components {
             /** @enum {string} */
             status: "ok";
             version: string;
+        };
+        TrashContents: {
+            /** @description How many files. */
+            files: number;
+            /**
+             * Format: int64
+             * @description Their size.
+             */
+            bytes: number;
         };
         /** @enum {string} */
         MediaKind: "movie" | "series";
@@ -3820,7 +3858,7 @@ export interface components {
         WebhookId: number;
         CleanupRuleId: number;
         IndexerId: number;
-        /** @description Send the files to the trash of their root folder. False when absent. */
+        /** @description Delete the files for good, without the trash. False when absent. */
         DeleteFiles: boolean;
         MediaId: number;
         UnitId: number;
@@ -4070,7 +4108,7 @@ export interface operations {
     removeMedia: {
         parameters: {
             query?: {
-                /** @description Send the files to the trash of their root folder. False when absent. */
+                /** @description Delete the files for good, without the trash. False when absent. */
                 deleteFiles?: components["parameters"]["DeleteFiles"];
             };
             header?: never;
@@ -4124,7 +4162,7 @@ export interface operations {
     removeSeason: {
         parameters: {
             query?: {
-                /** @description Send the files to the trash of their root folder. False when absent. */
+                /** @description Delete the files for good, without the trash. False when absent. */
                 deleteFiles?: components["parameters"]["DeleteFiles"];
             };
             header?: never;
@@ -5668,6 +5706,48 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getTrash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the trash holds. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashContents"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    emptyTrash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What emptying the trash freed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashContents"];
+                };
+            };
             default: components["responses"]["Problem"];
         };
     };

@@ -43,6 +43,7 @@ export type NamingExamples = components['schemas']['NamingExamples']
 export type NamingTemplates = components['schemas']['NamingTemplates']
 export type NamingToken = components['schemas']['NamingToken']
 export type PathMapping = components['schemas']['PathMapping']
+export type TrashContents = components['schemas']['TrashContents']
 export type Health = components['schemas']['Health']
 export type HealthIssue = components['schemas']['HealthIssue']
 export type SystemHealth = components['schemas']['SystemHealth']
@@ -686,6 +687,22 @@ export async function listPathMappings(): Promise<PathMapping[]> {
 
 export async function addPathMapping(draft: components['schemas']['PathMappingDraft']): Promise<PathMapping> {
   const { data, error } = await api.POST('/path-mappings', { body: draft })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** What the trash of the root folders holds. */
+export async function getTrash(): Promise<TrashContents> {
+  const { data, error } = await api.GET('/trash')
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Empties the trash of the root folders for good, and says what that freed. */
+export async function emptyTrash(): Promise<TrashContents> {
+  const { data, error } = await api.DELETE('/trash')
   if (error) throw new ApiError(error)
 
   return data
