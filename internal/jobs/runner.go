@@ -167,6 +167,10 @@ func (r *Runner) RunDue(ctx context.Context) error {
 	var started sync.WaitGroup
 	err := r.dispatchDue(ctx, &started)
 	started.Wait()
+	// A stop, even one that cuts a query short, is not a queue failure.
+	if errors.Is(err, context.Canceled) && ctx.Err() != nil {
+		err = nil
+	}
 
 	return err
 }
