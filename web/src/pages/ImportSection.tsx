@@ -7,7 +7,9 @@ import {
   type NamingToken,
   type PathMapping,
   addPathMapping,
+  emptyTrash,
   getImportSettings,
+  getTrash,
   listDownloadClients,
   listPathMappings,
   listRemoteShares,
@@ -18,12 +20,14 @@ import {
 import { fill } from '../decision'
 import { t } from '../i18n'
 import { insertToken } from '../naming'
+import { formatSize } from '../search'
 import { DOWNLOAD_CLIENTS } from './DownloadClientsSection'
 import { problemText } from './problem'
 import { REMOTE_SHARES } from './RemoteSharesSection'
 
 const IMPORT_SETTINGS = ['settings', 'import'] as const
 const PATH_MAPPINGS = ['path-mappings'] as const
+const TRASH = ['trash'] as const
 
 const MODES = ['hardlink', 'copy', 'move'] as const satisfies readonly ImportSettings['mode'][]
 
@@ -55,6 +59,7 @@ export function ImportSection() {
         </p>
       )}
       {settings.data !== undefined && <ImportForm settings={settings.data} />}
+      <Trash />
       <PathMappings />
     </section>
   )
@@ -173,6 +178,58 @@ function ImportForm({ settings }: { settings: ImportSettings }) {
         </span>
       </div>
     </form>
+  )
+}
+
+/** What the trash of the root folders holds, and a button that empties it now, after a confirmation. */
+function Trash() {
+  const queryClient = useQueryClient()
+  const trash = useQuery({ queryKey: TRASH, queryFn: getTrash })
+  const [confirming, setConfirming] = useState(false)
+  const empty = useMutation({
+    mutationFn: emptyTrash,
+    onSuccess: () => {
+      setConfirming(false)
+      queryClient.setQueryData(TRASH, { files: 0, bytes: 0 })
+    },
+  })
+  const failure = trash.error ?? empty.error
+  const held = trash.data
+
+  return (
+    <>
+      <h3>{t('settings.trash.title')}</h3>
+      <p className="meta">{t('settings.trash.hint')}</p>
+      <p role="alert" className="error">
+        {failure === null ? '' : problemText(failure)}
+      </p>
+      {held !== undefined && (
+        <p>
+          {held.files === 0
+            ? t('settings.trash.empty')
+            : fill(t('settings.trash.holds'), { files: String(held.files), size: formatSize(held.bytes) })}
+        </p>
+      )}
+      <div className="actions">
+        {confirming ? (
+          <>
+            <button type="button" className="danger" disabled={empty.isPending} onClick={() => empty.mutate()}>
+              {empty.isPending ? t('settings.trash.pending') : t('settings.trash.confirm')}
+            </button>
+            <button type="button" className="quiet" disabled={empty.isPending} onClick={() => setConfirming(false)}>
+              {t('media.remove.cancel')}
+            </button>
+          </>
+        ) : (
+          <button type="button" disabled={held === undefined || held.files === 0} onClick={() => setConfirming(true)}>
+            {t('settings.trash.button')}
+          </button>
+        )}
+        <span role="status" className="meta">
+          {empty.isSuccess ? fill(t('settings.trash.freed'), { size: formatSize(empty.data.bytes) || '0 B' }) : ''}
+        </span>
+      </div>
+    </>
   )
 }
 

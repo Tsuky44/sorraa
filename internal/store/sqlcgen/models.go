@@ -34,6 +34,37 @@ type BlockedRelease struct {
 	BlockedAt   int64
 }
 
+type CleanupRule struct {
+	ID               int64
+	Name             string
+	DownloadClientID int64
+	Enabled          int64
+	DryRun           int64
+	IntervalMinutes  int64
+	FreeBelowGb      int64
+	FreeTargetGb     int64
+	MinAgeHours      int64
+	MinInactiveHours int64
+	CrossSeedTag     string
+	Categories       string
+	KeepTags         string
+	LastRunAt        int64
+}
+
+type CleanupRun struct {
+	ID          int64
+	RuleID      int64
+	RanAt       int64
+	DryRun      int64
+	Triggered   int64
+	FreeBytes   int64
+	TargetBytes int64
+	FreedBytes  int64
+	Reached     int64
+	Items       string
+	Error       string
+}
+
 type CustomFormat struct {
 	ID   int64
 	Name string

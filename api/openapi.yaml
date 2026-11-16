@@ -267,9 +267,9 @@ paths:
       summary: Remove a media from the library
       description: |
         Removes the media with its requests, its grabs and its history, and
-        the search for it. With `deleteFiles` the files it holds go to the
-        trash of their root folder (`.sorraa-trash`), where they can be
-        recovered; without, they stay where they are, no longer known.
+        the search for it. With `deleteFiles` the files it holds are deleted
+        for good, with the folders they leave without a video (ADR 0031);
+        without, they stay where they are, no longer known.
       tags: [media]
       parameters:
         - $ref: "#/components/parameters/MediaId"
@@ -316,8 +316,8 @@ paths:
       description: |
         The library stops looking for the season, and the season leaves the
         requests of the series, which go with their last season. With
-        `deleteFiles` the files of its episodes go to the trash of their root
-        folder. The series and its other seasons stay.
+        `deleteFiles` the files of its episodes are deleted for good. The
+        series and its other seasons stay.
       tags: [media]
       parameters:
         - $ref: "#/components/parameters/MediaId"
@@ -980,7 +980,8 @@ paths:
         import that failed, once its cause is dealt with. Each video of the
         download that is a film or an episode of the media is placed under
         its name in the root folder of the version; the file it replaces
-        goes to the trash of that root folder. An import that cannot be
+        goes to the trash of that root folder, emptied each night at
+        midnight (ADR 0031). An import that cannot be
         done is an outcome, answered with 200: the grab is `import_failed`
         and its `message` says why.
       tags: [releases]
@@ -1834,6 +1835,41 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /trash:
+    get:
+      operationId: getTrash
+      summary: Measure the trash of the root folders
+      description: |
+        What the trash of every root folder (`.sorraa-trash`) holds: the
+        files an upgrade replaced. It is emptied each night at midnight,
+        the day under way kept (ADR 0031).
+      tags: [settings]
+      responses:
+        "200":
+          description: What the trash holds.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrashContents"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: emptyTrash
+      summary: Empty the trash of the root folders now
+      description: |
+        Deletes for good everything the trash of every root folder holds,
+        the day under way included: a file an import has just replaced can
+        no longer be brought back.
+      tags: [settings]
+      responses:
+        "200":
+          description: What emptying the trash freed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrashContents"
+        default:
+          $ref: "#/components/responses/Problem"
   /root-folders:
     get:
       operationId: listRootFolders
@@ -2355,6 +2391,175 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /cleanup-rules:
+    get:
+      operationId: listCleanupRules
+      summary: List the cleanup rules
+      description: |
+        A cleanup rule frees the room of a download client: when the client
+        has less than `freeBelowGB` free, it removes the torrents that have
+        been complete for `minAgeHours` and idle for `minInactiveHours`, the
+        idlest first, until `freeTargetGB` are free. The torrents that seed
+        the same files go together, so that none is left without its files;
+        the one that counts is the oldest without the `crossSeedTag`. Torrents
+        of a grab not imported yet, and groups with a tag of `keepTags`, are
+        never removed. The room is the one the client reports.
+
+        A rule in `dryRun` records what it would remove and removes nothing.
+        An enabled rule runs by itself every `intervalMinutes`.
+      tags: [settings]
+      responses:
+        "200":
+          description: The rules, by name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleanupRuleList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: addCleanupRule
+      summary: Declare a cleanup rule
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CleanupRuleDraft"
+      responses:
+        "201":
+          description: The rule was declared.
+          headers:
+            Location:
+              description: The URL of the new rule.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleanupRule"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /cleanup-rules/{cleanupRuleId}:
+    parameters:
+      - $ref: "#/components/parameters/CleanupRuleId"
+    put:
+      operationId: replaceCleanupRule
+      summary: Replace the settings of a cleanup rule
+      description: The rule keeps the time of its last run.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CleanupRuleDraft"
+      responses:
+        "200":
+          description: The rule after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleanupRule"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: removeCleanupRule
+      summary: Forget a cleanup rule and its runs
+      tags: [settings]
+      responses:
+        "204":
+          description: The rule was forgotten.
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /cleanup-rules/{cleanupRuleId}/preview:
+    parameters:
+      - $ref: "#/components/parameters/CleanupRuleId"
+    post:
+      operationId: previewCleanupRule
+      summary: Show what a cleanup rule would remove now
+      description: |
+        Reads the download client and decides, as a run would, whatever the
+        mode of the rule. Nothing is removed and nothing is recorded.
+      tags: [settings]
+      responses:
+        "200":
+          description: The decision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleanupPlan"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "502":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /cleanup-rules/{cleanupRuleId}/run:
+    parameters:
+      - $ref: "#/components/parameters/CleanupRuleId"
+    post:
+      operationId: runCleanupRule
+      summary: Run a cleanup rule now
+      description: |
+        Runs the rule at once, enabled or not, in its own mode: a rule in
+        `dryRun` removes nothing. The run is recorded. A download client that
+        cannot be reached or that refuses a removal is an outcome, in `error`
+        of the run, answered with 200.
+      tags: [settings]
+      responses:
+        "200":
+          description: The run.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleanupRun"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /cleanup-rules/{cleanupRuleId}/runs:
+    parameters:
+      - $ref: "#/components/parameters/CleanupRuleId"
+    get:
+      operationId: listCleanupRuns
+      summary: List the latest runs of a cleanup rule
+      description: The last 30 runs are kept, dry or not.
+      tags: [settings]
+      parameters:
+        - name: cursor
+          in: query
+          description: The `nextCursor` of the previous page.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: A page of runs, the latest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleanupRunPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /api-keys:
     get:
       operationId: listAPIKeys
@@ -2596,6 +2801,14 @@ components:
         type: integer
         format: int64
         minimum: 1
+    CleanupRuleId:
+      name: cleanupRuleId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
     IndexerId:
       name: indexerId
       in: path
@@ -2607,7 +2820,7 @@ components:
     DeleteFiles:
       name: deleteFiles
       in: query
-      description: Send the files to the trash of their root folder. False when absent.
+      description: Delete the files for good, without the trash. False when absent.
       schema:
         type: boolean
     MediaId:
@@ -2697,6 +2910,17 @@ components:
           enum: [ok]
         version:
           type: string
+    TrashContents:
+      type: object
+      required: [files, bytes]
+      properties:
+        files:
+          type: integer
+          description: How many files.
+        bytes:
+          type: integer
+          format: int64
+          description: Their size.
     MediaKind:
       type: string
       enum: [movie, series]
@@ -4089,6 +4313,243 @@ components:
         detail:
           type: string
           description: Why the delivery failed; absent when it did not.
+    CleanupRule:
+      type: object
+      required:
+        [id, name, downloadClientId, enabled, dryRun, intervalMinutes, freeBelowGB, freeTargetGB, minAgeHours, minInactiveHours, crossSeedTag, categories, keepTags]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        downloadClientId:
+          type: integer
+          format: int64
+        enabled:
+          type: boolean
+          description: An enabled rule runs by itself; a disabled one only when asked.
+        dryRun:
+          type: boolean
+          description: A rule in dry run records what it would remove and removes nothing.
+        intervalMinutes:
+          type: integer
+          description: The time between two runs.
+        freeBelowGB:
+          type: integer
+          description: The room left, in GiB, under which a run removes torrents.
+        freeTargetGB:
+          type: integer
+          description: The room, in GiB, a run makes.
+        minAgeHours:
+          type: integer
+          description: How long a torrent has been complete before it can go.
+        minInactiveHours:
+          type: integer
+          description: How long a torrent has transferred nothing before it can go.
+        crossSeedTag:
+          type: string
+          description: The tag of the torrents added to seed files another torrent holds; empty when none is marked.
+        categories:
+          type: array
+          maxItems: 20
+          description: The categories the rule looks at; empty means all.
+          items:
+            type: string
+        keepTags:
+          type: array
+          maxItems: 20
+          description: A group with a torrent carrying one of these tags is never removed.
+          items:
+            type: string
+        lastRunAt:
+          type: string
+          format: date-time
+          description: Absent when the rule never ran.
+    CleanupRuleDraft:
+      type: object
+      required: [name, downloadClientId, intervalMinutes, freeBelowGB, freeTargetGB]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        downloadClientId:
+          type: integer
+          format: int64
+          minimum: 1
+        enabled:
+          type: boolean
+          description: True when absent.
+        dryRun:
+          type: boolean
+          description: True when absent, so that a rule starts as a rehearsal.
+        intervalMinutes:
+          type: integer
+          minimum: 5
+          maximum: 10080
+        freeBelowGB:
+          type: integer
+          minimum: 1
+        freeTargetGB:
+          type: integer
+          minimum: 1
+          description: Not below `freeBelowGB`.
+        minAgeHours:
+          type: integer
+          minimum: 0
+          description: Zero when absent.
+        minInactiveHours:
+          type: integer
+          minimum: 0
+          description: Zero when absent.
+        crossSeedTag:
+          type: string
+          maxLength: 100
+        categories:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+        keepTags:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+    CleanupRuleList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/CleanupRule"
+    CleanupItem:
+      type: object
+      required: [name, size, hashes, crossSeeds]
+      properties:
+        name:
+          type: string
+          description: The name of the torrent that counts, the base of the group.
+        size:
+          type: integer
+          format: int64
+          description: The bytes the group gives back; its files are shared.
+        hashes:
+          type: array
+          maxItems: 1000
+          description: The info hashes of the group, the base first.
+          items:
+            type: string
+        crossSeeds:
+          type: integer
+          description: How many torrents of the group follow the base.
+    CleanupSkipReason:
+      type: string
+      description: |
+        Why a group stays: `cross_seed_only` (all its torrents are marked
+        cross-seeds), `incomplete`, `pending_import` (a grab sorraa has not
+        imported), `kept` (a protecting tag), `category`, `recent` (complete
+        for less than `minAgeHours`), `active` (transferred less than
+        `minInactiveHours` ago), `not_needed` (the target was reached first).
+      enum: [cross_seed_only, incomplete, pending_import, kept, category, recent, active, not_needed]
+    CleanupSkipCount:
+      type: object
+      required: [reason, count]
+      properties:
+        reason:
+          $ref: "#/components/schemas/CleanupSkipReason"
+        count:
+          type: integer
+    CleanupPlan:
+      type: object
+      required: [freeBytes, belowBytes, targetBytes, triggered, freedBytes, reached, items, skipped]
+      properties:
+        freeBytes:
+          type: integer
+          format: int64
+          description: The room the download client has left.
+        belowBytes:
+          type: integer
+          format: int64
+          description: The room under which the rule removes.
+        targetBytes:
+          type: integer
+          format: int64
+          description: The room the rule makes.
+        triggered:
+          type: boolean
+          description: The room left is under the threshold.
+        freedBytes:
+          type: integer
+          format: int64
+          description: The room the items give back.
+        reached:
+          type: boolean
+          description: The target is reached once the items are removed.
+        items:
+          type: array
+          maxItems: 10000
+          description: The groups to remove, the first one first.
+          items:
+            $ref: "#/components/schemas/CleanupItem"
+        skipped:
+          type: array
+          maxItems: 10
+          description: The groups that stay, counted by reason.
+          items:
+            $ref: "#/components/schemas/CleanupSkipCount"
+    CleanupRun:
+      type: object
+      required: [id, ruleId, ranAt, dryRun, triggered, freeBytes, targetBytes, freedBytes, reached, items]
+      properties:
+        id:
+          type: integer
+          format: int64
+        ruleId:
+          type: integer
+          format: int64
+        ranAt:
+          type: string
+          format: date-time
+        dryRun:
+          type: boolean
+          description: True when nothing was removed.
+        triggered:
+          type: boolean
+        freeBytes:
+          type: integer
+          format: int64
+        targetBytes:
+          type: integer
+          format: int64
+        freedBytes:
+          type: integer
+          format: int64
+          description: The room the removed torrents gave back (the room they would give, in a dry run).
+        reached:
+          type: boolean
+        items:
+          type: array
+          maxItems: 10000
+          items:
+            $ref: "#/components/schemas/CleanupItem"
+        error:
+          type: string
+          description: Why the run could not read the client or remove what it chose; absent when it could.
+    CleanupRunPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 30
+          items:
+            $ref: "#/components/schemas/CleanupRun"
+        nextCursor:
+          type: string
+          description: Pass it as `cursor` to get the next page; absent on the last one.
     ApiKey:
       type: object
       required: [id, name, prefix, createdAt]
@@ -5807,6 +6268,8 @@ components:
             - request_not_found
             - webhook_not_found
             - webhook_exists
+            - cleanup_rule_not_found
+            - cleanup_rule_exists
             - api_key_not_found
             - api_key_exists
             - api_key_required

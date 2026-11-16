@@ -129,9 +129,9 @@ export interface paths {
         /**
          * Remove a media from the library
          * @description Removes the media with its requests, its grabs and its history, and
-         *     the search for it. With `deleteFiles` the files it holds go to the
-         *     trash of their root folder (`.sorraa-trash`), where they can be
-         *     recovered; without, they stay where they are, no longer known.
+         *     the search for it. With `deleteFiles` the files it holds are deleted
+         *     for good, with the folders they leave without a video (ADR 0031);
+         *     without, they stay where they are, no longer known.
          */
         delete: operations["removeMedia"];
         options?: never;
@@ -158,8 +158,8 @@ export interface paths {
          * Remove a season of a series
          * @description The library stops looking for the season, and the season leaves the
          *     requests of the series, which go with their last season. With
-         *     `deleteFiles` the files of its episodes go to the trash of their root
-         *     folder. The series and its other seasons stay.
+         *     `deleteFiles` the files of its episodes are deleted for good. The
+         *     series and its other seasons stay.
          */
         delete: operations["removeSeason"];
         options?: never;
@@ -635,7 +635,8 @@ export interface paths {
          *     import that failed, once its cause is dealt with. Each video of the
          *     download that is a film or an episode of the media is placed under
          *     its name in the root folder of the version; the file it replaces
-         *     goes to the trash of that root folder. An import that cannot be
+         *     goes to the trash of that root folder, emptied each night at
+         *     midnight (ADR 0031). An import that cannot be
          *     done is an outcome, answered with 200: the grab is `import_failed`
          *     and its `message` says why.
          */
@@ -1183,6 +1184,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Measure the trash of the root folders
+         * @description What the trash of every root folder (`.sorraa-trash`) holds: the
+         *     files an upgrade replaced. It is emptied each night at midnight,
+         *     the day under way kept (ADR 0031).
+         */
+        get: operations["getTrash"];
+        put?: never;
+        post?: never;
+        /**
+         * Empty the trash of the root folders now
+         * @description Deletes for good everything the trash of every root folder holds,
+         *     the day under way included: a file an import has just replaced can
+         *     no longer be brought back.
+         */
+        delete: operations["emptyTrash"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/root-folders": {
         parameters: {
             query?: never;
@@ -1454,6 +1483,130 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cleanup-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the cleanup rules
+         * @description A cleanup rule frees the room of a download client: when the client
+         *     has less than `freeBelowGB` free, it removes the torrents that have
+         *     been complete for `minAgeHours` and idle for `minInactiveHours`, the
+         *     idlest first, until `freeTargetGB` are free. The torrents that seed
+         *     the same files go together, so that none is left without its files;
+         *     the one that counts is the oldest without the `crossSeedTag`. Torrents
+         *     of a grab not imported yet, and groups with a tag of `keepTags`, are
+         *     never removed. The room is the one the client reports.
+         *
+         *     A rule in `dryRun` records what it would remove and removes nothing.
+         *     An enabled rule runs by itself every `intervalMinutes`.
+         */
+        get: operations["listCleanupRules"];
+        put?: never;
+        /** Declare a cleanup rule */
+        post: operations["addCleanupRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cleanup-rules/{cleanupRuleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cleanupRuleId: components["parameters"]["CleanupRuleId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the settings of a cleanup rule
+         * @description The rule keeps the time of its last run.
+         */
+        put: operations["replaceCleanupRule"];
+        post?: never;
+        /** Forget a cleanup rule and its runs */
+        delete: operations["removeCleanupRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cleanup-rules/{cleanupRuleId}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cleanupRuleId: components["parameters"]["CleanupRuleId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Show what a cleanup rule would remove now
+         * @description Reads the download client and decides, as a run would, whatever the
+         *     mode of the rule. Nothing is removed and nothing is recorded.
+         */
+        post: operations["previewCleanupRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cleanup-rules/{cleanupRuleId}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cleanupRuleId: components["parameters"]["CleanupRuleId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a cleanup rule now
+         * @description Runs the rule at once, enabled or not, in its own mode: a rule in
+         *     `dryRun` removes nothing. The run is recorded. A download client that
+         *     cannot be reached or that refuses a removal is an outcome, in `error`
+         *     of the run, answered with 200.
+         */
+        post: operations["runCleanupRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cleanup-rules/{cleanupRuleId}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cleanupRuleId: components["parameters"]["CleanupRuleId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the latest runs of a cleanup rule
+         * @description The last 30 runs are kept, dry or not.
+         */
+        get: operations["listCleanupRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api-keys": {
         parameters: {
             query?: never;
@@ -1626,6 +1779,15 @@ export interface components {
             /** @enum {string} */
             status: "ok";
             version: string;
+        };
+        TrashContents: {
+            /** @description How many files. */
+            files: number;
+            /**
+             * Format: int64
+             * @description Their size.
+             */
+            bytes: number;
         };
         /** @enum {string} */
         MediaKind: "movie" | "series";
@@ -2498,6 +2660,146 @@ export interface components {
             ok: boolean;
             /** @description Why the delivery failed; absent when it did not. */
             detail?: string;
+        };
+        CleanupRule: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** Format: int64 */
+            downloadClientId: number;
+            /** @description An enabled rule runs by itself; a disabled one only when asked. */
+            enabled: boolean;
+            /** @description A rule in dry run records what it would remove and removes nothing. */
+            dryRun: boolean;
+            /** @description The time between two runs. */
+            intervalMinutes: number;
+            /** @description The room left, in GiB, under which a run removes torrents. */
+            freeBelowGB: number;
+            /** @description The room, in GiB, a run makes. */
+            freeTargetGB: number;
+            /** @description How long a torrent has been complete before it can go. */
+            minAgeHours: number;
+            /** @description How long a torrent has transferred nothing before it can go. */
+            minInactiveHours: number;
+            /** @description The tag of the torrents added to seed files another torrent holds; empty when none is marked. */
+            crossSeedTag: string;
+            /** @description The categories the rule looks at; empty means all. */
+            categories: string[];
+            /** @description A group with a torrent carrying one of these tags is never removed. */
+            keepTags: string[];
+            /**
+             * Format: date-time
+             * @description Absent when the rule never ran.
+             */
+            lastRunAt?: string;
+        };
+        CleanupRuleDraft: {
+            name: string;
+            /** Format: int64 */
+            downloadClientId: number;
+            /** @description True when absent. */
+            enabled?: boolean;
+            /** @description True when absent, so that a rule starts as a rehearsal. */
+            dryRun?: boolean;
+            intervalMinutes: number;
+            freeBelowGB: number;
+            /** @description Not below `freeBelowGB`. */
+            freeTargetGB: number;
+            /** @description Zero when absent. */
+            minAgeHours?: number;
+            /** @description Zero when absent. */
+            minInactiveHours?: number;
+            crossSeedTag?: string;
+            categories?: string[];
+            keepTags?: string[];
+        };
+        CleanupRuleList: {
+            items: components["schemas"]["CleanupRule"][];
+        };
+        CleanupItem: {
+            /** @description The name of the torrent that counts, the base of the group. */
+            name: string;
+            /**
+             * Format: int64
+             * @description The bytes the group gives back; its files are shared.
+             */
+            size: number;
+            /** @description The info hashes of the group, the base first. */
+            hashes: string[];
+            /** @description How many torrents of the group follow the base. */
+            crossSeeds: number;
+        };
+        /**
+         * @description Why a group stays: `cross_seed_only` (all its torrents are marked
+         *     cross-seeds), `incomplete`, `pending_import` (a grab sorraa has not
+         *     imported), `kept` (a protecting tag), `category`, `recent` (complete
+         *     for less than `minAgeHours`), `active` (transferred less than
+         *     `minInactiveHours` ago), `not_needed` (the target was reached first).
+         * @enum {string}
+         */
+        CleanupSkipReason: "cross_seed_only" | "incomplete" | "pending_import" | "kept" | "category" | "recent" | "active" | "not_needed";
+        CleanupSkipCount: {
+            reason: components["schemas"]["CleanupSkipReason"];
+            count: number;
+        };
+        CleanupPlan: {
+            /**
+             * Format: int64
+             * @description The room the download client has left.
+             */
+            freeBytes: number;
+            /**
+             * Format: int64
+             * @description The room under which the rule removes.
+             */
+            belowBytes: number;
+            /**
+             * Format: int64
+             * @description The room the rule makes.
+             */
+            targetBytes: number;
+            /** @description The room left is under the threshold. */
+            triggered: boolean;
+            /**
+             * Format: int64
+             * @description The room the items give back.
+             */
+            freedBytes: number;
+            /** @description The target is reached once the items are removed. */
+            reached: boolean;
+            /** @description The groups to remove, the first one first. */
+            items: components["schemas"]["CleanupItem"][];
+            /** @description The groups that stay, counted by reason. */
+            skipped: components["schemas"]["CleanupSkipCount"][];
+        };
+        CleanupRun: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            ruleId: number;
+            /** Format: date-time */
+            ranAt: string;
+            /** @description True when nothing was removed. */
+            dryRun: boolean;
+            triggered: boolean;
+            /** Format: int64 */
+            freeBytes: number;
+            /** Format: int64 */
+            targetBytes: number;
+            /**
+             * Format: int64
+             * @description The room the removed torrents gave back (the room they would give, in a dry run).
+             */
+            freedBytes: number;
+            reached: boolean;
+            items: components["schemas"]["CleanupItem"][];
+            /** @description Why the run could not read the client or remove what it chose; absent when it could. */
+            error?: string;
+        };
+        CleanupRunPage: {
+            items: components["schemas"]["CleanupRun"][];
+            /** @description Pass it as `cursor` to get the next page; absent on the last one. */
+            nextCursor?: string;
         };
         ApiKey: {
             /** Format: int64 */
@@ -3536,7 +3838,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
         };
     };
     responses: {
@@ -3554,8 +3856,9 @@ export interface components {
         RemoteShareId: number;
         DownloadClientId: number;
         WebhookId: number;
+        CleanupRuleId: number;
         IndexerId: number;
-        /** @description Send the files to the trash of their root folder. False when absent. */
+        /** @description Delete the files for good, without the trash. False when absent. */
         DeleteFiles: boolean;
         MediaId: number;
         UnitId: number;
@@ -3805,7 +4108,7 @@ export interface operations {
     removeMedia: {
         parameters: {
             query?: {
-                /** @description Send the files to the trash of their root folder. False when absent. */
+                /** @description Delete the files for good, without the trash. False when absent. */
                 deleteFiles?: components["parameters"]["DeleteFiles"];
             };
             header?: never;
@@ -3859,7 +4162,7 @@ export interface operations {
     removeSeason: {
         parameters: {
             query?: {
-                /** @description Send the files to the trash of their root folder. False when absent. */
+                /** @description Delete the files for good, without the trash. False when absent. */
                 deleteFiles?: components["parameters"]["DeleteFiles"];
             };
             header?: never;
@@ -5406,6 +5709,48 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    getTrash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the trash holds. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashContents"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    emptyTrash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What emptying the trash freed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashContents"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     listRootFolders: {
         parameters: {
             query?: never;
@@ -5846,6 +6191,186 @@ export interface operations {
                     "application/json": components["schemas"]["WebhookTest"];
                 };
             };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listCleanupRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rules, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupRuleList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    addCleanupRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CleanupRuleDraft"];
+            };
+        };
+        responses: {
+            /** @description The rule was declared. */
+            201: {
+                headers: {
+                    /** @description The URL of the new rule. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupRule"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    replaceCleanupRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cleanupRuleId: components["parameters"]["CleanupRuleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CleanupRuleDraft"];
+            };
+        };
+        responses: {
+            /** @description The rule after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupRule"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeCleanupRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cleanupRuleId: components["parameters"]["CleanupRuleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule was forgotten. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    previewCleanupRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cleanupRuleId: components["parameters"]["CleanupRuleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The decision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupPlan"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            502: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    runCleanupRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cleanupRuleId: components["parameters"]["CleanupRuleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupRun"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listCleanupRuns: {
+        parameters: {
+            query?: {
+                /** @description The `nextCursor` of the previous page. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                cleanupRuleId: components["parameters"]["CleanupRuleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of runs, the latest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupRunPage"];
+                };
+            };
+            400: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };

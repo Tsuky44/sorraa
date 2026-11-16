@@ -130,7 +130,8 @@ func (f *Files) Trash(ctx context.Context, root, relative string) (string, error
 		return "", fmt.Errorf("trash %s: %w", relative, err)
 	}
 
-	day := f.now().UTC().Format("2006-01-02")
+	// The day of the local clock: the trash is emptied at local midnight.
+	day := f.now().Format(trashDay)
 	base := filepath.Base(source)
 	trashed := TrashFolder + "/" + day + "/" + base
 	// A file of the same name trashed the same day keeps its own place.

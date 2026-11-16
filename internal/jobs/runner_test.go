@@ -173,6 +173,48 @@ func TestAPeriodicJobComesBackAndSurvivesARestart(t *testing.T) {
 	}
 }
 
+func TestADailyJobRunsAtMidnightAndNotAtStart(t *testing.T) {
+	t.Parallel()
+	runner, _, c := newRunner(t)
+	ctx := context.Background()
+
+	runs := 0
+	runner.Daily("trash", func(context.Context, string) error {
+		runs++
+
+		return nil
+	})
+	if err := runner.Start(ctx); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	runDue(t, runner)
+	if runs != 0 {
+		t.Fatalf("ran %d times at start, want none before midnight", runs)
+	}
+
+	midnight := time.Date(2026, 10, 10, 0, 0, 0, 0, time.UTC)
+	c.now = midnight.Add(-time.Second)
+	runDue(t, runner)
+	if runs != 0 {
+		t.Fatalf("ran %d times before midnight, want none", runs)
+	}
+	c.now = midnight.Add(3 * time.Second)
+	runDue(t, runner)
+	if runs != 1 {
+		t.Fatalf("ran %d times at midnight, want once", runs)
+	}
+	c.now = midnight.Add(23 * time.Hour)
+	runDue(t, runner)
+	if runs != 1 {
+		t.Errorf("ran %d times during the day, want the next midnight awaited", runs)
+	}
+	c.now = midnight.AddDate(0, 0, 1)
+	runDue(t, runner)
+	if runs != 2 {
+		t.Errorf("ran %d times the next midnight, want 2", runs)
+	}
+}
+
 func TestAnInterruptedJobRunsAgain(t *testing.T) {
 	t.Parallel()
 	runner, s, _ := newRunner(t)

@@ -181,6 +181,9 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	requests := app.NewRequests(db, library, grabs, time.Now, logger)
 	webhooks := app.NewWebhooks(db, webhook.New(nil), requests, secrets, time.Now, logger)
 	runner.Every(app.JobDeliverWebhooks, app.WebhookInterval, webhooks.DeliverJob)
+	cleanups := app.NewCleanups(db, downloadClients, db, time.Now, logger)
+	runner.Every(app.JobPlanCleanups, app.CleanupPlanInterval, cleanups.PlanJob)
+	runner.Handle(app.JobRunCleanup, cleanups.RunJob)
 	folderImporter := app.NewFolderImporter(db, fileops.Dirs{}, files, metadata, library, db, db, time.Now, logger)
 	filesCheck := &app.FilesCheck{Folders: rootFolders, Index: db, Disk: fileops.Dirs{}, Now: time.Now}
 	health := app.NewHealth(db, []app.HealthCheck{
@@ -193,6 +196,8 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		filesCheck,
 	}, time.Now, logger)
 	runner.Every(app.JobCheckHealth, app.HealthInterval, health.CheckJob)
+	trash := app.NewTrash(db, files, time.Now, logger)
+	runner.Daily(app.JobEmptyTrash, trash.EmptyJob)
 	// What decides which release is taken runs one job at a time, or two
 	// jobs could take the same release for the same unit.
 	runner.Lane("grabbing", 1, app.JobSearchMedia, app.JobRetryGrab, app.JobSweepSearches, app.JobSearchUnit, app.JobSyncFeeds)
@@ -222,7 +227,9 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Calendar:        app.NewCalendar(db, time.Now),
 		Requests:        requests,
 		Webhooks:        webhooks,
+		Cleanups:        cleanups,
 		Removal:         app.NewLibraryRemoval(db, files),
+		Trash:           trash,
 		Rescan:          app.NewLibraryRescan(db, rootFolders, fileops.Dirs{}, folderImporter, library, filesCheck.Invalidate),
 		APIKeys:         app.NewAPIKeys(db, time.Now),
 		Decisions:       decisions,

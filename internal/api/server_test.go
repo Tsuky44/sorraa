@@ -184,6 +184,7 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 		Requests:     requests,
 		Webhooks:     app.NewWebhooks(db, webhook.New(nil), requests, testSecrets(t), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		APIKeys:      app.NewAPIKeys(db, clock),
+		Cleanups:     app.NewCleanups(db, downloadClients, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		Decisions:    decisions,
 		Wanted:       app.NewWanted(db, app.NewQualityProfiles(db), clock),
 		Health: app.NewHealth(db, []app.HealthCheck{
@@ -193,6 +194,7 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 		}, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		Accounts: accounts,
 		Rescan:   app.NewLibraryRescan(db, folders, fileops.Dirs{}, nil, nil, nil),
+		Trash:    app.NewTrash(db, fileops.New(db, clock), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 	}
 
 	srv := httptest.NewServer(api.NewHandler(services, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))

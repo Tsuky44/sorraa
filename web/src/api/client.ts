@@ -28,6 +28,12 @@ export type Webhook = components['schemas']['Webhook']
 export type WebhookDraft = components['schemas']['WebhookDraft']
 export type WebhookEventKind = components['schemas']['WebhookEventKind']
 export type WebhookTest = components['schemas']['WebhookTest']
+export type CleanupRule = components['schemas']['CleanupRule']
+export type CleanupRuleDraft = components['schemas']['CleanupRuleDraft']
+export type CleanupPlan = components['schemas']['CleanupPlan']
+export type CleanupItem = components['schemas']['CleanupItem']
+export type CleanupRun = components['schemas']['CleanupRun']
+export type CleanupSkipReason = components['schemas']['CleanupSkipReason']
 export type LibraryRescan = components['schemas']['LibraryRescan']
 export type ImportMonitoring = components['schemas']['ImportMonitoring']
 export type ImportResult = components['schemas']['ImportResult']
@@ -37,6 +43,7 @@ export type NamingExamples = components['schemas']['NamingExamples']
 export type NamingTemplates = components['schemas']['NamingTemplates']
 export type NamingToken = components['schemas']['NamingToken']
 export type PathMapping = components['schemas']['PathMapping']
+export type TrashContents = components['schemas']['TrashContents']
 export type Health = components['schemas']['Health']
 export type HealthIssue = components['schemas']['HealthIssue']
 export type SystemHealth = components['schemas']['SystemHealth']
@@ -461,6 +468,60 @@ export async function testWebhook(webhookId: number): Promise<WebhookTest> {
   return data
 }
 
+/** The cleanup rules, by name. */
+export async function listCleanupRules(): Promise<CleanupRule[]> {
+  const { data, error } = await api.GET('/cleanup-rules')
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+export async function addCleanupRule(draft: CleanupRuleDraft): Promise<CleanupRule> {
+  const { data, error } = await api.POST('/cleanup-rules', { body: draft })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function replaceCleanupRule(change: { cleanupRuleId: number; draft: CleanupRuleDraft }): Promise<CleanupRule> {
+  const { data, error } = await api.PUT('/cleanup-rules/{cleanupRuleId}', {
+    params: { path: { cleanupRuleId: change.cleanupRuleId } },
+    body: change.draft,
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function removeCleanupRule(cleanupRuleId: number): Promise<void> {
+  const { error } = await api.DELETE('/cleanup-rules/{cleanupRuleId}', { params: { path: { cleanupRuleId } } })
+  if (error) throw new ApiError(error)
+}
+
+/** What a rule would remove now, whatever its mode: nothing is removed. */
+export async function previewCleanupRule(cleanupRuleId: number): Promise<CleanupPlan> {
+  const { data, error } = await api.POST('/cleanup-rules/{cleanupRuleId}/preview', { params: { path: { cleanupRuleId } } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Runs a rule now, in its own mode: a rule in dry run removes nothing. */
+export async function runCleanupRule(cleanupRuleId: number): Promise<CleanupRun> {
+  const { data, error } = await api.POST('/cleanup-rules/{cleanupRuleId}/run', { params: { path: { cleanupRuleId } } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** The latest runs of a rule, the latest first. */
+export async function listCleanupRuns(cleanupRuleId: number): Promise<CleanupRun[]> {
+  const { data, error } = await api.GET('/cleanup-rules/{cleanupRuleId}/runs', { params: { path: { cleanupRuleId } } })
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
 /** The API keys, by name. */
 export async function listApiKeys(): Promise<ApiKey[]> {
   const { data, error } = await api.GET('/api-keys')
@@ -626,6 +687,22 @@ export async function listPathMappings(): Promise<PathMapping[]> {
 
 export async function addPathMapping(draft: components['schemas']['PathMappingDraft']): Promise<PathMapping> {
   const { data, error } = await api.POST('/path-mappings', { body: draft })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** What the trash of the root folders holds. */
+export async function getTrash(): Promise<TrashContents> {
+  const { data, error } = await api.GET('/trash')
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Empties the trash of the root folders for good, and says what that freed. */
+export async function emptyTrash(): Promise<TrashContents> {
+  const { data, error } = await api.DELETE('/trash')
   if (error) throw new ApiError(error)
 
   return data

@@ -370,9 +370,12 @@
       "titre": "Remplacement propre lors d'un upgrade, corbeille récupérable",
       "preuves": [
         "internal/fileops/files_test.go",
-        "internal/app/importer_test.go"
+        "internal/app/importer_test.go",
+        "internal/fileops/delete_test.go",
+        "internal/jobs/runner_test.go",
+        "internal/api/trash_test.go"
       ],
-      "notes": "À l'import, le fichier que la version détenait pour la même unité est déplacé dans la corbeille de son dossier racine (.sorraa-trash/<date>/), jamais supprimé ; deux fichiers de même nom le même jour gardent chacun leur place ; un fichier qui porte plusieurs épisodes ne part que lorsque plus aucun épisode ne s'y réfère. Reste en_cours : pas d'écran ni d'API pour voir la corbeille, restaurer un fichier ou la vider (EF-35) ; un import manuel d'une release moins bonne remplace aussi le fichier (c'est le choix de l'utilisateur, mais sans avertissement)."
+      "notes": "À l'import, le fichier que la version détenait pour la même unité est déplacé dans la corbeille de son dossier racine (.sorraa-trash/<date>/), jamais supprimé ; deux fichiers de même nom le même jour gardent chacun leur place ; un fichier qui porte plusieurs épisodes ne part que lorsque plus aucun épisode ne s'y réfère. Reste en_cours : pas d'écran ni d'API pour voir la corbeille, restaurer un fichier ou la vider (EF-35) ; un import manuel d'une release moins bonne remplace aussi le fichier (c'est le choix de l'utilisateur, mais sans avertissement). ADR 0031 : la corbeille est vidée chaque nuit à minuit (heure locale, tâche trash.empty) ; le jour en cours reste, pour qu'un import qui traverse minuit puisse encore restaurer l'ancien fichier. Bouton « Vider la corbeille » (Réglages → Import et nommage, GET/DELETE /trash) : vide tout, jour en cours compris, après confirmation."
     },
     {
       "id": "EF-34",
@@ -387,10 +390,13 @@
       "id": "EF-35",
       "section": "4.4",
       "prio": "S",
-      "statut": "a_faire",
+      "statut": "fait",
       "titre": "Suppression : corbeille ou définitive au choix",
-      "preuves": [],
-      "notes": ""
+      "preuves": [
+        "internal/fileops/delete_test.go",
+        "internal/app/removal_test.go"
+      ],
+      "notes": "Décision de l'utilisateur du 2026-11-13 (ADR 0031) : un retrait avec deleteFiles supprime définitivement (plus de corbeille pour les retraits), avec le dossier laissé sans vidéo ; le choix est garder les fichiers ou les supprimer pour de bon."
     },
     {
       "id": "EF-40",
@@ -491,10 +497,17 @@
       "id": "EA-05",
       "section": "5",
       "prio": "S",
-      "statut": "a_faire",
+      "statut": "en_cours",
       "titre": "Contrôle de l'espace disque : estimation, seuils, nettoyage",
-      "preuves": [],
-      "notes": ""
+      "preuves": [
+        "internal/core/cleanup_test.go",
+        "internal/store/cleanup_test.go",
+        "internal/connector/downloader/qbittorrent/qbittorrent_test.go",
+        "internal/app/cleanup_test.go",
+        "internal/api/cleanup_test.go",
+        "web/src/cleanup.test.ts"
+      ],
+      "notes": "Règles de nettoyage du client de téléchargement (ADR 0030, 2026-10-31) : une règle (/cleanup-rules, Réglages > Nettoyage) vide la place d'un client qBittorrent quand l'espace libre qu'il annonce passe sous un seuil : elle supprime, avec leurs fichiers, les torrents terminés depuis X jours et inactifs depuis Y jours, les plus inactifs d'abord, jusqu'à l'espace voulu ; elle tourne toutes les N heures (file de tâches). Les torrents qui partagent les mêmes fichiers (même chemin de contenu) partent ensemble : seul le plus ancien sans le tag des cross-seeds est jugé, ses cross-seeds sont supprimés avec lui. Jamais supprimés : torrents d'une prise de sorraa pas encore importée, groupes portant un tag protégé, catégories hors règle. Une règle neuve est une simulation (EA-09) ; aperçu et passages consultables, chacun avec la raison de ce qui reste. Constaté le 2026-10-31 sur le serveur lancé contre un faux qBittorrent local (aperçu, simulation, passage réel avec confirmation, historique). Reste en_cours : seule la partie « règles de nettoyage » de EA-05 est livrée (ni estimation avant téléchargement, ni seuils d'alerte, ni vue de l'occupation par média) ; aucun essai contre un vrai qBittorrent ; les cross-seeds dont les fichiers sont ailleurs (dossier de liens) ne sont pas regroupés ; l'espace libre est celui du dossier de sauvegarde par défaut du client."
     },
     {
       "id": "EA-06",
