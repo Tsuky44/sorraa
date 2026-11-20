@@ -2024,10 +2024,18 @@ export interface components {
          *     lines. `video_codec`, `audio_codec`, `edition`, `group`: the value
          *     read in the name. `hdr`, `language`: one of the values the name
          *     states. `name`: a regular expression matched against the name of the
-         *     release, whatever the case.
+         *     release, whatever the case. `size`: the size in gigabytes,
+         *     "least-most" with either side empty ("1-5", "-4", "10-"); a release
+         *     whose size is not known has none. `indexer`: the name of the indexer
+         *     that offers the release, whatever its case. `streaming_service`: the
+         *     service a web release was taken from (amzn, nf, dsnp, atvp, hmax,
+         *     max…). `bit_depth`: the bits per colour (10). `release_type`:
+         *     `pack` for a season pack, `episode` for one or a few episodes.
+         *     `french_variant`: the French dub, `vff` (France), `vfq` (Quebec),
+         *     `vfi` (international) or `vf2` (France and Quebec).
          * @enum {string}
          */
-        ConditionKind: "source" | "resolution" | "video_codec" | "audio_codec" | "hdr" | "language" | "group" | "edition" | "name";
+        ConditionKind: "source" | "resolution" | "video_codec" | "audio_codec" | "hdr" | "language" | "group" | "edition" | "name" | "size" | "indexer" | "streaming_service" | "bit_depth" | "release_type" | "french_variant";
         /**
          * @description `sftp` (SSH), `ftp`, `ftps` (FTP with an explicit TLS upgrade) or
          *     `smb` (a Windows or Samba network share).
@@ -2149,6 +2157,18 @@ export interface components {
             releaseName: string;
             /** @description The name of the indexer the release came from. */
             indexer?: string;
+            /**
+             * @description The info hash of a torrent, in lower case: the same torrent is
+             *     blocked under any name, from any indexer. Absent for usenet and for
+             *     the releases blocked before it was kept.
+             */
+            infoHash?: string;
+            /**
+             * @description The identifier the indexer gave the release: the same release at
+             *     the same indexer is blocked under any name. Absent for the
+             *     releases blocked before it was kept.
+             */
+            guid?: string;
             /** @description Why the release was blocked. */
             reason?: string;
             /** Format: date-time */
@@ -3174,9 +3194,10 @@ export interface components {
             /** @description The least the custom formats of a release must add up to for it to be taken; 0 when absent. */
             minFormatScore?: number;
             /**
-             * @description Hours to wait, counted from the oldest release accepted for a
-             *     film, season or episode, for a wanted language or a better
-             *     quality before taking one; the best release available at the end
+             * @description Hours to wait, counted from the first time a release was accepted
+             *     for a film, season or episode (kept until a release is grabbed for
+             *     it, even when that release leaves the feed), for a wanted language
+             *     or a better quality before taking one; the best release available at the end
              *     of the delay is taken. A release that reaches the cutoff in a
              *     wanted language is taken at once. 0 when absent.
              */
@@ -3222,7 +3243,22 @@ export interface components {
              * @description The most megabytes per minute.
              */
             maxPerMinute: number;
+            /**
+             * Format: double
+             * @description The size to prefer, in megabytes per minute, in place of the usual
+             *     one of the quality: within a quality, a release near it comes
+             *     first. 0 or absent keeps the usual one.
+             */
+            preferredPerMinute?: number;
         };
+        /**
+         * @description What is done with a season pack when one episode is wanted.
+         *     `accept`: it is taken and ranked like the episode. `after_episodes`:
+         *     it is taken, but every release of the episode itself comes first.
+         *     `reject`: only the episode is taken (`pack_for_episode`).
+         * @enum {string}
+         */
+        PackForEpisodeRule: "accept" | "after_episodes" | "reject";
         /**
          * @description The rules of a quality profile about the releases themselves. The
          *     size rules are ignored for a release whose content length is not
@@ -3238,6 +3274,10 @@ export interface components {
             packUpgradeMinEpisodes: number;
             /** @description How long a unit rests after an upgrade failed, could not be imported or gained next to nothing; 0 for no pause. */
             upgradePauseHours: number;
+            /** @description The protocol to prefer between two releases that stand the same otherwise; absent prefers none. */
+            preferredProtocol?: components["schemas"]["DownloadProtocol"];
+            /** @description `after_episodes` when absent. */
+            packForEpisode?: components["schemas"]["PackForEpisodeRule"];
         };
         /** @enum {string} */
         UpgradePauseReason: "download_failed" | "import_failed" | "marginal_gain";
@@ -3407,6 +3447,16 @@ export interface components {
             subtitleLanguages: string[];
             edition?: string;
             group?: string;
+            /** @description The streaming service a web release was taken from, in lower case (amzn, nf, dsnp…). */
+            streamingService?: string;
+            /** @description The bits per colour the name states (10). */
+            bitDepth?: number;
+            /**
+             * @description The French dub the name states: `vff` (France), `vfq` (Quebec),
+             *     `vfi` (international), `vf2` (France and Quebec). The language
+             *     stays `fr` in `languages`.
+             */
+            frenchVariant?: string;
             proper: boolean;
             repack: boolean;
             /** @description 1 for a first release, more for a proper or a repack. */
@@ -3446,10 +3496,12 @@ export interface components {
          *     `pack_not_enough_upgrades`: the season pack improves `score` of the
          *     held episodes, fewer than the `minimum` the profile asks for.
          *     `upgrade_paused`: an upgrade of this unit went wrong (`pause`) and it
-         *     is left alone until `until`.
+         *     is left alone until `until`. `pack_for_episode`: the release is a
+         *     season pack, one episode is wanted, and the profile takes only the
+         *     episode.
          * @enum {string}
          */
-        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "multilingual_lost" | "language_required" | "format_score_too_low" | "wrong_title" | "wrong_year" | "year_unknown" | "wrong_unit" | "blocklisted" | "size_too_small" | "size_too_large" | "undersized_for_quality" | "seeders_too_low" | "pack_not_enough_upgrades" | "upgrade_paused";
+        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "multilingual_lost" | "language_required" | "format_score_too_low" | "wrong_title" | "wrong_year" | "year_unknown" | "wrong_unit" | "blocklisted" | "size_too_small" | "size_too_large" | "undersized_for_quality" | "seeders_too_low" | "pack_not_enough_upgrades" | "upgrade_paused" | "pack_for_episode";
         /**
          * @description `wanted`: the release is in a language the profile wants, or has
          *     several audio tracks. `other`: it is in another language, or states
@@ -3485,7 +3537,29 @@ export interface components {
             /** @description Why the unit rests, for `upgrade_paused`. */
             pause?: components["schemas"]["UpgradePauseReason"];
         };
-        /** @description What the engine concludes about a release, with everything it weighed. */
+        /**
+         * @description The tier the seeders of a torrent put it in: `dead` (none), `weak`
+         *     (fewer than 5), `healthy`. Within a quality, it comes before the
+         *     score of the custom formats.
+         * @enum {string}
+         */
+        SeedHealth: "dead" | "weak" | "healthy";
+        /**
+         * @description How the size of a release, per minute of content, stands against the
+         *     ideal of its quality: `near` (from two thirds of it to one and a
+         *     half times it) or `far`. Within a quality, it settles after the
+         *     revision; an unknown size stands between the two.
+         * @enum {string}
+         */
+        SizeFit: "near" | "far";
+        /**
+         * @description What the engine concludes about a release, with everything it
+         *     weighed. Releases are ranked: accepted first, then a wanted
+         *     language, several audio tracks, a season pack the profile ranks
+         *     after the episodes last, the quality; within a quality the health,
+         *     the score of the custom formats, the revision, the size, the
+         *     priority of the indexer, the preferred protocol.
+         */
         Decision: {
             accepted: boolean;
             /** @description An accepted release that replaces a held file. */
@@ -3508,8 +3582,32 @@ export interface components {
             multilingual?: boolean;
             /** @description The custom formats the release has and the profile scores. */
             formats: components["schemas"]["FormatMatch"][];
-            /** @description The sum of the scores; settles between two releases of the same quality, before the revision. */
+            /** @description The sum of the scores; settles between two releases of the same quality and health, before the revision. */
             formatScore: number;
+            /**
+             * @description The release is a season pack weighed for one episode, and the
+             *     profile ranks it after every release of the episode itself.
+             */
+            afterEpisodes?: boolean;
+            /** @description Absent when the release does not tell its seeders, as a usenet release does not; it then stands with the healthy ones. */
+            health?: components["schemas"]["SeedHealth"];
+            /** @description Absent when the size, the length of the content or the ideal of the quality is not known. */
+            sizeFit?: components["schemas"]["SizeFit"];
+            /**
+             * Format: double
+             * @description The size of the release, in megabytes per minute of content, when `sizeFit` is present.
+             */
+            perMinute?: number;
+            /**
+             * Format: double
+             * @description The ideal size of the quality, in megabytes per minute, when `sizeFit` is present.
+             */
+            idealPerMinute?: number;
+            /** @description The priority of the indexer that offers the release, 1 asked first; settles after the size. Absent when unknown. */
+            indexerPriority?: number;
+            protocol?: components["schemas"]["DownloadProtocol"];
+            /** @description The release comes by the protocol the profile prefers; settles last. */
+            protocolPreferred?: boolean;
             /** @description Every reason not to take the release; empty when it is accepted. */
             rejections: components["schemas"]["Rejection"][];
             /** @description For a season pack weighed against held episodes, what it does to each of them; absent otherwise. */

@@ -34,12 +34,19 @@ type MediaReader interface {
 	Media(ctx context.Context, id int64) (core.Media, error)
 }
 
-// BlockedNames is the port to the blocklist of a media (EF-15).
-type BlockedNames interface {
-	BlockedReleaseNames(ctx context.Context, mediaID int64) ([]string, error)
+// DecisionMemory is the port to what earlier decisions left behind: the
+// blocklist of a media (EF-15), the units resting after an upgrade went
+// wrong, and when the releases a profile delays were first seen (EF-14).
+type DecisionMemory interface {
+	// BlockedIdentities returns the releases blocked for a media, by name
+	// and by identity.
+	BlockedIdentities(ctx context.Context, mediaID int64) ([]core.BlockedRelease, error)
 	// UpgradePauses returns the units of a media resting after an upgrade
 	// went wrong.
 	UpgradePauses(ctx context.Context, mediaID int64) ([]core.UpgradePause, error)
+	// SightReleases records that accepted releases were seen for units and
+	// returns, for each, the first time one was (ADR 0035).
+	SightReleases(ctx context.Context, sightings []core.ReleaseSighting) ([]core.ReleaseSighting, error)
 }
 
 // LibraryTitles is the port to what the releases of a feed are recognised
@@ -123,12 +130,12 @@ func (r *Releases) Search(ctx context.Context, request ReleaseSearchRequest) (Re
 		return ReleaseSearch{}, fmt.Errorf("search releases for media %d: custom formats: %w", media.ID, err)
 	}
 
-	blocked, err := r.blocked.BlockedReleaseNames(ctx, media.ID)
+	blocked, err := r.memory.BlockedIdentities(ctx, media.ID)
 	if err != nil {
 		return ReleaseSearch{}, fmt.Errorf("search releases for media %d: blocklist: %w", media.ID, err)
 	}
 
-	pauses, err := r.blocked.UpgradePauses(ctx, media.ID)
+	pauses, err := r.memory.UpgradePauses(ctx, media.ID)
 	if err != nil {
 		return ReleaseSearch{}, fmt.Errorf("search releases for media %d: upgrade pauses: %w", media.ID, err)
 	}
@@ -334,7 +341,9 @@ func (r *Releases) Recent(ctx context.Context) ([]FoundRelease, error) {
 		}
 	}
 
-	found = r.withoutDelayed(found, known)
+	if found, err = r.withoutDelayed(ctx, found, known); err != nil {
+		return nil, fmt.Errorf("read feeds: %w", err)
+	}
 
 	slices.SortStableFunc(found, func(a, b FoundRelease) int {
 		return cmp.Or(
@@ -349,36 +358,61 @@ func (r *Releases) Recent(ctx context.Context) ([]FoundRelease, error) {
 	return found, nil
 }
 
-// withoutDelayed leaves out the releases a quality profile holds back (EF-11):
-// those for a unit it waits to see a better release for. Nothing is stored:
-// the feed is read again at each pass, the delay counted from the oldest
-// release still in it, and once it is over the best release of the moment is
-// among those kept.
-func (r *Releases) withoutDelayed(found []FoundRelease, known map[int64]*feedMedia) []FoundRelease {
+// withoutDelayed leaves out the releases a quality profile holds back (EF-14):
+// those for a unit it waits to see a better release for. The delay counts
+// from the first time an accepted release was seen for the unit, which is
+// kept until a release is grabbed for it (ADR 0035): a release that leaves
+// the page of the feed does not start it again. Once it is over the best
+// release of the moment is among those kept.
+func (r *Releases) withoutDelayed(ctx context.Context, found []FoundRelease, known map[int64]*feedMedia) ([]FoundRelease, error) {
 	type unit struct{ mediaID, unitID, versionID int64 }
 	candidates := map[unit][]core.DelayCandidate{}
+	var order []unit
 	for _, release := range found {
 		key := unit{release.MediaID, release.UnitID, release.VersionID}
+		if _, seen := candidates[key]; !seen {
+			order = append(order, key)
+		}
 		candidates[key] = append(candidates[key], core.DelayCandidate{Decision: release.Decision, PublishedAt: release.Release.PublishedAt})
 	}
+
 	now := r.now()
+	var sightings []core.ReleaseSighting
+	for _, key := range order {
+		if known[key.mediaID].profileOf(key.versionID).DelayHours > 0 {
+			sightings = append(sightings, core.ReleaseSighting{
+				MediaID: key.mediaID, UnitID: key.unitID, VersionID: key.versionID, SeenAt: core.FirstSeen(candidates[key], now),
+			})
+		}
+	}
+	firstSeen := map[unit]time.Time{}
+	if len(sightings) > 0 {
+		recorded, err := r.memory.SightReleases(ctx, sightings)
+		if err != nil {
+			return nil, fmt.Errorf("delays: %w", err)
+		}
+		for _, sighting := range recorded {
+			firstSeen[unit{sighting.MediaID, sighting.UnitID, sighting.VersionID}] = sighting.SeenAt
+		}
+	}
+
 	kept := found[:0]
 	for _, release := range found {
 		key := unit{release.MediaID, release.UnitID, release.VersionID}
-		if until := known[release.MediaID].profileOf(release.VersionID).DelayUntil(candidates[key], now); !until.IsZero() {
+		if until := known[release.MediaID].profileOf(release.VersionID).DelayUntil(candidates[key], firstSeen[key], now); !until.IsZero() {
 			continue
 		}
 		kept = append(kept, release)
 	}
 
-	return kept
+	return kept, nil
 }
 
 // feedMedia is a media of the library as a feed is read against it.
 type feedMedia struct {
 	media    core.Media
 	versions []feedVersion
-	blocked  []string
+	blocked  []core.BlockedRelease
 	pauses   []core.UpgradePause
 	// homonyms tells a film another film goes by the title of; it is read
 	// only for a release that gives no year.
@@ -440,10 +474,10 @@ func (r *Releases) feedMedia(ctx context.Context, known map[int64]*feedMedia, me
 	if len(versions) == 0 {
 		return entry, nil
 	}
-	if entry.blocked, err = r.blocked.BlockedReleaseNames(ctx, mediaID); err != nil {
+	if entry.blocked, err = r.memory.BlockedIdentities(ctx, mediaID); err != nil {
 		return nil, err
 	}
-	if entry.pauses, err = r.blocked.UpgradePauses(ctx, mediaID); err != nil {
+	if entry.pauses, err = r.memory.UpgradePauses(ctx, mediaID); err != nil {
 		return nil, err
 	}
 	grabs, err := r.library.Grabs(ctx, mediaID, 0, false, maxTracked)

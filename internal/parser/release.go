@@ -117,6 +117,17 @@ type Release struct {
 	// say nothing of the audio.
 	SubtitleLanguages []string
 
+	// StreamingService is the service a web release was taken from, in
+	// lower case ("amzn", "nf", "dsnp"…), read only where names put it:
+	// right before WEB. Empty when the name does not say.
+	StreamingService string
+	// BitDepth is the bits per colour the name states (10), or 0.
+	BitDepth int
+	// FrenchVariant is the French dub the name states: "vff" (France,
+	// TRUEFRENCH too), "vfq" (Quebec), "vfi" (international), "vf2" (France
+	// and Quebec). The language stays "fr" in Languages.
+	FrenchVariant string
+
 	// Edition is the cut of a film ("extended", "director's cut"…).
 	Edition string
 	Proper  bool

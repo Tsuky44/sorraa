@@ -42,7 +42,7 @@ type Releases struct {
 	formats  FormatLister
 	media    MediaReader
 	indexers ReleaseSearcher
-	blocked  BlockedNames
+	memory   DecisionMemory
 	library  LibraryTitles
 	now      func() time.Time
 	watch    *feedWatch
@@ -57,11 +57,11 @@ type Releases struct {
 
 // NewReleases wires the release use cases to their ports.
 func NewReleases(
-	profiles ProfileReader, formats FormatLister, media MediaReader, indexers ReleaseSearcher, blocked BlockedNames, library LibraryTitles,
+	profiles ProfileReader, formats FormatLister, media MediaReader, indexers ReleaseSearcher, memory DecisionMemory, library LibraryTitles,
 	now func() time.Time,
 ) *Releases {
 	return &Releases{
-		profiles: profiles, formats: formats, media: media, indexers: indexers, blocked: blocked, library: library, now: now,
+		profiles: profiles, formats: formats, media: media, indexers: indexers, memory: memory, library: library, now: now,
 		found: map[string]foundEntry{}, homonyms: map[int64]homonymsEntry{},
 	}
 }
@@ -175,6 +175,9 @@ func ReadReleaseName(name string) core.ReleaseInfo {
 		HDR:               hdr,
 		Languages:         languages,
 		Edition:           parsed.Edition,
+		StreamingService:  parsed.StreamingService,
+		BitDepth:          parsed.BitDepth,
+		FrenchVariant:     parsed.FrenchVariant,
 		Group:             parsed.Group,
 		Proper:            parsed.Proper,
 		Repack:            parsed.Repack,

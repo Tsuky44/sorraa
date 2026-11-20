@@ -190,9 +190,9 @@ type QualityProfile struct {
 	// Rules are the rules about the size and the health of releases, and
 	// about how an upgrade is handled.
 	Rules ReleaseRules
-	// DelayHours is how long to wait, counted from the oldest release
-	// accepted for a unit, for a wanted language or a better quality before
-	// taking one; 0 takes at once. A release that reaches the cutoff in a
+	// DelayHours is how long to wait, counted from the first release
+	// accepted for a unit (ADR 0035), for a wanted language or a better
+	// quality before taking one; 0 takes at once. A release that reaches the cutoff in a
 	// wanted language is never waited for.
 	DelayHours int
 	// DefaultFor lists, sorted, the kinds of media that use this profile

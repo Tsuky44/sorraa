@@ -32,6 +32,8 @@ type BlockedRelease struct {
 	DownloadID  string
 	Reason      string
 	BlockedAt   int64
+	InfoHash    string
+	Guid        string
 }
 
 type CleanupRule struct {
@@ -287,6 +289,13 @@ type QualityProfileQuality struct {
 	ProfileID int64
 	Position  int64
 	Quality   string
+}
+
+type ReleaseSighting struct {
+	MediaID     int64
+	UnitID      int64
+	VersionID   int64
+	FirstSeenAt int64
 }
 
 type RemoteShare struct {

@@ -30,12 +30,38 @@ const (
 	// ConditionName matches a regular expression against the name of the
 	// release, whatever the case: wanted or forbidden words.
 	ConditionName ConditionKind = "name"
+	// ConditionSize bounds the size of the release, in gigabytes: "1-5",
+	// "-4" (at most) or "10-" (at least). A release whose size is not
+	// known is in no bounds.
+	ConditionSize ConditionKind = "size"
+	// ConditionIndexer compares the name of the indexer that offers the
+	// release, whatever its case.
+	ConditionIndexer ConditionKind = "indexer"
+	// ConditionStreamingService compares the service a web release was
+	// taken from, as names write it: "amzn", "nf", "dsnp", "atvp"…
+	ConditionStreamingService ConditionKind = "streaming_service"
+	// ConditionBitDepth compares the bits per colour the name states: "10".
+	ConditionBitDepth ConditionKind = "bit_depth"
+	// ConditionReleaseType tells a season pack ("pack") from a release of
+	// one or a few episodes ("episode").
+	ConditionReleaseType ConditionKind = "release_type"
+	// ConditionFrenchVariant compares the French dub a release states:
+	// "vff" (France), "vfq" (Quebec), "vfi" (international), "vf2" (both
+	// France and Quebec).
+	ConditionFrenchVariant ConditionKind = "french_variant"
 )
 
 var conditionKinds = []ConditionKind{
 	ConditionSource, ConditionResolution, ConditionVideoCodec, ConditionAudioCodec, ConditionHDR,
 	ConditionLanguage, ConditionGroup, ConditionEdition, ConditionName,
+	ConditionSize, ConditionIndexer, ConditionStreamingService, ConditionBitDepth, ConditionReleaseType, ConditionFrenchVariant,
 }
+
+// The values of the kinds of condition that take one of a few.
+var (
+	releaseTypes   = []string{releaseTypePack, releaseTypeEpisode}
+	frenchVariants = []string{"vff", "vfq", "vfi", "vf2"}
+)
 
 // Limits of a custom format.
 const (
@@ -44,6 +70,9 @@ const (
 	maxConditionRunes   = 200
 	conditionRemux      = "remux"
 	conditionLight      = "light"
+	releaseTypePack     = "pack"
+	releaseTypeEpisode  = "episode"
+	bytesPerGigabyte    = 1 << 30
 )
 
 // Condition is one test of a custom format on a release.
@@ -52,6 +81,18 @@ type Condition struct {
 	Value string
 	// Negate turns the test around: the release must not have the value.
 	Negate bool
+
+	// compiled is what the value says, worked out once when the format is
+	// built or restored: the pattern of a name, the bounds of a size.
+	compiled *compiledValue
+}
+
+// compiledValue is a value of a condition, read once.
+type compiledValue struct {
+	pattern *regexp.Regexp
+	// least and most bound a size, in bytes; most is 0 without an upper
+	// bound.
+	least, most int64
 }
 
 // CustomFormat names a set of conditions on a release; profiles give it a
@@ -82,22 +123,81 @@ func NewCustomFormat(name string, conditions []Condition) (CustomFormat, error) 
 		if length := utf8.RuneCountInString(condition.Value); length == 0 || length > maxConditionRunes {
 			return CustomFormat{}, fmt.Errorf("%w: the value of a %s condition is 1 to %d characters long", ErrInvalid, condition.Kind, maxConditionRunes)
 		}
-		switch condition.Kind {
-		case ConditionName:
-			if _, err := compilePattern(condition.Value); err != nil {
-				return CustomFormat{}, fmt.Errorf("%w: pattern %q: %w", ErrInvalid, condition.Value, err)
-			}
-		case ConditionResolution:
-			if lines, err := strconv.Atoi(condition.Value); err != nil || lines <= 0 {
-				return CustomFormat{}, fmt.Errorf("%w: resolution %q is not a number of lines", ErrInvalid, condition.Value)
-			}
-		default:
+		if condition.Kind != ConditionName {
 			condition.Value = strings.ToLower(condition.Value)
 		}
+		if err := condition.check(); err != nil {
+			return CustomFormat{}, err
+		}
+		condition.compiled = condition.compile()
 		checked = append(checked, condition)
 	}
 
 	return CustomFormat{Name: name, Conditions: checked}, nil
+}
+
+// RestoreCustomFormat rebuilds a custom format that was checked when it was
+// made, as it is read back from where it is kept: its values are compiled,
+// not checked again. A value that no longer reads holds for no release.
+func RestoreCustomFormat(id int64, name string, conditions []Condition) CustomFormat {
+	restored := make([]Condition, 0, len(conditions))
+	for _, condition := range conditions {
+		condition.compiled = condition.compile()
+		restored = append(restored, condition)
+	}
+
+	return CustomFormat{ID: id, Name: name, Conditions: restored}
+}
+
+// check reports a value its kind does not take.
+func (c Condition) check() error {
+	switch c.Kind {
+	case ConditionName:
+		if _, err := compilePattern(c.Value); err != nil {
+			return fmt.Errorf("%w: pattern %q: %w", ErrInvalid, c.Value, err)
+		}
+	case ConditionResolution, ConditionBitDepth:
+		if number, err := strconv.Atoi(c.Value); err != nil || number <= 0 {
+			return fmt.Errorf("%w: %s %q is not a number", ErrInvalid, c.Kind, c.Value)
+		}
+	case ConditionSize:
+		if _, _, ok := sizeBounds(c.Value); !ok {
+			return fmt.Errorf("%w: size %q is not \"least-most\" in gigabytes, one of them at least", ErrInvalid, c.Value)
+		}
+	case ConditionReleaseType:
+		if !slices.Contains(releaseTypes, c.Value) {
+			return fmt.Errorf("%w: a release type is %q or %q, not %q", ErrInvalid, releaseTypePack, releaseTypeEpisode, c.Value)
+		}
+	case ConditionFrenchVariant:
+		if !slices.Contains(frenchVariants, c.Value) {
+			return fmt.Errorf("%w: a French variant is one of %v, not %q", ErrInvalid, frenchVariants, c.Value)
+		}
+	default:
+	}
+
+	return nil
+}
+
+// compile reads the value once, for the kinds that need it; nil otherwise.
+func (c Condition) compile() *compiledValue {
+	switch c.Kind {
+	case ConditionName:
+		pattern, err := compilePattern(c.Value)
+		if err != nil {
+			return &compiledValue{}
+		}
+
+		return &compiledValue{pattern: pattern}
+	case ConditionSize:
+		least, most, ok := sizeBounds(c.Value)
+		if !ok {
+			return &compiledValue{least: -1, most: -1}
+		}
+
+		return &compiledValue{least: least, most: most}
+	default:
+		return nil
+	}
 }
 
 // compilePattern compiles a name pattern, matched whatever the case. The
@@ -106,13 +206,41 @@ func compilePattern(pattern string) (*regexp.Regexp, error) {
 	return regexp.Compile("(?i)" + pattern)
 }
 
+// sizeBounds reads "least-most" in gigabytes, either side empty, into bytes;
+// most is 0 without an upper bound.
+func sizeBounds(value string) (least, most int64, ok bool) {
+	lower, upper, found := strings.Cut(value, "-")
+	lower, upper = strings.TrimSpace(lower), strings.TrimSpace(upper)
+	if !found || lower == "" && upper == "" {
+		return 0, 0, false
+	}
+	read := func(text string) (int64, bool) {
+		if text == "" {
+			return 0, true
+		}
+		gigabytes, err := strconv.ParseFloat(strings.ReplaceAll(text, ",", "."), 64)
+		if err != nil || gigabytes < 0 || gigabytes > 100_000 {
+			return 0, false
+		}
+
+		return int64(gigabytes * bytesPerGigabyte), true
+	}
+	least, lowerOK := read(lower)
+	most, upperOK := read(upper)
+	if !lowerOK || !upperOK || most > 0 && least > most || upper != "" && most == 0 {
+		return 0, 0, false
+	}
+
+	return least, most, true
+}
+
 // Matches reports whether a release has the format. For each kind of
 // condition, one of the plain conditions must hold when there is any, and
 // none of the negated ones may; every kind must agree.
 func (f CustomFormat) Matches(release ReleaseInfo) bool {
-	// wanted and found tell, per kind, whether a plain condition exists
-	// and whether one holds.
-	wanted, found := map[ConditionKind]bool{}, map[ConditionKind]bool{}
+	// wanted lists the kinds a plain condition exists for, found those for
+	// which one holds: a few kinds at most, no map needed.
+	var wanted, found []ConditionKind
 	for _, condition := range f.Conditions {
 		holds := condition.holds(release)
 		if condition.Negate {
@@ -122,21 +250,26 @@ func (f CustomFormat) Matches(release ReleaseInfo) bool {
 
 			continue
 		}
-		wanted[condition.Kind] = true
-		found[condition.Kind] = found[condition.Kind] || holds
-	}
-	for kind := range wanted {
-		if !found[kind] {
-			return false
+		if !slices.Contains(wanted, condition.Kind) {
+			wanted = append(wanted, condition.Kind)
+		}
+		if holds && !slices.Contains(found, condition.Kind) {
+			found = append(found, condition.Kind)
 		}
 	}
 
-	return true
+	return len(found) == len(wanted)
 }
 
 // holds reports whether the release has the value of the condition,
 // whatever Negate says.
 func (c Condition) holds(release ReleaseInfo) bool {
+	compiled := c.compiled
+	if compiled == nil && (c.Kind == ConditionName || c.Kind == ConditionSize) {
+		// A condition built by hand rather than by NewCustomFormat.
+		compiled = c.compile()
+	}
+
 	switch c.Kind {
 	case ConditionSource:
 		switch c.Value {
@@ -158,13 +291,28 @@ func (c Condition) holds(release ReleaseInfo) bool {
 	case ConditionLanguage:
 		return slices.Contains(release.Languages, c.Value)
 	case ConditionGroup:
-		return strings.ToLower(release.Group) == c.Value
+		return strings.EqualFold(release.Group, c.Value)
 	case ConditionEdition:
 		return release.Edition == c.Value
 	case ConditionName:
-		pattern, err := compilePattern(c.Value)
+		return compiled.pattern != nil && compiled.pattern.MatchString(release.Name)
+	case ConditionSize:
+		return release.Size > 0 && compiled.least >= 0 && release.Size >= compiled.least &&
+			(compiled.most == 0 || release.Size <= compiled.most)
+	case ConditionIndexer:
+		return release.Indexer != "" && strings.EqualFold(release.Indexer, c.Value)
+	case ConditionStreamingService:
+		return release.StreamingService != "" && strings.EqualFold(release.StreamingService, c.Value)
+	case ConditionBitDepth:
+		return release.BitDepth > 0 && strconv.Itoa(release.BitDepth) == c.Value
+	case ConditionReleaseType:
+		if c.Value == releaseTypePack {
+			return isSeasonPack(release)
+		}
 
-		return err == nil && pattern.MatchString(release.Name)
+		return len(release.Episodes) > 0 || len(release.Absolute) > 0
+	case ConditionFrenchVariant:
+		return release.FrenchVariant != "" && strings.EqualFold(release.FrenchVariant, c.Value)
 	default:
 		return false
 	}

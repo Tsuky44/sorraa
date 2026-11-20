@@ -18,12 +18,18 @@ type rulesDocument struct {
 	RejectUndersized       bool                `json:"reject_undersized"`
 	PackUpgradeMinEpisodes int                 `json:"pack_upgrade_min_episodes"`
 	UpgradePauseHours      int                 `json:"upgrade_pause_hours"`
+	PreferredProtocol      string              `json:"preferred_protocol,omitempty"`
+	// PackForEpisode is absent from the rules written before it existed:
+	// they follow the default.
+	PackForEpisode string `json:"pack_for_episode,omitempty"`
 }
 
 type sizeLimitDocument struct {
 	Quality string  `json:"quality"`
 	Min     float64 `json:"min_per_minute"`
 	Max     float64 `json:"max_per_minute"`
+	// Preferred is absent from the rules written before it existed.
+	Preferred float64 `json:"preferred_per_minute,omitempty"`
 }
 
 func encodeRules(rules core.ReleaseRules) (string, error) {
@@ -31,9 +37,12 @@ func encodeRules(rules core.ReleaseRules) (string, error) {
 		SizeLimits: make([]sizeLimitDocument, 0, len(rules.SizeLimits)),
 		MinSeeders: rules.MinSeeders, RejectUndersized: rules.RejectUndersized,
 		PackUpgradeMinEpisodes: rules.PackUpgradeMinEpisodes, UpgradePauseHours: rules.UpgradePauseHours,
+		PreferredProtocol: string(rules.PreferredProtocol), PackForEpisode: string(rules.PackForEpisode),
 	}
 	for _, limit := range rules.SizeLimits {
-		document.SizeLimits = append(document.SizeLimits, sizeLimitDocument{Quality: string(limit.Quality), Min: limit.MinPerMinute, Max: limit.MaxPerMinute})
+		document.SizeLimits = append(document.SizeLimits, sizeLimitDocument{
+			Quality: string(limit.Quality), Min: limit.MinPerMinute, Max: limit.MaxPerMinute, Preferred: limit.PreferredPerMinute,
+		})
 	}
 	encoded, err := json.Marshal(document)
 	if err != nil {
@@ -52,9 +61,15 @@ func decodeRules(encoded string) (core.ReleaseRules, error) {
 		SizeLimits: make([]core.SizeLimit, 0, len(document.SizeLimits)),
 		MinSeeders: document.MinSeeders, RejectUndersized: document.RejectUndersized,
 		PackUpgradeMinEpisodes: document.PackUpgradeMinEpisodes, UpgradePauseHours: document.UpgradePauseHours,
+		PreferredProtocol: core.DownloadProtocol(document.PreferredProtocol), PackForEpisode: core.PackForEpisode(document.PackForEpisode),
+	}
+	if rules.PackForEpisode == "" {
+		rules.PackForEpisode = core.DefaultReleaseRules().PackForEpisode
 	}
 	for _, limit := range document.SizeLimits {
-		rules.SizeLimits = append(rules.SizeLimits, core.SizeLimit{Quality: core.Quality(limit.Quality), MinPerMinute: limit.Min, MaxPerMinute: limit.Max})
+		rules.SizeLimits = append(rules.SizeLimits, core.SizeLimit{
+			Quality: core.Quality(limit.Quality), MinPerMinute: limit.Min, MaxPerMinute: limit.Max, PreferredPerMinute: limit.Preferred,
+		})
 	}
 
 	return rules, nil

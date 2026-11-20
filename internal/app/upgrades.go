@@ -11,6 +11,8 @@ import (
 func withOffer(info core.ReleaseInfo, release core.Release) core.ReleaseInfo {
 	info.Size = release.Size
 	info.IMDBID, info.TMDBID, info.TVDBID = release.IMDBID, release.TMDBID, release.TVDBID
+	info.Indexer, info.IndexerPriority = release.IndexerName, release.IndexerPriority
+	info.Protocol, info.InfoHash, info.GUID = release.Protocol, release.InfoHash, release.GUID
 	if release.Protocol == core.DownloadTorrent {
 		info.Seeders, info.SeedersKnown = release.Seeders, true
 	}

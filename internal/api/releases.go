@@ -151,6 +151,11 @@ func toReleaseInfo(release core.ReleaseInfo) apigen.ReleaseInfo {
 	if len(release.UnknownWords) > 0 {
 		out.UnknownWords = &release.UnknownWords
 	}
+	out.StreamingService = optional(release.StreamingService)
+	out.FrenchVariant = optional(release.FrenchVariant)
+	if release.BitDepth != 0 {
+		out.BitDepth = &release.BitDepth
+	}
 
 	return out
 }
@@ -177,6 +182,7 @@ func toDecision(decision core.Decision) apigen.Decision {
 		out.Language = &language
 		out.Multilingual = &decision.Multilingual
 	}
+	withRanking(&out, decision)
 	for _, rejection := range decision.Rejections {
 		reason := apigen.Rejection{
 			Reason:  apigen.RejectionReason(rejection.Reason),
@@ -209,6 +215,29 @@ func toDecision(decision core.Decision) apigen.Decision {
 	}
 
 	return out
+}
+
+// withRanking adds what ranks a release within its quality (ADR 0034); what
+// is not known is left out.
+func withRanking(out *apigen.Decision, decision core.Decision) {
+	if decision.AfterEpisodes {
+		out.AfterEpisodes = &decision.AfterEpisodes
+	}
+	if decision.Health != core.HealthUnknown {
+		health := apigen.SeedHealth(decision.Health)
+		out.Health = &health
+	}
+	if decision.SizeFit != core.SizeUnknown {
+		fit := apigen.SizeFit(decision.SizeFit)
+		out.SizeFit, out.PerMinute, out.IdealPerMinute = &fit, &decision.PerMinute, &decision.IdealPerMinute
+	}
+	if decision.IndexerPriority != 0 {
+		out.IndexerPriority = &decision.IndexerPriority
+	}
+	if decision.Protocol != "" {
+		protocol := apigen.DownloadProtocol(decision.Protocol)
+		out.Protocol, out.ProtocolPreferred = &protocol, &decision.ProtocolPreferred
+	}
 }
 
 // optional returns nil for an empty text: the field is left out.

@@ -184,9 +184,20 @@ func toReleaseRules(body apigen.ReleaseRules) core.ReleaseRules {
 		RejectUndersized:       body.RejectUndersized,
 		PackUpgradeMinEpisodes: body.PackUpgradeMinEpisodes,
 		UpgradePauseHours:      body.UpgradePauseHours,
+		PackForEpisode:         core.DefaultReleaseRules().PackForEpisode,
+	}
+	if body.PreferredProtocol != nil {
+		rules.PreferredProtocol = core.DownloadProtocol(*body.PreferredProtocol)
+	}
+	if body.PackForEpisode != nil {
+		rules.PackForEpisode = core.PackForEpisode(*body.PackForEpisode)
 	}
 	for _, limit := range body.SizeLimits {
-		rules.SizeLimits = append(rules.SizeLimits, core.SizeLimit{Quality: core.Quality(limit.Quality), MinPerMinute: limit.MinPerMinute, MaxPerMinute: limit.MaxPerMinute})
+		size := core.SizeLimit{Quality: core.Quality(limit.Quality), MinPerMinute: limit.MinPerMinute, MaxPerMinute: limit.MaxPerMinute}
+		if limit.PreferredPerMinute != nil {
+			size.PreferredPerMinute = *limit.PreferredPerMinute
+		}
+		rules.SizeLimits = append(rules.SizeLimits, size)
 	}
 
 	return rules
@@ -200,8 +211,18 @@ func fromReleaseRules(rules core.ReleaseRules) apigen.ReleaseRules {
 		PackUpgradeMinEpisodes: rules.PackUpgradeMinEpisodes,
 		UpgradePauseHours:      rules.UpgradePauseHours,
 	}
+	if rules.PreferredProtocol != "" {
+		protocol := apigen.DownloadProtocol(rules.PreferredProtocol)
+		out.PreferredProtocol = &protocol
+	}
+	pack := apigen.PackForEpisodeRule(rules.PackForEpisode)
+	out.PackForEpisode = &pack
 	for _, limit := range rules.SizeLimits {
-		out.SizeLimits = append(out.SizeLimits, apigen.SizeLimit{Quality: string(limit.Quality), MinPerMinute: limit.MinPerMinute, MaxPerMinute: limit.MaxPerMinute})
+		size := apigen.SizeLimit{Quality: string(limit.Quality), MinPerMinute: limit.MinPerMinute, MaxPerMinute: limit.MaxPerMinute}
+		if limit.PreferredPerMinute > 0 {
+			size.PreferredPerMinute = &limit.PreferredPerMinute
+		}
+		out.SizeLimits = append(out.SizeLimits, size)
 	}
 
 	return out

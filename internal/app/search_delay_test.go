@@ -189,3 +189,82 @@ func movieDefault(t *testing.T, profiles []core.QualityProfile) core.QualityProf
 
 	return core.QualityProfile{}
 }
+
+// TestRecentKeepsTheDelayWhenItsReleaseLeavesTheFeed checks that the delay
+// counts from the first release seen for the unit, even once that release is
+// no longer in the page of the feed, and starts again after a grab (ADR 0035).
+func TestRecentKeepsTheDelayWhenItsReleaseLeavesTheFeed(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := openStore(t)
+	noon := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
+	film, err := db.CreateMedia(ctx, mustMedia(t, core.TitleMetadata{
+		Kind: core.MediaKindMovie, TMDBID: 603, Title: "The Matrix", ReleaseDate: time.Date(1999, 3, 31, 0, 0, 0, 0, time.UTC),
+	}, noon))
+	if err != nil {
+		t.Fatal(err)
+	}
+	profiles, err := db.QualityProfiles(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := movieDefault(t, profiles)
+	profile.Cutoff = core.QualityBluray1080p
+	if profile, err = profile.WithDelay(24); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.UpdateQualityProfile(ctx, profile); err != nil {
+		t.Fatal(err)
+	}
+
+	now := noon
+	searcher := &fakeSearcher{}
+	releases := app.NewReleases(db, db, storedLibrary{db}, searcher, db, db, func() time.Time { return now })
+	offer := func(name string, published time.Time) []string {
+		t.Helper()
+
+		searcher.results = []app.IndexerResult{{Indexer: core.Indexer{ID: 1, Name: "Tracker"}, Releases: []core.Release{
+			{IndexerID: 1, Protocol: core.DownloadTorrent, Name: name, PublishedAt: published},
+		}}}
+		found, err := releases.Recent(ctx)
+		if err != nil {
+			t.Fatalf("Recent() error = %v", err)
+		}
+		out := []string{}
+		for _, release := range found {
+			out = append(out, release.Release.Name)
+		}
+
+		return out
+	}
+
+	// The first release is seen at noon, and held back.
+	if got := offer(delayedWeb, noon.Add(-time.Hour)); len(got) != 0 {
+		t.Fatalf("Recent() with a fresh release = %v, want it held back", got)
+	}
+	// Twenty hours later it has left the page of the feed; another one is
+	// there, just published. It is still within the delay of the first.
+	const newer = "The.Matrix.1999.720p.WEB-DL.H264-NEW"
+	now = noon.Add(20 * time.Hour)
+	if got := offer(newer, now.Add(-time.Hour)); len(got) != 0 {
+		t.Fatalf("Recent() within the delay = %v, want it held back", got)
+	}
+	// Once the delay counted from the first release is over, the newer one
+	// is taken: the delay did not start again when the first left the feed.
+	now = noon.Add(23*time.Hour + time.Minute)
+	if got := offer(newer, noon.Add(19*time.Hour)); len(got) != 1 || got[0] != newer {
+		t.Fatalf("Recent() once the first delay is over = %v, want %s", got, newer)
+	}
+
+	// The grab of a release for the film forgets the sighting: the next
+	// release waits a full delay again.
+	if _, err := db.CreateGrab(ctx, core.Grab{
+		MediaID: film.ID, UnitID: film.Units[0].ID, VersionID: film.Versions[0].ID, Indexer: "Tracker", DownloadClient: "qBit",
+		ReleaseName: newer, Protocol: core.DownloadTorrent, DownloadID: "ffff", Status: core.GrabFailed, GrabbedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := offer(newer, noon.Add(19*time.Hour)); len(got) != 0 {
+		t.Errorf("Recent() right after a grab = %v, want the next release held back again", got)
+	}
+}

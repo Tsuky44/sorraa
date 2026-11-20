@@ -132,17 +132,18 @@ func withConditions(ctx context.Context, q *sqlcgen.Queries, rows []sqlcgen.Cust
 
 	formats := make([]core.CustomFormat, 0, len(rows))
 	for _, row := range rows {
-		format := core.CustomFormat{ID: row.ID, Name: row.Name, Conditions: []core.Condition{}}
+		read := []core.Condition{}
 		for _, condition := range conditions {
 			if condition.FormatID == row.ID {
-				format.Conditions = append(format.Conditions, core.Condition{
+				read = append(read, core.Condition{
 					Kind:   core.ConditionKind(condition.Kind),
 					Value:  condition.Value,
 					Negate: condition.Negate != 0,
 				})
 			}
 		}
-		formats = append(formats, format)
+		// Compiled once here, not at each release weighed.
+		formats = append(formats, core.RestoreCustomFormat(row.ID, row.Name, read))
 	}
 
 	return formats, nil

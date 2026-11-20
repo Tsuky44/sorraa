@@ -278,6 +278,10 @@ type Release struct {
 	IMDBID string
 	TMDBID int64
 	TVDBID int64
+	// IndexerName and IndexerPriority are those of the indexer that offers
+	// the release, stamped when its answer is read.
+	IndexerName     string
+	IndexerPriority int
 }
 
 // IndexerFailure is why an indexer could not be asked, or did not answer.

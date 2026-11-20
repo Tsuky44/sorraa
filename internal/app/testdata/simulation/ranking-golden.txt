@@ -1,0 +1,25 @@
+# Snapshot of the ranking bench: go test ./internal/app -run TestSimulation -update
+
+== best-quality | minutes=120
+1. Silver.Harbor.2019.2160p.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-GROUPA => ACCEPT quality="webdl-2160p" rank=3/6 score=70 health=weak size=near(171/150) indexer=25
+2. Silver.Harbor.2019.1080p.BluRay.x264-GROUPB => ACCEPT quality="bluray-1080p" rank=5/6 health=healthy size=near(102/90) indexer=25
+3. Silver.Harbor.2019.1080p.BluRay.x265.10bit-GROUPB => ACCEPT quality="bluray-1080p" rank=5/6 score=20 health=weak size=near(102/90) indexer=25
+4. Silver.Harbor.2019.1080p.BluRay.x264.DTS-HD.MA.5.1-GROUPC => ACCEPT quality="bluray-1080p" rank=5/6 score=30 health=dead size=near(102/90) indexer=25
+5. Silver.Harbor.2019.1080p.WEB-DL.DDP5.1.H.264-GROUPC => ACCEPT quality="webdl-1080p" rank=6/6 health=healthy size=near(51/45) indexer=25
+
+== web-1080p | minutes=45
+1. Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => ACCEPT quality="webdl-1080p" rank=1/4 rev=2 health=healthy size=far(182/45) indexer=40
+2. Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPE => ACCEPT quality="webdl-1080p" rank=1/4 health=healthy size=near(46/45) indexer=20
+3. Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPF => ACCEPT quality="webdl-1080p" rank=1/4 size=near(46/45) indexer=20 usenet
+4. Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPD => ACCEPT quality="webdl-1080p" rank=1/4 health=healthy size=near(46/45) indexer=30
+5. Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => ACCEPT quality="webdl-1080p" rank=1/4 health=healthy size=far(182/45) indexer=10
+6. Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPG => ACCEPT quality="webdl-1080p" rank=1/4 health=weak size=near(46/45) indexer=1
+
+== web-1080p | minutes=45 | episode=2x5
+1. Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => ACCEPT quality="webdl-1080p" rank=1/4 health=healthy size=near(46/45) indexer=25
+2. Lantern.Street.S02E05.720p.WEB-DL.AAC2.0.H.264-GROUPC => ACCEPT quality="webdl-720p" rank=3/4 health=healthy size=near(23/25) indexer=25
+3. Lantern.Street.S02.1080p.WEB-DL.H.264-GROUPC => ACCEPT quality="webdl-1080p" rank=1/4 after-episodes health=healthy indexer=1
+
+== french-preferred | minutes=120
+1. Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => ACCEPT quality="bluray-1080p" rank=1/4 language=wanted health=dead size=near(85/90) indexer=25
+2. Silver.Harbor.2019.1080p.BluRay.x264.DTS-HD.MA.5.1-GROUPB => ACCEPT quality="bluray-1080p" rank=1/4 language=other health=healthy size=near(85/90) indexer=25

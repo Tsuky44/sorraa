@@ -18,6 +18,8 @@ go test ./internal/app -run TestSimulation
 | `profiles.txt` | The custom formats, then the quality profiles. |
 | `situations.txt` | What a version holds when a release is weighed. |
 | `golden.txt` | The snapshot. Written by the test, never by hand. |
+| `ranking.txt` | Whole searches: several releases, with what the indexer says of each (seeders, size, priority, usenet). |
+| `ranking-golden.txt` | The snapshot of the ranking, written by `TestSimulationRanking`. |
 
 Every release is weighed against every profile in every situation: the snapshot
 has one block per (profile, situation) and one line per release:
@@ -30,6 +32,18 @@ Silver.Harbor.2019.1080p.WEB-DL.DDP5.1.H.264-GROUPC => UPGRADE quality="webdl-10
 quality read in the name, its rank in the profile, the language and the score
 when they count, the revision of a proper or a repack, and every reason of a
 rejection (`because=`).
+
+## The ranking
+
+`TestSimulationRanking` (`simulation_ranking_test.go`) replays each search of
+`ranking.txt` against a profile of `profiles.txt` and writes its releases in the
+order a search returns them (`core.CompareDecisions`, then the most seeded),
+with what ranked them within their quality (ADR 0034): `health=` (dead, weak,
+healthy), `size=near|far(measured/ideal MB per minute)`, `indexer=` (its
+priority), `usenet`, and `after-episodes` for a season pack weighed for one
+episode. The header of a search may give the length of the content
+(`minutes=`) and the episode wanted (`episode=2x5`). The same `-update` flag
+takes both snapshots.
 
 ## Add a case
 
@@ -65,5 +79,4 @@ regression: fix the engine, not the snapshot.
 
 It weighs a release for a known title and unit. It does not check that a release
 is for the right title or episode (`core.Wanted`, `LibraryIndex`, see
-`internal/core/numbering_test.go`), nor which of several accepted releases is
-preferred (`core.CompareDecisions`).
+`internal/core/numbering_test.go`).

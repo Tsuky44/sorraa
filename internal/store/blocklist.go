@@ -26,6 +26,8 @@ func (s *Store) BlockRelease(ctx context.Context, blocked core.BlockedRelease) e
 			ReleaseName: blocked.ReleaseName,
 			IndexerName: blocked.Indexer,
 			DownloadID:  blocked.DownloadID,
+			InfoHash:    blocked.InfoHash,
+			Guid:        blocked.GUID,
 			Reason:      blocked.Reason,
 			BlockedAt:   blocked.BlockedAt.Unix(),
 		})
@@ -61,6 +63,8 @@ func (s *Store) BlockedReleases(ctx context.Context, mediaID, beforeID int64, li
 			ReleaseName: row.BlockedRelease.ReleaseName,
 			Indexer:     row.BlockedRelease.IndexerName,
 			DownloadID:  row.BlockedRelease.DownloadID,
+			InfoHash:    row.BlockedRelease.InfoHash,
+			GUID:        row.BlockedRelease.Guid,
 			Reason:      row.BlockedRelease.Reason,
 			BlockedAt:   time.Unix(row.BlockedRelease.BlockedAt, 0).UTC(),
 		})
@@ -69,15 +73,21 @@ func (s *Store) BlockedReleases(ctx context.Context, mediaID, beforeID int64, li
 	return blocked, nil
 }
 
-// BlockedReleaseNames returns the names of the releases blocked for a
-// media.
-func (s *Store) BlockedReleaseNames(ctx context.Context, mediaID int64) ([]string, error) {
-	names, err := s.reader().ListBlockedReleaseNames(ctx, sqlcgen.ListBlockedReleaseNamesParams{MediaID: mediaID, PageSize: maxBlockedNames})
+// BlockedIdentities returns what identifies the releases blocked for a
+// media: their name, their indexer, their info hash and their GUID.
+func (s *Store) BlockedIdentities(ctx context.Context, mediaID int64) ([]core.BlockedRelease, error) {
+	rows, err := s.reader().ListBlockedIdentities(ctx, sqlcgen.ListBlockedIdentitiesParams{MediaID: mediaID, PageSize: maxBlockedNames})
 	if err != nil {
 		return nil, fmt.Errorf("select blocked releases of media %d: %w", mediaID, err)
 	}
+	blocked := make([]core.BlockedRelease, 0, len(rows))
+	for _, row := range rows {
+		blocked = append(blocked, core.BlockedRelease{
+			MediaID: mediaID, ReleaseName: row.ReleaseName, Indexer: row.IndexerName, InfoHash: row.InfoHash, GUID: row.Guid,
+		})
+	}
 
-	return names, nil
+	return blocked, nil
 }
 
 // UnblockRelease takes a release off the blocklist, or returns

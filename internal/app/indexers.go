@@ -323,6 +323,9 @@ func (i *Indexers) searchOne(ctx context.Context, id int64, query core.ReleaseQu
 			break
 		}
 	}
+	for at := range releases {
+		releases[at].IndexerName, releases[at].IndexerPriority = indexer.Name, indexer.Priority
+	}
 
 	return IndexerResult{Indexer: indexer, Releases: releases}
 }

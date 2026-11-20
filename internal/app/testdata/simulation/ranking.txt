@@ -1,0 +1,38 @@
+# Searches replayed whole: which of several releases is preferred (see
+# README.md). A search starts with a header and ends with a blank line:
+#   == <profile> [| minutes=<length of the content>] [| episode=<season>x<episode>]
+# then one release per line, with what the indexer says of it:
+#   <name> [| seeders=<n>] [| size=<GB>] [| priority=<indexer priority>] [| usenet]
+# A release without seeders= and not marked usenet is a torrent that told none.
+
+# The case the order was changed for (ADR 0034): a dying torrent does not win
+# by a point of score; the quality still comes first.
+== best-quality | minutes=120
+Silver.Harbor.2019.1080p.BluRay.x265.10bit-GROUPB | seeders=1 | size=12 | priority=25
+Silver.Harbor.2019.1080p.BluRay.x264-GROUPB | seeders=500 | size=12 | priority=25
+Silver.Harbor.2019.1080p.BluRay.x264.DTS-HD.MA.5.1-GROUPC | seeders=0 | size=12 | priority=25
+Silver.Harbor.2019.2160p.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-GROUPA | seeders=2 | size=20 | priority=25
+Silver.Harbor.2019.1080p.WEB-DL.DDP5.1.H.264-GROUPC | seeders=900 | size=6 | priority=25
+
+# Within a quality and a health: the score, then a size near the ideal, the
+# indexer asked first, and usenet standing with the healthy torrents.
+== web-1080p | minutes=45
+Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC | seeders=40 | size=8 | priority=10
+Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPD | seeders=40 | size=2 | priority=30
+Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPE | seeders=40 | size=2 | priority=20
+Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPF | size=2 | priority=20 | usenet
+Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPG | seeders=3 | size=2 | priority=1
+Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC | seeders=40 | size=8 | priority=40
+
+# One episode is wanted: a season pack of a better quality comes after the
+# releases of the episode itself, by default. (Its size is left out: the
+# length of the content is that of one episode here.)
+== web-1080p | minutes=45 | episode=2x5
+Lantern.Street.S02.1080p.WEB-DL.H.264-GROUPC | seeders=300 | priority=1
+Lantern.Street.S02E05.720p.WEB-DL.AAC2.0.H.264-GROUPC | seeders=30 | size=1 | priority=25
+Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC | seeders=30 | size=2 | priority=25
+
+# The wanted language comes before everything else, health included.
+== french-preferred | minutes=120
+Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH | seeders=0 | size=10 | priority=25
+Silver.Harbor.2019.1080p.BluRay.x264.DTS-HD.MA.5.1-GROUPB | seeders=800 | size=10 | priority=25

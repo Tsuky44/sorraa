@@ -273,6 +273,8 @@ func TestGrabARelease(t *testing.T) {
 	wantBlocked := []any{map[string]any{
 		"id": 1.0, "mediaId": 1.0, "mediaTitle": "The Matrix", "releaseName": "The.Matrix.1999.1080p.BluRay.x264-FILE",
 		"indexer": "Tracker", "reason": "marked as failed by the user", "blockedAt": "2026-10-09T10:00:00Z",
+		// What identifies it under another name (ADR 0035).
+		"infoHash": "8aa9d3c65b0164d222d9b2527a70f125668575ef", "guid": "The.Matrix.1999.1080p.BluRay.x264-FILE",
 	}}
 	if !reflect.DeepEqual(blocklist["items"], wantBlocked) {
 		t.Errorf("GET blocklist = %v\nwant %v", blocklist["items"], wantBlocked)

@@ -166,6 +166,13 @@ func (s *Store) CreateGrab(ctx context.Context, grab core.Grab) (core.Grab, erro
 		}
 		grab.ID = id
 
+		// What was waited for is taken: the delay of the unit is over
+		// (ADR 0035).
+		err = sqlcgen.New(tx).ForgetSightings(ctx, sqlcgen.ForgetSightingsParams{MediaID: grab.MediaID, VersionID: grab.VersionID, UnitID: grab.UnitID})
+		if err != nil {
+			return fmt.Errorf("forget the sightings of unit %d: %w", grab.UnitID, err)
+		}
+
 		return nil
 	})
 	if err != nil {

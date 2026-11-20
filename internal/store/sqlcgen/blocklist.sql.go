@@ -71,8 +71,8 @@ func (q *Queries) GetGrab(ctx context.Context, id int64) (GetGrabRow, error) {
 }
 
 const insertBlockedRelease = `-- name: InsertBlockedRelease :exec
-INSERT INTO blocked_releases (media_id, release_name, indexer_name, download_id, reason, blocked_at)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO blocked_releases (media_id, release_name, indexer_name, download_id, info_hash, guid, reason, blocked_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (media_id, release_name) DO NOTHING
 `
 
@@ -81,6 +81,8 @@ type InsertBlockedReleaseParams struct {
 	ReleaseName string
 	IndexerName string
 	DownloadID  string
+	InfoHash    string
+	Guid        string
 	Reason      string
 	BlockedAt   int64
 }
@@ -92,38 +94,52 @@ func (q *Queries) InsertBlockedRelease(ctx context.Context, arg InsertBlockedRel
 		arg.ReleaseName,
 		arg.IndexerName,
 		arg.DownloadID,
+		arg.InfoHash,
+		arg.Guid,
 		arg.Reason,
 		arg.BlockedAt,
 	)
 	return err
 }
 
-const listBlockedReleaseNames = `-- name: ListBlockedReleaseNames :many
-SELECT release_name
+const listBlockedIdentities = `-- name: ListBlockedIdentities :many
+SELECT release_name, indexer_name, info_hash, guid
 FROM blocked_releases
 WHERE media_id = ?
 ORDER BY id
 LIMIT ?2
 `
 
-type ListBlockedReleaseNamesParams struct {
+type ListBlockedIdentitiesParams struct {
 	MediaID  int64
 	PageSize int64
 }
 
-func (q *Queries) ListBlockedReleaseNames(ctx context.Context, arg ListBlockedReleaseNamesParams) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listBlockedReleaseNames, arg.MediaID, arg.PageSize)
+type ListBlockedIdentitiesRow struct {
+	ReleaseName string
+	IndexerName string
+	InfoHash    string
+	Guid        string
+}
+
+func (q *Queries) ListBlockedIdentities(ctx context.Context, arg ListBlockedIdentitiesParams) ([]ListBlockedIdentitiesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listBlockedIdentities, arg.MediaID, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []string{}
+	items := []ListBlockedIdentitiesRow{}
 	for rows.Next() {
-		var release_name string
-		if err := rows.Scan(&release_name); err != nil {
+		var i ListBlockedIdentitiesRow
+		if err := rows.Scan(
+			&i.ReleaseName,
+			&i.IndexerName,
+			&i.InfoHash,
+			&i.Guid,
+		); err != nil {
 			return nil, err
 		}
-		items = append(items, release_name)
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -135,7 +151,7 @@ func (q *Queries) ListBlockedReleaseNames(ctx context.Context, arg ListBlockedRe
 }
 
 const listBlockedReleases = `-- name: ListBlockedReleases :many
-SELECT blocked_releases.id, blocked_releases.media_id, blocked_releases.release_name, blocked_releases.indexer_name, blocked_releases.download_id, blocked_releases.reason, blocked_releases.blocked_at, media.title AS media_title
+SELECT blocked_releases.id, blocked_releases.media_id, blocked_releases.release_name, blocked_releases.indexer_name, blocked_releases.download_id, blocked_releases.reason, blocked_releases.blocked_at, blocked_releases.info_hash, blocked_releases.guid, media.title AS media_title
 FROM blocked_releases
 JOIN media ON media.id = blocked_releases.media_id
 WHERE blocked_releases.id < ?1
@@ -173,6 +189,8 @@ func (q *Queries) ListBlockedReleases(ctx context.Context, arg ListBlockedReleas
 			&i.BlockedRelease.DownloadID,
 			&i.BlockedRelease.Reason,
 			&i.BlockedRelease.BlockedAt,
+			&i.BlockedRelease.InfoHash,
+			&i.BlockedRelease.Guid,
 			&i.MediaTitle,
 		); err != nil {
 			return nil, err
