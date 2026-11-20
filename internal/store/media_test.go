@@ -340,11 +340,11 @@ func TestMediaTitles(t *testing.T) {
 	}
 	got, err := s.MediaTitles(ctx)
 	want := []core.MediaTitle{
-		{ID: 1, Kind: core.MediaKindMovie, Title: "The Matrix", Year: 1999},
-		{ID: 2, Kind: core.MediaKindSeries, Title: "Breaking Bad", Year: 2008},
+		{ID: 1, Kind: core.MediaKindMovie, Title: "The Matrix", Year: 1999, TMDBID: 603},
+		{ID: 2, Kind: core.MediaKindSeries, Title: "Breaking Bad", Year: 2008, TMDBID: 1396},
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
-		t.Errorf("MediaTitles() = %+v, %v; want %+v", got, err, want)
+		t.Errorf("MediaTitles() = %+v, %v; want %+v, with their numbers", got, err, want)
 	}
 }
 

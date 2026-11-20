@@ -413,13 +413,7 @@ func (r *Requests) view(ctx context.Context, request core.Request) (RequestView,
 	if err != nil {
 		return RequestView{}, fmt.Errorf("request %d: %w", request.ID, err)
 	}
-	var busy []int64
-	for _, grab := range grabs {
-		if grab.Status.Active() || grab.Status.Importable() {
-			busy = append(busy, grab.UnitID)
-		}
-	}
-	progress, err := core.RequestProgress(request, media, busy)
+	progress, err := core.RequestProgress(request, media, busyUnitsOf(media, grabs, 0))
 	if err != nil {
 		return RequestView{}, fmt.Errorf("request %d: %w", request.ID, err)
 	}

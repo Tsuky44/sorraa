@@ -30,7 +30,7 @@ func (s *server) SearchReleases(ctx context.Context, request apigen.SearchReleas
 	}
 
 	response := apigen.SearchReleases200JSONResponse{
-		Query:    apigen.ReleaseQuery{Text: search.Query.Text, Season: search.Query.Season, Episode: search.Query.Episode},
+		Query:    toReleaseQuery(search.Query),
 		Indexers: make([]apigen.IndexerAnswer, 0, len(search.Indexers)),
 		Releases: make([]apigen.FoundRelease, 0, len(search.Releases)),
 	}
@@ -148,6 +148,9 @@ func toReleaseInfo(release core.ReleaseInfo) apigen.ReleaseInfo {
 	out.AudioChannels = optional(release.AudioChannels)
 	out.Edition = optional(release.Edition)
 	out.Group = optional(release.Group)
+	if len(release.UnknownWords) > 0 {
+		out.UnknownWords = &release.UnknownWords
+	}
 
 	return out
 }
@@ -224,4 +227,15 @@ func optional(text string) *string {
 	}
 
 	return &text
+}
+
+func toReleaseQuery(query core.ReleaseQuery) apigen.ReleaseQuery {
+	out := apigen.ReleaseQuery{Text: query.Text, Season: query.Season, Episode: query.Episode}
+	out.ImdbId = optional(query.IMDBID)
+	out.TmdbId, out.TvdbId = optionalID(query.TMDBID), optionalID(query.TVDBID)
+	if len(query.OtherTexts) > 0 {
+		out.OtherTexts = &query.OtherTexts
+	}
+
+	return out
 }

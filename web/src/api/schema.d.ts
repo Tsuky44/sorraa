@@ -3281,11 +3281,23 @@ export interface components {
              */
             releases: components["schemas"]["FoundRelease"][];
         };
-        /** @description What the indexers were asked. */
+        /**
+         * @description What the indexers were asked. An indexer that accepts one of the
+         *     numbers of the title is asked by them first; the texts are the
+         *     fallback, the title first, then `otherTexts`.
+         */
         ReleaseQuery: {
             text: string;
             season?: number;
             episode?: number;
+            /** @description The number of the title at IMDb, as `tt` and digits. */
+            imdbId?: string;
+            /** Format: int64 */
+            tmdbId?: number;
+            /** Format: int64 */
+            tvdbId?: number;
+            /** @description The other titles asked for when nothing answers to `text`. */
+            otherTexts?: string[];
         };
         IndexerAnswer: {
             /** Format: int64 */
@@ -3399,6 +3411,13 @@ export interface components {
             repack: boolean;
             /** @description 1 for a first release, more for a proper or a repack. */
             revision: number;
+            /**
+             * @description The words among the technical ones of the name that nothing
+             *     recognised, as written; absent when there are none. A decision on
+             *     a name with such words is uncertain: one of them may say what
+             *     the release is.
+             */
+            unknownWords?: string[];
         };
         /**
          * @description `quality_not_accepted`: the profile does not list the quality of the

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
+  <channel>
+    <title>NZB Example</title>
+    <item>
+      <title>Matrix.1999.GERMAN.1080p.BluRay.x264-GRP</title>
+      <guid>https://nzb.example/details/301</guid>
+      <link>https://nzb.example/getnzb/301.nzb</link>
+      <pubDate>Wed, 07 Oct 2026 18:00:00 +0200</pubDate>
+      <newznab:attr name="size" value="9000000000"/>
+      <newznab:attr name="imdb" value="0133093"/>
+      <newznab:attr name="tmdbid" value="603"/>
+    </item>
+    <item>
+      <title>The.Matrix.1999.1080p.WEB-DL.H264-OTHER</title>
+      <guid>https://nzb.example/details/302</guid>
+      <link>https://nzb.example/getnzb/302.nzb</link>
+      <newznab:attr name="size" value="5000000000"/>
+      <newznab:attr name="imdb" value="not a number"/>
+      <newznab:attr name="tmdbid" value="0"/>
+    </item>
+  </channel>
+</rss>

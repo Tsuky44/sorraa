@@ -19,6 +19,8 @@ func TestDecideRejectsAReleaseThatIsNotWhatIsWanted(t *testing.T) {
 		Kind: core.MediaKindSeries, Titles: []string{"The Simpsons", "The Simpsons", "Les Simpson"}, Year: 1989, Season: number(37),
 	}
 	remade := core.Wanted{Kind: core.MediaKindMovie, Titles: []string{"Dune"}, Year: 2021, Homonyms: true}
+	numbered := remade
+	numbered.IMDBID = "tt1160419"
 	episode := series
 	episode.Season, episode.Episode = number(2), number(5)
 	season := series
@@ -39,6 +41,8 @@ func TestDecideRejectsAReleaseThatIsNotWhatIsWanted(t *testing.T) {
 		{"a film without a year, no other film of its title", film, core.ReleaseInfo{Title: "Amelie"}, nil},
 		{"a film without a year, another film of its title", remade, core.ReleaseInfo{Title: "Dune"}, []core.RejectionReason{core.RejectYearUnknown}},
 		{"a film with its year, another film of its title", remade, core.ReleaseInfo{Title: "Dune", Year: 2021}, nil},
+		{"a film without a year the indexer numbers as the wanted one", numbered, core.ReleaseInfo{Title: "Dune", IMDBID: "tt1160419"}, nil},
+		{"a film without a year the indexer numbers as another", numbered, core.ReleaseInfo{Title: "Dune", IMDBID: "tt0087182"}, []core.RejectionReason{core.RejectYearUnknown}},
 		{
 			"the other film of the title", remade,
 			core.ReleaseInfo{Title: "Dune", Year: 1984},
@@ -108,6 +112,51 @@ func TestDecideRejectsAReleaseThatIsNotWhatIsWanted(t *testing.T) {
 	}
 }
 
+func TestDecideReadsATitleHoweverItIsSpelled(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		title   string
+		release string
+		want    bool
+	}{
+		{"a macron dropped", "Shōgun", "Shogun", true},
+		{"a letter of Latin Extended-A dropped", "Łódź Story", "Lodz Story", true},
+		{"a Vietnamese letter dropped", "Đất Rừng Phương Nam", "Dat Rung Phuong Nam", true},
+		{"an accent written as a combining mark", "Shōgun", "Shogun", true},
+		{"a sequel numbered in Roman numerals", "Rocky II", "Rocky 2", true},
+		{"a sequel numbered in Arabic numerals", "Rocky 2", "Rocky II", true},
+		{"a Roman numeral in lower case", "Star Wars Episode IV A New Hope", "star wars episode iv a new hope", true},
+		{"the first of a saga is not its sequel", "Rocky", "Rocky II", false},
+		{"two sequels are not one another", "Rocky III", "Rocky II", false},
+		{"a pronoun that reads as a numeral", "I, Robot", "I Robot", true},
+		{"a letter that reads as a numeral", "V for Vendetta", "V for Vendetta", true},
+		{"a word of Roman letters that is no numeral", "Vixen", "Vixen", true},
+		{"an invalid numeral stays a word", "IIII", "4", false},
+		{"and written as an ampersand", "Mr. & Mrs. Smith", "Mr and Mrs Smith", true},
+		{"and written in French", "Mr. & Mrs. Smith", "Mr et Mrs Smith", true},
+		{"and written in French in the title", "Bonnie et Clyde", "Bonnie and Clyde", true},
+		{"the article left out of the release", "The Office", "Office", true},
+		{"the article left out of the title", "Office", "The Office", true},
+		{"a French article left out", "Les Misérables", "Miserables", true},
+		{"an article is not a whole title", "The", "", false},
+		{"another word left out is another title", "The Office Party", "Office", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			wanted := core.Wanted{Kind: core.MediaKindMovie, Titles: []string{tt.title}}
+			release := core.ReleaseInfo{Title: tt.release, Source: core.SourceWebDL, Resolution: 1080, Revision: 1}
+			decision := core.Decide(core.Target{Profile: hd(t), Wanted: &wanted}, release)
+			if decision.Accepted != tt.want {
+				t.Errorf("Decide(%q for %q) accepted %v, want %v (%v)", tt.release, tt.title, decision.Accepted, tt.want, decision.Rejections)
+			}
+		})
+	}
+}
+
 func TestSearchText(t *testing.T) {
 	t.Parallel()
 
@@ -118,6 +167,10 @@ func TestSearchText(t *testing.T) {
 		"Marvel's Agents of S.H.I.E.L.D.": "Marvels Agents of S H I E L D",
 		"  Mr. & Mrs. Smith ":             "Mr and Mrs Smith",
 		"Cœur de pirate":                  "Coeur de pirate",
+		"Shōgun":                          "Shogun",
+		"Łódź Ćwiczy Żółw":                "Lodz Cwiczy Zolw",
+		"Ærø Şişli Ğ Đặng Thị":            "Aero Sisli G Dang Thi",
+		"Shōgun":                         "Shogun",
 	}
 	for title, want := range tests {
 		if got := core.SearchText(title); got != want {

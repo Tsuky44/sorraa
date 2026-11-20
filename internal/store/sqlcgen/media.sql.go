@@ -650,7 +650,7 @@ func (q *Queries) ListMediaDueForRefresh(ctx context.Context, arg ListMediaDueFo
 }
 
 const listMediaTitles = `-- name: ListMediaTitles :many
-SELECT id, kind, title, original_title, alternative_titles, year
+SELECT id, kind, title, original_title, alternative_titles, year, tmdb_id, tvdb_id, imdb_id
 FROM media
 ORDER BY id
 LIMIT ?1
@@ -663,6 +663,9 @@ type ListMediaTitlesRow struct {
 	OriginalTitle     string
 	AlternativeTitles string
 	Year              int64
+	TmdbID            int64
+	TvdbID            int64
+	ImdbID            string
 }
 
 func (q *Queries) ListMediaTitles(ctx context.Context, pageSize int64) ([]ListMediaTitlesRow, error) {
@@ -681,6 +684,9 @@ func (q *Queries) ListMediaTitles(ctx context.Context, pageSize int64) ([]ListMe
 			&i.OriginalTitle,
 			&i.AlternativeTitles,
 			&i.Year,
+			&i.TmdbID,
+			&i.TvdbID,
+			&i.ImdbID,
 		); err != nil {
 			return nil, err
 		}

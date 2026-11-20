@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -134,11 +133,7 @@ func (r *Releases) Search(ctx context.Context, request ReleaseSearchRequest) (Re
 		return ReleaseSearch{}, fmt.Errorf("search releases for media %d: upgrade pauses: %w", media.ID, err)
 	}
 
-	query := core.ReleaseQuery{Kind: media.Kind, Text: core.SearchText(media.Title), Season: wanted.Season, Episode: wanted.Episode}
-	if media.Kind == core.MediaKindMovie && media.Year != 0 {
-		// Without the year, the remakes and the sequels come first.
-		query.Text += " " + strconv.Itoa(media.Year)
-	}
+	query := media.SearchQuery(wanted.Season, wanted.Episode)
 	answers, err := r.indexers.Search(ctx, query)
 	if err != nil {
 		return ReleaseSearch{}, fmt.Errorf("search releases for media %d: %w", media.ID, err)
@@ -244,7 +239,10 @@ func versionOf(media core.Media, id int64) (core.Version, error) {
 // wantedOf says what releases have to be to serve a unit of a media, or
 // the whole media for unit 0.
 func wantedOf(media core.Media, unitID int64) (core.Wanted, error) {
-	wanted := core.Wanted{Kind: media.Kind, Titles: media.Titles(), Year: media.Year}
+	wanted := core.Wanted{
+		Kind: media.Kind, Titles: media.Titles(), Year: media.Year,
+		IMDBID: media.IMDBID, TMDBID: media.TMDBID, TVDBID: media.TVDBID,
+	}
 	if unitID == 0 {
 		return wanted, nil
 	}
@@ -296,8 +294,8 @@ func heldFor(media core.Media, unitID, versionID int64) *core.HeldFile {
 
 // Recent reads the feeds of the indexers and returns the releases worth
 // taking (EF-10): those that are for a monitored film, season or episode
-// of the library and that the engine accepts for its first version, given
-// what it holds. The one to prefer comes first. What a download is already
+// of the library and that the engine accepts for one of its versions, each
+// with its own profile, given what that version holds. The one to prefer comes first. What a download is already
 // under way for is left out, and so is a whole season when the version
 // already holds one of its episodes and the pack does not improve enough of them.
 func (r *Releases) Recent(ctx context.Context) ([]FoundRelease, error) {
@@ -327,13 +325,11 @@ func (r *Releases) Recent(ctx context.Context) ([]FoundRelease, error) {
 				if err != nil {
 					return nil, fmt.Errorf("read feeds: media %d: %w", title.ID, err)
 				}
-				if info.Year == 0 && entry.usable && entry.homonyms == nil {
+				if info.Year == 0 && len(entry.versions) > 0 && entry.homonyms == nil {
 					homonyms := r.homonymsOf(ctx, entry.media)
 					entry.homonyms = &homonyms
 				}
-				if candidate, wanted := entry.weigh(release, answer.Indexer.Name, info, formats, r.now()); wanted {
-					found = append(found, candidate)
-				}
+				found = append(found, entry.weigh(release, answer.Indexer.Name, info, formats, r.now())...)
 			}
 		}
 	}
@@ -369,7 +365,7 @@ func (r *Releases) withoutDelayed(found []FoundRelease, known map[int64]*feedMed
 	kept := found[:0]
 	for _, release := range found {
 		key := unit{release.MediaID, release.UnitID, release.VersionID}
-		if until := known[release.MediaID].profile.DelayUntil(candidates[key], now); !until.IsZero() {
+		if until := known[release.MediaID].profileOf(release.VersionID).DelayUntil(candidates[key], now); !until.IsZero() {
 			continue
 		}
 		kept = append(kept, release)
@@ -380,20 +376,36 @@ func (r *Releases) withoutDelayed(found []FoundRelease, known map[int64]*feedMed
 
 // feedMedia is a media of the library as a feed is read against it.
 type feedMedia struct {
-	media   core.Media
-	version core.Version
-	profile core.QualityProfile
-	blocked []string
-	busy    []int64
-	pauses  []core.UpgradePause
-	// usable is false for a media nothing can be taken for: not monitored,
-	// or without a version that follows a profile.
-	usable bool
+	media    core.Media
+	versions []feedVersion
+	blocked  []string
+	pauses   []core.UpgradePause
 	// homonyms tells a film another film goes by the title of; it is read
 	// only for a release that gives no year.
 	homonyms *bool
 }
 
+// feedVersion is a version of a media something can be taken for: it follows
+// a profile.
+type feedVersion struct {
+	version core.Version
+	profile core.QualityProfile
+	busy    []int64
+}
+
+// profileOf returns the profile a version of the media follows.
+func (m *feedMedia) profileOf(versionID int64) core.QualityProfile {
+	for _, version := range m.versions {
+		if version.version.ID == versionID {
+			return version.profile
+		}
+	}
+
+	return core.QualityProfile{}
+}
+
+// feedMedia reads a media for a feed, once per reading. Nothing is taken for
+// a media that is not monitored, nor for a version that follows no profile.
 func (r *Releases) feedMedia(ctx context.Context, known map[int64]*feedMedia, mediaID int64) (*feedMedia, error) {
 	if entry, read := known[mediaID]; read {
 		return entry, nil
@@ -408,16 +420,25 @@ func (r *Releases) feedMedia(ctx context.Context, known map[int64]*feedMedia, me
 	if err != nil {
 		return nil, err
 	}
-	version, err := versionOf(media, 0)
-	if err != nil || !media.Monitored {
-		return entry, nil //nolint:nilerr // a media without a profile is one nothing is taken for
-	}
-	profile, err := r.profiles.QualityProfile(ctx, version.EffectiveQualityProfileID)
-	if errors.Is(err, core.ErrQualityProfileNotFound) {
+	if !media.Monitored {
 		return entry, nil
 	}
-	if err != nil {
-		return nil, err
+	var versions []feedVersion
+	for _, version := range media.Versions {
+		if version.EffectiveQualityProfileID == 0 {
+			continue
+		}
+		profile, err := r.profiles.QualityProfile(ctx, version.EffectiveQualityProfileID)
+		if errors.Is(err, core.ErrQualityProfileNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		versions = append(versions, feedVersion{version: version, profile: profile})
+	}
+	if len(versions) == 0 {
+		return entry, nil
 	}
 	if entry.blocked, err = r.blocked.BlockedReleaseNames(ctx, mediaID); err != nil {
 		return nil, err
@@ -429,43 +450,53 @@ func (r *Releases) feedMedia(ctx context.Context, known map[int64]*feedMedia, me
 	if err != nil {
 		return nil, err
 	}
-	for _, grab := range grabs {
-		if grab.VersionID == version.ID && (grab.Status.Active() || grab.Status.Importable()) {
-			entry.busy = append(entry.busy, grab.UnitID)
-		}
+	for i := range versions {
+		versions[i].busy = busyUnitsOf(media, grabs, versions[i].version.ID)
 	}
-	entry.media, entry.version, entry.profile, entry.usable = media, version, profile, true
+	entry.media, entry.versions = media, versions
 
 	return entry, nil
 }
 
-// weigh decides whether a release of a feed is worth taking for the media.
-func (m *feedMedia) weigh(release core.Release, indexer string, info core.ReleaseInfo, formats []core.CustomFormat, now time.Time) (FoundRelease, bool) {
-	if !m.usable {
-		return FoundRelease{}, false
+// weigh decides, for each version of the media, whether a release of a feed
+// is worth taking, and returns it once for each version that accepts it.
+func (m *feedMedia) weigh(release core.Release, indexer string, info core.ReleaseInfo, formats []core.CustomFormat, now time.Time) []FoundRelease {
+	if len(m.versions) == 0 {
+		return nil
 	}
-	unit, found := m.media.UnitFor(info)
-	if !found || !unit.Monitored || m.media.Busy(unit, m.busy) {
-		return FoundRelease{}, false
+	// A release of several episodes is for each of them: it is not taken
+	// while one of them downloads, nor when none is monitored.
+	units := m.media.UnitsFor(info)
+	if len(units) == 0 || !slices.ContainsFunc(units, func(unit core.Unit) bool { return unit.Monitored }) {
+		return nil
 	}
+	unit := units[0]
 	wanted, err := wantedOf(m.media, unit.ID)
 	if err != nil {
-		return FoundRelease{}, false
+		return nil
 	}
 	wanted.Homonyms = m.homonyms != nil && *m.homonyms
-	target := core.Target{
-		Profile: m.profile, Formats: formats, OriginalLanguage: m.media.OriginalLanguage, Wanted: &wanted, Blocked: m.blocked,
-		Held: heldFor(m.media, unit.ID, m.version.ID), HeldEpisodes: heldEpisodesFor(m.media, unit.ID, m.version.ID),
-		Pause:   core.ActivePause(m.pauses, m.profile.Rules, m.media.ID, unit.ID, m.version.ID, now),
-		Minutes: contentMinutes(m.media, info),
-	}
-	decision := core.Decide(target, info)
-	if !decision.Accepted {
-		return FoundRelease{}, false
+
+	var found []FoundRelease
+	for _, version := range m.versions {
+		if slices.ContainsFunc(units, func(unit core.Unit) bool { return m.media.Busy(unit, version.busy) }) {
+			continue
+		}
+		target := core.Target{
+			Profile: version.profile, Formats: formats, OriginalLanguage: m.media.OriginalLanguage, Wanted: &wanted, Blocked: m.blocked,
+			Held: heldFor(m.media, unit.ID, version.version.ID), HeldEpisodes: heldEpisodesFor(m.media, unit.ID, version.version.ID),
+			Pause:   core.ActivePause(m.pauses, version.profile.Rules, m.media.ID, unit.ID, version.version.ID, now),
+			Minutes: contentMinutes(m.media, info),
+		}
+		decision := core.Decide(target, info)
+		if !decision.Accepted {
+			continue
+		}
+		found = append(found, FoundRelease{
+			ID: rand.Text(), MediaID: m.media.ID, MediaKind: m.media.Kind, UnitID: unit.ID, VersionID: version.version.ID,
+			Release: release, Indexer: indexer, Info: info, Decision: decision,
+		})
 	}
 
-	return FoundRelease{
-		ID: rand.Text(), MediaID: m.media.ID, MediaKind: m.media.Kind, UnitID: unit.ID, VersionID: m.version.ID,
-		Release: release, Indexer: indexer, Info: info, Decision: decision,
-	}, true
+	return found
 }

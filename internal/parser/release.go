@@ -126,4 +126,7 @@ type Release struct {
 	Revision int
 	// Group is the release group that signed the name.
 	Group string
+	// Unknown lists, as written, the words among the technical ones that
+	// nothing recognised: a name with some is read with less confidence.
+	Unknown []string
 }

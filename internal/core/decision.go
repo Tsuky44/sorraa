@@ -55,6 +55,9 @@ type ReleaseInfo struct {
 	Repack bool
 	// Revision is 1 for a first release, more for a proper or a repack.
 	Revision int
+	// UnknownWords lists the technical words of the name nothing
+	// recognised: a decision on such a name is uncertain.
+	UnknownWords []string
 
 	// Size, Seeders and SeedersKnown are what the indexer says of the
 	// release, not its name: Size is in bytes, 0 when unknown, and Seeders
@@ -62,6 +65,11 @@ type ReleaseInfo struct {
 	Size         int64
 	Seeders      int
 	SeedersKnown bool
+	// IMDBID, TMDBID and TVDBID are the numbers of the title the indexer
+	// says the release is for, not its name: empty and 0 when unknown.
+	IMDBID string
+	TMDBID int64
+	TVDBID int64
 }
 
 // FromIndexer returns the release as read from an indexer: a release that

@@ -15,6 +15,19 @@ import (
 // is left alone when it does not say for how long.
 const defaultIndexerBlock = time.Hour
 
+const (
+	// capsTTL is how long what an indexer accepts is kept (ADR 0033);
+	// capsRetry how long one that could not be read is asked by text only.
+	capsTTL   = 24 * time.Hour
+	capsRetry = time.Hour
+)
+
+// knownCaps is what an indexer said it accepts, and until when it holds.
+type knownCaps struct {
+	caps  core.IndexerCaps
+	until time.Time
+}
+
 // IndexerStore is the port to the persisted indexers.
 type IndexerStore interface {
 	// CreateIndexer returns core.ErrIndexerExists for a name another
@@ -99,11 +112,55 @@ type Indexers struct {
 
 	// calls serialises the check of the limits and the count of a call.
 	calls sync.Mutex
+
+	// caps holds, by indexer, what it accepts besides a text.
+	capsMu sync.Mutex
+	caps   map[int64]knownCaps
 }
 
 // NewIndexers wires the indexer use cases to their ports.
 func NewIndexers(store IndexerStore, client IndexerClient, secrets SecretBox, now func() time.Time, logger *slog.Logger) *Indexers {
-	return &Indexers{store: store, client: client, secrets: secrets, now: now, logger: logger}
+	return &Indexers{store: store, client: client, secrets: secrets, now: now, logger: logger, caps: map[int64]knownCaps{}}
+}
+
+// rememberCaps keeps what an indexer accepts, or forgets it for a zero
+// duration.
+func (i *Indexers) rememberCaps(id int64, caps core.IndexerCaps, valid time.Duration) {
+	i.capsMu.Lock()
+	defer i.capsMu.Unlock()
+
+	if valid <= 0 {
+		delete(i.caps, id)
+
+		return
+	}
+	i.caps[id] = knownCaps{caps: caps, until: i.now().Add(valid)}
+}
+
+// capsFor returns what an indexer accepts, when a query has numbers to ask
+// it by: read once a day, outside its limits (ADR 0033). An indexer whose
+// capabilities cannot be read is asked by text.
+func (i *Indexers) capsFor(ctx context.Context, indexer core.Indexer, query core.ReleaseQuery) core.IndexerCaps {
+	if query.Recent || query.IMDBID == "" && query.TMDBID == 0 && query.TVDBID == 0 {
+		return core.IndexerCaps{}
+	}
+	i.capsMu.Lock()
+	known, found := i.caps[indexer.ID]
+	i.capsMu.Unlock()
+	if found && known.until.After(i.now()) {
+		return known.caps
+	}
+
+	caps, err := i.client.Caps(ctx, indexer)
+	if err != nil {
+		i.logger.WarnContext(ctx, "indexer capabilities not read, asked by text", "indexer_id", indexer.ID, "error", err)
+		i.rememberCaps(indexer.ID, core.IndexerCaps{}, capsRetry)
+
+		return core.IndexerCaps{}
+	}
+	i.rememberCaps(indexer.ID, caps, capsTTL)
+
+	return caps
 }
 
 // List returns the indexers, the one asked first first.
@@ -152,6 +209,8 @@ func (i *Indexers) Replace(ctx context.Context, id int64, settings IndexerSettin
 	if err := i.store.UpdateIndexer(ctx, indexer); err != nil {
 		return IndexerStatus{}, fmt.Errorf("replace indexer %d: %w", id, err)
 	}
+	// Another address may accept other things.
+	i.rememberCaps(id, core.IndexerCaps{}, 0)
 
 	return statusOf(indexer, i.now()), nil
 }
@@ -161,6 +220,7 @@ func (i *Indexers) Remove(ctx context.Context, id int64) error {
 	if err := i.store.DeleteIndexer(ctx, id); err != nil {
 		return fmt.Errorf("remove indexer %d: %w", id, err)
 	}
+	i.rememberCaps(id, core.IndexerCaps{}, 0)
 
 	return nil
 }
@@ -189,6 +249,7 @@ func (i *Indexers) Test(ctx context.Context, id int64) (IndexerTest, error) {
 
 		return IndexerTest{Failure: failure, Detail: err.Error()}, nil
 	}
+	i.rememberCaps(id, caps, capsTTL)
 
 	return IndexerTest{Caps: caps}, nil
 }
@@ -235,21 +296,45 @@ func (i *Indexers) searchOne(ctx context.Context, id int64, query core.ReleaseQu
 		return result
 	}
 
-	var releases []core.Release
 	opened, err := i.opened(indexer)
-	if err == nil {
-		releases, err = i.client.Search(ctx, opened, query)
-	}
 	if err != nil {
-		failure, failed := i.failed(ctx, indexer, err)
-		if !failed {
-			failure = core.IndexerFailureUnreachable
-		}
+		return i.failure(ctx, indexer, err)
+	}
 
-		return IndexerResult{Indexer: indexer, Failure: failure, Detail: err.Error()}
+	// The numbers of the title first, then its titles: the first attempt
+	// that brings releases is the answer (ADR 0033).
+	attempts := query.Attempts(i.capsFor(ctx, opened, query))
+	if len(attempts) == 0 {
+		attempts = []core.ReleaseQuery{query}
+	}
+	var releases []core.Release
+	for n, attempt := range attempts {
+		if n > 0 {
+			if _, _, err := i.reserve(ctx, id, false); err != nil {
+				// The limits forbid another call: nothing was found.
+				break
+			}
+		}
+		releases, err = i.client.Search(ctx, opened, attempt)
+		if err != nil {
+			return i.failure(ctx, indexer, err)
+		}
+		if len(releases) > 0 {
+			break
+		}
 	}
 
 	return IndexerResult{Indexer: indexer, Releases: releases}
+}
+
+// failure is the result of a search an indexer failed.
+func (i *Indexers) failure(ctx context.Context, indexer core.Indexer, err error) IndexerResult {
+	failure, failed := i.failed(ctx, indexer, err)
+	if !failed {
+		failure = core.IndexerFailureUnreachable
+	}
+
+	return IndexerResult{Indexer: indexer, Failure: failure, Detail: err.Error()}
 }
 
 // build validates settings and seals the key they state; without one the

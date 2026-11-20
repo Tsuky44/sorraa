@@ -23,12 +23,14 @@ const apiKey = "test-api-key"
 // documentation.
 var recorded = map[string]string{
 	"t=caps": "testdata/caps.xml",
-	"cat=5000&ep=1&extended=1&limit=100&q=breaking+bad&season=1&t=tvsearch": "testdata/search_tv.xml",
-	"cat=5000&extended=1&limit=100&q=breaking+bad&season=0&t=tvsearch":      "testdata/search_empty.xml",
-	"cat=2000&extended=1&limit=100&q=the+matrix+1999&t=movie":               "testdata/search_movie_torznab.xml",
-	"cat=2000%2C5000&extended=1&limit=100&t=search":                         "testdata/search_tv.xml",
-	"cat=5000&extended=1&limit=100&q=limited&t=tvsearch":                    "testdata/error_limit.xml",
-	"cat=5000&extended=1&limit=100&q=refused&t=tvsearch":                    "testdata/error_function.xml",
+	"cat=5000&ep=1&extended=1&limit=100&q=breaking+bad&season=1&t=tvsearch":            "testdata/search_tv.xml",
+	"cat=5000&extended=1&limit=100&q=breaking+bad&season=0&t=tvsearch":                 "testdata/search_empty.xml",
+	"cat=2000&extended=1&limit=100&q=the+matrix+1999&t=movie":                          "testdata/search_movie_torznab.xml",
+	"cat=2000%2C5000&extended=1&limit=100&t=search":                                    "testdata/search_tv.xml",
+	"cat=5000&extended=1&limit=100&q=limited&t=tvsearch":                               "testdata/error_limit.xml",
+	"cat=5000&extended=1&limit=100&q=refused&t=tvsearch":                               "testdata/error_function.xml",
+	"cat=2000&extended=1&imdbid=0133093&limit=100&t=movie&tmdbid=603":                  "testdata/search_movie_ids.xml",
+	"cat=5000&extended=1&imdbid=tt0944947&limit=100&season=1&t=tvsearch&tvdbid=121361": "testdata/search_tv_ids.xml",
 }
 
 // serve answers the recorded requests under /api, and the Newznab error
@@ -78,15 +80,18 @@ func TestCaps(t *testing.T) {
 	client := newznab.New(nil)
 
 	got, err := client.Caps(context.Background(), usenet(srv))
-	want := core.IndexerCaps{Server: "NZB Example", MovieSearch: true, TVSearch: true}
-	if err != nil || got != want {
+	want := core.IndexerCaps{
+		Server: "NZB Example", MovieSearch: true, TVSearch: true,
+		MovieParams: []string{"q", "imdbid"}, TVParams: []string{"q", "season", "ep", "tvdbid", "imdbid"},
+	}
+	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("Caps() = %+v, %v; want %+v", got, err, want)
 	}
 
 	// An address that already ends with /api is asked as it is.
 	withPath := usenet(srv)
 	withPath.URL += "/api"
-	if got, err := client.Caps(context.Background(), withPath); err != nil || got != want {
+	if got, err := client.Caps(context.Background(), withPath); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("Caps() of an address ending with /api = %+v, %v; want %+v", got, err, want)
 	}
 }
@@ -339,5 +344,31 @@ func TestTheFeedIsTheSearchWithoutAText(t *testing.T) {
 	got, err := newznab.New(nil).Search(context.Background(), usenet(srv), core.ReleaseQuery{Recent: true, Text: "ignored"})
 	if err != nil || len(got) != 2 || got[0].Name != "Breaking.Bad.S01E01.1080p.BluRay.x264-GRP" {
 		t.Errorf("Search(recent) = %+v, %v; want the two releases of the feed", got, err)
+	}
+}
+
+// The numbers of a title are sent as each protocol writes them, and those
+// an indexer states on its releases are read.
+func TestSearchByTheNumbersOfATitle(t *testing.T) {
+	t.Parallel()
+	srv := serve(t)
+	client := newznab.New(nil)
+
+	films, err := client.Search(context.Background(), usenet(srv), core.ReleaseQuery{Kind: core.MediaKindMovie, IMDBID: "tt0133093", TMDBID: 603})
+	if err != nil {
+		t.Fatalf("Search() by numbers error = %v", err)
+	}
+	if len(films) != 2 || films[0].IMDBID != "tt0133093" || films[0].TMDBID != 603 || films[1].IMDBID != "" || films[1].TMDBID != 0 {
+		t.Errorf("Search() by numbers = %+v; want the numbers of the first release read, none for the second", films)
+	}
+
+	season := 1
+	tracker := core.Indexer{ID: 9, Name: "Tracker", Protocol: core.IndexerTorznab, URL: srv.URL + "/torznab/", APIKey: apiKey}
+	shows, err := client.Search(context.Background(), tracker, core.ReleaseQuery{Kind: core.MediaKindSeries, Season: &season, IMDBID: "tt0944947", TVDBID: 121361})
+	if err != nil {
+		t.Fatalf("Search() of a torrent indexer by numbers error = %v", err)
+	}
+	if len(shows) != 1 || shows[0].IMDBID != "tt0944947" || shows[0].TVDBID != 121361 {
+		t.Errorf("Search() of a torrent indexer by numbers = %+v; want its numbers read", shows)
 	}
 }
