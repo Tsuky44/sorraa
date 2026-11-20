@@ -5,7 +5,12 @@
 # with a record added here; none leaves without a reason in the commit.
 #
 # title="…" year= seasons= episodes= abs= lead= source= remux res= video= audio=
-# channels= atmos hdr= lang= subs= edition="…" proper repack revision= group=
+# channels= atmos hdr= lang= subs= service= bits= variant= edition="…" proper
+# repack revision= group=
+#
+# service= is the streaming service a web release was taken from (amzn, nf,
+# dsnp…), read only right before WEB; bits= the bits per colour (10); variant=
+# the French dub (vff, vfq, vfi, vf2), the language staying "fr".
 
 # --- Films ---------------------------------------------------------------
 
@@ -31,7 +36,7 @@ Parasite (2019) 1080p BluRay x264 AAC-GRP
     title="Parasite" year=2019 source=bluray res=1080 video=h264 audio=aac group=GRP
 
 Oppenheimer.2023.IMAX.2160p.BluRay.x265.10bit.DTS-HD.MA.5.1-SWTYBLZ
-    title="Oppenheimer" year=2023 source=bluray res=2160 video=h265 audio=dts-hd channels=5.1 edition="imax" group=SWTYBLZ
+    title="Oppenheimer" year=2023 source=bluray res=2160 video=h265 audio=dts-hd channels=5.1 bits=10 edition="imax" group=SWTYBLZ
 
 The.Lord.of.the.Rings.The.Fellowship.of.the.Ring.2001.EXTENDED.1080p.BluRay.x265-RARBG
     title="The Lord of the Rings The Fellowship of the Ring" year=2001 source=bluray res=1080 video=h265 edition="extended" group=RARBG
@@ -133,13 +138,13 @@ Some.Random.File
 # Languages.
 
 Dune.Part.Two.2024.MULTi.VFF.1080p.WEB.H264-FW
-    title="Dune Part Two" year=2024 source=webdl res=1080 video=h264 lang=fr,multi group=FW
+    title="Dune Part Two" year=2024 source=webdl res=1080 video=h264 lang=fr,multi variant=vff group=FW
 
 Le.Comte.de.Monte-Cristo.2024.FRENCH.1080p.BluRay.x264-Ulysse
     title="Le Comte de Monte-Cristo" year=2024 source=bluray res=1080 video=h264 lang=fr group=Ulysse
 
 Les.Bronzes.1978.TRUEFRENCH.DVDRip.XviD-GRP
-    title="Les Bronzes" year=1978 source=dvd video=xvid lang=fr group=GRP
+    title="Les Bronzes" year=1978 source=dvd video=xvid lang=fr variant=vff group=GRP
 
 Der.Schuh.des.Manitu.2001.German.DL.1080p.BluRay.x264-GRP
     title="Der Schuh des Manitu" year=2001 source=bluray res=1080 video=h264 lang=de,multi group=GRP
@@ -180,28 +185,28 @@ Doctor.Who.2005.S13E01.1080p.HDTV.H264-ORGANiC
     title="Doctor Who" year=2005 seasons=13 episodes=1 source=tv res=1080 video=h264 group=ORGANiC
 
 Shogun.2024.S01E10.A.Dream.of.a.Dream.REPACK.1080p.DSNP.WEB-DL.DDP5.1.H.264-NTb
-    title="Shogun" year=2024 seasons=1 episodes=10 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 repack revision=2 group=NTb
+    title="Shogun" year=2024 seasons=1 episodes=10 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 service=dsnp repack revision=2 group=NTb
 
 House.of.the.Dragon.S02E01.PROPER.720p.WEB.H264-GRP
     title="House of the Dragon" seasons=2 episodes=1 source=webdl res=720 video=h264 proper revision=2 group=GRP
 
 The.Mandalorian.S02E08.Chapter.16.The.Rescue.2160p.DSNP.WEB-DL.DDP5.1.Atmos.DV.HEVC-GRP
-    title="The Mandalorian" seasons=2 episodes=8 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 atmos hdr=dv group=GRP
+    title="The Mandalorian" seasons=2 episodes=8 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 atmos hdr=dv service=dsnp group=GRP
 
 Game.of.Thrones.S08E03.The.Long.Night.1080p.AMZN.WEB-DL.DDP5.1.H.264-GoT
-    title="Game of Thrones" seasons=8 episodes=3 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 group=GoT
+    title="Game of Thrones" seasons=8 episodes=3 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 service=amzn group=GoT
 
 The.Last.of.Us.S01E03.Long.Long.Time.2160p.HMAX.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-MZABI
-    title="The Last of Us" seasons=1 episodes=3 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 atmos hdr=dv,hdr10 group=MZABI
+    title="The Last of Us" seasons=1 episodes=3 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 atmos hdr=dv,hdr10 service=hmax group=MZABI
 
 The.Bear.S03E01.1080p.WEBRip.x265-KONTRAST
     title="The Bear" seasons=3 episodes=1 source=webrip res=1080 video=h265 group=KONTRAST
 
 Show.Title.S02E05.720p.AMZN.WEB-DL.AAC2.0.H.264-GRP
-    title="Show Title" seasons=2 episodes=5 source=webdl res=720 video=h264 audio=aac channels=2.0 group=GRP
+    title="Show Title" seasons=2 episodes=5 source=webdl res=720 video=h264 audio=aac channels=2.0 service=amzn group=GRP
 
 Show.Title.S01E01.1080p.NF.WEB-DL.DD+5.1.H.264-GRP
-    title="Show Title" seasons=1 episodes=1 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 group=GRP
+    title="Show Title" seasons=1 episodes=1 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 service=nf group=GRP
 
 Show.Title.S01E01.1080i.HDTV.MPEG2.DD5.1-GRP
     title="Show Title" seasons=1 episodes=1 source=tv res=1080 video=mpeg2 audio=ac3 channels=5.1 group=GRP
@@ -215,7 +220,7 @@ Doctor.Who.S00E01.The.Christmas.Invasion.720p.BluRay.x264-GRP
 # Titles that look like something else.
 
 Marvels.Agents.of.S.H.I.E.L.D.S07E13.1080p.AMZN.WEB-DL.DDP5.1.H.264-T6D
-    title="Marvels Agents of S.H.I.E.L.D." seasons=7 episodes=13 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 group=T6D
+    title="Marvels Agents of S.H.I.E.L.D." seasons=7 episodes=13 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 service=amzn group=T6D
 
 9-1-1.S07E01.1080p.WEB.h264-ETHEL
     title="9-1-1" seasons=7 episodes=1 source=webdl res=1080 video=h264 group=ETHEL
@@ -235,10 +240,10 @@ Friends.S01.1080p.BluRay.x264-TENEIGHTY
     title="Friends" seasons=1 source=bluray res=1080 video=h264 group=TENEIGHTY
 
 Severance.S02.2160p.ATVP.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-FLUX
-    title="Severance" seasons=2 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 atmos hdr=dv,hdr10 group=FLUX
+    title="Severance" seasons=2 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 atmos hdr=dv,hdr10 service=atvp group=FLUX
 
 Stranger.Things.S04.COMPLETE.2160p.NF.WEB-DL.DDP5.1.Atmos.HDR.HEVC-GRP
-    title="Stranger Things" seasons=4 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 atmos hdr=hdr10 group=GRP
+    title="Stranger Things" seasons=4 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 atmos hdr=hdr10 service=nf group=GRP
 
 Fargo Season 1 Complete 720p BluRay x264-GRP
     title="Fargo" seasons=1 source=bluray res=720 video=h264 group=GRP
@@ -249,10 +254,10 @@ Breaking.Bad.S01-S05.1080p.BluRay.x264-GRP
 # Languages.
 
 Lupin.S01E01.FRENCH.1080p.NF.WEB-DL.DDP5.1.x264-GRP
-    title="Lupin" seasons=1 episodes=1 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 lang=fr group=GRP
+    title="Lupin" seasons=1 episodes=1 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 lang=fr service=nf group=GRP
 
 Arcane.S02E01.MULTi.1080p.NF.WEB-DL.DDP5.1.Atmos.H.264-GRP
-    title="Arcane" seasons=2 episodes=1 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 atmos lang=multi group=GRP
+    title="Arcane" seasons=2 episodes=1 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 atmos lang=multi service=nf group=GRP
 
 One.Piece.S01E01.VOSTFR.1080p.WEB.x264-GRP
     title="One Piece" seasons=1 episodes=1 source=webdl res=1080 video=h264 subs=fr group=GRP
@@ -287,7 +292,7 @@ Movie.Title.2020.REPACK2.1080p.WEB.H264-GRP
     title="Movie Title" year=2020 source=webdl res=1080 video=h264 repack revision=3 group=GRP
 
 Movie.Title.2020.MULTi.TRUEFRENCH.1080p.BluRay.x264.AC3-GRP
-    title="Movie Title" year=2020 source=bluray res=1080 video=h264 audio=ac3 lang=fr,multi group=GRP
+    title="Movie Title" year=2020 source=bluray res=1080 video=h264 audio=ac3 lang=fr,multi variant=vff group=GRP
 
 Movie.Title.Part.2.2020.720p.HDTV.x264-GRP
     title="Movie Title Part 2" year=2020 source=tv res=720 video=h264 group=GRP
@@ -299,7 +304,7 @@ The.Office.S01E01.Pilot.FRENCH.DVDRip.XviD-GRP
     title="The Office" seasons=1 episodes=1 source=dvd video=xvid lang=fr group=GRP
 
 The.Boys.S04E08.Season.Four.Finale.2160p.AMZN.WEB-DL.DDP5.1.HDR.H.265-GRP
-    title="The Boys" seasons=4 episodes=8 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 hdr=hdr10 group=GRP
+    title="The Boys" seasons=4 episodes=8 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 hdr=hdr10 service=amzn group=GRP
 
 Web.of.Lies.2019.1080p.WEB-DL.x264-GRP
     title="Web of Lies" year=2019 source=webdl res=1080 video=h264 group=GRP
@@ -316,7 +321,7 @@ abc123def456
     title="One Piece" abs=1085 res=1080 group=Erai-raws
 
 [Judas] Shingeki no Kyojin - 12v2 [1080p HEVC x265 10bit][Multi-Subs]
-    title="Shingeki no Kyojin" abs=12 res=1080 video=h265 group=Judas
+    title="Shingeki no Kyojin" abs=12 res=1080 video=h265 bits=10 group=Judas
 
 [HorribleSubs] Naruto Shippuuden - 100-102 [720p].mkv
     title="Naruto Shippuuden" abs=100,101,102 res=720 group=HorribleSubs
@@ -359,3 +364,32 @@ Star.Wars.Episode.1.The.Phantom.Menace.1999.1080p.BluRay.x264-GRP
 
 300.2006.1080p.BluRay.x264-GRP.mkv
     title="300" year=2006 source=bluray res=1080 video=h264 group=GRP
+
+# --- Streaming service, bit depth, French dub ----------------------------
+
+Silver.Harbor.2019.1080p.AMZN.WEBRip.DDP5.1.x264-GRP
+    title="Silver Harbor" year=2019 source=webrip res=1080 video=h264 audio=eac3 channels=5.1 service=amzn group=GRP
+
+Silver.Harbor.2019.2160p.ATVP.WEB-DL.DDP5.1.DV.H.265-GRP
+    title="Silver Harbor" year=2019 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 hdr=dv service=atvp group=GRP
+
+Silver.Harbor.S01E02.MAX.WEB.H264-GRP
+    title="Silver Harbor" seasons=1 episodes=2 source=webdl video=h264 service=max group=GRP
+
+Silver.Harbor.S01E02.Max.and.the.Storm.1080p.WEB-DL.H264-GRP
+    title="Silver Harbor" seasons=1 episodes=2 source=webdl res=1080 video=h264 group=GRP
+
+Silver.Harbor.2019.1080p.BluRay.x265.10-bit-GRP
+    title="Silver Harbor" year=2019 source=bluray res=1080 video=h265 bits=10 group=GRP
+
+Silver.Harbor.2019.MULTi.VFQ.1080p.WEB.H264-GRP
+    title="Silver Harbor" year=2019 source=webdl res=1080 video=h264 lang=fr,multi variant=vfq group=GRP
+
+Silver.Harbor.2019.MULTi.VFF.VFQ.1080p.BluRay.x264-GRP
+    title="Silver Harbor" year=2019 source=bluray res=1080 video=h264 lang=fr,multi variant=vf2 group=GRP
+
+Silver.Harbor.2019.MULTi.VF2.1080p.BluRay.x264-GRP
+    title="Silver Harbor" year=2019 source=bluray res=1080 video=h264 lang=fr,multi variant=vf2 group=GRP
+
+Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GRP
+    title="Silver Harbor" year=2019 source=bluray res=1080 video=h264 lang=fr group=GRP

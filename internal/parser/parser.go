@@ -227,6 +227,7 @@ func Parse(name string) Release {
 	readVideo(words, &release)
 	readAudio(words, &release)
 	readLanguages(words, &release)
+	readOrigin(words, &release)
 	readVersion(words, &release)
 	if release.Group == "" {
 		release.Group = readGroup(name, details)
@@ -432,6 +433,52 @@ func readLanguages(words string, release *Release) {
 		}
 	}
 	slices.Sort(release.Languages)
+}
+
+// streamingService is a streaming service the way names write it: a short
+// tag right before WEB ("1080p.AMZN.WEB-DL"). Only there: elsewhere, the
+// same letters may be a word of an episode title.
+var streamingService = regexp.MustCompile(`(?i)\b(amzn|nf|dsnp|atvp|hmax|max|hulu|pcok|pmtp|cr|adn|stan|crav|ip|roku|vudu)[. -]web`) //nolint:misspell // ADN is the name of a streaming service
+
+// bitDepth is the bits per colour: 10bit, 10-bit, Hi10P.
+var bitDepth = regexp.MustCompile(`(?i)\b(?:(10|12)[. -]?bits?|hi(10)p?)\b`)
+
+// frenchVariants tell which French dub a name states; the language itself
+// is read with the others.
+var frenchVariants = []struct {
+	pattern *regexp.Regexp
+	variant string
+}{
+	{regexp.MustCompile(`(?i)\b(?:vff|truefrench)\b`), "vff"},
+	{regexp.MustCompile(`(?i)\bvfq\b`), "vfq"},
+	{regexp.MustCompile(`(?i)\bvfi\b`), "vfi"},
+	{regexp.MustCompile(`(?i)\bvf2\b`), "vf2"},
+}
+
+// readOrigin reads where the video comes from beyond its source: the
+// streaming service, the bits per colour, the French dub.
+func readOrigin(words string, release *Release) {
+	if found := streamingService.FindStringSubmatch(words); found != nil {
+		release.StreamingService = strings.ToLower(found[1])
+	}
+	if found := bitDepth.FindStringSubmatch(words); found != nil {
+		release.BitDepth = atoi(found[1] + found[2])
+	}
+	var variants []string
+	for _, known := range frenchVariants {
+		if known.pattern.MatchString(words) {
+			variants = append(variants, known.variant)
+		}
+	}
+	switch {
+	case len(variants) == 1:
+		release.FrenchVariant = variants[0]
+	case slices.Contains(variants, "vf2") || slices.Contains(variants, "vff") && slices.Contains(variants, "vfq"):
+		// France and Quebec both.
+		release.FrenchVariant = "vf2"
+	case len(variants) > 1:
+		release.FrenchVariant = variants[0]
+	}
 }
 
 func readVersion(words string, release *Release) {

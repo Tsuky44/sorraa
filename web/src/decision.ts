@@ -20,6 +20,9 @@ export type FactName =
   | 'hdr'
   | 'languages'
   | 'edition'
+  | 'streamingService'
+  | 'bitDepth'
+  | 'frenchVariant'
   | 'group'
   | 'revision'
 
@@ -38,6 +41,9 @@ export function releaseFacts(release: ReleaseInfo): [FactName, string][] {
     ['hdr', release.hdr.join(', ')],
     ['languages', release.languages.join(', ')],
     ['edition', release.edition],
+    ['streamingService', release.streamingService],
+    ['bitDepth', release.bitDepth],
+    ['frenchVariant', release.frenchVariant],
     ['group', release.group],
     ['revision', release.revision > 1 ? release.revision : undefined],
   ]

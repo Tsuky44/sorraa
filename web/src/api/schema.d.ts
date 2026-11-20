@@ -2023,10 +2023,18 @@ export interface components {
          *     lines. `video_codec`, `audio_codec`, `edition`, `group`: the value
          *     read in the name. `hdr`, `language`: one of the values the name
          *     states. `name`: a regular expression matched against the name of the
-         *     release, whatever the case.
+         *     release, whatever the case. `size`: the size in gigabytes,
+         *     "least-most" with either side empty ("1-5", "-4", "10-"); a release
+         *     whose size is not known has none. `indexer`: the name of the indexer
+         *     that offers the release, whatever its case. `streaming_service`: the
+         *     service a web release was taken from (amzn, nf, dsnp, atvp, hmax,
+         *     max…). `bit_depth`: the bits per colour (10). `release_type`:
+         *     `pack` for a season pack, `episode` for one or a few episodes.
+         *     `french_variant`: the French dub, `vff` (France), `vfq` (Quebec),
+         *     `vfi` (international) or `vf2` (France and Quebec).
          * @enum {string}
          */
-        ConditionKind: "source" | "resolution" | "video_codec" | "audio_codec" | "hdr" | "language" | "group" | "edition" | "name";
+        ConditionKind: "source" | "resolution" | "video_codec" | "audio_codec" | "hdr" | "language" | "group" | "edition" | "name" | "size" | "indexer" | "streaming_service" | "bit_depth" | "release_type" | "french_variant";
         /**
          * @description `sftp` (SSH), `ftp`, `ftps` (FTP with an explicit TLS upgrade) or
          *     `smb` (a Windows or Samba network share).
@@ -3409,6 +3417,16 @@ export interface components {
             subtitleLanguages: string[];
             edition?: string;
             group?: string;
+            /** @description The streaming service a web release was taken from, in lower case (amzn, nf, dsnp…). */
+            streamingService?: string;
+            /** @description The bits per colour the name states (10). */
+            bitDepth?: number;
+            /**
+             * @description The French dub the name states: `vff` (France), `vfq` (Quebec),
+             *     `vfi` (international), `vf2` (France and Quebec). The language
+             *     stays `fr` in `languages`.
+             */
+            frenchVariant?: string;
             proper: boolean;
             repack: boolean;
             /** @description 1 for a first release, more for a proper or a repack. */

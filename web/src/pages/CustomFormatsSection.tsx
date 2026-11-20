@@ -24,6 +24,12 @@ const KINDS = [
   'language',
   'group',
   'edition',
+  'size',
+  'indexer',
+  'streaming_service',
+  'bit_depth',
+  'release_type',
+  'french_variant',
 ] as const satisfies readonly Condition['kind'][]
 
 /** What the editor is open on: a new format, an existing one, or nothing. */

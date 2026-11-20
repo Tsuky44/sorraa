@@ -147,6 +147,11 @@ func toReleaseInfo(release core.ReleaseInfo) apigen.ReleaseInfo {
 	out.AudioChannels = optional(release.AudioChannels)
 	out.Edition = optional(release.Edition)
 	out.Group = optional(release.Group)
+	out.StreamingService = optional(release.StreamingService)
+	out.FrenchVariant = optional(release.FrenchVariant)
+	if release.BitDepth != 0 {
+		out.BitDepth = &release.BitDepth
+	}
 
 	return out
 }

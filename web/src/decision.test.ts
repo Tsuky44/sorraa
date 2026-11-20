@@ -103,3 +103,32 @@ describe('rankingNotes', () => {
     ])
   })
 })
+
+describe('releaseFacts of the origin', () => {
+  it('lists the streaming service, the bits per colour and the French dub', () => {
+    const facts = releaseFacts({
+      title: 'Show',
+      seasons: [],
+      episodes: [],
+      quality: 'webdl-1080p',
+      remux: false,
+      hdr: [],
+      languages: ['fr'],
+      subtitleLanguages: [],
+      streamingService: 'amzn',
+      bitDepth: 10,
+      frenchVariant: 'vfq',
+      proper: false,
+      repack: false,
+      revision: 1,
+    })
+
+    expect(facts).toEqual([
+      ['title', 'Show'],
+      ['languages', 'fr'],
+      ['streamingService', 'amzn'],
+      ['bitDepth', '10'],
+      ['frenchVariant', 'vfq'],
+    ])
+  })
+})
