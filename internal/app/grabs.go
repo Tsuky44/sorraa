@@ -674,25 +674,28 @@ func (g *Grabs) SyncFeedsJob(ctx context.Context, _ string) error {
 }
 
 // SyncFeeds reads the feeds of the indexers and takes, for each film,
-// season or episode they have something worth taking for, the release the
-// engine prefers. It returns the grabs it made.
+// season or episode of each version they have something worth taking for,
+// the release the engine prefers. It returns the grabs it made.
 func (g *Grabs) SyncFeeds(ctx context.Context) ([]core.Grab, error) {
 	found, err := g.found.Recent(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("sync feeds: %w", err)
 	}
 
-	type unit struct{ mediaID, unitID int64 }
+	type unit struct{ mediaID, unitID, versionID int64 }
 	done := map[unit]bool{}
+	sent := map[string]bool{}
 	var taken []core.Grab
-	// The releases come the one to prefer first: the first for a unit is
-	// the one to take.
+	// The releases come the one to prefer first: the first for a unit of a
+	// version is the one to take. A release already sent for another
+	// version is not sent twice: the next one is.
 	for _, release := range found {
-		key := unit{release.MediaID, release.UnitID}
-		if done[key] {
+		key := unit{release.MediaID, release.UnitID, release.VersionID}
+		if done[key] || sent[release.Release.Name] {
 			continue
 		}
 		done[key] = true
+		sent[release.Release.Name] = true
 
 		grab, err := g.take(ctx, release)
 		switch {
