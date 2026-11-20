@@ -146,9 +146,9 @@ var languages = []struct {
 	code    string
 }{
 	{regexp.MustCompile(`(?i)\b(?:multi|dual[. -]?audio)\b`), LanguageMulti},
-	{germanDual, LanguageMulti},
+	{germanDual, LanguageOriginal},
 	{regexp.MustCompile(`(?i)\b(?:french|truefrench|vff|vfq|vfi|vf2|vf|vof)\b`), "fr"},
-	{regexp.MustCompile(`(?i)\b(?:german|deutsch)\b`), "de"},
+	{regexp.MustCompile(`(?i)\b(?:german|deutsch|ger)\b`), "de"},
 	{regexp.MustCompile(`(?i)\b(?:english|eng)\b`), "en"},
 	{regexp.MustCompile(`(?i)\b(?:spanish|castellano|espanol|latino)\b`), "es"},
 	{regexp.MustCompile(`(?i)\b(?:italian|ita)\b`), "it"},

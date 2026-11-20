@@ -177,7 +177,8 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	grabs.WithSpaceGuard(space)
 	importer := app.NewImporter(db, db, library, db, db, files, time.Now, logger).
 		WithTrackProber(ffprobe.New(""), db).
-		WithGuards(space, app.ClientSeed{Clients: downloadClients})
+		WithGuards(space, app.ClientSeed{Clients: downloadClients}).
+		WithIndexers(db)
 	runner.Handle(app.JobImportGrab, importer.ImportJob)
 	// Imports are long and do not touch what the others decide: two at once.
 	runner.Lane("imports", 2, app.JobImportGrab)

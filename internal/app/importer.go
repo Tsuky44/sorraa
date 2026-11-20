@@ -155,6 +155,7 @@ type Importer struct {
 	logger   *slog.Logger
 	space    *SpaceGuard
 	seed     SeedSource
+	indexers IndexerReader
 }
 
 // NewImporter wires the import use cases to their ports.
@@ -163,6 +164,40 @@ func NewImporter(
 	now func() time.Time, logger *slog.Logger,
 ) *Importer {
 	return &Importer{store: store, settings: settings, media: media, profiles: profiles, formats: formats, files: files, now: now, logger: logger}
+}
+
+// IndexerReader is the port to one indexer.
+type IndexerReader interface {
+	// Indexer returns core.ErrIndexerNotFound for an unknown indexer.
+	Indexer(ctx context.Context, id int64) (core.Indexer, error)
+}
+
+// WithIndexers makes the import of a grab read its release as its indexer
+// does: what MULTi holds there is kept for a file whose tracks cannot be
+// probed (ADR 0032).
+func (i *Importer) WithIndexers(indexers IndexerReader) *Importer {
+	i.indexers = indexers
+
+	return i
+}
+
+// releaseOf reads the release of a grab as its indexer does. An indexer
+// gone, or one that cannot be read, adds nothing to the name.
+func (i *Importer) releaseOf(ctx context.Context, grab core.Grab) core.ReleaseInfo {
+	release := ReadReleaseName(grab.ReleaseName)
+	if i.indexers == nil || grab.IndexerID == 0 {
+		return release
+	}
+	indexer, err := i.indexers.Indexer(ctx, grab.IndexerID)
+	if err != nil {
+		if !errors.Is(err, core.ErrIndexerNotFound) {
+			i.logger.WarnContext(ctx, "indexer of a grab not read, its MULTi is taken to guarantee nothing", "grab_id", grab.ID, "error", err)
+		}
+
+		return release
+	}
+
+	return release.FromIndexer(indexer)
 }
 
 // WithGuards makes imports refuse what a volume has no room for, and keep
@@ -473,7 +508,7 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 		return result, "", err
 	}
 
-	release := ReadReleaseName(grab.ReleaseName)
+	release := i.releaseOf(ctx, grab)
 	matches, skipped := core.MatchFiles(media, grab.UnitID, release, candidateFiles(downloaded))
 	result.Skipped = skipped
 	if len(matches) == 0 {
@@ -605,8 +640,13 @@ func (i *Importer) place(
 	if len(info.HDR) == 0 {
 		info.HDR = release.HDR
 	}
-	if len(info.Languages) == 0 {
+	switch {
+	case len(info.Languages) == 0:
 		info.Languages = release.Languages
+	case slices.Contains(info.Languages, core.LanguageMulti) && slices.Contains(release.Languages, core.LanguageMulti):
+		// The MULTi of the file holds what the MULTi of its release held
+		// at its indexer.
+		info.Languages = slices.Compact(slices.Sorted(slices.Values(slices.Concat(info.Languages, release.Languages))))
 	}
 	if len(info.SubtitleLanguages) == 0 {
 		info.SubtitleLanguages = release.SubtitleLanguages

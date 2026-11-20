@@ -13,6 +13,7 @@ const indexer: Indexer = {
   priority: 10,
   dailyLimit: 100,
   minIntervalSeconds: 2,
+  multiLanguages: ['fr'],
   calls: 7,
 }
 
@@ -28,6 +29,7 @@ describe('formOf', () => {
       priority: '25',
       dailyLimit: '0',
       minIntervalSeconds: '0',
+      multiLanguages: [],
     })
   })
 
@@ -48,6 +50,7 @@ describe('draftOf', () => {
       priority: 10,
       dailyLimit: 100,
       minIntervalSeconds: 2,
+      multiLanguages: ['fr'],
     })
     expect('apiKey' in draft).toBe(false)
   })

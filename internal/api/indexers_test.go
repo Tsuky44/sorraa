@@ -40,10 +40,10 @@ func TestIndexersLifeCycle(t *testing.T) {
 	remote := fakeIndexer(t)
 
 	resp, created := call(t, srv, http.MethodPost, "/api/v1/indexers",
-		`{"name":"Usenet","protocol":"newznab","url":"`+remote.URL+`/","apiKey":"wrong-key","dailyLimit":100,"minIntervalSeconds":2}`)
+		`{"name":"Usenet","protocol":"newznab","url":"`+remote.URL+`/","apiKey":"wrong-key","dailyLimit":100,"minIntervalSeconds":2,"multiLanguages":["FR"]}`)
 	want := map[string]any{
 		"id": 1.0, "name": "Usenet", "protocol": "newznab", "url": remote.URL, "hasApiKey": true, "enabled": true,
-		"priority": 25.0, "dailyLimit": 100.0, "minIntervalSeconds": 2.0, "calls": 0.0,
+		"priority": 25.0, "dailyLimit": 100.0, "minIntervalSeconds": 2.0, "multiLanguages": []any{"fr"}, "calls": 0.0,
 	}
 	if resp.StatusCode != http.StatusCreated || !reflect.DeepEqual(created, want) || resp.Header.Get("Location") != "/api/v1/indexers/1" {
 		t.Fatalf("POST: status %d, location %q, body %v\nwant %v", resp.StatusCode, resp.Header.Get("Location"), created, want)

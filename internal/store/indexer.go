@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -27,6 +28,7 @@ func (s *Store) CreateIndexer(ctx context.Context, indexer core.Indexer) (core.I
 			Priority:           int64(indexer.Priority),
 			DailyLimit:         int64(indexer.DailyLimit),
 			MinIntervalSeconds: int64(indexer.MinInterval / time.Second),
+			MultiLanguages:     strings.Join(indexer.MultiLanguages, ","),
 		})
 		if isUniqueViolation(err) {
 			return core.ErrIndexerExists
@@ -59,6 +61,7 @@ func (s *Store) UpdateIndexer(ctx context.Context, indexer core.Indexer) error {
 			Priority:           int64(indexer.Priority),
 			DailyLimit:         int64(indexer.DailyLimit),
 			MinIntervalSeconds: int64(indexer.MinInterval / time.Second),
+			MultiLanguages:     strings.Join(indexer.MultiLanguages, ","),
 			ID:                 indexer.ID,
 		})
 		if isUniqueViolation(err) {
@@ -151,6 +154,8 @@ func toIndexer(row sqlcgen.Indexer) core.Indexer {
 		Priority:    int(row.Priority),
 		DailyLimit:  int(row.DailyLimit),
 		MinInterval: time.Duration(row.MinIntervalSeconds) * time.Second,
+		// Never nil, as core.NewIndexer makes it.
+		MultiLanguages: append([]string{}, splitList(row.MultiLanguages)...),
 		Usage: core.IndexerUsage{
 			WindowStart:  timeOrZero(row.WindowStartedAt),
 			Calls:        int(row.WindowCalls),

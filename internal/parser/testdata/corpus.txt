@@ -142,7 +142,15 @@ Les.Bronzes.1978.TRUEFRENCH.DVDRip.XviD-GRP
     title="Les Bronzes" year=1978 source=dvd video=xvid lang=fr group=GRP
 
 Der.Schuh.des.Manitu.2001.German.DL.1080p.BluRay.x264-GRP
-    title="Der Schuh des Manitu" year=2001 source=bluray res=1080 video=h264 lang=de,multi group=GRP
+    title="Der Schuh des Manitu" year=2001 source=bluray res=1080 video=h264 lang=de,original group=GRP
+
+# German DL is German and the original audio, not MULTi (ADR 0032).
+
+Oppenheimer.2023.German.DL.1080p.BluRay.x264-GROUP
+    title="Oppenheimer" year=2023 source=bluray res=1080 video=h264 lang=de,original group=GROUP
+
+Oppenheimer.2023.GER.DL.2160p.WEB.H265-GROUP
+    title="Oppenheimer" year=2023 source=webdl res=2160 video=h265 lang=de,original group=GROUP
 
 Movie.Title.2020.ITALIAN.1080p.BluRay.x264-GRP
     title="Movie Title" year=2020 source=bluray res=1080 video=h264 lang=it group=GRP

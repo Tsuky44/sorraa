@@ -1486,12 +1486,12 @@ Silver.Harbor.2019.REPACK.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-108
 Silver.Harbor.2019.HDCAM.x264-GROUPG => REJECT quality="cam" language=other because=quality_not_accepted+language_required
 Silver.Harbor.2019.TELESYNC.x264-GROUPG => REJECT quality="telesync" language=other because=quality_not_accepted+language_required
 Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => ACCEPT quality="bluray-1080p" rank=1/4 language=wanted
-Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => ACCEPT quality="webdl-1080p" rank=2/4 language=wanted
+Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Silver.Harbor.2019.VOSTFR.1080p.WEB-DL.x264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Silver.Harbor.2019.TRUEFRENCH.720p.WEB-DL.x264-GROUPH => ACCEPT quality="webdl-720p" rank=4/4 language=wanted
 Silver.Harbor.2019.EXTENDED.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Silver.Harbor.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-FOXGRP => REJECT quality="remux-1080p" language=other because=quality_not_accepted+language_required
-Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => ACCEPT quality="bluray-1080p" rank=1/4 language=wanted
+Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Silver Harbor (2019) [1080p] [WEB-DL] [YTS.XX] => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Lantern.Street.S02E05.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUPA => REJECT quality="webdl-2160p" language=other because=quality_not_accepted+language_required
 Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
@@ -1504,7 +1504,7 @@ Lantern.Street.S02E05.1080p.WEB-DL.x265-BADGRP => REJECT quality="webdl-1080p" r
 Lantern.Street.S02E05.PROPER.720p.HDTV.x264-GROUPE => REJECT quality="hdtv-720p" language=other rev=2 because=quality_not_accepted+language_required
 Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other rev=2 because=language_required
 Lantern.Street.S02E05.FRENCH.1080p.WEB-DL.H264-GROUPH => ACCEPT quality="webdl-1080p" rank=2/4 language=wanted
-Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => ACCEPT quality="webdl-1080p" rank=2/4 language=wanted
+Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Lantern.Street.S02E05.VOSTFR.720p.HDTV.x264-GROUPH => REJECT quality="hdtv-720p" language=other because=quality_not_accepted+language_required
 Lantern.Street.S02E05.1080p.BluRay.x265.10bit-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Lantern.Street.S02E05E06.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
@@ -1535,12 +1535,12 @@ Silver.Harbor.2019.REPACK.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-108
 Silver.Harbor.2019.HDCAM.x264-GROUPG => REJECT quality="cam" language=other because=quality_not_accepted+language_required
 Silver.Harbor.2019.TELESYNC.x264-GROUPG => REJECT quality="telesync" language=other because=quality_not_accepted+language_required
 Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => ACCEPT quality="bluray-1080p" rank=1/4 language=wanted
-Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => ACCEPT quality="webdl-1080p" rank=2/4 language=wanted
+Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Silver.Harbor.2019.VOSTFR.1080p.WEB-DL.x264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Silver.Harbor.2019.TRUEFRENCH.720p.WEB-DL.x264-GROUPH => ACCEPT quality="webdl-720p" rank=4/4 language=wanted
 Silver.Harbor.2019.EXTENDED.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Silver.Harbor.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-FOXGRP => REJECT quality="remux-1080p" language=other because=quality_not_accepted+language_required
-Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => ACCEPT quality="bluray-1080p" rank=1/4 language=wanted
+Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Silver Harbor (2019) [1080p] [WEB-DL] [YTS.XX] => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Lantern.Street.S02E05.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUPA => REJECT quality="webdl-2160p" language=other because=quality_not_accepted+language_required
 Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
@@ -1553,7 +1553,7 @@ Lantern.Street.S02E05.1080p.WEB-DL.x265-BADGRP => REJECT quality="webdl-1080p" r
 Lantern.Street.S02E05.PROPER.720p.HDTV.x264-GROUPE => REJECT quality="hdtv-720p" language=other rev=2 because=quality_not_accepted+language_required
 Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other rev=2 because=language_required
 Lantern.Street.S02E05.FRENCH.1080p.WEB-DL.H264-GROUPH => ACCEPT quality="webdl-1080p" rank=2/4 language=wanted
-Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => ACCEPT quality="webdl-1080p" rank=2/4 language=wanted
+Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Lantern.Street.S02E05.VOSTFR.720p.HDTV.x264-GROUPH => REJECT quality="hdtv-720p" language=other because=quality_not_accepted+language_required
 Lantern.Street.S02E05.1080p.BluRay.x265.10bit-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Lantern.Street.S02E05E06.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
@@ -1584,12 +1584,12 @@ Silver.Harbor.2019.REPACK.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-108
 Silver.Harbor.2019.HDCAM.x264-GROUPG => REJECT quality="cam" language=other because=quality_not_accepted+language_required
 Silver.Harbor.2019.TELESYNC.x264-GROUPG => REJECT quality="telesync" language=other because=quality_not_accepted+language_required
 Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
-Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Silver.Harbor.2019.VOSTFR.1080p.WEB-DL.x264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Silver.Harbor.2019.TRUEFRENCH.720p.WEB-DL.x264-GROUPH => UPGRADE quality="webdl-720p" rank=4/4 language=wanted
 Silver.Harbor.2019.EXTENDED.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Silver.Harbor.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-FOXGRP => REJECT quality="remux-1080p" language=other because=quality_not_accepted+language_required
-Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
+Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Silver Harbor (2019) [1080p] [WEB-DL] [YTS.XX] => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Lantern.Street.S02E05.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUPA => REJECT quality="webdl-2160p" language=other because=quality_not_accepted+language_required
 Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
@@ -1602,7 +1602,7 @@ Lantern.Street.S02E05.1080p.WEB-DL.x265-BADGRP => REJECT quality="webdl-1080p" r
 Lantern.Street.S02E05.PROPER.720p.HDTV.x264-GROUPE => REJECT quality="hdtv-720p" language=other rev=2 because=quality_not_accepted+language_required
 Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other rev=2 because=language_required
 Lantern.Street.S02E05.FRENCH.1080p.WEB-DL.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
-Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Lantern.Street.S02E05.VOSTFR.720p.HDTV.x264-GROUPH => REJECT quality="hdtv-720p" language=other because=quality_not_accepted+language_required
 Lantern.Street.S02E05.1080p.BluRay.x265.10bit-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Lantern.Street.S02E05E06.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
@@ -1633,12 +1633,12 @@ Silver.Harbor.2019.REPACK.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-108
 Silver.Harbor.2019.HDCAM.x264-GROUPG => REJECT quality="cam" language=other because=quality_not_accepted+language_required
 Silver.Harbor.2019.TELESYNC.x264-GROUPG => REJECT quality="telesync" language=other because=quality_not_accepted+language_required
 Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
-Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Silver.Harbor.2019.VOSTFR.1080p.WEB-DL.x264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Silver.Harbor.2019.TRUEFRENCH.720p.WEB-DL.x264-GROUPH => UPGRADE quality="webdl-720p" rank=4/4 language=wanted
 Silver.Harbor.2019.EXTENDED.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Silver.Harbor.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-FOXGRP => REJECT quality="remux-1080p" language=other because=quality_not_accepted+language_required
-Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
+Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Silver Harbor (2019) [1080p] [WEB-DL] [YTS.XX] => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Lantern.Street.S02E05.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUPA => REJECT quality="webdl-2160p" language=other because=quality_not_accepted+language_required
 Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
@@ -1651,7 +1651,7 @@ Lantern.Street.S02E05.1080p.WEB-DL.x265-BADGRP => REJECT quality="webdl-1080p" r
 Lantern.Street.S02E05.PROPER.720p.HDTV.x264-GROUPE => REJECT quality="hdtv-720p" language=other rev=2 because=quality_not_accepted+language_required
 Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other rev=2 because=language_required
 Lantern.Street.S02E05.FRENCH.1080p.WEB-DL.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
-Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Lantern.Street.S02E05.VOSTFR.720p.HDTV.x264-GROUPH => REJECT quality="hdtv-720p" language=other because=quality_not_accepted+language_required
 Lantern.Street.S02E05.1080p.BluRay.x265.10bit-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Lantern.Street.S02E05E06.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
@@ -1682,12 +1682,12 @@ Silver.Harbor.2019.REPACK.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-108
 Silver.Harbor.2019.HDCAM.x264-GROUPG => REJECT quality="cam" language=other because=quality_not_accepted+language_required
 Silver.Harbor.2019.TELESYNC.x264-GROUPG => REJECT quality="telesync" language=other because=quality_not_accepted+language_required
 Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
-Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Silver.Harbor.2019.VOSTFR.1080p.WEB-DL.x264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Silver.Harbor.2019.TRUEFRENCH.720p.WEB-DL.x264-GROUPH => UPGRADE quality="webdl-720p" rank=4/4 language=wanted
 Silver.Harbor.2019.EXTENDED.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Silver.Harbor.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-FOXGRP => REJECT quality="remux-1080p" language=other because=quality_not_accepted+language_required
-Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
+Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Silver Harbor (2019) [1080p] [WEB-DL] [YTS.XX] => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Lantern.Street.S02E05.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUPA => REJECT quality="webdl-2160p" language=other because=quality_not_accepted+language_required
 Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
@@ -1700,7 +1700,7 @@ Lantern.Street.S02E05.1080p.WEB-DL.x265-BADGRP => REJECT quality="webdl-1080p" r
 Lantern.Street.S02E05.PROPER.720p.HDTV.x264-GROUPE => REJECT quality="hdtv-720p" language=other rev=2 because=quality_not_accepted+language_required
 Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other rev=2 because=language_required
 Lantern.Street.S02E05.FRENCH.1080p.WEB-DL.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
-Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Lantern.Street.S02E05.VOSTFR.720p.HDTV.x264-GROUPH => REJECT quality="hdtv-720p" language=other because=quality_not_accepted+language_required
 Lantern.Street.S02E05.1080p.BluRay.x265.10bit-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Lantern.Street.S02E05E06.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
@@ -1731,12 +1731,12 @@ Silver.Harbor.2019.REPACK.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-108
 Silver.Harbor.2019.HDCAM.x264-GROUPG => REJECT quality="cam" language=other because=quality_not_accepted+language_required
 Silver.Harbor.2019.TELESYNC.x264-GROUPG => REJECT quality="telesync" language=other because=quality_not_accepted+language_required
 Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
-Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Silver.Harbor.2019.VOSTFR.1080p.WEB-DL.x264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Silver.Harbor.2019.TRUEFRENCH.720p.WEB-DL.x264-GROUPH => UPGRADE quality="webdl-720p" rank=4/4 language=wanted
 Silver.Harbor.2019.EXTENDED.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Silver.Harbor.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-FOXGRP => REJECT quality="remux-1080p" language=other because=quality_not_accepted+language_required
-Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
+Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Silver Harbor (2019) [1080p] [WEB-DL] [YTS.XX] => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Lantern.Street.S02E05.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUPA => REJECT quality="webdl-2160p" language=other because=quality_not_accepted+language_required
 Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
@@ -1749,7 +1749,7 @@ Lantern.Street.S02E05.1080p.WEB-DL.x265-BADGRP => REJECT quality="webdl-1080p" r
 Lantern.Street.S02E05.PROPER.720p.HDTV.x264-GROUPE => REJECT quality="hdtv-720p" language=other rev=2 because=quality_not_accepted+language_required
 Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other rev=2 because=language_required
 Lantern.Street.S02E05.FRENCH.1080p.WEB-DL.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
-Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Lantern.Street.S02E05.VOSTFR.720p.HDTV.x264-GROUPH => REJECT quality="hdtv-720p" language=other because=quality_not_accepted+language_required
 Lantern.Street.S02E05.1080p.BluRay.x265.10bit-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Lantern.Street.S02E05E06.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
@@ -1780,12 +1780,12 @@ Silver.Harbor.2019.REPACK.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-108
 Silver.Harbor.2019.HDCAM.x264-GROUPG => REJECT quality="cam" language=other because=quality_not_accepted+language_required
 Silver.Harbor.2019.TELESYNC.x264-GROUPG => REJECT quality="telesync" language=other because=quality_not_accepted+language_required
 Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => REJECT quality="bluray-1080p" rank=1/4 language=wanted because=cutoff_met
-Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=wanted because=not_an_upgrade
+Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Silver.Harbor.2019.VOSTFR.1080p.WEB-DL.x264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Silver.Harbor.2019.TRUEFRENCH.720p.WEB-DL.x264-GROUPH => REJECT quality="webdl-720p" rank=4/4 language=wanted because=cutoff_met
 Silver.Harbor.2019.EXTENDED.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Silver.Harbor.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-FOXGRP => REJECT quality="remux-1080p" language=other because=quality_not_accepted+language_required
-Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => REJECT quality="bluray-1080p" rank=1/4 language=wanted because=cutoff_met
+Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Silver Harbor (2019) [1080p] [WEB-DL] [YTS.XX] => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Lantern.Street.S02E05.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUPA => REJECT quality="webdl-2160p" language=other because=quality_not_accepted+language_required
 Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
@@ -1798,7 +1798,7 @@ Lantern.Street.S02E05.1080p.WEB-DL.x265-BADGRP => REJECT quality="webdl-1080p" r
 Lantern.Street.S02E05.PROPER.720p.HDTV.x264-GROUPE => REJECT quality="hdtv-720p" language=other rev=2 because=quality_not_accepted+language_required
 Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other rev=2 because=language_required
 Lantern.Street.S02E05.FRENCH.1080p.WEB-DL.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=wanted because=cutoff_met
-Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=wanted because=not_an_upgrade
+Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Lantern.Street.S02E05.VOSTFR.720p.HDTV.x264-GROUPH => REJECT quality="hdtv-720p" language=other because=quality_not_accepted+language_required
 Lantern.Street.S02E05.1080p.BluRay.x265.10bit-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Lantern.Street.S02E05E06.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
@@ -1829,12 +1829,12 @@ Silver.Harbor.2019.REPACK.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-108
 Silver.Harbor.2019.HDCAM.x264-GROUPG => REJECT quality="cam" language=other because=quality_not_accepted+language_required
 Silver.Harbor.2019.TELESYNC.x264-GROUPG => REJECT quality="telesync" language=other because=quality_not_accepted+language_required
 Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
-Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Silver.Harbor.2019.VOSTFR.1080p.WEB-DL.x264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Silver.Harbor.2019.TRUEFRENCH.720p.WEB-DL.x264-GROUPH => UPGRADE quality="webdl-720p" rank=4/4 language=wanted
 Silver.Harbor.2019.EXTENDED.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Silver.Harbor.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-FOXGRP => REJECT quality="remux-1080p" language=other because=quality_not_accepted+language_required
-Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
+Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Silver Harbor (2019) [1080p] [WEB-DL] [YTS.XX] => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Lantern.Street.S02E05.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUPA => REJECT quality="webdl-2160p" language=other because=quality_not_accepted+language_required
 Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
@@ -1847,7 +1847,7 @@ Lantern.Street.S02E05.1080p.WEB-DL.x265-BADGRP => REJECT quality="webdl-1080p" r
 Lantern.Street.S02E05.PROPER.720p.HDTV.x264-GROUPE => REJECT quality="hdtv-720p" language=other rev=2 because=quality_not_accepted+language_required
 Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other rev=2 because=language_required
 Lantern.Street.S02E05.FRENCH.1080p.WEB-DL.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
-Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Lantern.Street.S02E05.VOSTFR.720p.HDTV.x264-GROUPH => REJECT quality="hdtv-720p" language=other because=quality_not_accepted+language_required
 Lantern.Street.S02E05.1080p.BluRay.x265.10bit-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Lantern.Street.S02E05E06.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
@@ -1878,12 +1878,12 @@ Silver.Harbor.2019.REPACK.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-108
 Silver.Harbor.2019.HDCAM.x264-GROUPG => REJECT quality="cam" language=other because=quality_not_accepted+language_required
 Silver.Harbor.2019.TELESYNC.x264-GROUPG => REJECT quality="telesync" language=other because=quality_not_accepted+language_required
 Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
-Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Silver.Harbor.2019.VOSTFR.1080p.WEB-DL.x264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Silver.Harbor.2019.TRUEFRENCH.720p.WEB-DL.x264-GROUPH => UPGRADE quality="webdl-720p" rank=4/4 language=wanted
 Silver.Harbor.2019.EXTENDED.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Silver.Harbor.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-FOXGRP => REJECT quality="remux-1080p" language=other because=quality_not_accepted+language_required
-Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
+Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Silver Harbor (2019) [1080p] [WEB-DL] [YTS.XX] => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Lantern.Street.S02E05.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUPA => REJECT quality="webdl-2160p" language=other because=quality_not_accepted+language_required
 Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
@@ -1896,7 +1896,7 @@ Lantern.Street.S02E05.1080p.WEB-DL.x265-BADGRP => REJECT quality="webdl-1080p" r
 Lantern.Street.S02E05.PROPER.720p.HDTV.x264-GROUPE => REJECT quality="hdtv-720p" language=other rev=2 because=quality_not_accepted+language_required
 Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other rev=2 because=language_required
 Lantern.Street.S02E05.FRENCH.1080p.WEB-DL.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
-Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Lantern.Street.S02E05.VOSTFR.720p.HDTV.x264-GROUPH => REJECT quality="hdtv-720p" language=other because=quality_not_accepted+language_required
 Lantern.Street.S02E05.1080p.BluRay.x265.10bit-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Lantern.Street.S02E05E06.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
@@ -1927,12 +1927,12 @@ Silver.Harbor.2019.REPACK.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-108
 Silver.Harbor.2019.HDCAM.x264-GROUPG => REJECT quality="cam" language=other because=quality_not_accepted+language_required
 Silver.Harbor.2019.TELESYNC.x264-GROUPG => REJECT quality="telesync" language=other because=quality_not_accepted+language_required
 Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
-Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Silver.Harbor.2019.VOSTFR.1080p.WEB-DL.x264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Silver.Harbor.2019.TRUEFRENCH.720p.WEB-DL.x264-GROUPH => UPGRADE quality="webdl-720p" rank=4/4 language=wanted
 Silver.Harbor.2019.EXTENDED.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Silver.Harbor.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-FOXGRP => REJECT quality="remux-1080p" language=other because=quality_not_accepted+language_required
-Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
+Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Silver Harbor (2019) [1080p] [WEB-DL] [YTS.XX] => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Lantern.Street.S02E05.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUPA => REJECT quality="webdl-2160p" language=other because=quality_not_accepted+language_required
 Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
@@ -1945,7 +1945,7 @@ Lantern.Street.S02E05.1080p.WEB-DL.x265-BADGRP => REJECT quality="webdl-1080p" r
 Lantern.Street.S02E05.PROPER.720p.HDTV.x264-GROUPE => REJECT quality="hdtv-720p" language=other rev=2 because=quality_not_accepted+language_required
 Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other rev=2 because=language_required
 Lantern.Street.S02E05.FRENCH.1080p.WEB-DL.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
-Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
 Lantern.Street.S02E05.VOSTFR.720p.HDTV.x264-GROUPH => REJECT quality="hdtv-720p" language=other because=quality_not_accepted+language_required
 Lantern.Street.S02E05.1080p.BluRay.x265.10bit-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_required
 Lantern.Street.S02E05E06.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_required
@@ -1976,12 +1976,12 @@ Silver.Harbor.2019.REPACK.1080p.BluRay.x264-GROUPB => ACCEPT quality="bluray-108
 Silver.Harbor.2019.HDCAM.x264-GROUPG => REJECT quality="cam" language=other because=quality_not_accepted
 Silver.Harbor.2019.TELESYNC.x264-GROUPG => REJECT quality="telesync" language=other because=quality_not_accepted
 Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => ACCEPT quality="bluray-1080p" rank=1/4 language=wanted
-Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => ACCEPT quality="webdl-1080p" rank=2/4 language=wanted
+Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => ACCEPT quality="webdl-1080p" rank=2/4 language=other
 Silver.Harbor.2019.VOSTFR.1080p.WEB-DL.x264-GROUPH => ACCEPT quality="webdl-1080p" rank=2/4 language=other
 Silver.Harbor.2019.TRUEFRENCH.720p.WEB-DL.x264-GROUPH => ACCEPT quality="webdl-720p" rank=4/4 language=wanted
 Silver.Harbor.2019.EXTENDED.1080p.BluRay.x264-GROUPB => ACCEPT quality="bluray-1080p" rank=1/4 language=other
 Silver.Harbor.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-FOXGRP => REJECT quality="remux-1080p" language=other because=quality_not_accepted
-Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => ACCEPT quality="bluray-1080p" rank=1/4 language=wanted
+Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => ACCEPT quality="bluray-1080p" rank=1/4 language=other
 Silver Harbor (2019) [1080p] [WEB-DL] [YTS.XX] => ACCEPT quality="webdl-1080p" rank=2/4 language=other
 Lantern.Street.S02E05.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUPA => REJECT quality="webdl-2160p" language=other because=quality_not_accepted
 Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => ACCEPT quality="webdl-1080p" rank=2/4 language=other
@@ -1994,7 +1994,7 @@ Lantern.Street.S02E05.1080p.WEB-DL.x265-BADGRP => ACCEPT quality="webdl-1080p" r
 Lantern.Street.S02E05.PROPER.720p.HDTV.x264-GROUPE => REJECT quality="hdtv-720p" language=other rev=2 because=quality_not_accepted
 Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => ACCEPT quality="webdl-1080p" rank=2/4 language=other rev=2
 Lantern.Street.S02E05.FRENCH.1080p.WEB-DL.H264-GROUPH => ACCEPT quality="webdl-1080p" rank=2/4 language=wanted
-Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => ACCEPT quality="webdl-1080p" rank=2/4 language=wanted
+Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => ACCEPT quality="webdl-1080p" rank=2/4 language=other
 Lantern.Street.S02E05.VOSTFR.720p.HDTV.x264-GROUPH => REJECT quality="hdtv-720p" language=other because=quality_not_accepted
 Lantern.Street.S02E05.1080p.BluRay.x265.10bit-GROUPB => ACCEPT quality="bluray-1080p" rank=1/4 language=other
 Lantern.Street.S02E05E06.1080p.WEB-DL.DDP5.1.H.264-GROUPC => ACCEPT quality="webdl-1080p" rank=2/4 language=other
@@ -2025,12 +2025,12 @@ Silver.Harbor.2019.REPACK.1080p.BluRay.x264-GROUPB => ACCEPT quality="bluray-108
 Silver.Harbor.2019.HDCAM.x264-GROUPG => REJECT quality="cam" language=other because=quality_not_accepted
 Silver.Harbor.2019.TELESYNC.x264-GROUPG => REJECT quality="telesync" language=other because=quality_not_accepted
 Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => ACCEPT quality="bluray-1080p" rank=1/4 language=wanted
-Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => ACCEPT quality="webdl-1080p" rank=2/4 language=wanted
+Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => ACCEPT quality="webdl-1080p" rank=2/4 language=other
 Silver.Harbor.2019.VOSTFR.1080p.WEB-DL.x264-GROUPH => ACCEPT quality="webdl-1080p" rank=2/4 language=other
 Silver.Harbor.2019.TRUEFRENCH.720p.WEB-DL.x264-GROUPH => ACCEPT quality="webdl-720p" rank=4/4 language=wanted
 Silver.Harbor.2019.EXTENDED.1080p.BluRay.x264-GROUPB => ACCEPT quality="bluray-1080p" rank=1/4 language=other
 Silver.Harbor.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-FOXGRP => REJECT quality="remux-1080p" language=other because=quality_not_accepted
-Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => ACCEPT quality="bluray-1080p" rank=1/4 language=wanted
+Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => ACCEPT quality="bluray-1080p" rank=1/4 language=other
 Silver Harbor (2019) [1080p] [WEB-DL] [YTS.XX] => ACCEPT quality="webdl-1080p" rank=2/4 language=other
 Lantern.Street.S02E05.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUPA => REJECT quality="webdl-2160p" language=other because=quality_not_accepted
 Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => ACCEPT quality="webdl-1080p" rank=2/4 language=other
@@ -2043,7 +2043,7 @@ Lantern.Street.S02E05.1080p.WEB-DL.x265-BADGRP => ACCEPT quality="webdl-1080p" r
 Lantern.Street.S02E05.PROPER.720p.HDTV.x264-GROUPE => REJECT quality="hdtv-720p" language=other rev=2 because=quality_not_accepted
 Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => ACCEPT quality="webdl-1080p" rank=2/4 language=other rev=2
 Lantern.Street.S02E05.FRENCH.1080p.WEB-DL.H264-GROUPH => ACCEPT quality="webdl-1080p" rank=2/4 language=wanted
-Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => ACCEPT quality="webdl-1080p" rank=2/4 language=wanted
+Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => ACCEPT quality="webdl-1080p" rank=2/4 language=other
 Lantern.Street.S02E05.VOSTFR.720p.HDTV.x264-GROUPH => REJECT quality="hdtv-720p" language=other because=quality_not_accepted
 Lantern.Street.S02E05.1080p.BluRay.x265.10bit-GROUPB => ACCEPT quality="bluray-1080p" rank=1/4 language=other
 Lantern.Street.S02E05E06.1080p.WEB-DL.DDP5.1.H.264-GROUPC => ACCEPT quality="webdl-1080p" rank=2/4 language=other
@@ -2074,12 +2074,12 @@ Silver.Harbor.2019.REPACK.1080p.BluRay.x264-GROUPB => UPGRADE quality="bluray-10
 Silver.Harbor.2019.HDCAM.x264-GROUPG => REJECT quality="cam" language=other because=quality_not_accepted
 Silver.Harbor.2019.TELESYNC.x264-GROUPG => REJECT quality="telesync" language=other because=quality_not_accepted
 Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
-Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=other
 Silver.Harbor.2019.VOSTFR.1080p.WEB-DL.x264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=other
 Silver.Harbor.2019.TRUEFRENCH.720p.WEB-DL.x264-GROUPH => UPGRADE quality="webdl-720p" rank=4/4 language=wanted
 Silver.Harbor.2019.EXTENDED.1080p.BluRay.x264-GROUPB => UPGRADE quality="bluray-1080p" rank=1/4 language=other
 Silver.Harbor.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-FOXGRP => REJECT quality="remux-1080p" language=other because=quality_not_accepted
-Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
+Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => UPGRADE quality="bluray-1080p" rank=1/4 language=other
 Silver Harbor (2019) [1080p] [WEB-DL] [YTS.XX] => UPGRADE quality="webdl-1080p" rank=2/4 language=other
 Lantern.Street.S02E05.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUPA => REJECT quality="webdl-2160p" language=other because=quality_not_accepted
 Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => UPGRADE quality="webdl-1080p" rank=2/4 language=other
@@ -2092,7 +2092,7 @@ Lantern.Street.S02E05.1080p.WEB-DL.x265-BADGRP => UPGRADE quality="webdl-1080p" 
 Lantern.Street.S02E05.PROPER.720p.HDTV.x264-GROUPE => REJECT quality="hdtv-720p" language=other rev=2 because=quality_not_accepted
 Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => UPGRADE quality="webdl-1080p" rank=2/4 language=other rev=2
 Lantern.Street.S02E05.FRENCH.1080p.WEB-DL.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
-Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=other
 Lantern.Street.S02E05.VOSTFR.720p.HDTV.x264-GROUPH => REJECT quality="hdtv-720p" language=other because=quality_not_accepted
 Lantern.Street.S02E05.1080p.BluRay.x265.10bit-GROUPB => UPGRADE quality="bluray-1080p" rank=1/4 language=other
 Lantern.Street.S02E05E06.1080p.WEB-DL.DDP5.1.H.264-GROUPC => UPGRADE quality="webdl-1080p" rank=2/4 language=other
@@ -2123,12 +2123,12 @@ Silver.Harbor.2019.REPACK.1080p.BluRay.x264-GROUPB => UPGRADE quality="bluray-10
 Silver.Harbor.2019.HDCAM.x264-GROUPG => REJECT quality="cam" language=other because=quality_not_accepted
 Silver.Harbor.2019.TELESYNC.x264-GROUPG => REJECT quality="telesync" language=other because=quality_not_accepted
 Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
-Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=not_an_upgrade
 Silver.Harbor.2019.VOSTFR.1080p.WEB-DL.x264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=not_an_upgrade
 Silver.Harbor.2019.TRUEFRENCH.720p.WEB-DL.x264-GROUPH => UPGRADE quality="webdl-720p" rank=4/4 language=wanted
 Silver.Harbor.2019.EXTENDED.1080p.BluRay.x264-GROUPB => UPGRADE quality="bluray-1080p" rank=1/4 language=other
 Silver.Harbor.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-FOXGRP => REJECT quality="remux-1080p" language=other because=quality_not_accepted
-Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
+Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => UPGRADE quality="bluray-1080p" rank=1/4 language=other
 Silver Harbor (2019) [1080p] [WEB-DL] [YTS.XX] => REJECT quality="webdl-1080p" rank=2/4 language=other because=not_an_upgrade
 Lantern.Street.S02E05.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUPA => REJECT quality="webdl-2160p" language=other because=quality_not_accepted
 Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=not_an_upgrade
@@ -2141,7 +2141,7 @@ Lantern.Street.S02E05.1080p.WEB-DL.x265-BADGRP => REJECT quality="webdl-1080p" r
 Lantern.Street.S02E05.PROPER.720p.HDTV.x264-GROUPE => REJECT quality="hdtv-720p" language=other rev=2 because=quality_not_accepted
 Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => UPGRADE quality="webdl-1080p" rank=2/4 language=other rev=2
 Lantern.Street.S02E05.FRENCH.1080p.WEB-DL.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
-Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=not_an_upgrade
 Lantern.Street.S02E05.VOSTFR.720p.HDTV.x264-GROUPH => REJECT quality="hdtv-720p" language=other because=quality_not_accepted
 Lantern.Street.S02E05.1080p.BluRay.x265.10bit-GROUPB => UPGRADE quality="bluray-1080p" rank=1/4 language=other
 Lantern.Street.S02E05E06.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=not_an_upgrade
@@ -2172,12 +2172,12 @@ Silver.Harbor.2019.REPACK.1080p.BluRay.x264-GROUPB => UPGRADE quality="bluray-10
 Silver.Harbor.2019.HDCAM.x264-GROUPG => REJECT quality="cam" language=other because=quality_not_accepted
 Silver.Harbor.2019.TELESYNC.x264-GROUPG => REJECT quality="telesync" language=other because=quality_not_accepted
 Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
-Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=not_an_upgrade
 Silver.Harbor.2019.VOSTFR.1080p.WEB-DL.x264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=not_an_upgrade
 Silver.Harbor.2019.TRUEFRENCH.720p.WEB-DL.x264-GROUPH => UPGRADE quality="webdl-720p" rank=4/4 language=wanted
 Silver.Harbor.2019.EXTENDED.1080p.BluRay.x264-GROUPB => UPGRADE quality="bluray-1080p" rank=1/4 language=other
 Silver.Harbor.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-FOXGRP => REJECT quality="remux-1080p" language=other because=quality_not_accepted
-Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
+Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => UPGRADE quality="bluray-1080p" rank=1/4 language=other
 Silver Harbor (2019) [1080p] [WEB-DL] [YTS.XX] => REJECT quality="webdl-1080p" rank=2/4 language=other because=not_an_upgrade
 Lantern.Street.S02E05.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUPA => REJECT quality="webdl-2160p" language=other because=quality_not_accepted
 Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=not_an_upgrade
@@ -2190,7 +2190,7 @@ Lantern.Street.S02E05.1080p.WEB-DL.x265-BADGRP => REJECT quality="webdl-1080p" r
 Lantern.Street.S02E05.PROPER.720p.HDTV.x264-GROUPE => REJECT quality="hdtv-720p" language=other rev=2 because=quality_not_accepted
 Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other rev=2 because=not_an_upgrade
 Lantern.Street.S02E05.FRENCH.1080p.WEB-DL.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
-Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=not_an_upgrade
 Lantern.Street.S02E05.VOSTFR.720p.HDTV.x264-GROUPH => REJECT quality="hdtv-720p" language=other because=quality_not_accepted
 Lantern.Street.S02E05.1080p.BluRay.x265.10bit-GROUPB => UPGRADE quality="bluray-1080p" rank=1/4 language=other
 Lantern.Street.S02E05E06.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=not_an_upgrade
@@ -2221,12 +2221,12 @@ Silver.Harbor.2019.REPACK.1080p.BluRay.x264-GROUPB => UPGRADE quality="bluray-10
 Silver.Harbor.2019.HDCAM.x264-GROUPG => REJECT quality="cam" language=other because=quality_not_accepted+cutoff_met
 Silver.Harbor.2019.TELESYNC.x264-GROUPG => REJECT quality="telesync" language=other because=quality_not_accepted+cutoff_met
 Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
-Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=cutoff_met
 Silver.Harbor.2019.VOSTFR.1080p.WEB-DL.x264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=cutoff_met
 Silver.Harbor.2019.TRUEFRENCH.720p.WEB-DL.x264-GROUPH => UPGRADE quality="webdl-720p" rank=4/4 language=wanted
 Silver.Harbor.2019.EXTENDED.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=cutoff_met
 Silver.Harbor.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-FOXGRP => REJECT quality="remux-1080p" language=other because=quality_not_accepted+cutoff_met
-Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
+Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => REJECT quality="bluray-1080p" rank=1/4 language=other because=cutoff_met
 Silver Harbor (2019) [1080p] [WEB-DL] [YTS.XX] => REJECT quality="webdl-1080p" rank=2/4 language=other because=cutoff_met
 Lantern.Street.S02E05.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUPA => REJECT quality="webdl-2160p" language=other because=quality_not_accepted+cutoff_met
 Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=cutoff_met
@@ -2239,7 +2239,7 @@ Lantern.Street.S02E05.1080p.WEB-DL.x265-BADGRP => REJECT quality="webdl-1080p" r
 Lantern.Street.S02E05.PROPER.720p.HDTV.x264-GROUPE => REJECT quality="hdtv-720p" language=other rev=2 because=quality_not_accepted+cutoff_met
 Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other rev=2 because=cutoff_met
 Lantern.Street.S02E05.FRENCH.1080p.WEB-DL.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
-Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=cutoff_met
 Lantern.Street.S02E05.VOSTFR.720p.HDTV.x264-GROUPH => REJECT quality="hdtv-720p" language=other because=quality_not_accepted+cutoff_met
 Lantern.Street.S02E05.1080p.BluRay.x265.10bit-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=cutoff_met
 Lantern.Street.S02E05E06.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=cutoff_met
@@ -2270,12 +2270,12 @@ Silver.Harbor.2019.REPACK.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-108
 Silver.Harbor.2019.HDCAM.x264-GROUPG => REJECT quality="cam" language=other because=quality_not_accepted+language_not_wanted
 Silver.Harbor.2019.TELESYNC.x264-GROUPG => REJECT quality="telesync" language=other because=quality_not_accepted+language_not_wanted
 Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => REJECT quality="bluray-1080p" rank=1/4 language=wanted because=cutoff_met
-Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=wanted because=not_an_upgrade
+Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_not_wanted
 Silver.Harbor.2019.VOSTFR.1080p.WEB-DL.x264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_not_wanted
 Silver.Harbor.2019.TRUEFRENCH.720p.WEB-DL.x264-GROUPH => REJECT quality="webdl-720p" rank=4/4 language=wanted because=cutoff_met
 Silver.Harbor.2019.EXTENDED.1080p.BluRay.x264-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_not_wanted
 Silver.Harbor.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-FOXGRP => REJECT quality="remux-1080p" language=other because=quality_not_accepted+language_not_wanted
-Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => REJECT quality="bluray-1080p" rank=1/4 language=wanted because=cutoff_met
+Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_not_wanted
 Silver Harbor (2019) [1080p] [WEB-DL] [YTS.XX] => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_not_wanted
 Lantern.Street.S02E05.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUPA => REJECT quality="webdl-2160p" language=other because=quality_not_accepted+language_not_wanted
 Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_not_wanted
@@ -2288,7 +2288,7 @@ Lantern.Street.S02E05.1080p.WEB-DL.x265-BADGRP => REJECT quality="webdl-1080p" r
 Lantern.Street.S02E05.PROPER.720p.HDTV.x264-GROUPE => REJECT quality="hdtv-720p" language=other rev=2 because=quality_not_accepted+language_not_wanted
 Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other rev=2 because=language_not_wanted
 Lantern.Street.S02E05.FRENCH.1080p.WEB-DL.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=wanted because=cutoff_met
-Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=wanted because=not_an_upgrade
+Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_not_wanted
 Lantern.Street.S02E05.VOSTFR.720p.HDTV.x264-GROUPH => REJECT quality="hdtv-720p" language=other because=quality_not_accepted+language_not_wanted
 Lantern.Street.S02E05.1080p.BluRay.x265.10bit-GROUPB => REJECT quality="bluray-1080p" rank=1/4 language=other because=language_not_wanted
 Lantern.Street.S02E05E06.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=language_not_wanted
@@ -2319,12 +2319,12 @@ Silver.Harbor.2019.REPACK.1080p.BluRay.x264-GROUPB => UPGRADE quality="bluray-10
 Silver.Harbor.2019.HDCAM.x264-GROUPG => REJECT quality="cam" language=other because=quality_not_accepted
 Silver.Harbor.2019.TELESYNC.x264-GROUPG => REJECT quality="telesync" language=other because=quality_not_accepted
 Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
-Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=not_an_upgrade
 Silver.Harbor.2019.VOSTFR.1080p.WEB-DL.x264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=not_an_upgrade
 Silver.Harbor.2019.TRUEFRENCH.720p.WEB-DL.x264-GROUPH => UPGRADE quality="webdl-720p" rank=4/4 language=wanted
 Silver.Harbor.2019.EXTENDED.1080p.BluRay.x264-GROUPB => UPGRADE quality="bluray-1080p" rank=1/4 language=other
 Silver.Harbor.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-FOXGRP => REJECT quality="remux-1080p" language=other because=quality_not_accepted
-Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
+Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => UPGRADE quality="bluray-1080p" rank=1/4 language=other
 Silver Harbor (2019) [1080p] [WEB-DL] [YTS.XX] => REJECT quality="webdl-1080p" rank=2/4 language=other because=not_an_upgrade
 Lantern.Street.S02E05.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUPA => REJECT quality="webdl-2160p" language=other because=quality_not_accepted
 Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=not_an_upgrade
@@ -2337,7 +2337,7 @@ Lantern.Street.S02E05.1080p.WEB-DL.x265-BADGRP => REJECT quality="webdl-1080p" r
 Lantern.Street.S02E05.PROPER.720p.HDTV.x264-GROUPE => REJECT quality="hdtv-720p" language=other rev=2 because=quality_not_accepted
 Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => UPGRADE quality="webdl-1080p" rank=2/4 language=other rev=2
 Lantern.Street.S02E05.FRENCH.1080p.WEB-DL.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
-Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => REJECT quality="webdl-1080p" rank=2/4 language=other because=not_an_upgrade
 Lantern.Street.S02E05.VOSTFR.720p.HDTV.x264-GROUPH => REJECT quality="hdtv-720p" language=other because=quality_not_accepted
 Lantern.Street.S02E05.1080p.BluRay.x265.10bit-GROUPB => UPGRADE quality="bluray-1080p" rank=1/4 language=other
 Lantern.Street.S02E05E06.1080p.WEB-DL.DDP5.1.H.264-GROUPC => REJECT quality="webdl-1080p" rank=2/4 language=other because=not_an_upgrade
@@ -2368,12 +2368,12 @@ Silver.Harbor.2019.REPACK.1080p.BluRay.x264-GROUPB => UPGRADE quality="bluray-10
 Silver.Harbor.2019.HDCAM.x264-GROUPG => REJECT quality="cam" language=other because=quality_not_accepted
 Silver.Harbor.2019.TELESYNC.x264-GROUPG => REJECT quality="telesync" language=other because=quality_not_accepted
 Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
-Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=other
 Silver.Harbor.2019.VOSTFR.1080p.WEB-DL.x264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=other
 Silver.Harbor.2019.TRUEFRENCH.720p.WEB-DL.x264-GROUPH => UPGRADE quality="webdl-720p" rank=4/4 language=wanted
 Silver.Harbor.2019.EXTENDED.1080p.BluRay.x264-GROUPB => UPGRADE quality="bluray-1080p" rank=1/4 language=other
 Silver.Harbor.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-FOXGRP => REJECT quality="remux-1080p" language=other because=quality_not_accepted
-Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
+Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => UPGRADE quality="bluray-1080p" rank=1/4 language=other
 Silver Harbor (2019) [1080p] [WEB-DL] [YTS.XX] => UPGRADE quality="webdl-1080p" rank=2/4 language=other
 Lantern.Street.S02E05.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUPA => REJECT quality="webdl-2160p" language=other because=quality_not_accepted
 Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => UPGRADE quality="webdl-1080p" rank=2/4 language=other
@@ -2386,7 +2386,7 @@ Lantern.Street.S02E05.1080p.WEB-DL.x265-BADGRP => UPGRADE quality="webdl-1080p" 
 Lantern.Street.S02E05.PROPER.720p.HDTV.x264-GROUPE => REJECT quality="hdtv-720p" language=other rev=2 because=quality_not_accepted
 Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => UPGRADE quality="webdl-1080p" rank=2/4 language=other rev=2
 Lantern.Street.S02E05.FRENCH.1080p.WEB-DL.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
-Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=other
 Lantern.Street.S02E05.VOSTFR.720p.HDTV.x264-GROUPH => REJECT quality="hdtv-720p" language=other because=quality_not_accepted
 Lantern.Street.S02E05.1080p.BluRay.x265.10bit-GROUPB => UPGRADE quality="bluray-1080p" rank=1/4 language=other
 Lantern.Street.S02E05E06.1080p.WEB-DL.DDP5.1.H.264-GROUPC => UPGRADE quality="webdl-1080p" rank=2/4 language=other
@@ -2417,12 +2417,12 @@ Silver.Harbor.2019.REPACK.1080p.BluRay.x264-GROUPB => UPGRADE quality="bluray-10
 Silver.Harbor.2019.HDCAM.x264-GROUPG => REJECT quality="cam" language=other because=quality_not_accepted
 Silver.Harbor.2019.TELESYNC.x264-GROUPG => REJECT quality="telesync" language=other because=quality_not_accepted
 Silver.Harbor.2019.FRENCH.1080p.BluRay.x264-GROUPH => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
-Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Silver.Harbor.2019.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=other
 Silver.Harbor.2019.VOSTFR.1080p.WEB-DL.x264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=other
 Silver.Harbor.2019.TRUEFRENCH.720p.WEB-DL.x264-GROUPH => UPGRADE quality="webdl-720p" rank=4/4 language=wanted
 Silver.Harbor.2019.EXTENDED.1080p.BluRay.x264-GROUPB => UPGRADE quality="bluray-1080p" rank=1/4 language=other
 Silver.Harbor.2019.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-FOXGRP => REJECT quality="remux-1080p" language=other because=quality_not_accepted
-Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => UPGRADE quality="bluray-1080p" rank=1/4 language=wanted
+Silver.Harbor.2019.German.DL.1080p.BluRay.x264-GROUPI => UPGRADE quality="bluray-1080p" rank=1/4 language=other
 Silver Harbor (2019) [1080p] [WEB-DL] [YTS.XX] => UPGRADE quality="webdl-1080p" rank=2/4 language=other
 Lantern.Street.S02E05.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUPA => REJECT quality="webdl-2160p" language=other because=quality_not_accepted
 Lantern.Street.S02E05.1080p.WEB-DL.DDP5.1.H.264-GROUPC => UPGRADE quality="webdl-1080p" rank=2/4 language=other
@@ -2435,7 +2435,7 @@ Lantern.Street.S02E05.1080p.WEB-DL.x265-BADGRP => UPGRADE quality="webdl-1080p" 
 Lantern.Street.S02E05.PROPER.720p.HDTV.x264-GROUPE => REJECT quality="hdtv-720p" language=other rev=2 because=quality_not_accepted
 Lantern.Street.S02E05.REPACK.1080p.WEB-DL.DDP5.1.H.264-GROUPC => UPGRADE quality="webdl-1080p" rank=2/4 language=other rev=2
 Lantern.Street.S02E05.FRENCH.1080p.WEB-DL.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
-Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=wanted
+Lantern.Street.S02E05.MULTi.1080p.WEB.H264-GROUPH => UPGRADE quality="webdl-1080p" rank=2/4 language=other
 Lantern.Street.S02E05.VOSTFR.720p.HDTV.x264-GROUPH => REJECT quality="hdtv-720p" language=other because=quality_not_accepted
 Lantern.Street.S02E05.1080p.BluRay.x265.10bit-GROUPB => UPGRADE quality="bluray-1080p" rank=1/4 language=other
 Lantern.Street.S02E05E06.1080p.WEB-DL.DDP5.1.H.264-GROUPC => UPGRADE quality="webdl-1080p" rank=2/4 language=other

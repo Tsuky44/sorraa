@@ -152,7 +152,7 @@ func (r *Releases) Search(ctx context.Context, request ReleaseSearchRequest) (Re
 	search := ReleaseSearch{Query: query, Indexers: answers, Releases: []FoundRelease{}}
 	for _, answer := range answers {
 		for _, release := range answer.Releases {
-			info := withOffer(ReadReleaseName(release.Name), release)
+			info := withOffer(ReadReleaseName(release.Name).FromIndexer(answer.Indexer), release)
 			weighed := target
 			weighed.Minutes = contentMinutes(media, info)
 			search.Releases = append(search.Releases, FoundRelease{
@@ -321,7 +321,7 @@ func (r *Releases) Recent(ctx context.Context) ([]FoundRelease, error) {
 	found := []FoundRelease{}
 	for _, answer := range answers {
 		for _, release := range answer.Releases {
-			info := withOffer(ReadReleaseName(release.Name), release)
+			info := withOffer(ReadReleaseName(release.Name).FromIndexer(answer.Indexer), release)
 			for _, title := range index.Match(info) {
 				entry, err := r.feedMedia(ctx, known, title.ID)
 				if err != nil {

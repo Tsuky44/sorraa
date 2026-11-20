@@ -224,8 +224,9 @@ export const fr: Messages = {
   'settings.profiles.languages': 'Langue visée',
   'settings.profiles.languages.any': 'Indifférente',
   'settings.profiles.languages.hint':
-    'Un fichier dans une autre langue est gardé en attendant, puis remplacé dès qu’une release dans une langue visée, ou multi-langues, sort. Aucune case cochée : la langue n’est pas regardée.',
+    'Un fichier dans une autre langue est gardé en attendant, puis remplacé dès qu’une release dans une langue visée sort (un MULTi compte pour les langues que son indexeur garantit). Aucune case cochée : la langue n’est pas regardée.',
   'language.multi': 'Multi-langues',
+  'language.original': 'Langue originale',
   'tester.held.language': 'Langue du fichier détenu',
   'tester.held.language.unknown': 'Inconnue',
   'tester.language.wanted': 'Langue : visée par le profil, ou multi-langues.',
@@ -304,6 +305,9 @@ export const fr: Messages = {
   'settings.indexers.limits.hint': '0 ne fixe aucune limite. Un indexeur à sa limite n’est plus interrogé jusqu’à ce qu’elle se libère.',
   'settings.indexers.limits.daily': 'Appels par 24 heures, au plus',
   'settings.indexers.limits.interval': 'Secondes entre deux appels, au moins',
+  'settings.indexers.multi': 'Ce que MULTi contient',
+  'settings.indexers.multi.hint':
+    'Les langues audio qu’une release MULTi de cet indexeur contient à coup sûr, en plus de l’originale : le français sur un tracker français. Sans case cochée, MULTi seul ne compte pour aucune langue voulue.',
   'settings.indexers.calls': 'Appels sur 24 h',
   'settings.indexers.state': 'État',
   'settings.indexers.enabled': 'Actif',

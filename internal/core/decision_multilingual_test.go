@@ -33,8 +33,8 @@ func TestDecideOnSeveralAudioTracks(t *testing.T) {
 		wantReason       []core.RejectionReason
 	}{
 		{
-			name:    "the tag alone says several tracks",
-			release: release(core.SourceWebDL, 1080, "multi"), wantAccept: true, wantMultilingual: true,
+			name:    "the tag beside the wanted language says several tracks",
+			release: release(core.SourceWebDL, 1080, "fr", "multi"), wantAccept: true, wantMultilingual: true,
 		},
 		{
 			name:    "two named tracks, one of them the wanted one",
@@ -45,11 +45,11 @@ func TestDecideOnSeveralAudioTracks(t *testing.T) {
 			release: release(core.SourceWebDL, 1080, "fr"), wantAccept: true,
 		},
 		{
-			// A German dual-language release is tagged multi, and names German
-			// only: nothing says it holds French.
+			// A MULTi that names German only says nothing of French: it is
+			// another language, which does not replace the French.
 			name:    "a multi tag that names another language than the wanted one is not several tracks",
 			release: release(core.SourceWebDL, 1080, "de", "multi"), held: held(core.QualityWebDL1080p, "fr"),
-			wantReason: []core.RejectionReason{core.RejectCutoffMet},
+			wantReason: []core.RejectionReason{core.RejectLanguageNotWanted},
 		},
 		{
 			name:    "several tracks without the wanted one are not wanted",
@@ -62,17 +62,17 @@ func TestDecideOnSeveralAudioTracks(t *testing.T) {
 		},
 		{
 			name:    "several tracks replace the wanted language alone at a better quality",
-			release: release(core.SourceBluray, 1080, "multi"), held: held(core.QualityWebDL1080p, "fr"),
+			release: release(core.SourceBluray, 1080, "fr", "multi"), held: held(core.QualityWebDL1080p, "fr"),
 			wantAccept: true, wantMultilingual: true,
 		},
 		{
 			name:    "several tracks do not replace a better quality of the wanted language",
-			release: release(core.SourceWebDL, 720, "multi"), held: held(core.QualityWebDL1080p, "fr"),
+			release: release(core.SourceWebDL, 720, "fr", "multi"), held: held(core.QualityWebDL1080p, "fr"),
 			wantMultilingual: true, wantReason: []core.RejectionReason{core.RejectNotAnUpgrade},
 		},
 		{
 			name:    "the wanted language alone does not replace several tracks at the same quality",
-			release: release(core.SourceWebDL, 1080, "fr"), held: held(core.QualityWebDL1080p, "multi"),
+			release: release(core.SourceWebDL, 1080, "fr"), held: held(core.QualityWebDL1080p, "fr", "multi"),
 			wantReason: []core.RejectionReason{core.RejectMultilingualLost},
 		},
 		{
@@ -87,17 +87,17 @@ func TestDecideOnSeveralAudioTracks(t *testing.T) {
 		},
 		{
 			name:    "a better quality past the cutoff is not taken for the language",
-			release: release(core.SourceBluray, 1080, "fr"), held: held(core.QualityWebDL1080p, "multi"),
+			release: release(core.SourceBluray, 1080, "fr"), held: held(core.QualityWebDL1080p, "fr", "multi"),
 			wantReason: []core.RejectionReason{core.RejectCutoffMet},
 		},
 		{
 			name:    "several tracks held, several tracks again: the quality decides",
-			release: release(core.SourceWebDL, 1080, "fr", "ja"), held: held(core.QualityWebDL720p, "multi"),
+			release: release(core.SourceWebDL, 1080, "fr", "ja"), held: held(core.QualityWebDL720p, "fr", "multi"),
 			wantAccept: true, wantMultilingual: true,
 		},
 		{
 			name:    "several tracks held, the cutoff is met",
-			release: release(core.SourceBluray, 1080, "multi"), held: held(core.QualityWebDL1080p, "fr", "ja"),
+			release: release(core.SourceBluray, 1080, "fr", "multi"), held: held(core.QualityWebDL1080p, "fr", "ja"),
 			wantMultilingual: true, wantReason: []core.RejectionReason{core.RejectCutoffMet},
 		},
 		{
@@ -130,7 +130,7 @@ func TestDecideOnSeveralAudioTracks(t *testing.T) {
 	}
 
 	// A profile that does not look at languages does not look at tracks.
-	if got := core.Decide(core.Target{Profile: hd(t)}, release(core.SourceWebDL, 1080, "multi")); got.Multilingual {
+	if got := core.Decide(core.Target{Profile: hd(t)}, release(core.SourceWebDL, 1080, "fr", "multi")); got.Multilingual {
 		t.Errorf("without a wanted language, Decide() = %+v", got)
 	}
 }
@@ -145,7 +145,7 @@ func TestCompareDecisionsPutsSeveralTracksFirst(t *testing.T) {
 		return core.Decide(core.Target{Profile: profile}, core.ReleaseInfo{Source: source, Resolution: 1080, Revision: 1, Languages: languages})
 	}
 
-	multiWebDL, frenchBluray, englishBluray := decide(core.SourceWebDL, "multi"), decide(core.SourceBluray, "fr"), decide(core.SourceBluray, "en")
+	multiWebDL, frenchBluray, englishBluray := decide(core.SourceWebDL, "fr", "multi"), decide(core.SourceBluray, "fr"), decide(core.SourceBluray, "en")
 	if core.CompareDecisions(multiWebDL, frenchBluray) >= 0 || core.CompareDecisions(frenchBluray, englishBluray) >= 0 {
 		t.Errorf("want several tracks, then the wanted language, then another one")
 	}

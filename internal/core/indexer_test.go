@@ -3,6 +3,7 @@ package core_test
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -18,9 +19,9 @@ func TestNewIndexer(t *testing.T) {
 	})
 	want := core.Indexer{
 		Name: "NZB Planet", Protocol: core.IndexerNewznab, URL: "https://nzb.example", APIKey: "key", Enabled: true,
-		Priority: core.DefaultIndexerPriority,
+		Priority: core.DefaultIndexerPriority, MultiLanguages: []string{},
 	}
-	if err != nil || got != want {
+	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("NewIndexer() = %+v, %v\nwant %+v", got, err, want)
 	}
 	if got.DownloadProtocol() != core.DownloadUsenet {

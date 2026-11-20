@@ -4892,7 +4892,7 @@ components:
       enum: [unreachable, unauthorized, limited, invalid_response, key_unreadable]
     Indexer:
       type: object
-      required: [id, name, protocol, url, hasApiKey, enabled, priority, dailyLimit, minIntervalSeconds, calls]
+      required: [id, name, protocol, url, hasApiKey, enabled, priority, dailyLimit, minIntervalSeconds, multiLanguages, calls]
       properties:
         id:
           type: integer
@@ -4918,6 +4918,14 @@ components:
         minIntervalSeconds:
           type: integer
           description: The least time between two calls; 0 sets none.
+        multiLanguages:
+          type: array
+          description: |
+            The audio languages, as ISO 639-1 codes, that a release of this
+            indexer saying MULTi holds: French on a French tracker. Empty,
+            MULTi guarantees no language (ADR 0032).
+          items:
+            type: string
         calls:
           type: integer
           description: The calls counted against the daily limit.
@@ -4963,6 +4971,16 @@ components:
           type: integer
           minimum: 0
           maximum: 3600
+        multiLanguages:
+          type: array
+          description: |
+            What a release of this indexer saying MULTi holds, as ISO 639-1
+            codes; none when absent.
+          maxItems: 10
+          items:
+            type: string
+            minLength: 2
+            maxLength: 2
     IndexerList:
       type: object
       required: [items]
@@ -5098,8 +5116,7 @@ components:
           description: |
             The wanted audio languages, as ISO 639-1 codes; none when absent.
             A file in none of them is replaced as soon as a release in one of
-            them, or with several audio tracks, comes out, whatever its
-            quality among the accepted ones.
+            them comes out, whatever its quality among the accepted ones.
           maxItems: 10
           items:
             type: string
@@ -5486,7 +5503,11 @@ components:
             type: string
         languages:
           type: array
-          description: The audio languages stated, as ISO 639-1 codes, and `multi`.
+          description: |
+            The audio languages stated, as ISO 639-1 codes, `multi` and
+            `original` (the original language of the title, as German DL
+            says). A release read from an indexer has, beside `multi`, the
+            languages the indexer says its MULTi holds.
           items:
             type: string
         subtitleLanguages:

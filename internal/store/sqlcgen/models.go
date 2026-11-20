@@ -191,6 +191,7 @@ type Indexer struct {
 	WindowCalls        int64
 	LastCallAt         int64
 	BlockedUntil       int64
+	MultiLanguages     string
 }
 
 type Job struct {

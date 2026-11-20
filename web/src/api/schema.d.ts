@@ -3044,6 +3044,12 @@ export interface components {
             dailyLimit: number;
             /** @description The least time between two calls; 0 sets none. */
             minIntervalSeconds: number;
+            /**
+             * @description The audio languages, as ISO 639-1 codes, that a release of this
+             *     indexer saying MULTi holds: French on a French tracker. Empty,
+             *     MULTi guarantees no language (ADR 0032).
+             */
+            multiLanguages: string[];
             /** @description The calls counted against the daily limit. */
             calls: number;
             /**
@@ -3068,6 +3074,11 @@ export interface components {
             priority?: number;
             dailyLimit?: number;
             minIntervalSeconds?: number;
+            /**
+             * @description What a release of this indexer saying MULTi holds, as ISO 639-1
+             *     codes; none when absent.
+             */
+            multiLanguages?: string[];
         };
         IndexerList: {
             items: components["schemas"]["Indexer"][];
@@ -3138,8 +3149,7 @@ export interface components {
             /**
              * @description The wanted audio languages, as ISO 639-1 codes; none when absent.
              *     A file in none of them is replaced as soon as a release in one of
-             *     them, or with several audio tracks, comes out, whatever its
-             *     quality among the accepted ones.
+             *     them comes out, whatever its quality among the accepted ones.
              */
             languages?: string[];
             /**
@@ -3374,7 +3384,12 @@ export interface components {
             audioCodec?: string;
             audioChannels?: string;
             hdr: string[];
-            /** @description The audio languages stated, as ISO 639-1 codes, and `multi`. */
+            /**
+             * @description The audio languages stated, as ISO 639-1 codes, `multi` and
+             *     `original` (the original language of the title, as German DL
+             *     says). A release read from an indexer has, beside `multi`, the
+             *     languages the indexer says its MULTi holds.
+             */
             languages: string[];
             /** @description The subtitle languages stated (VOSTFR, SUBFRENCH), as ISO 639-1 codes. They say nothing of the audio. */
             subtitleLanguages: string[];

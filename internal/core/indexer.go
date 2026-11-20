@@ -60,7 +60,11 @@ type Indexer struct {
 	DailyLimit int
 	// MinInterval is the least time between two calls; 0 sets none.
 	MinInterval time.Duration
-	Usage       IndexerUsage
+	// MultiLanguages lists the languages, ISO 639-1 codes, that a release
+	// of this indexer saying MULTi holds: French on a French tracker.
+	// Empty, MULTi guarantees no language (ADR 0032).
+	MultiLanguages []string
+	Usage          IndexerUsage
 }
 
 // IndexerUsage is what the call limits of an indexer are checked against.
@@ -87,6 +91,8 @@ type IndexerDraft struct {
 	Priority    int
 	DailyLimit  int
 	MinInterval time.Duration
+	// MultiLanguages lists what MULTi holds on the indexer.
+	MultiLanguages []string
 }
 
 // NewIndexer validates a draft. It returns an error wrapping ErrInvalid.
@@ -116,6 +122,10 @@ func NewIndexer(draft IndexerDraft) (Indexer, error) {
 	if draft.MinInterval < 0 || draft.MinInterval > MaxIndexerInterval {
 		return Indexer{}, fmt.Errorf("%w: the pause between calls is not between 0 and %s", ErrInvalid, MaxIndexerInterval)
 	}
+	multi, err := NormalizeLanguages("what MULTi holds", draft.MultiLanguages)
+	if err != nil {
+		return Indexer{}, err
+	}
 
 	return Indexer{
 		Name:        name,
@@ -126,6 +136,8 @@ func NewIndexer(draft IndexerDraft) (Indexer, error) {
 		Priority:    priority,
 		DailyLimit:  draft.DailyLimit,
 		MinInterval: draft.MinInterval,
+
+		MultiLanguages: multi,
 	}, nil
 }
 
