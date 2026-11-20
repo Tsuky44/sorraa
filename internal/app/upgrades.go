@@ -10,6 +10,7 @@ import (
 // says of it.
 func withOffer(info core.ReleaseInfo, release core.Release) core.ReleaseInfo {
 	info.Size = release.Size
+	info.IMDBID, info.TMDBID, info.TVDBID = release.IMDBID, release.TMDBID, release.TVDBID
 	if release.Protocol == core.DownloadTorrent {
 		info.Seeders, info.SeedersKnown = release.Seeders, true
 	}

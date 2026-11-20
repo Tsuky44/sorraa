@@ -215,6 +215,10 @@ type IndexerCaps struct {
 	// made for films and the one made for series.
 	MovieSearch bool
 	TVSearch    bool
+	// MovieParams and TVParams list, in lower case, what each of these
+	// searches accepts besides the text: imdbid, tmdbid, tvdbid, season…
+	MovieParams []string
+	TVParams    []string
 }
 
 // ReleaseQuery is what is asked of an indexer.
@@ -228,6 +232,14 @@ type ReleaseQuery struct {
 	// Season and Episode narrow a search for a series; nil asks for any.
 	Season  *int
 	Episode *int
+	// IMDBID, TMDBID and TVDBID are the numbers of the title, when known:
+	// an indexer that accepts one is asked by it first (ADR 0033).
+	IMDBID string
+	TMDBID int64
+	TVDBID int64
+	// OtherTexts are the other titles to ask for when nothing answers to
+	// Text: the original title, the alternative ones.
+	OtherTexts []string
 }
 
 // Release is a release an indexer offers.
@@ -249,6 +261,11 @@ type Release struct {
 	Seeders  int
 	Leechers int
 	InfoHash string
+	// IMDBID, TMDBID and TVDBID are the numbers of the title the indexer
+	// says the release is for; empty and 0 when it says none.
+	IMDBID string
+	TMDBID int64
+	TVDBID int64
 }
 
 // IndexerFailure is why an indexer could not be asked, or did not answer.

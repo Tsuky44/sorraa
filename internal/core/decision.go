@@ -58,6 +58,11 @@ type ReleaseInfo struct {
 	Size         int64
 	Seeders      int
 	SeedersKnown bool
+	// IMDBID, TMDBID and TVDBID are the numbers of the title the indexer
+	// says the release is for, not its name: empty and 0 when unknown.
+	IMDBID string
+	TMDBID int64
+	TVDBID int64
 }
 
 // Quality names the quality of the release.

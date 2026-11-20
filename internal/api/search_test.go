@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -69,8 +70,11 @@ func TestSearchReleases(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("search: status %d, body %v", resp.StatusCode, search)
 	}
-	if query, _ := search["query"].(map[string]any); query["text"] != "The Matrix 1999" || len(query) != 1 {
-		t.Errorf("query = %v, want the title and the year, and nothing else for a film", search["query"])
+	// The title and the year, and the numbers of the film it is asked by
+	// first where the indexer accepts them; no season for a film.
+	wantQuery := map[string]any{"text": "The Matrix 1999", "imdbId": "tt0133093", "tmdbId": 603.0}
+	if query, _ := search["query"].(map[string]any); !reflect.DeepEqual(query, wantQuery) {
+		t.Errorf("query = %v, want %v", search["query"], wantQuery)
 	}
 
 	// The enabled indexers, by priority: one answered, one refused the key.

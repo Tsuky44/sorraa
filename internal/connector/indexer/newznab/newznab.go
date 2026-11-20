@@ -158,6 +158,8 @@ func (c *Client) Caps(ctx context.Context, indexer core.Indexer) (core.IndexerCa
 		Server:      body.Server.Title,
 		MovieSearch: body.Searching.Movie.Available == "yes",
 		TVSearch:    body.Searching.TV.Available == "yes",
+		MovieParams: body.Searching.Movie.params(),
+		TVParams:    body.Searching.TV.params(),
 	}, nil
 }
 
@@ -188,6 +190,9 @@ func (c *Client) Search(ctx context.Context, indexer core.Indexer, query core.Re
 	if query.Text != "" && !query.Recent {
 		params.Set("q", query.Text)
 	}
+	if !query.Recent {
+		setIDs(params, indexer, query)
+	}
 
 	var body rssResponse
 	if err := c.get(ctx, indexer, params, "rss", &body); err != nil {
@@ -215,7 +220,64 @@ type capsResponse struct {
 }
 
 type searchMode struct {
-	Available string `xml:"available,attr"`
+	Available       string `xml:"available,attr"`
+	SupportedParams string `xml:"supportedParams,attr"`
+}
+
+// params lists, in lower case, what a search accepts; nothing when the
+// search is not available.
+func (m searchMode) params() []string {
+	if m.Available != "yes" {
+		return nil
+	}
+	var params []string
+	for _, param := range strings.Split(m.SupportedParams, ",") {
+		if param = strings.ToLower(strings.TrimSpace(param)); param != "" {
+			params = append(params, param)
+		}
+	}
+
+	return params
+}
+
+// setIDs asks for the numbers of a title. Newznab writes the IMDb number
+// without its "tt", Torznab with it.
+func setIDs(params url.Values, indexer core.Indexer, query core.ReleaseQuery) {
+	if digits := strings.TrimPrefix(strings.ToLower(query.IMDBID), "tt"); digits != "" {
+		if indexer.Protocol == core.IndexerTorznab {
+			params.Set("imdbid", "tt"+digits)
+		} else {
+			params.Set("imdbid", digits)
+		}
+	}
+	if query.TMDBID > 0 {
+		params.Set("tmdbid", strconv.FormatInt(query.TMDBID, 10))
+	}
+	if query.TVDBID > 0 {
+		params.Set("tvdbid", strconv.FormatInt(query.TVDBID, 10))
+	}
+}
+
+// imdbID reads an IMDb number as indexers state it, with or without its
+// "tt", and writes it as IMDb does: "tt" and at least seven digits.
+func imdbID(text string) string {
+	digits := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(text)), "tt")
+	number, err := strconv.ParseInt(digits, 10, 64)
+	if err != nil || number <= 0 {
+		return ""
+	}
+
+	return fmt.Sprintf("tt%07d", number)
+}
+
+// positiveID reads a TMDb or TVDB number; anything else is none.
+func positiveID(text string) int64 {
+	number, err := strconv.ParseInt(text, 10, 64)
+	if err != nil || number <= 0 {
+		return 0
+	}
+
+	return number
 }
 
 type errorResponse struct {
@@ -265,6 +327,9 @@ func (item rssItem) release(indexer core.Indexer) (core.Release, bool) {
 		InfoURL:     httpURL(item.Comments),
 		Size:        firstSize(attrs["size"], item.Enclosure.Length, item.Size),
 		PublishedAt: parseDate(item.PubDate),
+		IMDBID:      imdbID(firstOf(attrs["imdbid"], attrs["imdb"])),
+		TMDBID:      positiveID(firstOf(attrs["tmdbid"], attrs["tmdb"])),
+		TVDBID:      positiveID(firstOf(attrs["tvdbid"], attrs["tvdb"])),
 	}
 	if release.Protocol == core.DownloadTorrent {
 		release.DownloadURL = firstOf(release.DownloadURL, attrs["magneturl"])

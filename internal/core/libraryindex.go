@@ -16,6 +16,10 @@ type MediaTitle struct {
 	AlternativeTitles []string
 	// Year is the release year, or 0 when unknown.
 	Year int
+	// IMDBID, TMDBID and TVDBID are its numbers, when known.
+	IMDBID string
+	TMDBID int64
+	TVDBID int64
 }
 
 // LibraryIndex finds the media of the library a release is for, by its
@@ -25,6 +29,8 @@ type LibraryIndex struct {
 	// exact holds the media by what their titles reduce to; bare the same
 	// without the article that opens a title, the last resort.
 	exact, bare titleTable
+	// titles are all of them, for those an indexer names by a number.
+	titles []MediaTitle
 }
 
 // titleTable holds media by a key of their titles; dated the same with the
@@ -36,7 +42,7 @@ type titleTable struct {
 
 // NewLibraryIndex indexes the titles of a library.
 func NewLibraryIndex(titles []MediaTitle) LibraryIndex {
-	return LibraryIndex{exact: newTitleTable(titles, titleKey), bare: newTitleTable(titles, bareKey)}
+	return LibraryIndex{exact: newTitleTable(titles, titleKey), bare: newTitleTable(titles, bareKey), titles: titles}
 }
 
 func newTitleTable(titles []MediaTitle, key func(string) string) titleTable {
@@ -71,6 +77,16 @@ func (i LibraryIndex) Match(release ReleaseInfo) []MediaTitle {
 	kind := MediaKindMovie
 	if len(release.Seasons) > 0 || len(release.Absolute) > 0 {
 		kind = MediaKindSeries
+	}
+	// A number the indexer states names the media before its title does.
+	var numbered []MediaTitle
+	for _, media := range i.titles {
+		if media.Kind == kind && sameIDs(media.IMDBID, media.TMDBID, media.TVDBID, release.IMDBID, release.TMDBID, release.TVDBID) {
+			numbered = append(numbered, media)
+		}
+	}
+	if len(numbered) > 0 {
+		return single(numbered)
 	}
 	matches, named := i.exact.match(titleKey(release.Title), kind, release.Year)
 	if named {

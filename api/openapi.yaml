@@ -5318,7 +5318,10 @@ components:
     ReleaseQuery:
       type: object
       required: [text]
-      description: What the indexers were asked.
+      description: |
+        What the indexers were asked. An indexer that accepts one of the
+        numbers of the title is asked by them first; the texts are the
+        fallback, the title first, then `otherTexts`.
       properties:
         text:
           type: string
@@ -5326,6 +5329,20 @@ components:
           type: integer
         episode:
           type: integer
+        imdbId:
+          type: string
+          description: The number of the title at IMDb, as `tt` and digits.
+        tmdbId:
+          type: integer
+          format: int64
+        tvdbId:
+          type: integer
+          format: int64
+        otherTexts:
+          type: array
+          description: The other titles asked for when nothing answers to `text`.
+          items:
+            type: string
     IndexerAnswer:
       type: object
       required: [id, name, releases]

@@ -398,6 +398,7 @@ func (s *Store) MediaTitles(ctx context.Context) ([]core.MediaTitle, error) {
 		titles = append(titles, core.MediaTitle{
 			ID: row.ID, Kind: core.MediaKind(row.Kind), Title: row.Title, OriginalTitle: row.OriginalTitle,
 			AlternativeTitles: append(decodeTitles(row.AlternativeTitles), aliasesOf[row.ID]...), Year: int(row.Year),
+			TMDBID: row.TmdbID, TVDBID: row.TvdbID, IMDBID: row.ImdbID,
 		})
 	}
 

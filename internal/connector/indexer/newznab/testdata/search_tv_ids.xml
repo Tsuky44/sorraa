@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed">
+  <channel>
+    <title>Tracker Example</title>
+    <item>
+      <title>Le.Trone.de.Fer.S01.FRENCH.1080p.BluRay.x264-GRP</title>
+      <guid>http://tracker.example/torrent/401</guid>
+      <link>http://tracker.example/dl/401.torrent</link>
+      <size>40000000000</size>
+      <torznab:attr name="seeders" value="12"/>
+      <torznab:attr name="peers" value="15"/>
+      <torznab:attr name="imdbid" value="tt0944947"/>
+      <torznab:attr name="tvdbid" value="121361"/>
+    </item>
+  </channel>
+</rss>

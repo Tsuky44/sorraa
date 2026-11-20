@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -133,11 +132,7 @@ func (r *Releases) Search(ctx context.Context, request ReleaseSearchRequest) (Re
 		return ReleaseSearch{}, fmt.Errorf("search releases for media %d: upgrade pauses: %w", media.ID, err)
 	}
 
-	query := core.ReleaseQuery{Kind: media.Kind, Text: core.SearchText(media.Title), Season: wanted.Season, Episode: wanted.Episode}
-	if media.Kind == core.MediaKindMovie && media.Year != 0 {
-		// Without the year, the remakes and the sequels come first.
-		query.Text += " " + strconv.Itoa(media.Year)
-	}
+	query := media.SearchQuery(wanted.Season, wanted.Episode)
 	answers, err := r.indexers.Search(ctx, query)
 	if err != nil {
 		return ReleaseSearch{}, fmt.Errorf("search releases for media %d: %w", media.ID, err)
@@ -243,7 +238,10 @@ func versionOf(media core.Media, id int64) (core.Version, error) {
 // wantedOf says what releases have to be to serve a unit of a media, or
 // the whole media for unit 0.
 func wantedOf(media core.Media, unitID int64) (core.Wanted, error) {
-	wanted := core.Wanted{Kind: media.Kind, Titles: media.Titles(), Year: media.Year}
+	wanted := core.Wanted{
+		Kind: media.Kind, Titles: media.Titles(), Year: media.Year,
+		IMDBID: media.IMDBID, TMDBID: media.TMDBID, TVDBID: media.TVDBID,
+	}
 	if unitID == 0 {
 		return wanted, nil
 	}

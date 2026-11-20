@@ -26,6 +26,11 @@ type Wanted struct {
 	// Absolute is the number of the wanted episode counted from the first
 	// of the series; nil when it has none. Anime releases carry it alone.
 	Absolute *int
+	// IMDBID, TMDBID and TVDBID are the numbers of the title, when known: a
+	// release an indexer says has one of them is for it, whatever its name.
+	IMDBID string
+	TMDBID int64
+	TVDBID int64
 }
 
 // yearTolerance is how far the year of a film release may be from the year
@@ -36,7 +41,7 @@ const yearTolerance = 1
 func (w Wanted) rejections(release ReleaseInfo) []Rejection {
 	var rejections []Rejection
 
-	if !w.named(release.Title) {
+	if !w.identified(release) && !w.named(release.Title) {
 		rejections = append(rejections, Rejection{Reason: RejectWrongTitle})
 	}
 	if w.Kind == MediaKindMovie && w.Year != 0 && release.Year != 0 &&
@@ -48,6 +53,18 @@ func (w Wanted) rejections(release ReleaseInfo) []Rejection {
 	}
 
 	return rejections
+}
+
+// identified tells whether the indexer says a release is for the wanted
+// title: one of its numbers is the title's. A number that differs says
+// nothing: indexers mislabel too, and the name is read then.
+func (w Wanted) identified(release ReleaseInfo) bool {
+	return sameIDs(w.IMDBID, w.TMDBID, w.TVDBID, release.IMDBID, release.TMDBID, release.TVDBID)
+}
+
+// sameIDs tells whether two titles share a number they both have.
+func sameIDs(imdbA string, tmdbA, tvdbA int64, imdbB string, tmdbB, tvdbB int64) bool {
+	return imdbA != "" && strings.EqualFold(imdbA, imdbB) || tmdbA != 0 && tmdbA == tmdbB || tvdbA != 0 && tvdbA == tvdbB
 }
 
 // named tells whether a title read in a release name is one of the wanted
