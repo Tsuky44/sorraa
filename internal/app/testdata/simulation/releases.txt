@@ -57,3 +57,34 @@ Paper.Kites.S01E12.1080p.WEB-DL.AAC2.0.H.264.JPN-GROUPJ
 # --- Names the parser cannot place ---
 silver harbor
 random_unrecognised_name_without_markers
+
+# --- Searches: a film with competing French releases ---
+Copper.Orchard.2022.MULTi.VFF.2160p.WEB.DV.HDR10Plus.EAC3.5.1.H265-GROUPK
+Copper.Orchard.2022.MULTi.VFF.1080p.WEB.EAC3.5.1.H264-GROUPK
+Copper.Orchard.2022.TRUEFRENCH.1080p.BluRay.x264.DTS-GROUPL
+Copper.Orchard.2022.VFQ.1080p.WEB-DL.DDP5.1.H264-GROUPL
+Copper.Orchard.2022.MULTi.2160p.BluRay.REMUX.HDR.HEVC.TrueHD.7.1-GROUPM
+Copper.Orchard.2022.1080p.BluRay.x264-BADGRP
+Copper.Orchard.2022.VOSTFR.1080p.BluRay.x265-GROUPN
+Copper.Orchard.2022.FRENCH.720p.HDTV.x264-GROUPN
+Copper.Orchard.2022.PROPER.MULTi.1080p.WEB.H264-GROUPK
+Copper.Orchard.2022.1080p.WEB-DL.DDP5.1.Atmos.H.264-GROUPC
+
+# --- Searches: an episode with competing releases ---
+Night.Ferry.S03E07.MULTi.VFF.2160p.WEB.DV.HDR10.EAC3.5.1.H265-GROUPK
+Night.Ferry.S03E07.MULTi.VFF.1080p.WEB.EAC3.5.1.H264-GROUPK
+Night.Ferry.S03E07.VOSTFR.1080p.WEB.AAC.2.0.H264-GROUPN
+Night.Ferry.S03E07.FRENCH.720p.HDTV.x264-GROUPN
+Night.Ferry.S03E07.1080p.NF.WEB-DL.DDP5.1.Atmos.H.264-GROUPC
+Night.Ferry.S03E07.REPACK.MULTi.1080p.WEB.H264-GROUPK
+Night.Ferry.S03E07E08.MULTi.VFF.1080p.WEB.EAC3.5.1.H264-GROUPK
+Night.Ferry.S03E07.1080p.WEB.H264-BADGRP
+
+# --- Searches: a season with packs and single episodes ---
+Night.Ferry.S03.MULTi.VFF.1080p.WEB.EAC3.5.1.H264-GROUPK
+Night.Ferry.S03.MULTi.VFF.2160p.WEB.DV.HDR10.EAC3.5.1.H265-GROUPK
+Night.Ferry.S03.VOSTFR.1080p.BluRay.x265-GROUPN
+Night.Ferry.S03.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-GROUPM
+Night.Ferry.S03.COMPLETE.720p.WEB-DL.x264-GROUPC
+Night.Ferry.S01-S03.MULTi.1080p.WEB.H264-GROUPK
+Night.Ferry.S03E01.MULTi.VFF.1080p.WEB.EAC3.5.1.H264-GROUPK

@@ -31,6 +31,15 @@ quality read in the name, its rank in the profile, the language and the score
 when they count, the revision of a proper or a repack, and every reason of a
 rejection (`because=`).
 
+## Searches
+
+The sections "Searches: …" of `releases.txt` hold what a search returns for one
+wish: a film, an episode, a season, each with the competing releases of French
+trackers (MULTi, VFF, VFQ, TRUEFRENCH, VOSTFR, remux, packs, a bad group). The
+`french-4k-multi` profile and the situations holding a French file are made
+for them. Read the block of a profile and its situation to see which of the
+competitors the engine takes, upgrades with or refuses.
+
 ## Add a case
 
 1. **A release name.** Append it to `releases.txt`, under the heading that fits.

@@ -13,3 +13,5 @@ Bluray 1080p, lang=fr
 WEB-DL 1080p, lang=en, original=en
 Remux 1080p
 Cam
+WEB-DL 1080p, lang=fr+en, score=40
+WEB-DL 2160p, lang=fr, score=70

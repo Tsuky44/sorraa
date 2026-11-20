@@ -378,7 +378,7 @@ func TestSimulation(t *testing.T) {
 func TestSimulationFixturesAreAnonymous(t *testing.T) {
 	t.Parallel()
 
-	known := []string{"Silver.Harbor", "Silver Harbor", "silver harbor", "Lantern.Street", "Paper.Kites", "Paper Kites", "random_unrecognised"}
+	known := []string{"Silver.Harbor", "Silver Harbor", "silver harbor", "Lantern.Street", "Paper.Kites", "Paper Kites", "Copper.Orchard", "Night.Ferry", "random_unrecognised"}
 	for _, raw := range readLines(t, "releases.txt") {
 		if !isData(raw) {
 			continue
