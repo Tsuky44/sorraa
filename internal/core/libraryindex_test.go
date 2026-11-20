@@ -19,6 +19,12 @@ func TestLibraryIndexFindsTheMediaOfARelease(t *testing.T) {
 		{ID: 6, Kind: core.MediaKindMovie, Title: "Dune", Year: 1984},
 		{ID: 7, Kind: core.MediaKindMovie, Title: "Dune", Year: 2021},
 		{ID: 8, Kind: core.MediaKindSeries, Title: "The Simpsons", AlternativeTitles: []string{"Les Simpson"}, Year: 1989},
+		{ID: 9, Kind: core.MediaKindSeries, Title: "Shōgun", Year: 2024},
+		{ID: 10, Kind: core.MediaKindMovie, Title: "Rocky II", Year: 1979},
+		{ID: 11, Kind: core.MediaKindSeries, Title: "The Office", Year: 2005},
+		{ID: 12, Kind: core.MediaKindSeries, Title: "The Tunnel", Year: 2013},
+		{ID: 13, Kind: core.MediaKindSeries, Title: "Le Tunnel", Year: 2016},
+		{ID: 14, Kind: core.MediaKindMovie, Title: "Les Misérables", Year: 2012},
 	})
 
 	tests := []struct {
@@ -37,6 +43,12 @@ func TestLibraryIndexFindsTheMediaOfARelease(t *testing.T) {
 		{"a film of another year", core.ReleaseInfo{Title: "The Matrix", Year: 2021}, nil},
 		{"a series under a title of another language", core.ReleaseInfo{Title: "Les Simpson 1989", Seasons: []int{37}}, []int64{8}},
 		{"a title the library does not have", core.ReleaseInfo{Title: "Inception", Year: 2010}, nil},
+		{"a series written without its macron", core.ReleaseInfo{Title: "Shogun", Seasons: []int{1}}, []int64{9}},
+		{"a sequel numbered in Arabic numerals", core.ReleaseInfo{Title: "Rocky 2", Year: 1979}, []int64{10}},
+		{"a series named without its article", core.ReleaseInfo{Title: "Office", Seasons: []int{1}}, []int64{11}},
+		{"a film named without its French article", core.ReleaseInfo{Title: "Miserables", Year: 2012}, []int64{14}},
+		{"a series named with its article, another one without", core.ReleaseInfo{Title: "The Tunnel", Seasons: []int{1}}, []int64{12}},
+		{"two series the article alone tells apart, named without", core.ReleaseInfo{Title: "Tunnel", Seasons: []int{1}}, nil},
 		{"a name whose title could not be read", core.ReleaseInfo{}, nil},
 	}
 	for _, tt := range tests {

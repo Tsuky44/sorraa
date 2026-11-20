@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Wanted is what a release is looked for: a title and, for a series, the
@@ -50,18 +51,23 @@ func (w Wanted) rejections(release ReleaseInfo) []Rejection {
 }
 
 // named tells whether a title read in a release name is one of the wanted
-// ones, however it is punctuated; a series is often followed by its year.
+// ones, however it is spelled; a series is often followed by its year. Left
+// without its article, a title is still the wanted one.
 func (w Wanted) named(title string) bool {
-	key := titleKey(title)
-	if key == "" {
+	return w.namedBy(title, titleKey) || w.namedBy(title, bareKey)
+}
+
+func (w Wanted) namedBy(title string, key func(string) string) bool {
+	read := key(title)
+	if read == "" {
 		return false
 	}
 	for _, wanted := range w.Titles {
-		wantedKey := titleKey(wanted)
+		wantedKey := key(wanted)
 		if wantedKey == "" {
 			continue
 		}
-		if key == wantedKey || w.Year != 0 && key == wantedKey+strconv.Itoa(w.Year) {
+		if read == wantedKey || w.Year != 0 && read == wantedKey+strconv.Itoa(w.Year) {
 			return true
 		}
 	}
@@ -94,23 +100,60 @@ func (w Wanted) holds(release ReleaseInfo) bool {
 	return true
 }
 
-// folded maps the accented Latin letters, in lower case, to what release
-// names write instead.
-var folded = map[rune]string{
-	'à': "a", 'á': "a", 'â': "a", 'ã': "a", 'ä': "a", 'å': "a", 'æ': "ae",
-	'ç': "c",
-	'è': "e", 'é': "e", 'ê': "e", 'ë': "e",
-	'ì': "i", 'í': "i", 'î': "i", 'ï': "i",
-	'ñ': "n",
-	'ò': "o", 'ó': "o", 'ô': "o", 'õ': "o", 'ö': "o", 'ø': "o", 'œ': "oe",
-	'ù': "u", 'ú': "u", 'û': "u", 'ü': "u",
-	'ý': "y", 'ÿ': "y",
-	'ß': "ss",
+// foldedLetters lists, by the letter release names write instead, the
+// accented Latin letters in lower case: Latin-1, Latin Extended-A and B, and
+// Latin Extended Additional (Vietnamese among others). A letter outside it is
+// kept as it is.
+var foldedLetters = map[string]string{
+	"a":  "àáâãäåāăąǎǟǡǻȁȃȧạảấầẩẫậắằẳẵặḁẚ",
+	"b":  "ḃḅḇƀ",
+	"c":  "çćĉċčḉƈ",
+	"d":  "ďđḋḍḏḑḓɗð",
+	"e":  "èéêëēĕėęěȅȇȩḕḗḙḛḝẹẻẽếềểễệ",
+	"f":  "ḟƒ",
+	"g":  "ĝğġģǧǵḡǥ",
+	"h":  "ĥħḣḥḧḩḫȟẖ",
+	"i":  "ìíîïĩīĭįıǐȉȋḭḯỉị",
+	"j":  "ĵǰ",
+	"k":  "ķĸǩḱḳḵ",
+	"l":  "ĺļľŀłḷḹḻḽ",
+	"m":  "ḿṁṃ",
+	"n":  "ñńņňŉŋǹṅṇṉṋ",
+	"o":  "òóôõöøōŏőơǒǫǭǿȍȏȫȭȯȱṍṏṑṓọỏốồổỗộớờởỡợ",
+	"p":  "ṕṗ",
+	"r":  "ŕŗřȑȓṙṛṝṟ",
+	"s":  "śŝşšſșṡṣṥṧṩ",
+	"t":  "ţťŧțṫṭṯṱẗ",
+	"u":  "ùúûüũūŭůűųưǔǖǘǚǜȕȗṳṵṷṹṻụủứừửữự",
+	"v":  "ṽṿ",
+	"w":  "ŵẁẃẅẇẉẘ",
+	"x":  "ẋẍ",
+	"y":  "ýÿŷȳẏẙỳỵỷỹ",
+	"z":  "źżžẑẓẕƶ",
+	"ae": "æǣǽ",
+	"oe": "œ",
+	"ss": "ß",
+	"ij": "ĳ",
+	"th": "þ",
 }
+
+// folded maps each letter of foldedLetters to what release names write
+// instead.
+var folded = func() map[rune]string {
+	byLetter := map[rune]string{}
+	for plain, letters := range foldedLetters {
+		for _, letter := range letters {
+			byLetter[letter] = plain
+		}
+	}
+
+	return byLetter
+}()
 
 // plain writes a title the way release names do: without accents, "and"
 // for "&", no apostrophes, and one space for any other punctuation. Case is
-// kept.
+// kept. An accent written apart from its letter, as a combining mark, is
+// dropped.
 func plain(title string) string {
 	var out strings.Builder
 	spaced := false
@@ -124,7 +167,7 @@ func plain(title string) string {
 			spaced = true
 
 			continue
-		case r == '\'' || r == '’':
+		case r == '\'' || r == '’' || unicode.Is(unicode.Mn, r):
 			continue
 		case !unicode.IsLetter(r) && !unicode.IsDigit(r):
 			spaced = out.Len() > 0
@@ -156,9 +199,89 @@ func SearchText(title string) string {
 	return plain(title)
 }
 
-// titleKey reduces a title to what two spellings of it have in common.
+// titleKey reduces a title to what two spellings of it have in common: no
+// case, no punctuation, a numeral in Arabic figures, "and" however it is
+// written.
 func titleKey(title string) string {
-	return strings.ToLower(strings.ReplaceAll(plain(title), " ", ""))
+	return strings.Join(keyWords(title), "")
+}
+
+// bareKey is titleKey without the article that opens a title, the last
+// resort of a name that leaves it out ("Office" for "The Office"). A title
+// that is an article alone keeps it.
+func bareKey(title string) string {
+	words := keyWords(title)
+	if len(words) > 1 && slices.Contains(articles, words[0]) {
+		words = words[1:]
+	}
+
+	return strings.Join(words, "")
+}
+
+// articles are the definite articles a title may open with and a release
+// name leave out.
+var articles = []string{"the", "le", "la", "les"}
+
+// keyWords returns the words of a title as titleKey compares them. A letter
+// among initials ("S H I E L D") is no numeral.
+func keyWords(title string) []string {
+	words := strings.Fields(strings.ToLower(plain(title)))
+	initial := func(i int) bool { return i >= 0 && i < len(words) && utf8.RuneCountInString(words[i]) == 1 }
+	numbers := make([]string, len(words))
+	for i, word := range words {
+		switch {
+		case word == "et":
+			numbers[i] = "and"
+		case romanValue(word) > 0 && (!initial(i) || !initial(i-1) && !initial(i+1)):
+			numbers[i] = strconv.Itoa(romanValue(word))
+		default:
+			numbers[i] = word
+		}
+	}
+
+	return numbers
+}
+
+// romanValue reads a numeral of I, V and X up to 39 written in lower case,
+// the way sequels are numbered ("ii", "xiv"), or returns 0. Only the
+// canonical spelling counts: "iiii" is a word. A lone "i" or "v" reads as a
+// numeral too, which is harmless: both sides of a comparison read it alike.
+func romanValue(word string) int {
+	if word == "" || len(word) > 6 || strings.Trim(word, "ivx") != "" {
+		return 0
+	}
+	value := 0
+	for i := 0; i < len(word); i++ {
+		digit := romanDigit(word[i])
+		if i+1 < len(word) && digit < romanDigit(word[i+1]) {
+			value -= digit
+		} else {
+			value += digit
+		}
+	}
+	if value <= 0 || value > 39 || roman(value) != word {
+		return 0
+	}
+
+	return value
+}
+
+func romanDigit(letter byte) int {
+	switch letter {
+	case 'x':
+		return 10
+	case 'v':
+		return 5
+	default:
+		return 1
+	}
+}
+
+// roman writes a number from 1 to 39 in lower-case Roman numerals.
+func roman(value int) string {
+	units := []string{"", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix"}
+
+	return strings.Repeat("x", value/10) + units[value%10]
 }
 
 // CompareDecisions orders decisions, the release to prefer first: the

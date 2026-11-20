@@ -22,64 +22,87 @@ type MediaTitle struct {
 // title: what reading the feeds of the indexers needs (EF-10), where
 // nothing says which media a release was looked for.
 type LibraryIndex struct {
-	// byTitle holds the media by what their titles reduce to; dated the
-	// same with the year behind, as series are often named.
+	// exact holds the media by what their titles reduce to; bare the same
+	// without the article that opens a title, the last resort.
+	exact, bare titleTable
+}
+
+// titleTable holds media by a key of their titles; dated the same with the
+// year behind, as series are often named.
+type titleTable struct {
 	byTitle map[string][]MediaTitle
 	dated   map[string][]MediaTitle
 }
 
 // NewLibraryIndex indexes the titles of a library.
 func NewLibraryIndex(titles []MediaTitle) LibraryIndex {
-	index := LibraryIndex{byTitle: map[string][]MediaTitle{}, dated: map[string][]MediaTitle{}}
+	return LibraryIndex{exact: newTitleTable(titles, titleKey), bare: newTitleTable(titles, bareKey)}
+}
+
+func newTitleTable(titles []MediaTitle, key func(string) string) titleTable {
+	table := titleTable{byTitle: map[string][]MediaTitle{}, dated: map[string][]MediaTitle{}}
 	for _, media := range titles {
-		keys := []string{titleKey(media.Title)}
+		keys := []string{key(media.Title)}
 		for _, other := range append([]string{media.OriginalTitle}, media.AlternativeTitles...) {
-			if key := titleKey(other); !slices.Contains(keys, key) {
-				keys = append(keys, key)
+			if k := key(other); !slices.Contains(keys, k) {
+				keys = append(keys, k)
 			}
 		}
-		for _, key := range keys {
-			index.byTitle[key] = append(index.byTitle[key], media)
+		for _, k := range keys {
+			table.byTitle[k] = append(table.byTitle[k], media)
 			if media.Year != 0 {
-				dated := key + strconv.Itoa(media.Year)
-				index.dated[dated] = append(index.dated[dated], media)
+				dated := k + strconv.Itoa(media.Year)
+				table.dated[dated] = append(table.dated[dated], media)
 			}
 		}
 	}
 
-	return index
+	return table
 }
 
 // Match returns the media a release is for: the one of its kind that goes
 // by its title. A release that names seasons is for a series, any other for
 // a film; the year tells two films of the same title apart. When several
 // media could be meant and nothing tells which, none is returned: a wrong
-// guess would download the wrong thing.
+// guess would download the wrong thing. A title is first read as written,
+// then, when that names no media at all, without its article: only a single
+// media of the library may go by what is left.
 func (i LibraryIndex) Match(release ReleaseInfo) []MediaTitle {
-	key := titleKey(release.Title)
-	if key == "" {
-		return nil
-	}
 	kind := MediaKindMovie
 	if len(release.Seasons) > 0 || len(release.Absolute) > 0 {
 		kind = MediaKindSeries
 	}
+	matches, named := i.exact.match(titleKey(release.Title), kind, release.Year)
+	if named {
+		return single(matches)
+	}
+	matches, _ = i.bare.match(bareKey(release.Title), kind, release.Year)
 
+	return single(matches)
+}
+
+// match returns the media of a kind a key names, and whether any media of
+// that kind goes by the key at all, whatever its year.
+func (t titleTable) match(key string, kind MediaKind, year int) ([]MediaTitle, bool) {
+	if key == "" {
+		return nil, false
+	}
 	// A title written with its year names one media exactly.
-	if exact := ofKind(i.dated[key], kind); len(exact) > 0 {
-		return single(exact)
+	if exact := ofKind(t.dated[key], kind); len(exact) > 0 {
+		return exact, true
 	}
 
+	candidates := ofKind(t.byTitle[key], kind)
 	var matches []MediaTitle
-	for _, media := range ofKind(i.byTitle[key], kind) {
-		if kind == MediaKindMovie && release.Year != 0 && media.Year != 0 &&
-			(release.Year < media.Year-yearTolerance || release.Year > media.Year+yearTolerance) {
+	for _, media := range candidates {
+		if kind == MediaKindMovie && year != 0 && media.Year != 0 &&
+			(year < media.Year-yearTolerance || year > media.Year+yearTolerance) {
 			continue
 		}
 		matches = append(matches, media)
 	}
 
-	return single(matches)
+	return matches, len(candidates) > 0
 }
 
 func ofKind(titles []MediaTitle, kind MediaKind) []MediaTitle {
