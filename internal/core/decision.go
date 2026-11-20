@@ -180,6 +180,18 @@ const (
 	// RejectWrongYear: the release is a film of the wanted title, from
 	// another year.
 	RejectWrongYear RejectionReason = "wrong_year"
+	// RejectYearUnknown: the release names a film of the wanted title
+	// without a year, and another film goes by that title (a remake, an
+	// earlier adaptation): nothing tells which of the two it holds.
+	//
+	// It is the safe side of a choice. Most film releases give their year;
+	// one that does not is taken when the title is the film's alone, and
+	// waited past when a homonym makes a wrong grab plausible, since a wrong
+	// film costs a download, an import and a removal while a release with
+	// the year usually comes. The homonyms are the films a metadata source
+	// lists under the same title (Wanted.Homonyms); when it cannot be asked,
+	// one is taken to exist.
+	RejectYearUnknown RejectionReason = "year_unknown"
 	// RejectWrongUnit: the release does not hold the wanted film, season
 	// or episode.
 	RejectWrongUnit RejectionReason = "wrong_unit"

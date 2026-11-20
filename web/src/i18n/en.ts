@@ -342,6 +342,7 @@ export const en = {
   'search.multilingual': 'several audio tracks',
   'reject.wrong_title': 'This is not this title, or the title could not be read in the name.',
   'reject.wrong_year': 'This is a film of the same title, but from another year.',
+  'reject.year_unknown': 'The name gives no year and another film has this title: nothing tells which one it is.',
   'reject.wrong_unit': 'This release does not hold what is looked for (film, season or episode).',
   'settings.clients.title': 'Download clients',
   'settings.clients.hint':

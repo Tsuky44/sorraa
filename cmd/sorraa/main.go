@@ -144,6 +144,9 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	indexers := app.NewIndexers(db, indexerClient, secrets, time.Now, logger)
 	indexerWatch := app.NewIndexerWatch(indexers, time.Now)
 	releases := app.NewReleases(db, db, library, indexerWatch, db, db, time.Now).WithFeedWatch(db, db, logger)
+	if cfg.tmdbToken != "" {
+		releases.WithHomonymSearch(metadata)
+	}
 	downloadClients := app.NewDownloadClients(db, qbittorrent.New(nil), secrets)
 	decisions := app.NewDecisions(releases, db, library, time.Now, logger)
 	grabs := app.NewGrabs(decisions, indexerClient, downloadClients, db, db, library, time.Now, logger)

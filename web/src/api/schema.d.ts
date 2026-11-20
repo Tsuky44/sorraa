@@ -3400,8 +3400,9 @@ export interface components {
          *     `score`, less than the `minimum` of the profile. In a search only:
          *     `wrong_title`: the release is for another title, or its title could
          *     not be read. `wrong_year`: it is a film of that title from another
-         *     year. `wrong_unit`: it does not hold the wanted film, season or
-         *     episode. `blocklisted`: it failed for this media before and is on
+         *     year. `year_unknown`: it gives no year and another film goes by
+         *     that title, so nothing tells which of the two it holds.
+         *     `wrong_unit`: it does not hold the wanted film, season or episode. `blocklisted`: it failed for this media before and is on
          *     its blocklist. `size_too_small`, `size_too_large`: the release is smaller
          *     or larger, per minute of content, than the profile takes for its
          *     quality (`actual` and `limit` in megabytes per minute).
@@ -3414,7 +3415,7 @@ export interface components {
          *     is left alone until `until`.
          * @enum {string}
          */
-        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "multilingual_lost" | "language_required" | "format_score_too_low" | "wrong_title" | "wrong_year" | "wrong_unit" | "blocklisted" | "size_too_small" | "size_too_large" | "undersized_for_quality" | "seeders_too_low" | "pack_not_enough_upgrades" | "upgrade_paused";
+        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "multilingual_lost" | "language_required" | "format_score_too_low" | "wrong_title" | "wrong_year" | "year_unknown" | "wrong_unit" | "blocklisted" | "size_too_small" | "size_too_large" | "undersized_for_quality" | "seeders_too_low" | "pack_not_enough_upgrades" | "upgrade_paused";
         /**
          * @description `wanted`: the release is in a language the profile wants, or has
          *     several audio tracks. `other`: it is in another language, or states

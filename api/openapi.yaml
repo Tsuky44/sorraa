@@ -5522,8 +5522,9 @@ components:
         `score`, less than the `minimum` of the profile. In a search only:
         `wrong_title`: the release is for another title, or its title could
         not be read. `wrong_year`: it is a film of that title from another
-        year. `wrong_unit`: it does not hold the wanted film, season or
-        episode. `blocklisted`: it failed for this media before and is on
+        year. `year_unknown`: it gives no year and another film goes by
+        that title, so nothing tells which of the two it holds.
+        `wrong_unit`: it does not hold the wanted film, season or episode. `blocklisted`: it failed for this media before and is on
         its blocklist. `size_too_small`, `size_too_large`: the release is smaller
         or larger, per minute of content, than the profile takes for its
         quality (`actual` and `limit` in megabytes per minute).
@@ -5545,6 +5546,7 @@ components:
         - format_score_too_low
         - wrong_title
         - wrong_year
+        - year_unknown
         - wrong_unit
         - blocklisted
         - size_too_small

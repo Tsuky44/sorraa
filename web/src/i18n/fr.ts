@@ -345,6 +345,7 @@ export const fr: Messages = {
   'search.multilingual': 'plusieurs pistes audio',
   'reject.wrong_title': 'Ce n’est pas ce titre, ou le titre n’a pas pu être lu dans le nom.',
   'reject.wrong_year': 'C’est un film du même titre, mais d’une autre année.',
+  'reject.year_unknown': 'Le nom ne donne pas d’année et un autre film porte ce titre : rien ne dit lequel des deux c’est.',
   'reject.wrong_unit': 'Cette release ne contient pas ce qui est cherché (film, saison ou épisode).',
   'settings.clients.title': 'Clients de téléchargement',
   'settings.clients.hint':
