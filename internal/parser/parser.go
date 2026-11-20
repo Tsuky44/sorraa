@@ -231,6 +231,7 @@ func Parse(name string) Release {
 	if release.Group == "" {
 		release.Group = readGroup(name, details)
 	}
+	release.Unknown = unknownWords(name[details:], release.Group)
 
 	return release
 }

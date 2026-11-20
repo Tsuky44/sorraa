@@ -3381,6 +3381,13 @@ export interface components {
             repack: boolean;
             /** @description 1 for a first release, more for a proper or a repack. */
             revision: number;
+            /**
+             * @description The words among the technical ones of the name that nothing
+             *     recognised, as written; absent when there are none. A decision on
+             *     a name with such words is uncertain: one of them may say what
+             *     the release is.
+             */
+            unknownWords?: string[];
         };
         /**
          * @description `quality_not_accepted`: the profile does not list the quality of the

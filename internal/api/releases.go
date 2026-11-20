@@ -147,6 +147,9 @@ func toReleaseInfo(release core.ReleaseInfo) apigen.ReleaseInfo {
 	out.AudioChannels = optional(release.AudioChannels)
 	out.Edition = optional(release.Edition)
 	out.Group = optional(release.Group)
+	if len(release.UnknownWords) > 0 {
+		out.UnknownWords = &release.UnknownWords
+	}
 
 	return out
 }

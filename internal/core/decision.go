@@ -48,6 +48,9 @@ type ReleaseInfo struct {
 	Repack bool
 	// Revision is 1 for a first release, more for a proper or a repack.
 	Revision int
+	// UnknownWords lists the technical words of the name nothing
+	// recognised: a decision on such a name is uncertain.
+	UnknownWords []string
 
 	// Size, Seeders and SeedersKnown are what the indexer says of the
 	// release, not its name: Size is in bytes, 0 when unknown, and Seeders

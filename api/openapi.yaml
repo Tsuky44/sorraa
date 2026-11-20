@@ -5501,6 +5501,15 @@ components:
         revision:
           type: integer
           description: 1 for a first release, more for a proper or a repack.
+        unknownWords:
+          type: array
+          description: |
+            The words among the technical ones of the name that nothing
+            recognised, as written; absent when there are none. A decision on
+            a name with such words is uncertain: one of them may say what
+            the release is.
+          items:
+            type: string
     RejectionReason:
       type: string
       description: |

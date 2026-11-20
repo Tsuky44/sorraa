@@ -175,5 +175,6 @@ func ReadReleaseName(name string) core.ReleaseInfo {
 		Proper:            parsed.Proper,
 		Repack:            parsed.Repack,
 		Revision:          parsed.Revision,
+		UnknownWords:      parsed.Unknown,
 	}
 }
