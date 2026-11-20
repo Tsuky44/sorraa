@@ -161,9 +161,13 @@ func titleKey(title string) string {
 	return strings.ToLower(strings.ReplaceAll(plain(title), " ", ""))
 }
 
-// CompareDecisions orders decisions, the release to prefer first: the
-// accepted ones, then those in a wanted language, those with several audio
-// tracks first, of the most wanted quality, with the best score of custom formats, of the latest revision.
+// CompareDecisions orders decisions, the release to prefer first (ADR 0034):
+// the accepted ones, then those in a wanted language, those with several
+// audio tracks first, a season pack the profile ranks after the episodes
+// last, then the most wanted quality. Within a quality: the healthiest
+// torrents, the best score of custom formats, the latest revision, a size
+// near the ideal of the quality, the indexer asked first, the protocol the
+// profile prefers.
 func CompareDecisions(a, b Decision) int {
 	first := func(yes bool) int {
 		if yes {
@@ -185,8 +189,13 @@ func CompareDecisions(a, b Decision) int {
 		cmp.Compare(first(a.Accepted), first(b.Accepted)),
 		cmp.Compare(first(a.Language != LanguageOther), first(b.Language != LanguageOther)),
 		cmp.Compare(first(a.Multilingual), first(b.Multilingual)),
+		cmp.Compare(first(!a.AfterEpisodes), first(!b.AfterEpisodes)),
 		cmp.Compare(rank(a), rank(b)),
+		cmp.Compare(healthPlace(a.Health), healthPlace(b.Health)),
 		cmp.Compare(b.FormatScore, a.FormatScore),
 		cmp.Compare(b.Revision, a.Revision),
+		cmp.Compare(sizePlace(a.SizeFit), sizePlace(b.SizeFit)),
+		cmp.Compare(indexerPlace(a.IndexerPriority), indexerPlace(b.IndexerPriority)),
+		cmp.Compare(first(a.ProtocolPreferred), first(b.ProtocolPreferred)),
 	)
 }

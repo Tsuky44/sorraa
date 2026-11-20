@@ -50,14 +50,24 @@ describe('cutoffOf', () => {
 
 describe('size limits', () => {
   it('reads limits into rows, leaving unset bounds empty', () => {
-    expect(limitRows([{ quality: 'a', minPerMinute: 4.5, maxPerMinute: 0 }])).toEqual({ a: { min: '4.5', max: '' } })
+    expect(limitRows([{ quality: 'a', minPerMinute: 4.5, maxPerMinute: 0 }])).toEqual({ a: { min: '4.5', max: '', preferred: '' } })
+    expect(limitRows([{ quality: 'a', minPerMinute: 0, maxPerMinute: 0, preferredPerMinute: 30 }])).toEqual({
+      a: { min: '', max: '', preferred: '30' },
+    })
   })
 
   it('keeps the limits of accepted qualities that set a bound', () => {
-    const rows = { a: { min: '4,5', max: '' }, b: { min: '', max: '' }, c: { min: 'x', max: '30' }, z: { min: '1', max: '' } }
-    expect(limitsFromRows(rows, ['c', 'b', 'a'])).toEqual([
+    const rows = {
+      a: { min: '4,5', max: '' },
+      b: { min: '', max: '' },
+      c: { min: 'x', max: '30' },
+      d: { min: '', max: '', preferred: '60' },
+      z: { min: '1', max: '' },
+    }
+    expect(limitsFromRows(rows, ['c', 'b', 'a', 'd'])).toEqual([
       { quality: 'c', minPerMinute: 0, maxPerMinute: 30 },
       { quality: 'a', minPerMinute: 4.5, maxPerMinute: 0 },
+      { quality: 'd', minPerMinute: 0, maxPerMinute: 0, preferredPerMinute: 60 },
     ])
   })
 

@@ -289,6 +289,22 @@ func verdict(decision core.Decision) string {
 	if decision.Revision > 1 {
 		parts = append(parts, fmt.Sprintf("rev=%d", decision.Revision))
 	}
+	// What ranks a release within its quality (ADR 0034), when it is known.
+	if decision.AfterEpisodes {
+		parts = append(parts, "after-episodes")
+	}
+	if decision.Health != core.HealthUnknown {
+		parts = append(parts, "health="+string(decision.Health))
+	}
+	if decision.SizeFit != core.SizeUnknown {
+		parts = append(parts, fmt.Sprintf("size=%s(%.0f/%.0f)", decision.SizeFit, decision.PerMinute, decision.IdealPerMinute))
+	}
+	if decision.IndexerPriority != 0 {
+		parts = append(parts, fmt.Sprintf("indexer=%d", decision.IndexerPriority))
+	}
+	if decision.Protocol == core.DownloadUsenet {
+		parts = append(parts, "usenet")
+	}
 	if len(decision.Rejections) > 0 {
 		reasons := make([]string, len(decision.Rejections))
 		for i, rejection := range decision.Rejections {
@@ -379,7 +395,13 @@ func TestSimulationFixturesAreAnonymous(t *testing.T) {
 	t.Parallel()
 
 	known := []string{"Silver.Harbor", "Silver Harbor", "silver harbor", "Lantern.Street", "Paper.Kites", "Paper Kites", "random_unrecognised"}
-	for _, raw := range readLines(t, "releases.txt") {
+	lines := readLines(t, "releases.txt")
+	for _, raw := range readLines(t, "ranking.txt") {
+		if !strings.HasPrefix(strings.TrimSpace(raw), "==") {
+			lines = append(lines, strings.Split(raw, "|")[0])
+		}
+	}
+	for _, raw := range lines {
 		if !isData(raw) {
 			continue
 		}

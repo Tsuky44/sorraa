@@ -2,7 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useId, useState } from 'react'
 
 import {
+  type DownloadProtocol,
   type MediaKind,
+  type PackForEpisode,
   type Quality,
   type QualityProfile,
   type QualityProfileDraft,
@@ -15,7 +17,7 @@ import {
 } from '../api/client'
 import { plural, t } from '../i18n'
 import { LANGUAGES, languageName } from '../languages'
-import { cutoffOf, editorRows, limitRows, limitsFromRows, moveQuality, toggleQuality, wholeNumber } from '../profiles'
+import { PACK_FOR_EPISODE, cutoffOf, editorRows, limitRows, limitsFromRows, moveQuality, toggleQuality, wholeNumber } from '../profiles'
 import { problemText } from './problem'
 
 /** The query key of the quality profiles, shared by every screen that lists them. */
@@ -189,6 +191,10 @@ function ProfileEditor({
   const [rejectUndersized, setRejectUndersized] = useState(rules?.rejectUndersized ?? false)
   const [packEpisodes, setPackEpisodes] = useState(String(rules?.packUpgradeMinEpisodes ?? 2))
   const [pauseHours, setPauseHours] = useState(String(rules?.upgradePauseHours ?? 24))
+  const [packForEpisode, setPackForEpisode] = useState<PackForEpisode>(rules?.packForEpisode ?? 'after_episodes')
+  const [protocol, setProtocol] = useState<DownloadProtocol | ''>(rules?.preferredProtocol ?? '')
+  const packForEpisodeId = useId()
+  const protocolId = useId()
   const [delayHours, setDelayHours] = useState(String(profile?.delayHours ?? 0))
   const delayId = useId()
   const formats = useQuery({ queryKey: CUSTOM_FORMATS, queryFn: listCustomFormats })
@@ -235,6 +241,8 @@ function ProfileEditor({
         rejectUndersized,
         packUpgradeMinEpisodes: wholeNumber(packEpisodes, 1, 500, 2),
         upgradePauseHours: wholeNumber(pauseHours, 0, 2160, 24),
+        packForEpisode,
+        ...(protocol === '' ? {} : { preferredProtocol: protocol }),
       },
       delayHours: Number.isInteger(Number(delayHours)) ? Math.min(Math.max(Number(delayHours), 0), 720) : 0,
       defaultFor: profile?.defaultFor ?? [],
@@ -396,13 +404,14 @@ function ProfileEditor({
                 <th scope="col">{t('settings.profiles.qualities')}</th>
                 <th scope="col">{t('settings.profiles.rules.min')}</th>
                 <th scope="col">{t('settings.profiles.rules.max')}</th>
+                <th scope="col">{t('settings.profiles.rules.preferred')}</th>
               </tr>
             </thead>
             <tbody>
               {accepted.map(id => (
                 <tr key={id}>
                   <th scope="row">{nameOf(id)}</th>
-                  {(['min', 'max'] as const).map(bound => (
+                  {(['min', 'max', 'preferred'] as const).map(bound => (
                     <td key={bound}>
                       <input
                         type="number"
@@ -440,6 +449,24 @@ function ProfileEditor({
         <div className="field">
           <label htmlFor={pauseId}>{t('settings.profiles.rules.pause')}</label>
           <input id={pauseId} type="number" step={1} min={0} max={2160} value={pauseHours} onChange={event => setPauseHours(event.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor={packForEpisodeId}>{t('settings.profiles.rules.packForEpisode')}</label>
+          <select id={packForEpisodeId} value={packForEpisode} onChange={event => setPackForEpisode(event.target.value as PackForEpisode)}>
+            {PACK_FOR_EPISODE.map(rule => (
+              <option key={rule} value={rule}>
+                {t(`settings.profiles.rules.packForEpisode.${rule}`)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor={protocolId}>{t('settings.profiles.rules.protocol')}</label>
+          <select id={protocolId} value={protocol} onChange={event => setProtocol(event.target.value as DownloadProtocol | '')}>
+            <option value="">{t('settings.profiles.rules.protocol.none')}</option>
+            <option value="torrent">{t('settings.profiles.rules.protocol.torrent')}</option>
+            <option value="usenet">{t('settings.profiles.rules.protocol.usenet')}</option>
+          </select>
         </div>
       </fieldset>
       <div className="field">

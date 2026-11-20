@@ -102,6 +102,12 @@ func TestSearchReleases(t *testing.T) {
 	if got := reasons(last); len(got) != 1 || got[0] != "quality_not_accepted" || last["infoUrl"] != "http://tracker.example/torrent/101" {
 		t.Errorf("last release = %v, want the 2160p remux rejected for its quality", last)
 	}
+	// What ranks it within its quality is told (ADR 0034): three seeders
+	// make a weak torrent, offered by an indexer at the default priority.
+	if decision, _ := first["decision"].(map[string]any); decision["health"] != "weak" || decision["protocol"] != "torrent" ||
+		decision["protocolPreferred"] != false || decision["indexerPriority"] != 25.0 {
+		t.Errorf("first decision = %v, want a weak torrent from an indexer at priority 25", first["decision"])
+	}
 	if read, _ := first["release"].(map[string]any); read["title"] != "The Matrix" || read["resolution"] != 1080.0 {
 		t.Errorf("first release was read as %v, want its title and resolution", first["release"])
 	}

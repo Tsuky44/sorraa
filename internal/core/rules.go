@@ -36,6 +36,9 @@ type SizeLimit struct {
 	// MinPerMinute and MaxPerMinute are in megabytes per minute.
 	MinPerMinute float64
 	MaxPerMinute float64
+	// PreferredPerMinute is the size to prefer, in megabytes per minute,
+	// in place of the usual one of the quality; 0 keeps the usual one.
+	PreferredPerMinute float64
 }
 
 // ReleaseRules are the rules of a quality profile about the releases
@@ -61,6 +64,12 @@ type ReleaseRules struct {
 	// failed, could not be imported or gained next to nothing; 0 means no
 	// pause.
 	UpgradePauseHours int
+	// PreferredProtocol is the protocol to prefer between two releases
+	// that stand the same otherwise; empty prefers none.
+	PreferredProtocol DownloadProtocol
+	// PackForEpisode says what is done with a season pack when one
+	// episode is wanted; empty stands for PackAfterEpisodes.
+	PackForEpisode PackForEpisode
 }
 
 // DefaultReleaseRules are the rules of a profile that says nothing of them.
@@ -69,6 +78,7 @@ func DefaultReleaseRules() ReleaseRules {
 		SizeLimits:             []SizeLimit{},
 		PackUpgradeMinEpisodes: DefaultPackUpgradeMinEpisodes,
 		UpgradePauseHours:      DefaultUpgradePauseHours,
+		PackForEpisode:         PackAfterEpisodes,
 	}
 }
 
@@ -80,7 +90,8 @@ func (r ReleaseRules) Validate() error {
 			return fmt.Errorf("%w: size limit for unknown quality %q", ErrInvalid, limit.Quality)
 		case slices.ContainsFunc(r.SizeLimits[:i], func(other SizeLimit) bool { return other.Quality == limit.Quality }):
 			return fmt.Errorf("%w: quality %q has two size limits", ErrInvalid, limit.Quality)
-		case limit.MinPerMinute < 0 || limit.MinPerMinute > MaxSizePerMinute || limit.MaxPerMinute < 0 || limit.MaxPerMinute > MaxSizePerMinute:
+		case limit.MinPerMinute < 0 || limit.MinPerMinute > MaxSizePerMinute || limit.MaxPerMinute < 0 || limit.MaxPerMinute > MaxSizePerMinute ||
+			limit.PreferredPerMinute < 0 || limit.PreferredPerMinute > MaxSizePerMinute:
 			return fmt.Errorf("%w: a size limit is between 0 and %d MB per minute", ErrInvalid, MaxSizePerMinute)
 		case limit.MaxPerMinute > 0 && limit.MinPerMinute > limit.MaxPerMinute:
 			return fmt.Errorf("%w: the least size of %q is above its largest", ErrInvalid, limit.Quality)
@@ -95,6 +106,13 @@ func (r ReleaseRules) Validate() error {
 	if r.UpgradePauseHours < 0 || r.UpgradePauseHours > MaxUpgradePauseHours {
 		return fmt.Errorf("%w: the pause after an upgrade is between 0 and %d hours", ErrInvalid, MaxUpgradePauseHours)
 	}
+	if r.PreferredProtocol != "" && r.PreferredProtocol != DownloadTorrent && r.PreferredProtocol != DownloadUsenet {
+		return fmt.Errorf("%w: unknown protocol %q", ErrInvalid, r.PreferredProtocol)
+	}
+	if r.PackForEpisode != "" && !r.PackForEpisode.Valid() {
+		return fmt.Errorf("%w: a season pack for one episode is %q, %q or %q, not %q", ErrInvalid,
+			PackAccepted, PackAfterEpisodes, PackRejected, r.PackForEpisode)
+	}
 
 	return nil
 }
@@ -108,6 +126,9 @@ func (p QualityProfile) WithRules(rules ReleaseRules) (QualityProfile, error) {
 		if !p.Accepts(limit.Quality) {
 			return QualityProfile{}, fmt.Errorf("%w: size limit for %q, which the profile does not accept", ErrInvalid, limit.Quality)
 		}
+	}
+	if rules.PackForEpisode == "" {
+		rules.PackForEpisode = PackAfterEpisodes
 	}
 	rules.SizeLimits = slices.Clone(rules.SizeLimits)
 	if rules.SizeLimits == nil {

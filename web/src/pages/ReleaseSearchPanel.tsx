@@ -15,7 +15,7 @@ import {
   searchMedia,
   searchReleases,
 } from '../api/client'
-import { fill, rejectionValues } from '../decision'
+import { fill, rankingNotes, rejectionValues } from '../decision'
 import { type MessageKey, formatDateTime, plural, t } from '../i18n'
 import { seasonsOf } from '../library'
 import { type ReleaseSort, BEST_FIRST, ageOf, filterReleases, formatSize, nextOrder, percent, searchChoices, sortReleases } from '../search'
@@ -333,6 +333,12 @@ function ReleaseRow({
           <span className="meta">
             <br />
             {t('tester.formats')} {decision.formats.map(format => `${format.name} (${format.score})`).join(', ')}
+          </span>
+        )}
+        {rankingNotes(decision).length > 0 && (
+          <span className="meta">
+            <br />
+            {t('decision.ranking')} {rankingNotes(decision).map(([key, values]) => fill(t(key), values)).join(', ')}
           </span>
         )}
       </th>

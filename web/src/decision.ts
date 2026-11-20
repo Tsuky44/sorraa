@@ -1,4 +1,5 @@
-import type { Rejection, ReleaseInfo } from './api/client'
+import type { Decision, Rejection, ReleaseInfo } from './api/client'
+import type { MessageKey } from './i18n'
 
 /** Replaces each `{name}` of a text by its value; a name without a value stays. */
 export function fill(text: string, values: Readonly<Record<string, string>>): string {
@@ -44,6 +45,37 @@ export function releaseFacts(release: ReleaseInfo): [FactName, string][] {
   return facts.flatMap(([name, value]) =>
     value === undefined || value === '' ? [] : [[name, String(value)] as [FactName, string]],
   )
+}
+
+/** A criterion that ranked a release within its quality (ADR 0034): an i18n key and its values. */
+export type RankingNote = [key: MessageKey, values: Record<string, string>]
+
+/**
+ * What ranked a release within its quality, in the order it counts, without
+ * what is not known: a season pack placed after the episodes, the health of
+ * a torrent, its size against the ideal of the quality, the priority of its
+ * indexer, the protocol the profile prefers.
+ */
+export function rankingNotes(decision: Decision): RankingNote[] {
+  const notes: RankingNote[] = []
+  const round = (value: number | undefined) => String(Math.round(value ?? 0))
+  if (decision.afterEpisodes === true) {
+    notes.push(['ranking.afterEpisodes', {}])
+  }
+  if (decision.health !== undefined) {
+    notes.push([`ranking.health.${decision.health}` as const, {}])
+  }
+  if (decision.sizeFit !== undefined) {
+    notes.push([`ranking.size.${decision.sizeFit}` as const, { actual: round(decision.perMinute), ideal: round(decision.idealPerMinute) }])
+  }
+  if (decision.indexerPriority !== undefined) {
+    notes.push(['ranking.indexer', { priority: String(decision.indexerPriority) }])
+  }
+  if (decision.protocolPreferred === true) {
+    notes.push(['ranking.protocol', {}])
+  }
+
+  return notes
 }
 
 /**

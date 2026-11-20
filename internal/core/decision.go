@@ -43,18 +43,37 @@ type ReleaseInfo struct {
 	SubtitleLanguages []string
 	Edition           string
 	Group             string
+	// StreamingService is the service a web release was taken from, in
+	// lower case as names write it ("amzn", "nf", "dsnp"); empty when the
+	// name does not say.
+	StreamingService string
+	// BitDepth is the number of bits per colour the name states (10), or 0.
+	BitDepth int
+	// FrenchVariant tells which French dub a release states, when it does:
+	// "vff" (France), "vfq" (Quebec), "vfi" (international) or "vf2" (both
+	// France and Quebec). The language itself stays "fr" in Languages.
+	FrenchVariant string
 
 	Proper bool
 	Repack bool
 	// Revision is 1 for a first release, more for a proper or a repack.
 	Revision int
 
-	// Size, Seeders and SeedersKnown are what the indexer says of the
-	// release, not its name: Size is in bytes, 0 when unknown, and Seeders
-	// counts for torrents that told it.
+	// What the indexer says of the release, not its name: Size is in bytes,
+	// 0 when unknown, and Seeders counts for torrents that told it.
 	Size         int64
 	Seeders      int
 	SeedersKnown bool
+	// Indexer is the name of the indexer that offers the release, and
+	// IndexerPriority its priority, 1 asked first; 0 when unknown.
+	Indexer         string
+	IndexerPriority int
+	// Protocol is how the release is downloaded; empty when unknown.
+	Protocol DownloadProtocol
+	// InfoHash and GUID identify the release, for the blocklist: the info
+	// hash of a torrent, and the identifier the indexer gives it.
+	InfoHash string
+	GUID     string
 }
 
 // Quality names the quality of the release.
@@ -205,6 +224,9 @@ const (
 	// while ago and it is left alone until Rejection.Until, for
 	// Rejection.Pause.
 	RejectUpgradePaused RejectionReason = "upgrade_paused"
+	// RejectPackForEpisode: the release is a season pack, one episode is
+	// wanted, and the profile takes only the episode.
+	RejectPackForEpisode RejectionReason = "pack_for_episode"
 )
 
 // Rejection is one reason a release is not taken, with the facts behind it.
@@ -282,6 +304,28 @@ type Decision struct {
 	// revision.
 	Formats     []FormatMatch
 	FormatScore int
+	// AfterEpisodes tells a season pack weighed for one episode, which the
+	// profile ranks after the releases of the episode itself, whatever
+	// their quality.
+	AfterEpisodes bool
+	// Health is the tier of the seeders of a torrent; HealthUnknown for a
+	// release that does not tell them. Within a quality, it comes before
+	// the score of the custom formats.
+	Health SeedHealth
+	// SizeFit says how the size of the release, per minute of content,
+	// stands against the ideal of its quality, IdealPerMinute (megabytes
+	// per minute, 0 when there is none); PerMinute is the size measured.
+	// It settles after the revision.
+	SizeFit        SizeFit
+	PerMinute      float64
+	IdealPerMinute float64
+	// IndexerPriority is the priority of the indexer that offers the
+	// release, 1 asked first, 0 when unknown; it settles after the size.
+	IndexerPriority int
+	// Protocol is how the release is downloaded, and ProtocolPreferred
+	// tells the one the profile prefers; it settles last.
+	Protocol          DownloadProtocol
+	ProtocolPreferred bool
 	// Episodes tells, for a season pack weighed against held episodes,
 	// what it does to each of them, in episode order; empty otherwise.
 	Episodes []EpisodeVerdict
@@ -351,6 +395,14 @@ func Decide(target Target, release ReleaseInfo) Decision {
 	if decision.FormatScore < profile.MinFormatScore {
 		reject(Rejection{Reason: RejectFormatScoreTooLow, Score: decision.FormatScore, Minimum: profile.MinFormatScore})
 	}
+
+	// What ranks a release within its quality (ADR 0034).
+	decision.Health = healthOf(release)
+	decision.SizeFit, decision.PerMinute, decision.IdealPerMinute = profile.Rules.sizeFit(release, quality, target.Minutes)
+	decision.IndexerPriority = release.IndexerPriority
+	decision.Protocol = release.Protocol
+	decision.ProtocolPreferred = release.Protocol != "" && release.Protocol == profile.Rules.PreferredProtocol
+	profile.Rules.packForEpisode(&decision, target.Wanted, release)
 
 	tier := profile.languageTier(spoken(release.Languages), release.SubtitleLanguages)
 	wanted := tier > tierOtherLanguage

@@ -249,6 +249,10 @@ type Release struct {
 	Seeders  int
 	Leechers int
 	InfoHash string
+	// IndexerName and IndexerPriority are those of the indexer that offers
+	// the release, stamped when its answer is read.
+	IndexerName     string
+	IndexerPriority int
 }
 
 // IndexerFailure is why an indexer could not be asked, or did not answer.

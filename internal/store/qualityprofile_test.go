@@ -129,3 +129,31 @@ func TestQualityProfileErrors(t *testing.T) {
 		t.Errorf("DeleteQualityProfile(unknown) error = %v, want %v", err, core.ErrQualityProfileNotFound)
 	}
 }
+
+func TestReleaseRulesRoundTrip(t *testing.T) {
+	t.Parallel()
+	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
+	ctx := context.Background()
+
+	// A seeded profile was written before the ranking rules existed: it
+	// follows their defaults (ADR 0034).
+	if seeded := findProfile(t, s, 1); seeded.Rules.PackForEpisode != core.PackAfterEpisodes || seeded.Rules.PreferredProtocol != "" {
+		t.Errorf("seeded rules = %+v, want a pack after the episodes and no preferred protocol", seeded.Rules)
+	}
+
+	rules := core.DefaultReleaseRules()
+	rules.PreferredProtocol = core.DownloadUsenet
+	rules.PackForEpisode = core.PackRejected
+	rules.SizeLimits = []core.SizeLimit{{Quality: core.QualityWebDL1080p, MaxPerMinute: 200, PreferredPerMinute: 60}}
+	mine, err := profile(t, "Ranked").WithRules(rules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := s.CreateQualityProfile(ctx, mine)
+	if err != nil {
+		t.Fatalf("CreateQualityProfile() error = %v", err)
+	}
+	if got := findProfile(t, s, created.ID); !reflect.DeepEqual(got.Rules, rules) {
+		t.Errorf("rules = %+v, want %+v", got.Rules, rules)
+	}
+}

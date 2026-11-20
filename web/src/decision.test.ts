@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { fill, rejectionValues, releaseFacts } from './decision'
+import { fill, rankingNotes, rejectionValues, releaseFacts } from './decision'
 
 describe('fill', () => {
   it('puts each value in its place', () => {
@@ -62,5 +62,44 @@ describe('rejectionValues', () => {
   it('leaves out what a reason does not carry', () => {
     const values = rejectionValues({ reason: 'cutoff_met' }, id => id ?? '', String, String)
     expect(values).toMatchObject({ actual: '', limit: '', until: '', pause: '' })
+  })
+})
+
+describe('rankingNotes', () => {
+  const decision = {
+    accepted: true,
+    upgrade: false,
+    quality: 'webdl-1080p',
+    qualityCount: 3,
+    revision: 1,
+    formats: [],
+    formatScore: 0,
+    rejections: [],
+  }
+
+  it('says nothing of what is not known', () => {
+    expect(rankingNotes(decision)).toEqual([])
+  })
+
+  it('lists what ranked a release, in the order it counts', () => {
+    expect(
+      rankingNotes({
+        ...decision,
+        afterEpisodes: true,
+        health: 'weak',
+        sizeFit: 'far',
+        perMinute: 181.6,
+        idealPerMinute: 45,
+        indexerPriority: 10,
+        protocol: 'usenet',
+        protocolPreferred: true,
+      }),
+    ).toEqual([
+      ['ranking.afterEpisodes', {}],
+      ['ranking.health.weak', {}],
+      ['ranking.size.far', { actual: '182', ideal: '45' }],
+      ['ranking.indexer', { priority: '10' }],
+      ['ranking.protocol', {}],
+    ])
   })
 })
