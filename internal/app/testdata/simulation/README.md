@@ -44,6 +44,14 @@ priority), `usenet`, and `after-episodes` for a season pack weighed for one
 episode. The header of a search may give the length of the content
 (`minutes=`) and the episode wanted (`episode=2x5`). The same `-update` flag
 takes both snapshots.
+## Searches
+
+The sections "Searches: …" of `releases.txt` hold what a search returns for one
+wish: a film, an episode, a season, each with the competing releases of French
+trackers (MULTi, VFF, VFQ, TRUEFRENCH, VOSTFR, remux, packs, a bad group). The
+`french-4k-multi` profile and the situations holding a French file are made
+for them. Read the block of a profile and its situation to see which of the
+competitors the engine takes, upgrades with or refuses.
 
 ## Add a case
 

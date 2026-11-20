@@ -218,11 +218,13 @@ func readProfiles(t *testing.T) ([]core.CustomFormat, []core.QualityProfile) {
 	return formats, profiles
 }
 
-// situation is what a version holds, and the language the title was made in.
+// situation is what a version holds, the language the title was made in, and
+// what the MULTi of the indexer offering the releases holds (ADR 0032).
 type situation struct {
 	label    string
 	held     *core.HeldFile
 	original string
+	indexer  core.Indexer
 }
 
 func readSituations(t *testing.T) []situation {
@@ -240,8 +242,13 @@ func readSituations(t *testing.T) []situation {
 		}
 		for _, option := range parts[1:] {
 			key, value, _ := strings.Cut(option, "=")
-			if key == "original" {
+			switch key {
+			case "original":
 				s.original = value
+
+				continue
+			case "multi":
+				s.indexer.MultiLanguages = strings.Split(value, "+")
 
 				continue
 			}
@@ -339,7 +346,7 @@ func simulate(t *testing.T) string {
 			fmt.Fprintf(&out, "\n== profile %q, holding: %s\n", profile.Name, s.label)
 			target := core.Target{Profile: profile, Formats: formats, Held: s.held, OriginalLanguage: s.original}
 			for _, name := range releases {
-				fmt.Fprintf(&out, "%s => %s\n", name, verdict(core.Decide(target, app.ReadReleaseName(name))))
+				fmt.Fprintf(&out, "%s => %s\n", name, verdict(core.Decide(target, app.ReadReleaseName(name).FromIndexer(s.indexer))))
 			}
 		}
 	}
@@ -394,7 +401,7 @@ func TestSimulation(t *testing.T) {
 func TestSimulationFixturesAreAnonymous(t *testing.T) {
 	t.Parallel()
 
-	known := []string{"Silver.Harbor", "Silver Harbor", "silver harbor", "Lantern.Street", "Paper.Kites", "Paper Kites", "random_unrecognised"}
+	known := []string{"Silver.Harbor", "Silver Harbor", "silver harbor", "Lantern.Street", "Paper.Kites", "Paper Kites", "Copper.Orchard", "Night.Ferry", "random_unrecognised"}
 	lines := readLines(t, "releases.txt")
 	for _, raw := range readLines(t, "ranking.txt") {
 		if !strings.HasPrefix(strings.TrimSpace(raw), "==") {

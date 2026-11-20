@@ -1,7 +1,9 @@
 # What a version already holds when a release is weighed, one per line.
 #   nothing
 #   <quality>[, rev=<revision>][, lang=<a+b>][, score=<points>]
-# Any line may add ", original=<code>": the language the title was made in.
+# Any line may add ", original=<code>": the language the title was made in,
+# and ", multi=<a+b>": what the MULTi of the indexer holds (ADR 0032), as
+# a French tracker sets it.
 
 nothing
 nothing, original=ja
@@ -13,3 +15,6 @@ Bluray 1080p, lang=fr
 WEB-DL 1080p, lang=en, original=en
 Remux 1080p
 Cam
+nothing, multi=fr
+WEB-DL 1080p, lang=fr+en, score=40, multi=fr
+WEB-DL 2160p, lang=fr, score=70, multi=fr

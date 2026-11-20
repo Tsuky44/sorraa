@@ -14,6 +14,7 @@ format: x265 | video_codec = h265
 format: HDR | hdr = hdr10 | hdr = dv
 format: Remux | source = remux
 format: Bad group | group = BADGRP
+format: MULTi | language = multi
 format: Lossless audio | audio_codec = truehd | audio_codec = dts-hd
 
 profile: web-1080p
@@ -47,5 +48,14 @@ profile: small-files
 qualities: WEB-DL 720p, WEBRip 720p, HDTV 720p, WEB-DL 480p, DVD
 cutoff: WEB-DL 720p
 score: x265 = 30
+score: Bad group = -1000
+min-score: 0
+
+profile: french-4k-multi
+qualities: WEB-DL 2160p, Bluray 1080p, WEB-DL 1080p, WEB-DL 720p
+cutoff: WEB-DL 2160p
+languages: fr
+score: MULTi = 40
+score: HDR = 30
 score: Bad group = -1000
 min-score: 0
