@@ -68,7 +68,8 @@ func TestRecentWaitsForTheBestWhileAProfileDelays(t *testing.T) {
 		for name, at := range published {
 			offered = append(offered, core.Release{IndexerID: 1, Protocol: core.DownloadTorrent, Name: name, PublishedAt: at})
 		}
-		searcher.results = []app.IndexerResult{{Indexer: core.Indexer{ID: 1, Name: "Tracker"}, Releases: offered}}
+		// A French tracker: its MULTi holds French (ADR 0032).
+		searcher.results = []app.IndexerResult{{Indexer: core.Indexer{ID: 1, Name: "Tracker", MultiLanguages: []string{"fr"}}, Releases: offered}}
 		found, err := releases.Recent(ctx)
 		if err != nil {
 			t.Fatalf("Recent() error = %v", err)

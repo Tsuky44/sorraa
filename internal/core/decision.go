@@ -1,6 +1,7 @@
 package core
 
 import (
+	"slices"
 	"strings"
 	"time"
 )
@@ -29,6 +30,10 @@ type ReleaseInfo struct {
 	Source Source
 	// Remux tells an untouched copy of a disc.
 	Remux bool
+	// Light tells a small re-encode of a disc (HDLight, 4KLight, mHD): of
+	// the quality of a Bluray encode, of less weight and detail. Custom
+	// formats single it out (source "light").
+	Light bool
 	// Resolution is the number of lines, or 0 when unknown.
 	Resolution int
 
@@ -36,7 +41,9 @@ type ReleaseInfo struct {
 	AudioCodec    string
 	AudioChannels string
 	HDR           []string
-	// Languages lists the audio languages stated, as ISO 639-1 codes.
+	// Languages lists the audio languages stated, as ISO 639-1 codes,
+	// LanguageMulti and LanguageOriginal; for a release read from an
+	// indexer, with what its MULTi holds (FromIndexer).
 	Languages []string
 	// SubtitleLanguages lists the languages of the subtitles stated, as
 	// ISO 639-1 codes: they say nothing of the audio.
@@ -55,6 +62,25 @@ type ReleaseInfo struct {
 	Size         int64
 	Seeders      int
 	SeedersKnown bool
+}
+
+// FromIndexer returns the release as read from an indexer: a release that
+// says MULTi holds, besides its own languages, those the indexer says its
+// MULTi holds (ADR 0032). The languages stay sorted.
+func (r ReleaseInfo) FromIndexer(indexer Indexer) ReleaseInfo {
+	if len(indexer.MultiLanguages) == 0 || !slices.Contains(r.Languages, LanguageMulti) {
+		return r
+	}
+	languages := slices.Clone(r.Languages)
+	for _, language := range indexer.MultiLanguages {
+		if !slices.Contains(languages, language) {
+			languages = append(languages, language)
+		}
+	}
+	slices.Sort(languages)
+	r.Languages = languages
+
+	return r
 }
 
 // Quality names the quality of the release.
@@ -130,8 +156,7 @@ type LanguageMatch string
 // How a release stands against the wanted languages. The empty value means
 // that the profile does not look at languages.
 const (
-	// LanguageWanted: the release is in a wanted language, or has several
-	// audio tracks.
+	// LanguageWanted: the release is in a wanted language.
 	LanguageWanted LanguageMatch = "wanted"
 	// LanguageOther: the release is in another language, or states none.
 	LanguageOther LanguageMatch = "other"
@@ -176,6 +201,18 @@ const (
 	// RejectWrongYear: the release is a film of the wanted title, from
 	// another year.
 	RejectWrongYear RejectionReason = "wrong_year"
+	// RejectYearUnknown: the release names a film of the wanted title
+	// without a year, and another film goes by that title (a remake, an
+	// earlier adaptation): nothing tells which of the two it holds.
+	//
+	// It is the safe side of a choice. Most film releases give their year;
+	// one that does not is taken when the title is the film's alone, and
+	// waited past when a homonym makes a wrong grab plausible, since a wrong
+	// film costs a download, an import and a removal while a release with
+	// the year usually comes. The homonyms are the films a metadata source
+	// lists under the same title (Wanted.Homonyms); when it cannot be asked,
+	// one is taken to exist.
+	RejectYearUnknown RejectionReason = "year_unknown"
 	// RejectWrongUnit: the release does not hold the wanted film, season
 	// or episode.
 	RejectWrongUnit RejectionReason = "wrong_unit"
@@ -303,14 +340,10 @@ type Decision struct {
 // quality, the score of their custom formats, then their revision.
 func Decide(target Target, release ReleaseInfo) Decision {
 	profile, held, originalLanguage := target.Profile, target.Held, target.OriginalLanguage
-	// spoken returns the languages to go by: those stated or, when none
-	// is, the original one.
+	// spoken returns the languages to go by: those stated, the original
+	// one for LanguageOriginal, or the original one when none is stated.
 	spoken := func(stated []string) []string {
-		if len(stated) == 0 && originalLanguage != "" {
-			return []string{originalLanguage}
-		}
-
-		return stated
+		return withOriginal(stated, originalLanguage)
 	}
 
 	quality := release.Quality()

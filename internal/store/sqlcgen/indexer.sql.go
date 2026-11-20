@@ -23,7 +23,7 @@ func (q *Queries) DeleteIndexer(ctx context.Context, id int64) (int64, error) {
 }
 
 const getIndexer = `-- name: GetIndexer :one
-SELECT id, name, protocol, url, api_key, enabled, priority, daily_limit, min_interval_seconds, window_started_at, window_calls, last_call_at, blocked_until
+SELECT id, name, protocol, url, api_key, enabled, priority, daily_limit, min_interval_seconds, window_started_at, window_calls, last_call_at, blocked_until, multi_languages
 FROM indexers
 WHERE id = ?
 `
@@ -45,13 +45,14 @@ func (q *Queries) GetIndexer(ctx context.Context, id int64) (Indexer, error) {
 		&i.WindowCalls,
 		&i.LastCallAt,
 		&i.BlockedUntil,
+		&i.MultiLanguages,
 	)
 	return i, err
 }
 
 const insertIndexer = `-- name: InsertIndexer :one
-INSERT INTO indexers (name, protocol, url, api_key, enabled, priority, daily_limit, min_interval_seconds)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO indexers (name, protocol, url, api_key, enabled, priority, daily_limit, min_interval_seconds, multi_languages)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id
 `
 
@@ -64,6 +65,7 @@ type InsertIndexerParams struct {
 	Priority           int64
 	DailyLimit         int64
 	MinIntervalSeconds int64
+	MultiLanguages     string
 }
 
 func (q *Queries) InsertIndexer(ctx context.Context, arg InsertIndexerParams) (int64, error) {
@@ -76,6 +78,7 @@ func (q *Queries) InsertIndexer(ctx context.Context, arg InsertIndexerParams) (i
 		arg.Priority,
 		arg.DailyLimit,
 		arg.MinIntervalSeconds,
+		arg.MultiLanguages,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -83,7 +86,7 @@ func (q *Queries) InsertIndexer(ctx context.Context, arg InsertIndexerParams) (i
 }
 
 const listIndexers = `-- name: ListIndexers :many
-SELECT id, name, protocol, url, api_key, enabled, priority, daily_limit, min_interval_seconds, window_started_at, window_calls, last_call_at, blocked_until
+SELECT id, name, protocol, url, api_key, enabled, priority, daily_limit, min_interval_seconds, window_started_at, window_calls, last_call_at, blocked_until, multi_languages
 FROM indexers
 ORDER BY priority, name, id
 LIMIT ?1
@@ -112,6 +115,7 @@ func (q *Queries) ListIndexers(ctx context.Context, pageSize int64) ([]Indexer, 
 			&i.WindowCalls,
 			&i.LastCallAt,
 			&i.BlockedUntil,
+			&i.MultiLanguages,
 		); err != nil {
 			return nil, err
 		}
@@ -156,7 +160,8 @@ func (q *Queries) SetIndexerUsage(ctx context.Context, arg SetIndexerUsageParams
 
 const updateIndexer = `-- name: UpdateIndexer :execrows
 UPDATE indexers
-SET name = ?, protocol = ?, url = ?, api_key = ?, enabled = ?, priority = ?, daily_limit = ?, min_interval_seconds = ?
+SET name = ?, protocol = ?, url = ?, api_key = ?, enabled = ?, priority = ?, daily_limit = ?, min_interval_seconds = ?,
+    multi_languages = ?
 WHERE id = ?
 `
 
@@ -169,6 +174,7 @@ type UpdateIndexerParams struct {
 	Priority           int64
 	DailyLimit         int64
 	MinIntervalSeconds int64
+	MultiLanguages     string
 	ID                 int64
 }
 
@@ -182,6 +188,7 @@ func (q *Queries) UpdateIndexer(ctx context.Context, arg UpdateIndexerParams) (i
 		arg.Priority,
 		arg.DailyLimit,
 		arg.MinIntervalSeconds,
+		arg.MultiLanguages,
 		arg.ID,
 	)
 	if err != nil {

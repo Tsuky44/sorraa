@@ -18,7 +18,7 @@ func TestEvaluateAReleaseName(t *testing.T) {
 	}
 	wantRelease := map[string]any{
 		"title": "Breaking Bad", "seasons": []any{5.0}, "episodes": []any{15.0, 16.0},
-		"quality": "webdl-1080p", "source": "webdl", "resolution": 1080.0, "remux": false,
+		"quality": "webdl-1080p", "source": "webdl", "resolution": 1080.0, "remux": false, "light": false,
 		"videoCodec": "h264", "audioCodec": "ac3", "audioChannels": "5.1", "hdr": []any{}, "languages": []any{"multi"}, "subtitleLanguages": []any{},
 		"group": "GRP", "proper": false, "repack": false, "revision": 1.0,
 	}
@@ -120,9 +120,16 @@ func TestEvaluateAReleaseNameWhenTheLanguageIsRequired(t *testing.T) {
 		t.Errorf("a release without the required language: %v\nwant rejected for %v", decision, wantRejections)
 	}
 
-	_, got = call(t, srv, http.MethodPost, "/api/v1/release-evaluations", `{"name":"Show.S01E01.MULTi.1080p.WEB-DL.H.264-GRP","qualityProfileId":1}`)
+	_, got = call(t, srv, http.MethodPost, "/api/v1/release-evaluations", `{"name":"Show.S01E01.MULTi.VFF.1080p.WEB-DL.H.264-GRP","qualityProfileId":1}`)
 	if decision, _ := got["decision"].(map[string]any); decision["accepted"] != true {
-		t.Errorf("a release with several audio tracks: %v, want it accepted", decision)
+		t.Errorf("a release with several audio tracks, French among them: %v, want it accepted", decision)
+	}
+
+	// Without an indexer to say what it holds, MULTi alone guarantees no
+	// language (ADR 0032).
+	_, got = call(t, srv, http.MethodPost, "/api/v1/release-evaluations", `{"name":"Show.S01E01.MULTi.1080p.WEB-DL.H.264-GRP","qualityProfileId":1}`)
+	if decision, _ := got["decision"].(map[string]any); !reflect.DeepEqual(decision["rejections"], wantRejections) {
+		t.Errorf("a MULTi release from no indexer: %v, want rejected for %v", decision, wantRejections)
 	}
 }
 

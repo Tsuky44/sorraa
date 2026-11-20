@@ -46,10 +46,13 @@ type Releases struct {
 	library  LibraryTitles
 	now      func() time.Time
 	watch    *feedWatch
+	titles   TitleSearcher
 
-	// found remembers for a while what searches found (ADR 0015).
-	mu    sync.Mutex
-	found map[string]foundEntry
+	// found remembers for a while what searches found (ADR 0015), and
+	// homonyms what the metadata source said of the titles of films.
+	mu       sync.Mutex
+	found    map[string]foundEntry
+	homonyms map[int64]homonymsEntry
 }
 
 // NewReleases wires the release use cases to their ports.
@@ -59,7 +62,7 @@ func NewReleases(
 ) *Releases {
 	return &Releases{
 		profiles: profiles, formats: formats, media: media, indexers: indexers, blocked: blocked, library: library, now: now,
-		found: map[string]foundEntry{},
+		found: map[string]foundEntry{}, homonyms: map[int64]homonymsEntry{},
 	}
 }
 
@@ -164,6 +167,7 @@ func ReadReleaseName(name string) core.ReleaseInfo {
 		Leading:           parsed.Leading,
 		Source:            core.Source(parsed.Source),
 		Remux:             parsed.Remux,
+		Light:             parsed.Light,
 		Resolution:        parsed.Resolution,
 		VideoCodec:        string(parsed.VideoCodec),
 		AudioCodec:        string(parsed.AudioCodec),

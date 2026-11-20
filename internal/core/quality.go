@@ -204,25 +204,71 @@ type QualityProfile struct {
 const maxProfileLanguages = 10
 
 // LanguageMulti stands, among the languages of a release or of a file, for
-// several audio tracks whose languages are not listed.
+// several audio tracks whose languages are not listed. Alone, it guarantees
+// none: what it holds depends on the indexer (ADR 0032).
 const LanguageMulti = "multi"
+
+// LanguageOriginal stands, among the languages of a release or of a file,
+// for the original language of the title, which the name does not say
+// (German DL: German and the original). The decision engine replaces it by
+// the original language when it knows it.
+const LanguageOriginal = "original"
+
+// NormalizeLanguages checks a list of ISO 639-1 codes and returns it in
+// lower case, each code kept once, in the order given; never nil. what
+// names the list in an error.
+func NormalizeLanguages(what string, languages []string) ([]string, error) {
+	kept := []string{}
+	for _, language := range languages {
+		language = strings.ToLower(strings.TrimSpace(language))
+		if len(language) != 2 || language[0] < 'a' || language[0] > 'z' || language[1] < 'a' || language[1] > 'z' {
+			return nil, fmt.Errorf("%w: %q is not a two-letter language code", ErrInvalid, language)
+		}
+		if !slices.Contains(kept, language) {
+			kept = append(kept, language)
+		}
+	}
+	if len(kept) > maxProfileLanguages {
+		return nil, fmt.Errorf("%w: %s holds at most %d languages", ErrInvalid, what, maxProfileLanguages)
+	}
+
+	return kept, nil
+}
+
+// withOriginal returns the languages to judge audio on: those stated, the
+// original language standing for LanguageOriginal when known, or, when none
+// is stated, the original language alone.
+func withOriginal(stated []string, original string) []string {
+	if len(stated) == 0 {
+		if original != "" {
+			return []string{original}
+		}
+
+		return stated
+	}
+	if original == "" || !slices.Contains(stated, LanguageOriginal) {
+		return stated
+	}
+	spoken := make([]string, 0, len(stated))
+	for _, language := range stated {
+		if language == LanguageOriginal {
+			language = original
+		}
+		if !slices.Contains(spoken, language) {
+			spoken = append(spoken, language)
+		}
+	}
+
+	return spoken
+}
 
 // WithLanguages returns the profile wanting the given audio languages, ISO
 // 639-1 codes, each kept once, in the order given. With required, a release
 // in none of them is never taken.
 func (p QualityProfile) WithLanguages(languages []string, required bool) (QualityProfile, error) {
-	wanted := []string{}
-	for _, language := range languages {
-		language = strings.ToLower(strings.TrimSpace(language))
-		if len(language) != 2 || language[0] < 'a' || language[0] > 'z' || language[1] < 'a' || language[1] > 'z' {
-			return QualityProfile{}, fmt.Errorf("%w: %q is not a two-letter language code", ErrInvalid, language)
-		}
-		if !slices.Contains(wanted, language) {
-			wanted = append(wanted, language)
-		}
-	}
-	if len(wanted) > maxProfileLanguages {
-		return QualityProfile{}, fmt.Errorf("%w: a quality profile wants at most %d languages", ErrInvalid, maxProfileLanguages)
+	wanted, err := NormalizeLanguages("a quality profile", languages)
+	if err != nil {
+		return QualityProfile{}, err
 	}
 	if required && len(wanted) == 0 {
 		return QualityProfile{}, fmt.Errorf("%w: a language can only be required once one is wanted", ErrInvalid)
@@ -237,18 +283,9 @@ func (p QualityProfile) WithLanguages(languages []string, required bool) (Qualit
 // languages, ISO 639-1 codes, each kept once. A language required by the
 // profile is then one of the audio and of these subtitles together.
 func (p QualityProfile) WithSubtitleLanguages(languages []string) (QualityProfile, error) {
-	wanted := []string{}
-	for _, language := range languages {
-		language = strings.ToLower(strings.TrimSpace(language))
-		if len(language) != 2 || language[0] < 'a' || language[0] > 'z' || language[1] < 'a' || language[1] > 'z' {
-			return QualityProfile{}, fmt.Errorf("%w: %q is not a two-letter language code", ErrInvalid, language)
-		}
-		if !slices.Contains(wanted, language) {
-			wanted = append(wanted, language)
-		}
-	}
-	if len(wanted) > maxProfileLanguages {
-		return QualityProfile{}, fmt.Errorf("%w: a quality profile wants at most %d subtitle languages", ErrInvalid, maxProfileLanguages)
+	wanted, err := NormalizeLanguages("the subtitles of a quality profile", languages)
+	if err != nil {
+		return QualityProfile{}, err
 	}
 	p.SubtitleLanguages = wanted
 
@@ -292,10 +329,11 @@ func (p QualityProfile) wantsSubtitles(languages []string) bool {
 }
 
 // wantsLanguages reports whether audio in the given languages is what the
-// profile wants: one of its languages, or several audio tracks. A profile
-// without a wanted language is content with anything.
+// profile wants: one of its languages. Several tracks whose languages are
+// not named (MULTi alone) guarantee none. A profile without a wanted
+// language is content with anything.
 func (p QualityProfile) wantsLanguages(languages []string) bool {
-	if len(p.Languages) == 0 || slices.Contains(languages, LanguageMulti) {
+	if len(p.Languages) == 0 {
 		return true
 	}
 
@@ -366,12 +404,7 @@ func (p QualityProfile) LanguageUpgradable(held HeldFile, original string) bool 
 	if len(p.Languages) > 0 {
 		best = tierSeveralTracks
 	}
-	audio := held.Languages
-	if len(audio) == 0 && original != "" {
-		audio = []string{original}
-	}
-
-	return p.languageTier(audio, held.SubtitleLanguages) < best
+	return p.languageTier(withOriginal(held.Languages, original), held.SubtitleLanguages) < best
 }
 
 // NewQualityProfile builds a profile from its accepted qualities, the most

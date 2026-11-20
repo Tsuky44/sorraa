@@ -37,6 +37,10 @@ var (
 	// episodeAlone is an episode numbered without its season, as the files
 	// of a season pack are: "Title.E05", "Title - Ep 05", "Title Episode 5".
 	episodeAlone = regexp.MustCompile(`(?i)` + episodeWord + `[. ]?(\d{1,4})\b`)
+	// bareNumber is a number of three or four digits standing alone
+	// between separators, as French trackers number the episodes of long
+	// series: "One.Piece.1089.VOSTFR".
+	bareNumber = regexp.MustCompile(`[. ](\d{3,4})(?:v\d)?(?:[. ]|$)`)
 	// leadingNumber is a number opening a name: "01 - Pilot", "12".
 	leadingNumber = regexp.MustCompile(`^(\d{1,3})(?:$|\s*[-–]\s*[^\d\s])`)
 
@@ -50,13 +54,18 @@ var (
 
 	resolutionLines = regexp.MustCompile(`(?i)\b(480|540|576|720|1080|2160|4320)[pi]\b`)
 	resolutionSize  = regexp.MustCompile(`(?i)\b\d{3,4}x(480|540|576|720|1080|2160|4320)\b`)
-	resolution4K    = regexp.MustCompile(`(?i)\b(?:4k|uhd)\b`)
+	resolution4K    = regexp.MustCompile(`(?i)\b(?:4k|uhd)(?:[. -]?light)?\b`)
 
 	remux    = regexp.MustCompile(`(?i)\b(?:bd|uhd)?[. -]?remux\b`)
 	channels = regexp.MustCompile(`(?:^|[^0-9])(1\.0|2\.0|2\.1|5\.1|6\.1|7\.1)(?:$|[^0-9])`)
 	atmos    = regexp.MustCompile(`(?i)\batmos\b`)
 	proper   = regexp.MustCompile(`(?i)\bproper\b`)
 	repack   = regexp.MustCompile(`(?i)\b(?:repack|rerip)(\d)?\b`)
+
+	// light is a small re-encode of a disc, as French trackers name them.
+	light = regexp.MustCompile(`(?i)\b(?:f?hd|4k|uhd)[. -]?light\b|\bmhd\b`)
+	// hdRip is an encode of an HD source that does not say which one.
+	hdRip = regexp.MustCompile(`(?i)\bhd[. -]?rip\b`)
 
 	hdr10Plus = regexp.MustCompile(`(?i)\bhdr10(?:\+|plus\b)`)
 	hdr10     = regexp.MustCompile(`(?i)\bhdr(?:10)?\b`)
@@ -77,19 +86,27 @@ var sources = []struct {
 	source  Source
 	// strong tells a word that a title is unlikely to contain.
 	strong bool
+	// belowHD, when set, is the source instead when the name states no
+	// resolution of 720 lines or more.
+	belowHD Source
 }{
-	{remux, SourceBluray, true},
-	{regexp.MustCompile(`(?i)\b(?:blu[. -]?ray|bd[. -]?rip|br[. -]?rip|bdmv|bd25|bd50|bd66|bd100)\b`), SourceBluray, true},
-	{regexp.MustCompile(`(?i)\bweb[. -]?dl\b`), SourceWebDL, true},
-	{regexp.MustCompile(`(?i)\bweb[. -]?rip\b`), SourceWebRip, true},
-	{regexp.MustCompile(`(?i)\b(?:dvdscr|bdscr|screener|scr)\b`), SourceScreener, false},
-	{regexp.MustCompile(`(?i)\b(?:telecine|hdtc|tc)\b`), SourceTelecine, false},
-	{regexp.MustCompile(`(?i)\b(?:telesync|hdts|ts|pdvd)\b`), SourceTelesync, false},
-	{regexp.MustCompile(`(?i)\b(?:hd)?cam(?:[. -]?rip)?\b`), SourceCam, false},
-	{regexp.MustCompile(`(?i)\b(?:hdtv|pdtv|sdtv|dsr|dsrip|tvrip|satrip)\b`), SourceTV, true},
-	{regexp.MustCompile(`(?i)\bdvd(?:[. -]?rip|r|5|9)?\b`), SourceDVD, true},
+	{remux, SourceBluray, true, ""},
+	{light, SourceBluray, true, ""},
+	{regexp.MustCompile(`(?i)\b(?:blu[. -]?ray|bd[. -]?rip|br[. -]?rip|bdmv|bd25|bd50|bd66|bd100)\b`), SourceBluray, true, ""},
+	{regexp.MustCompile(`(?i)\bweb[. -]?dl\b`), SourceWebDL, true, ""},
+	{regexp.MustCompile(`(?i)\bweb[. -]?rip\b`), SourceWebRip, true, ""},
+	// HDRip says HD and nothing of where it was taken: an HD encode is
+	// most often of a web or TV stream, which WEBRip names best; without
+	// an HD resolution, it is a standard definition rip, as a DVD rip is.
+	{hdRip, SourceWebRip, true, SourceDVD},
+	{regexp.MustCompile(`(?i)\b(?:dvdscr|bdscr|screener|scr)\b`), SourceScreener, false, ""},
+	{regexp.MustCompile(`(?i)\b(?:telecine|hdtc|tc)\b`), SourceTelecine, false, ""},
+	{regexp.MustCompile(`(?i)\b(?:telesync|hdts|ts|pdvd)\b`), SourceTelesync, false, ""},
+	{regexp.MustCompile(`(?i)\b(?:hd)?cam(?:[. -]?rip)?\b`), SourceCam, false, ""},
+	{regexp.MustCompile(`(?i)\b(?:hdtv|pdtv|sdtv|dsr|dsrip|tvrip|satrip)\b`), SourceTV, true, ""},
+	{regexp.MustCompile(`(?i)\bdvd(?:[. -]?rip|r|5|9)?\b`), SourceDVD, true, ""},
 	// A bare WEB is an untouched download in scene names.
-	{regexp.MustCompile(`(?i)\bweb\b`), SourceWebDL, false},
+	{regexp.MustCompile(`(?i)\bweb\b`), SourceWebDL, false, ""},
 }
 
 var videoCodecs = []struct {
@@ -129,9 +146,9 @@ var languages = []struct {
 	code    string
 }{
 	{regexp.MustCompile(`(?i)\b(?:multi|dual[. -]?audio)\b`), LanguageMulti},
-	{germanDual, LanguageMulti},
+	{germanDual, LanguageOriginal},
 	{regexp.MustCompile(`(?i)\b(?:french|truefrench|vff|vfq|vfi|vf2|vf|vof)\b`), "fr"},
-	{regexp.MustCompile(`(?i)\b(?:german|deutsch)\b`), "de"},
+	{regexp.MustCompile(`(?i)\b(?:german|deutsch|ger)\b`), "de"},
 	{regexp.MustCompile(`(?i)\b(?:english|eng)\b`), "en"},
 	{regexp.MustCompile(`(?i)\b(?:spanish|castellano|espanol|latino)\b`), "es"},
 	{regexp.MustCompile(`(?i)\b(?:italian|ita)\b`), "it"},
@@ -205,9 +222,13 @@ func Parse(name string) Release {
 	} else if found := findEpisodeAlone(name); found != nil {
 		release.Absolute = []int{atoi(name[found[2]:found[3]])}
 		endTitle(found[0], found[1])
+	} else if found := findBareNumber(name); found != nil {
+		release.Absolute = []int{atoi(name[found[2]:found[3]])}
+		titleEnd, details = found[0], found[3]
 	} else {
 		strong := firstStrongWord(name)
-		titleEnd, details = strong, strong
+		titleEnd = withoutTags(name, strong)
+		details = titleEnd
 		for _, found := range year.FindAllStringIndex(name, -1) {
 			// A year opening the name is the title itself (2012, 1917).
 			if found[0] > 0 && found[0] < strong {
@@ -288,6 +309,72 @@ func findEpisodeAlone(name string) []int {
 	return found
 }
 
+// findBareNumber returns the submatches of the episode a name numbers from
+// the first of the series with a bare number, or nil. The number has three
+// or four digits, follows a title, comes before the technical words, does
+// not read as a year and has no year after it: a film keeps its number
+// (Apollo 13, Fahrenheit 451 1966), and a title that is a number opens the
+// name (300, 1917).
+func findBareNumber(name string) []int {
+	strong := firstStrongWord(name)
+	var last []int
+	for _, found := range bareNumber.FindAllStringSubmatchIndex(name, -1) {
+		if found[0] == 0 || found[2] >= strong {
+			break
+		}
+		last = found
+	}
+	if last == nil {
+		return nil
+	}
+	if number := atoi(name[last[2]:last[3]]); number == 0 || number >= 1900 && number <= 2099 || year.MatchString(name[last[3]:]) {
+		return nil
+	}
+
+	return last
+}
+
+// withoutTags returns where the title of a name ends when the technical
+// words start at end: before the language tags that come just ahead of
+// them ("Dune.FRENCH.1080p"). A tag written as a word of a title, with a
+// capital and lower case letters ("French"), stays in it, and so does the
+// first word of the name.
+func withoutTags(name string, end int) int {
+	for {
+		head := strings.TrimRight(name[:end], " .-")
+		start := strings.LastIndexAny(head, " .") + 1
+		if start == 0 || !isLanguageTag(head[start:]) {
+			return end
+		}
+		end = start
+	}
+}
+
+// isLanguageTag reports whether a word of a name is a language tag, for
+// the audio or the subtitles, rather than a word of the title.
+func isLanguageTag(word string) bool {
+	if r, size := utf8.DecodeRuneInString(word); unicode.IsUpper(r) && strings.ToLower(word[size:]) == word[size:] && size < len(word) {
+		return false
+	}
+	whole := func(pattern *regexp.Regexp) bool {
+		found := pattern.FindStringIndex(word)
+
+		return found != nil && found[0] == 0 && found[1] == len(word)
+	}
+	for _, known := range languages {
+		if whole(known.pattern) {
+			return true
+		}
+	}
+	for _, known := range subtitles {
+		if whole(known.pattern) {
+			return true
+		}
+	}
+
+	return false
+}
+
 // readAbsolute records the absolute numbers an anime name gives, from the
 // submatches of absoluteMarker. A number that reads as a year is not one.
 func readAbsolute(name string, found []int, release *Release) bool {
@@ -348,14 +435,16 @@ func firstStrongWord(name string) int {
 }
 
 func readVideo(words string, release *Release) {
+	var belowHD Source
 	for _, known := range sources {
 		if known.pattern.MatchString(words) {
-			release.Source = known.source
+			release.Source, belowHD = known.source, known.belowHD
 
 			break
 		}
 	}
 	release.Remux = remux.MatchString(words)
+	release.Light = !release.Remux && light.MatchString(words)
 
 	switch {
 	case resolutionLines.MatchString(words):
@@ -364,6 +453,9 @@ func readVideo(words string, release *Release) {
 		release.Resolution = atoi(resolutionSize.FindStringSubmatch(words)[1])
 	case resolution4K.MatchString(words):
 		release.Resolution = 2160
+	}
+	if belowHD != "" && release.Resolution < 720 {
+		release.Source = belowHD
 	}
 
 	for _, known := range videoCodecs {

@@ -122,6 +122,7 @@ func toReleaseInfo(release core.ReleaseInfo) apigen.ReleaseInfo {
 		Episodes:          release.Episodes,
 		Quality:           string(release.Quality()),
 		Remux:             release.Remux,
+		Light:             release.Light,
 		Hdr:               release.HDR,
 		Languages:         release.Languages,
 		SubtitleLanguages: release.SubtitleLanguages,

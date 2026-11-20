@@ -113,6 +113,7 @@ func (r *Releases) Search(ctx context.Context, request ReleaseSearchRequest) (Re
 	if err != nil {
 		return ReleaseSearch{}, fmt.Errorf("search releases for media %d: %w", media.ID, err)
 	}
+	wanted.Homonyms = r.homonymsOf(ctx, media)
 
 	profile, err := r.profiles.QualityProfile(ctx, version.EffectiveQualityProfileID)
 	if err != nil {
@@ -151,7 +152,7 @@ func (r *Releases) Search(ctx context.Context, request ReleaseSearchRequest) (Re
 	search := ReleaseSearch{Query: query, Indexers: answers, Releases: []FoundRelease{}}
 	for _, answer := range answers {
 		for _, release := range answer.Releases {
-			info := withOffer(ReadReleaseName(release.Name), release)
+			info := withOffer(ReadReleaseName(release.Name).FromIndexer(answer.Indexer), release)
 			weighed := target
 			weighed.Minutes = contentMinutes(media, info)
 			search.Releases = append(search.Releases, FoundRelease{
@@ -320,11 +321,15 @@ func (r *Releases) Recent(ctx context.Context) ([]FoundRelease, error) {
 	found := []FoundRelease{}
 	for _, answer := range answers {
 		for _, release := range answer.Releases {
-			info := withOffer(ReadReleaseName(release.Name), release)
+			info := withOffer(ReadReleaseName(release.Name).FromIndexer(answer.Indexer), release)
 			for _, title := range index.Match(info) {
 				entry, err := r.feedMedia(ctx, known, title.ID)
 				if err != nil {
 					return nil, fmt.Errorf("read feeds: media %d: %w", title.ID, err)
+				}
+				if info.Year == 0 && entry.usable && entry.homonyms == nil {
+					homonyms := r.homonymsOf(ctx, entry.media)
+					entry.homonyms = &homonyms
 				}
 				if candidate, wanted := entry.weigh(release, answer.Indexer.Name, info, formats, r.now()); wanted {
 					found = append(found, candidate)
@@ -384,6 +389,9 @@ type feedMedia struct {
 	// usable is false for a media nothing can be taken for: not monitored,
 	// or without a version that follows a profile.
 	usable bool
+	// homonyms tells a film another film goes by the title of; it is read
+	// only for a release that gives no year.
+	homonyms *bool
 }
 
 func (r *Releases) feedMedia(ctx context.Context, known map[int64]*feedMedia, mediaID int64) (*feedMedia, error) {
@@ -444,6 +452,7 @@ func (m *feedMedia) weigh(release core.Release, indexer string, info core.Releas
 	if err != nil {
 		return FoundRelease{}, false
 	}
+	wanted.Homonyms = m.homonyms != nil && *m.homonyms
 	target := core.Target{
 		Profile: m.profile, Formats: formats, OriginalLanguage: m.media.OriginalLanguage, Wanted: &wanted, Blocked: m.blocked,
 		Held: heldFor(m.media, unit.ID, m.version.ID), HeldEpisodes: heldEpisodesFor(m.media, unit.ID, m.version.ID),

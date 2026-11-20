@@ -222,8 +222,9 @@ export const en = {
   'settings.profiles.languages': 'Wanted language',
   'settings.profiles.languages.any': 'Any',
   'settings.profiles.languages.hint':
-    'A file in another language is kept while waiting, then replaced as soon as a release in a wanted language, or with several audio tracks, comes out. No box ticked: languages are not looked at.',
+    'A file in another language is kept while waiting, then replaced as soon as a release in a wanted language comes out (a MULTi counts as the languages its indexer says it holds). No box ticked: languages are not looked at.',
   'language.multi': 'Several languages',
+  'language.original': 'Original language',
   'tester.held.language': 'Language of the held file',
   'tester.held.language.unknown': 'Unknown',
   'tester.language.wanted': 'Language: wanted by the profile, or several audio tracks.',
@@ -267,7 +268,7 @@ export const en = {
   'condition.group': 'Group',
   'condition.edition': 'Edition',
   'condition.name.example': '\\b(hdcam|korsub)\\b',
-  'condition.source.example': 'webdl, bluray, remux, tv…',
+  'condition.source.example': 'webdl, bluray, remux, light, tv…',
   'condition.resolution.example': '1080',
   'condition.video_codec.example': 'h265, h264, av1…',
   'condition.audio_codec.example': 'eac3, truehd, dts-hd…',
@@ -301,6 +302,9 @@ export const en = {
   'settings.indexers.limits.hint': '0 sets no limit. An indexer at its limit is no longer asked until it frees up.',
   'settings.indexers.limits.daily': 'Calls per 24 hours, at most',
   'settings.indexers.limits.interval': 'Seconds between two calls, at least',
+  'settings.indexers.multi': 'What MULTi holds',
+  'settings.indexers.multi.hint':
+    'The audio languages a MULTi release of this indexer is sure to hold, besides the original one: French on a French tracker. With none ticked, MULTi alone counts as no wanted language.',
   'settings.indexers.calls': 'Calls in 24 h',
   'settings.indexers.state': 'State',
   'settings.indexers.enabled': 'Active',
@@ -342,6 +346,7 @@ export const en = {
   'search.multilingual': 'several audio tracks',
   'reject.wrong_title': 'This is not this title, or the title could not be read in the name.',
   'reject.wrong_year': 'This is a film of the same title, but from another year.',
+  'reject.year_unknown': 'The name gives no year and another film has this title: nothing tells which one it is.',
   'reject.wrong_unit': 'This release does not hold what is looked for (film, season or episode).',
   'settings.clients.title': 'Download clients',
   'settings.clients.hint':

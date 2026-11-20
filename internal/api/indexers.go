@@ -110,6 +110,9 @@ func toIndexerSettings(draft apigen.IndexerDraft) app.IndexerSettings {
 	if draft.DailyLimit != nil {
 		settings.DailyLimit = *draft.DailyLimit
 	}
+	if draft.MultiLanguages != nil {
+		settings.MultiLanguages = *draft.MultiLanguages
+	}
 	if draft.MinIntervalSeconds != nil {
 		settings.MinInterval = time.Duration(*draft.MinIntervalSeconds) * time.Second
 		if *draft.MinIntervalSeconds > int(core.MaxIndexerInterval/time.Second) {
@@ -135,6 +138,7 @@ func toIndexer(status app.IndexerStatus) apigen.Indexer {
 		Priority:           indexer.Priority,
 		DailyLimit:         indexer.DailyLimit,
 		MinIntervalSeconds: int(indexer.MinInterval / time.Second),
+		MultiLanguages:     append([]string{}, indexer.MultiLanguages...),
 		Calls:              status.Calls,
 	}
 	if !status.LimitedUntil.IsZero() {

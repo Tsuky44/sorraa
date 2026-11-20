@@ -13,6 +13,8 @@ export interface IndexerForm {
   priority: string
   dailyLimit: string
   minIntervalSeconds: string
+  /** What MULTi holds on the indexer, as ISO 639-1 codes. */
+  multiLanguages: string[]
 }
 
 export const DEFAULT_PRIORITY = 25
@@ -29,6 +31,7 @@ export function formOf(indexer: Indexer | null): IndexerForm {
     priority: String(indexer?.priority ?? DEFAULT_PRIORITY),
     dailyLimit: String(indexer?.dailyLimit ?? 0),
     minIntervalSeconds: String(indexer?.minIntervalSeconds ?? 0),
+    multiLanguages: indexer?.multiLanguages ?? [],
   }
 }
 
@@ -51,6 +54,7 @@ export function draftOf(form: IndexerForm): IndexerDraft {
     priority: count(form.priority, DEFAULT_PRIORITY),
     dailyLimit: count(form.dailyLimit, 0),
     minIntervalSeconds: count(form.minIntervalSeconds, 0),
+    multiLanguages: form.multiLanguages,
   }
   const key = form.apiKey.trim()
   if (key !== '') draft.apiKey = key

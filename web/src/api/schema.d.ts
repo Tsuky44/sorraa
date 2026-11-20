@@ -2019,7 +2019,8 @@ export interface components {
         /**
          * @description The fact of a release a condition looks at. `source`: one of cam,
          *     telesync, telecine, screener, dvd, tv, webrip, webdl, bluray, or
-         *     `remux` for an untouched copy of a disc. `resolution`: a number of
+         *     `remux` for an untouched copy of a disc, or `light` for a small
+         *     re-encode of one (HDLight, 4KLight, mHD). `resolution`: a number of
          *     lines. `video_codec`, `audio_codec`, `edition`, `group`: the value
          *     read in the name. `hdr`, `language`: one of the values the name
          *     states. `name`: a regular expression matched against the name of the
@@ -3043,6 +3044,12 @@ export interface components {
             dailyLimit: number;
             /** @description The least time between two calls; 0 sets none. */
             minIntervalSeconds: number;
+            /**
+             * @description The audio languages, as ISO 639-1 codes, that a release of this
+             *     indexer saying MULTi holds: French on a French tracker. Empty,
+             *     MULTi guarantees no language (ADR 0032).
+             */
+            multiLanguages: string[];
             /** @description The calls counted against the daily limit. */
             calls: number;
             /**
@@ -3067,6 +3074,11 @@ export interface components {
             priority?: number;
             dailyLimit?: number;
             minIntervalSeconds?: number;
+            /**
+             * @description What a release of this indexer saying MULTi holds, as ISO 639-1
+             *     codes; none when absent.
+             */
+            multiLanguages?: string[];
         };
         IndexerList: {
             items: components["schemas"]["Indexer"][];
@@ -3137,8 +3149,7 @@ export interface components {
             /**
              * @description The wanted audio languages, as ISO 639-1 codes; none when absent.
              *     A file in none of them is replaced as soon as a release in one of
-             *     them, or with several audio tracks, comes out, whatever its
-             *     quality among the accepted ones.
+             *     them comes out, whatever its quality among the accepted ones.
              */
             languages?: string[];
             /**
@@ -3367,11 +3378,18 @@ export interface components {
             /** @description The number of lines. */
             resolution?: number;
             remux: boolean;
+            /** @description A small re-encode of a disc (HDLight, 4KLight, mHD); its source is `bluray`. */
+            light: boolean;
             videoCodec?: string;
             audioCodec?: string;
             audioChannels?: string;
             hdr: string[];
-            /** @description The audio languages stated, as ISO 639-1 codes, and `multi`. */
+            /**
+             * @description The audio languages stated, as ISO 639-1 codes, `multi` and
+             *     `original` (the original language of the title, as German DL
+             *     says). A release read from an indexer has, beside `multi`, the
+             *     languages the indexer says its MULTi holds.
+             */
             languages: string[];
             /** @description The subtitle languages stated (VOSTFR, SUBFRENCH), as ISO 639-1 codes. They say nothing of the audio. */
             subtitleLanguages: string[];
@@ -3397,8 +3415,9 @@ export interface components {
          *     `score`, less than the `minimum` of the profile. In a search only:
          *     `wrong_title`: the release is for another title, or its title could
          *     not be read. `wrong_year`: it is a film of that title from another
-         *     year. `wrong_unit`: it does not hold the wanted film, season or
-         *     episode. `blocklisted`: it failed for this media before and is on
+         *     year. `year_unknown`: it gives no year and another film goes by
+         *     that title, so nothing tells which of the two it holds.
+         *     `wrong_unit`: it does not hold the wanted film, season or episode. `blocklisted`: it failed for this media before and is on
          *     its blocklist. `size_too_small`, `size_too_large`: the release is smaller
          *     or larger, per minute of content, than the profile takes for its
          *     quality (`actual` and `limit` in megabytes per minute).
@@ -3411,7 +3430,7 @@ export interface components {
          *     is left alone until `until`.
          * @enum {string}
          */
-        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "multilingual_lost" | "language_required" | "format_score_too_low" | "wrong_title" | "wrong_year" | "wrong_unit" | "blocklisted" | "size_too_small" | "size_too_large" | "undersized_for_quality" | "seeders_too_low" | "pack_not_enough_upgrades" | "upgrade_paused";
+        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "multilingual_lost" | "language_required" | "format_score_too_low" | "wrong_title" | "wrong_year" | "year_unknown" | "wrong_unit" | "blocklisted" | "size_too_small" | "size_too_large" | "undersized_for_quality" | "seeders_too_low" | "pack_not_enough_upgrades" | "upgrade_paused";
         /**
          * @description `wanted`: the release is in a language the profile wants, or has
          *     several audio tracks. `other`: it is in another language, or states

@@ -1,11 +1,12 @@
 -- name: InsertIndexer :one
-INSERT INTO indexers (name, protocol, url, api_key, enabled, priority, daily_limit, min_interval_seconds)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO indexers (name, protocol, url, api_key, enabled, priority, daily_limit, min_interval_seconds, multi_languages)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id;
 
 -- name: UpdateIndexer :execrows
 UPDATE indexers
-SET name = ?, protocol = ?, url = ?, api_key = ?, enabled = ?, priority = ?, daily_limit = ?, min_interval_seconds = ?
+SET name = ?, protocol = ?, url = ?, api_key = ?, enabled = ?, priority = ?, daily_limit = ?, min_interval_seconds = ?,
+    multi_languages = ?
 WHERE id = ?;
 
 -- name: SetIndexerUsage :execrows

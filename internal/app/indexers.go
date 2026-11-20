@@ -53,6 +53,8 @@ type IndexerSettings struct {
 	Priority    int
 	DailyLimit  int
 	MinInterval time.Duration
+	// MultiLanguages lists what MULTi holds on the indexer.
+	MultiLanguages []string
 }
 
 // IndexerStatus is an indexer and where it stands against its call limits.
@@ -261,6 +263,8 @@ func (i *Indexers) build(settings IndexerSettings, sealedKey string) (core.Index
 		Priority:    settings.Priority,
 		DailyLimit:  settings.DailyLimit,
 		MinInterval: settings.MinInterval,
+
+		MultiLanguages: settings.MultiLanguages,
 	}
 	if settings.APIKey != nil {
 		draft.APIKey = *settings.APIKey

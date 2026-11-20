@@ -4,7 +4,7 @@
 # must read in it. Fields left out are empty. A bug in the parser starts
 # with a record added here; none leaves without a reason in the commit.
 #
-# title="…" year= seasons= episodes= abs= lead= source= remux res= video= audio=
+# title="…" year= seasons= episodes= abs= lead= source= remux light res= video= audio=
 # channels= atmos hdr= lang= subs= edition="…" proper repack revision= group=
 
 # --- Films ---------------------------------------------------------------
@@ -142,7 +142,15 @@ Les.Bronzes.1978.TRUEFRENCH.DVDRip.XviD-GRP
     title="Les Bronzes" year=1978 source=dvd video=xvid lang=fr group=GRP
 
 Der.Schuh.des.Manitu.2001.German.DL.1080p.BluRay.x264-GRP
-    title="Der Schuh des Manitu" year=2001 source=bluray res=1080 video=h264 lang=de,multi group=GRP
+    title="Der Schuh des Manitu" year=2001 source=bluray res=1080 video=h264 lang=de,original group=GRP
+
+# German DL is German and the original audio, not MULTi (ADR 0032).
+
+Oppenheimer.2023.German.DL.1080p.BluRay.x264-GROUP
+    title="Oppenheimer" year=2023 source=bluray res=1080 video=h264 lang=de,original group=GROUP
+
+Oppenheimer.2023.GER.DL.2160p.WEB.H265-GROUP
+    title="Oppenheimer" year=2023 source=webdl res=2160 video=h265 lang=de,original group=GROUP
 
 Movie.Title.2020.ITALIAN.1080p.BluRay.x264-GRP
     title="Movie Title" year=2020 source=bluray res=1080 video=h264 lang=it group=GRP
@@ -307,6 +315,32 @@ Web.of.Lies.2019.1080p.WEB-DL.x264-GRP
 abc123def456
     title="abc123def456"
 
+# --- Light encodes (French trackers) -------------------------------------
+# HDLight, 4KLight and mHD are small re-encodes of a disc: a Bluray source,
+# flagged light. HDRip is an encode of some HD source that does not say
+# which: at 720p and above it reads as a WEBRip, below as a DVD rip.
+
+Dune.Part.Two.2024.FRENCH.1080p.HDLight.x264-GROUP
+    title="Dune Part Two" year=2024 source=bluray light res=1080 video=h264 lang=fr group=GROUP
+
+Dune.Part.Two.2024.MULTi.2160p.4KLight.HDR.x265-GROUP
+    title="Dune Part Two" year=2024 source=bluray light res=2160 video=h265 hdr=hdr10 lang=multi group=GROUP
+
+Dune.Part.Two.2024.MULTi.4KLight.x265-GROUP
+    title="Dune Part Two" year=2024 source=bluray light res=2160 video=h265 lang=multi group=GROUP
+
+Dune.Part.Two.2024.FRENCH.720p.mHD.x264-GROUP
+    title="Dune Part Two" year=2024 source=bluray light res=720 video=h264 lang=fr group=GROUP
+
+Dune.Part.Two.2024.FRENCH.1080p.HDRip.x264-GROUP
+    title="Dune Part Two" year=2024 source=webrip res=1080 video=h264 lang=fr group=GROUP
+
+Dune.Part.Two.2024.FRENCH.HDRip.XviD-GROUP
+    title="Dune Part Two" year=2024 source=dvd video=xvid lang=fr group=GROUP
+
+The.Light.Between.Oceans.2016.FRENCH.1080p.BluRay.x264-GROUP
+    title="The Light Between Oceans" year=2016 source=bluray res=1080 video=h264 lang=fr group=GROUP
+
 # --- Absolute numbering (anime) -------------------------------------------
 
 [SubsPlease] Sousou no Frieren - 28 (1080p) [ABCD1234].mkv
@@ -323,6 +357,47 @@ abc123def456
 
 Movie Title - 2049 1080p BluRay x264-GRP
     title="Movie Title" year=2049 source=bluray res=1080 video=h264 group=GRP
+
+# French trackers number long series without a hyphen. Only three or four
+# digits that are not a year, after the title and without a year after
+# them, make an episode: a number of one or two digits, or a year after
+# it, keeps the film (Apollo 13, Fahrenheit 451).
+
+One.Piece.1089.VOSTFR.1080p.WEB.x264-GROUP
+    title="One Piece" abs=1089 source=webdl res=1080 video=h264 subs=fr group=GROUP
+
+One.Piece.1089.MULTi.1080p.WEB.x264-GROUP
+    title="One Piece" abs=1089 source=webdl res=1080 video=h264 lang=multi group=GROUP
+
+Detective.Conan.1120.VOSTFR.720p.WEB.x264-GROUP
+    title="Detective Conan" abs=1120 source=webdl res=720 video=h264 subs=fr group=GROUP
+
+One.Piece.1089v2.VOSTFR.1080p.WEB.x264-GROUP
+    title="One Piece" abs=1089 source=webdl res=1080 video=h264 subs=fr group=GROUP
+
+Fahrenheit.451.1966.1080p.BluRay.x264-GRP
+    title="Fahrenheit 451" year=1966 source=bluray res=1080 video=h264 group=GRP
+
+Apollo.13.1080p.BluRay.x264-GRP
+    title="Apollo 13" source=bluray res=1080 video=h264 group=GRP
+
+Toy.Story.4.FRENCH.1080p.BluRay.x264-GRP
+    title="Toy Story 4" source=bluray res=1080 video=h264 lang=fr group=GRP
+
+300.1080p.BluRay.x264-GRP
+    title="300" source=bluray res=1080 video=h264 group=GRP
+
+# Without a year, the language tags just ahead of the technical words end
+# the title; a language written as a word of the title stays in it.
+
+Dune.FRENCH.1080p.BluRay.x264-GRP
+    title="Dune" source=bluray res=1080 video=h264 lang=fr group=GRP
+
+Dune.MULTi.VFF.2160p.WEB-DL.x265-GRP
+    title="Dune" source=webdl res=2160 video=h265 lang=fr,multi group=GRP
+
+Talk.to.Me.in.French.1080p.WEB.x264-GRP
+    title="Talk to Me in French" source=webdl res=1080 video=h264 group=GRP
 
 # --- Episodes named without their season ----------------------------------
 # The files of a season pack often carry the episode alone; the season is

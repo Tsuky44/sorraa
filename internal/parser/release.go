@@ -63,6 +63,11 @@ const (
 // tracks whose languages the name does not list.
 const LanguageMulti = "multi"
 
+// LanguageOriginal stands, among the languages of a release, for the
+// original language of the title, which the name does not say: German DL
+// is German and the original.
+const LanguageOriginal = "original"
+
 // Release is what the name of a release says. A field the name is silent
 // about is left empty: nothing is guessed.
 type Release struct {
@@ -90,6 +95,10 @@ type Release struct {
 	Source Source
 	// Remux tells an untouched copy of the disc's video.
 	Remux bool
+	// Light tells a small re-encode of a disc, as French trackers name
+	// them (HDLight, 4KLight, mHD): a Bluray source, of less weight and
+	// less detail than an ordinary encode.
+	Light bool
 	// Resolution is the number of lines (720, 1080, 2160…), or 0.
 	Resolution int
 
@@ -100,8 +109,8 @@ type Release struct {
 	Atmos         bool
 	// HDR lists the formats stated, in alphabetical order.
 	HDR []HDRFormat
-	// Languages lists the audio languages stated, as ISO 639-1 codes and
-	// LanguageMulti, in alphabetical order.
+	// Languages lists the audio languages stated, as ISO 639-1 codes,
+	// LanguageMulti and LanguageOriginal, in alphabetical order.
 	Languages []string
 	// SubtitleLanguages lists the languages of the subtitles stated
 	// (VOSTFR, SUBFRENCH), as ISO 639-1 codes, in alphabetical order. They

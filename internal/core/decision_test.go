@@ -147,8 +147,8 @@ func TestDecideOnLanguage(t *testing.T) {
 			release: release(1080, "fr"), held: held(core.QualityBluray1080p, "en"), wantAccept: true, wantMatch: core.LanguageWanted,
 		},
 		{
-			name:    "several audio tracks count as the wanted language",
-			release: release(720, "multi"), held: held(core.QualityWebDL1080p), wantAccept: true, wantMatch: core.LanguageWanted,
+			name:    "several audio tracks, the wanted one among them, count as the wanted language",
+			release: release(720, "fr", "multi"), held: held(core.QualityWebDL1080p), wantAccept: true, wantMatch: core.LanguageWanted,
 		},
 		{
 			name:    "a better quality that loses the wanted language is refused",
@@ -225,7 +225,7 @@ func TestDecideWhenTheWantedLanguageIsRequired(t *testing.T) {
 	english := core.ReleaseInfo{Source: core.SourceWebDL, Resolution: 1080, Revision: 1, Languages: []string{"en"}}
 	silent := core.ReleaseInfo{Source: core.SourceWebDL, Resolution: 1080, Revision: 1}
 	french := core.ReleaseInfo{Source: core.SourceWebDL, Resolution: 720, Revision: 1, Languages: []string{"fr"}}
-	multi := core.ReleaseInfo{Source: core.SourceWebDL, Resolution: 720, Revision: 1, Languages: []string{"multi"}}
+	multi := core.ReleaseInfo{Source: core.SourceWebDL, Resolution: 720, Revision: 1, Languages: []string{"fr", "multi"}}
 
 	tests := []struct {
 		name       string
@@ -237,7 +237,7 @@ func TestDecideWhenTheWantedLanguageIsRequired(t *testing.T) {
 		{name: "another language is not taken, even when nothing is held", release: english, wantReason: []core.RejectionReason{core.RejectLanguageRequired}},
 		{name: "a release that states no language is not taken either", release: silent, wantReason: []core.RejectionReason{core.RejectLanguageRequired}},
 		{name: "the wanted language is taken", release: french, wantAccept: true},
-		{name: "several audio tracks are taken", release: multi, wantAccept: true},
+		{name: "several audio tracks, the wanted one among them, are taken", release: multi, wantAccept: true},
 		{
 			name:    "over a file in the wanted language, only the requirement is reported",
 			release: english, held: &core.HeldFile{Quality: core.QualityWebDL720p, Revision: 1, Languages: []string{"fr"}},

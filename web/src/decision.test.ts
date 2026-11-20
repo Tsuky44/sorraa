@@ -24,6 +24,7 @@ describe('releaseFacts', () => {
       source: 'webdl',
       resolution: 1080,
       remux: false,
+      light: false,
       videoCodec: 'h264',
       hdr: [],
       languages: ['fr', 'multi'],
@@ -45,6 +46,27 @@ describe('releaseFacts', () => {
       ['group', 'GRP'],
       ['revision', '2'],
     ])
+  })
+
+  it('tells a light encode of a disc', () => {
+    const facts = releaseFacts({
+      title: 'Dune',
+      seasons: [],
+      episodes: [],
+      quality: 'bluray-1080p',
+      source: 'bluray',
+      resolution: 1080,
+      remux: false,
+      light: true,
+      hdr: [],
+      languages: ['fr'],
+      subtitleLanguages: [],
+      proper: false,
+      repack: false,
+      revision: 1,
+    })
+
+    expect(facts).toContainEqual(['source', 'bluray light'])
   })
 })
 

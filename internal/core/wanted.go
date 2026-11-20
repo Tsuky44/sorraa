@@ -25,6 +25,10 @@ type Wanted struct {
 	// Absolute is the number of the wanted episode counted from the first
 	// of the series; nil when it has none. Anime releases carry it alone.
 	Absolute *int
+	// Homonyms tells, for a film, that another film goes by one of its
+	// titles (see HasHomonym): a release that gives no year may be that
+	// one.
+	Homonyms bool
 }
 
 // yearTolerance is how far the year of a film release may be from the year
@@ -42,11 +46,39 @@ func (w Wanted) rejections(release ReleaseInfo) []Rejection {
 		(release.Year < w.Year-yearTolerance || release.Year > w.Year+yearTolerance) {
 		rejections = append(rejections, Rejection{Reason: RejectWrongYear})
 	}
+	if w.Kind == MediaKindMovie && release.Year == 0 && w.Homonyms {
+		rejections = append(rejections, Rejection{Reason: RejectYearUnknown})
+	}
 	if !w.holds(release) {
 		rejections = append(rejections, Rejection{Reason: RejectWrongUnit})
 	}
 
 	return rejections
+}
+
+// HasHomonym tells whether, among the titles a metadata source found for
+// the titles of a film, another film goes by one of them, however it is
+// punctuated. A series has none to fear: its releases name their seasons.
+func HasHomonym(media Media, found []TitleMetadata) bool {
+	if media.Kind != MediaKindMovie {
+		return false
+	}
+	keys := map[string]bool{}
+	for _, title := range media.Titles() {
+		if key := titleKey(title); key != "" {
+			keys[key] = true
+		}
+	}
+	for _, other := range found {
+		if other.Kind != MediaKindMovie || other.TMDBID == media.TMDBID {
+			continue
+		}
+		if keys[titleKey(other.Title)] || keys[titleKey(other.OriginalTitle)] {
+			return true
+		}
+	}
+
+	return false
 }
 
 // named tells whether a title read in a release name is one of the wanted
@@ -70,11 +102,11 @@ func (w Wanted) named(title string) bool {
 }
 
 // holds tells whether a release holds the wanted part of the title: a film
-// is not cut in episodes; a release for a series names a season, the wanted
+// is not cut in episodes, nor numbered as one; a release for a series names a season, the wanted
 // one when one is, and the wanted episode unless it is the whole season.
 func (w Wanted) holds(release ReleaseInfo) bool {
 	if w.Kind == MediaKindMovie {
-		return len(release.Seasons) == 0 && len(release.Episodes) == 0
+		return len(release.Seasons) == 0 && len(release.Episodes) == 0 && len(release.Absolute) == 0
 	}
 	if len(release.Seasons) == 0 {
 		// Numbered from the first episode of the series.

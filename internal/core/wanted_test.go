@@ -18,6 +18,7 @@ func TestDecideRejectsAReleaseThatIsNotWhatIsWanted(t *testing.T) {
 	dubbed := core.Wanted{
 		Kind: core.MediaKindSeries, Titles: []string{"The Simpsons", "The Simpsons", "Les Simpson"}, Year: 1989, Season: number(37),
 	}
+	remade := core.Wanted{Kind: core.MediaKindMovie, Titles: []string{"Dune"}, Year: 2021, Homonyms: true}
 	episode := series
 	episode.Season, episode.Episode = number(2), number(5)
 	season := series
@@ -35,9 +36,22 @@ func TestDecideRejectsAReleaseThatIsNotWhatIsWanted(t *testing.T) {
 		{"another film", film, core.ReleaseInfo{Title: "Amelie 2", Year: 2001}, []core.RejectionReason{core.RejectWrongTitle}},
 		{"a name whose title could not be read", film, core.ReleaseInfo{}, []core.RejectionReason{core.RejectWrongTitle}},
 		{"a film of the same title from another year", film, core.ReleaseInfo{Title: "Amélie", Year: 1987}, []core.RejectionReason{core.RejectWrongYear}},
+		{"a film without a year, no other film of its title", film, core.ReleaseInfo{Title: "Amelie"}, nil},
+		{"a film without a year, another film of its title", remade, core.ReleaseInfo{Title: "Dune"}, []core.RejectionReason{core.RejectYearUnknown}},
+		{"a film with its year, another film of its title", remade, core.ReleaseInfo{Title: "Dune", Year: 2021}, nil},
+		{
+			"the other film of the title", remade,
+			core.ReleaseInfo{Title: "Dune", Year: 1984},
+			[]core.RejectionReason{core.RejectWrongYear},
+		},
 		{
 			"an episode when a film is wanted", film,
 			core.ReleaseInfo{Title: "Amelie", Seasons: []int{1}, Episodes: []int{1}},
+			[]core.RejectionReason{core.RejectWrongUnit},
+		},
+		{
+			"an episode numbered from the first of a series when a film is wanted", film,
+			core.ReleaseInfo{Title: "Amelie", Absolute: []int{237}},
 			[]core.RejectionReason{core.RejectWrongUnit},
 		},
 		{
@@ -152,5 +166,50 @@ func TestDecideRejectsABlockedRelease(t *testing.T) {
 	}
 	if unnamed := core.Decide(target, release("")); !unnamed.Accepted {
 		t.Errorf("Decide(a release without name) = %+v, want it accepted: nothing names it in the blocklist", unnamed)
+	}
+}
+
+func TestHasHomonym(t *testing.T) {
+	t.Parallel()
+
+	dune := core.Media{Kind: core.MediaKindMovie, Title: "Dune", Year: 2021, TMDBID: 438631}
+	tests := []struct {
+		name  string
+		media core.Media
+		found []core.TitleMetadata
+		want  bool
+	}{
+		{"nothing else found", dune, []core.TitleMetadata{{Kind: core.MediaKindMovie, TMDBID: 438631, Title: "Dune"}}, false},
+		{
+			"an earlier film of the same title", dune,
+			[]core.TitleMetadata{{Kind: core.MediaKindMovie, TMDBID: 438631, Title: "Dune"}, {Kind: core.MediaKindMovie, TMDBID: 841, Title: "Dune"}},
+			true,
+		},
+		{
+			"a film whose original title is the same", dune,
+			[]core.TitleMetadata{{Kind: core.MediaKindMovie, TMDBID: 9, Title: "Dune, le film", OriginalTitle: "Dune"}},
+			true,
+		},
+		{
+			"films whose titles only start the same", dune,
+			[]core.TitleMetadata{{Kind: core.MediaKindMovie, TMDBID: 693134, Title: "Dune: Part Two"}, {Kind: core.MediaKindMovie, TMDBID: 7, Title: "Dune Drifter"}},
+			false,
+		},
+		{
+			"a series of the same title", dune,
+			[]core.TitleMetadata{{Kind: core.MediaKindSeries, TMDBID: 5, Title: "Dune"}},
+			false,
+		},
+		{
+			"a series has no homonym to fear",
+			core.Media{Kind: core.MediaKindSeries, Title: "Dune", TMDBID: 5},
+			[]core.TitleMetadata{{Kind: core.MediaKindSeries, TMDBID: 6, Title: "Dune"}},
+			false,
+		},
+	}
+	for _, tt := range tests {
+		if got := core.HasHomonym(tt.media, tt.found); got != tt.want {
+			t.Errorf("%s: HasHomonym() = %v, want %v", tt.name, got, tt.want)
+		}
 	}
 }

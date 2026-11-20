@@ -224,8 +224,9 @@ export const fr: Messages = {
   'settings.profiles.languages': 'Langue visée',
   'settings.profiles.languages.any': 'Indifférente',
   'settings.profiles.languages.hint':
-    'Un fichier dans une autre langue est gardé en attendant, puis remplacé dès qu’une release dans une langue visée, ou multi-langues, sort. Aucune case cochée : la langue n’est pas regardée.',
+    'Un fichier dans une autre langue est gardé en attendant, puis remplacé dès qu’une release dans une langue visée sort (un MULTi compte pour les langues que son indexeur garantit). Aucune case cochée : la langue n’est pas regardée.',
   'language.multi': 'Multi-langues',
+  'language.original': 'Langue originale',
   'tester.held.language': 'Langue du fichier détenu',
   'tester.held.language.unknown': 'Inconnue',
   'tester.language.wanted': 'Langue : visée par le profil, ou multi-langues.',
@@ -271,7 +272,7 @@ export const fr: Messages = {
   'condition.group': 'Groupe',
   'condition.edition': 'Édition',
   'condition.name.example': '\\b(hdcam|korsub)\\b',
-  'condition.source.example': 'webdl, bluray, remux, tv…',
+  'condition.source.example': 'webdl, bluray, remux, light, tv…',
   'condition.resolution.example': '1080',
   'condition.video_codec.example': 'h265, h264, av1…',
   'condition.audio_codec.example': 'eac3, truehd, dts-hd…',
@@ -304,6 +305,9 @@ export const fr: Messages = {
   'settings.indexers.limits.hint': '0 ne fixe aucune limite. Un indexeur à sa limite n’est plus interrogé jusqu’à ce qu’elle se libère.',
   'settings.indexers.limits.daily': 'Appels par 24 heures, au plus',
   'settings.indexers.limits.interval': 'Secondes entre deux appels, au moins',
+  'settings.indexers.multi': 'Ce que MULTi contient',
+  'settings.indexers.multi.hint':
+    'Les langues audio qu’une release MULTi de cet indexeur contient à coup sûr, en plus de l’originale : le français sur un tracker français. Sans case cochée, MULTi seul ne compte pour aucune langue voulue.',
   'settings.indexers.calls': 'Appels sur 24 h',
   'settings.indexers.state': 'État',
   'settings.indexers.enabled': 'Actif',
@@ -345,6 +349,7 @@ export const fr: Messages = {
   'search.multilingual': 'plusieurs pistes audio',
   'reject.wrong_title': 'Ce n’est pas ce titre, ou le titre n’a pas pu être lu dans le nom.',
   'reject.wrong_year': 'C’est un film du même titre, mais d’une autre année.',
+  'reject.year_unknown': 'Le nom ne donne pas d’année et un autre film porte ce titre : rien ne dit lequel des deux c’est.',
   'reject.wrong_unit': 'Cette release ne contient pas ce qui est cherché (film, saison ou épisode).',
   'settings.clients.title': 'Clients de téléchargement',
   'settings.clients.hint':

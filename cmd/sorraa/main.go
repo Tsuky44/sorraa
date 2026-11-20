@@ -144,6 +144,9 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	indexers := app.NewIndexers(db, indexerClient, secrets, time.Now, logger)
 	indexerWatch := app.NewIndexerWatch(indexers, time.Now)
 	releases := app.NewReleases(db, db, library, indexerWatch, db, db, time.Now).WithFeedWatch(db, db, logger)
+	if cfg.tmdbToken != "" {
+		releases.WithHomonymSearch(metadata)
+	}
 	downloadClients := app.NewDownloadClients(db, qbittorrent.New(nil), secrets)
 	decisions := app.NewDecisions(releases, db, library, time.Now, logger)
 	grabs := app.NewGrabs(decisions, indexerClient, downloadClients, db, db, library, time.Now, logger)
@@ -174,7 +177,8 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	grabs.WithSpaceGuard(space)
 	importer := app.NewImporter(db, db, library, db, db, files, time.Now, logger).
 		WithTrackProber(ffprobe.New(""), db).
-		WithGuards(space, app.ClientSeed{Clients: downloadClients})
+		WithGuards(space, app.ClientSeed{Clients: downloadClients}).
+		WithIndexers(db)
 	runner.Handle(app.JobImportGrab, importer.ImportJob)
 	// Imports are long and do not touch what the others decide: two at once.
 	runner.Lane("imports", 2, app.JobImportGrab)

@@ -144,7 +144,7 @@ func TestActiveTargetsLooksForTheLanguage(t *testing.T) {
 	}
 	var media Media
 	media.Monitored, media.Versions = true, []Version{{ID: 7}}
-	for id, languages := range map[int64][]string{1: {"ja"}, 2: {"fr"}, 3: {"fr", "ja"}, 4: {"multi"}, 5: nil} {
+	for id, languages := range map[int64][]string{1: {"ja"}, 2: {"fr"}, 3: {"fr", "ja"}, 4: {"fr", "multi"}, 5: nil} {
 		unit, file := held(id, languages...)
 		media.Units, media.Files = append(media.Units, unit), append(media.Files, file)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -28,13 +29,13 @@ func TestIndexersRoundTrip(t *testing.T) {
 
 	created, err := s.CreateIndexer(ctx, indexer(t, core.IndexerDraft{
 		Name: "Tracker", Protocol: core.IndexerTorznab, URL: "http://localhost:9117/torznab", APIKey: "v1.sealed", Enabled: true,
-		Priority: 30, DailyLimit: 100, MinInterval: 2 * time.Second,
+		Priority: 30, DailyLimit: 100, MinInterval: 2 * time.Second, MultiLanguages: []string{"fr", "en"},
 	}))
 	if err != nil {
 		t.Fatalf("CreateIndexer() error = %v", err)
 	}
 	got, err := s.Indexer(ctx, created.ID)
-	if err != nil || created.ID == 0 || got != created {
+	if err != nil || created.ID == 0 || !reflect.DeepEqual(got, created) {
 		t.Errorf("Indexer() = %+v, %v; want what was created: %+v", got, err, created)
 	}
 
@@ -59,7 +60,7 @@ func TestIndexersRoundTrip(t *testing.T) {
 	changed.Usage = usage
 
 	all, err := s.Indexers(ctx)
-	if err != nil || len(all) != 2 || all[0] != first || all[1] != changed {
+	if err != nil || len(all) != 2 || !reflect.DeepEqual(all[0], first) || !reflect.DeepEqual(all[1], changed) {
 		t.Errorf("Indexers() = %+v, %v\nwant %+v then %+v", all, err, first, changed)
 	}
 

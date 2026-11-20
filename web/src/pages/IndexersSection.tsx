@@ -14,6 +14,7 @@ import {
 import { fill } from '../decision'
 import { formatDateTime, t } from '../i18n'
 import { type IndexerForm, callsText, draftOf, formOf } from '../indexers'
+import { LANGUAGES, languageName } from '../languages'
 import { problemText } from './problem'
 
 /** The query key of the indexers, shared by every screen that lists them. */
@@ -298,6 +299,28 @@ function IndexerEditor({ indexer, onClose }: { indexer: Indexer | null; onClose:
             onChange={event => change({ minIntervalSeconds: event.target.value })}
           />
         </div>
+      </fieldset>
+      <fieldset>
+        <legend>{t('settings.indexers.multi')}</legend>
+        <p className="meta">{t('settings.indexers.multi.hint')}</p>
+        <span className="checks languages">
+          {LANGUAGES.map(code => (
+            <label key={code}>
+              <input
+                type="checkbox"
+                checked={form.multiLanguages.includes(code)}
+                onChange={event =>
+                  change({
+                    multiLanguages: event.target.checked
+                      ? [...form.multiLanguages, code]
+                      : form.multiLanguages.filter(other => other !== code),
+                  })
+                }
+              />
+              {languageName(code)}
+            </label>
+          ))}
+        </span>
       </fieldset>
       <p role="alert" className="error">
         {save.isError ? problemText(save.error) : ''}
