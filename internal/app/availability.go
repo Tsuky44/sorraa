@@ -69,12 +69,7 @@ func (r *Requests) Availability(ctx context.Context, ask AvailabilityAsk) (Avail
 	if err != nil {
 		return Availability{}, fmt.Errorf("availability of media %d: %w", id, err)
 	}
-	var busy []int64
-	for _, grab := range grabs {
-		if grab.Status.Active() || grab.Status.Importable() {
-			busy = append(busy, grab.UnitID)
-		}
-	}
+	busy := busyUnitsOf(media, grabs, 0)
 
 	out.Media = &media
 	if media.Kind == core.MediaKindMovie {

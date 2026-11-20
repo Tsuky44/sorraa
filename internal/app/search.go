@@ -421,11 +421,7 @@ func (r *Releases) feedMedia(ctx context.Context, known map[int64]*feedMedia, me
 	if err != nil {
 		return nil, err
 	}
-	for _, grab := range grabs {
-		if grab.VersionID == version.ID && (grab.Status.Active() || grab.Status.Importable()) {
-			entry.busy = append(entry.busy, grab.UnitID)
-		}
-	}
+	entry.busy = busyUnitsOf(media, grabs, version.ID)
 	entry.media, entry.version, entry.profile, entry.usable = media, version, profile, true
 
 	return entry, nil
@@ -436,10 +432,14 @@ func (m *feedMedia) weigh(release core.Release, indexer string, info core.Releas
 	if !m.usable {
 		return FoundRelease{}, false
 	}
-	unit, found := m.media.UnitFor(info)
-	if !found || !unit.Monitored || m.media.Busy(unit, m.busy) {
+	// A release of several episodes is for each of them: it is not taken
+	// while one of them downloads, nor when none is monitored.
+	units := m.media.UnitsFor(info)
+	if len(units) == 0 || !slices.ContainsFunc(units, func(unit core.Unit) bool { return unit.Monitored }) ||
+		slices.ContainsFunc(units, func(unit core.Unit) bool { return m.media.Busy(unit, m.busy) }) {
 		return FoundRelease{}, false
 	}
+	unit := units[0]
 	wanted, err := wantedOf(m.media, unit.ID)
 	if err != nil {
 		return FoundRelease{}, false

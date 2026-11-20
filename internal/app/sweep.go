@@ -204,7 +204,7 @@ func (s *Sweeper) candidates(ctx context.Context, media core.Media, profiles map
 	if err != nil {
 		return nil, err
 	}
-	busy, err := s.grabs.busyUnits(ctx, media.ID, version.ID)
+	busy, err := s.grabs.busyUnits(ctx, media, version.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -242,19 +242,13 @@ func profileList(byID map[int64]core.QualityProfile) []core.QualityProfile {
 
 // busyUnits lists the units a download is under way or waits to be imported
 // for.
-func (g *Grabs) busyUnits(ctx context.Context, mediaID, versionID int64) ([]int64, error) {
-	grabs, err := g.store.Grabs(ctx, mediaID, 0, false, maxTracked)
+func (g *Grabs) busyUnits(ctx context.Context, media core.Media, versionID int64) ([]int64, error) {
+	grabs, err := g.store.Grabs(ctx, media.ID, 0, false, maxTracked)
 	if err != nil {
 		return nil, err
 	}
-	var busy []int64
-	for _, grab := range grabs {
-		if grab.VersionID == versionID && (grab.Status.Active() || grab.Status.Importable()) {
-			busy = append(busy, grab.UnitID)
-		}
-	}
 
-	return busy, nil
+	return busyUnitsOf(media, grabs, versionID), nil
 }
 
 // search looks for one unit. It reports false when the search could not be

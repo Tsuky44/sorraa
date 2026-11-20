@@ -130,53 +130,72 @@ func single(matches []MediaTitle) []MediaTitle {
 	return matches[:1]
 }
 
-// UnitFor returns the unit of the media a release is for: the film; the
-// episode a release names, the first when it names several; the season
-// when it names no episode. It reports false for a release that is for
-// nothing the media has.
+// UnitFor returns the first unit of UnitsFor, and false when there is none.
 func (m Media) UnitFor(release ReleaseInfo) (Unit, bool) {
+	units := m.UnitsFor(release)
+	if len(units) == 0 {
+		return Unit{}, false
+	}
+
+	return units[0], true
+}
+
+// UnitsFor returns the units of the media a release is for: the film; each
+// episode a release names that the media has; the season when it names no
+// episode. It returns none for a release that is for nothing the media has.
+func (m Media) UnitsFor(release ReleaseInfo) []Unit {
 	if m.Kind == MediaKindMovie {
 		for _, unit := range m.Units {
 			if unit.Kind == UnitKindMovie && len(release.Seasons) == 0 {
-				return unit, true
+				return []Unit{unit}
 			}
 		}
 
-		return Unit{}, false
+		return nil
 	}
 	if len(release.Seasons) == 0 && len(release.Absolute) > 0 {
-		return m.unitAbsolute(release.Absolute[0])
+		var units []Unit
+		for _, number := range release.Absolute {
+			if unit, ok := m.unitAbsolute(number); ok {
+				units = append(units, unit)
+			}
+		}
+
+		return units
 	}
 	if len(release.Seasons) != 1 {
-		return Unit{}, false
+		return nil
 	}
 
 	// A release numbers by the order of the media: the aired one unless an
 	// episode group is chosen.
-	season, episode := release.Seasons[0], 0
-	if len(release.Episodes) > 0 {
-		var listed bool
-		if season, episode, listed = m.airedEpisode(season, release.Episodes[0]); !listed {
-			return Unit{}, false
+	if len(release.Episodes) == 0 {
+		season, ok := m.airedSeason(release.Seasons[0])
+		if !ok {
+			return nil
 		}
-	} else if aired, ok := m.airedSeason(season); ok {
-		season = aired
-	} else {
-		return Unit{}, false
+		for _, unit := range m.Units {
+			if unit.Kind == UnitKindSeason && unit.SeasonNumber == season {
+				return []Unit{unit}
+			}
+		}
+
+		return nil
 	}
-	for _, unit := range m.Units {
-		if unit.SeasonNumber != season {
+	var units []Unit
+	for _, number := range release.Episodes {
+		season, episode, listed := m.airedEpisode(release.Seasons[0], number)
+		if !listed {
 			continue
 		}
-		if len(release.Episodes) == 0 && unit.Kind == UnitKindSeason {
-			return unit, true
-		}
-		if len(release.Episodes) > 0 && unit.Kind == UnitKindEpisode && unit.EpisodeNumber == episode {
-			return unit, true
+		for _, unit := range m.Units {
+			if unit.Kind == UnitKindEpisode && unit.SeasonNumber == season && unit.EpisodeNumber == episode {
+				units = append(units, unit)
+			}
 		}
 	}
 
-	return Unit{}, false
+	return units
 }
 
 // Busy tells whether a download is already under way for a unit, given the

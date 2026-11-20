@@ -590,12 +590,7 @@ func (g *Grabs) searchSeasons(ctx context.Context, mediaID int64, seasons []int)
 	if err != nil {
 		return nil, fmt.Errorf("search media %d: %w", mediaID, err)
 	}
-	var busy []int64
-	for _, grab := range grabs {
-		if grab.VersionID == version.ID && (grab.Status.Active() || grab.Status.Importable()) {
-			busy = append(busy, grab.UnitID)
-		}
-	}
+	busy := busyUnitsOf(media, grabs, version.ID)
 
 	var taken []core.Grab
 	targets := media.SearchTargets(version.ID, busy, g.now(), maxSearchTargets)
