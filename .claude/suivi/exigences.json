@@ -198,9 +198,10 @@
       "preuves": [
         "internal/core/delay_test.go",
         "internal/app/search_delay_test.go",
-        "internal/api/qualityprofiles_test.go"
+        "internal/api/qualityprofiles_test.go",
+        "internal/store/delay_test.go"
       ],
-      "notes": "Livré pour la lecture RSS : delayHours par profil de qualité (0 à 720 h, champ de l'API et de l'écran des profils) ; une release acceptée est retenue tant qu'une meilleure ou une langue voulue peut sortir, le délai court depuis la plus ancienne release acceptée pour l'unité encore dans le flux, sans état stocké ; prise immédiate dès qu'une release atteint le cutoff dans une langue voulue ; à l'échéance, la meilleure du moment est prise, y compris pour l'upgrade d'un fichier détenu (QualityProfile.DelayUntil, Releases.Recent). Restes : la recherche active ne diffère pas ; si la plus ancienne release sort du flux, l'échéance recule."
+      "notes": "Livré pour la lecture RSS : delayHours par profil de qualité (0 à 720 h, champ de l'API et de l'écran des profils) ; une release acceptée est retenue tant qu'une meilleure ou une langue voulue peut sortir, le délai court depuis la première release acceptée vue pour l'unité (voir plus bas) ; prise immédiate dès qu'une release atteint le cutoff dans une langue voulue ; à l'échéance, la meilleure du moment est prise, y compris pour l'upgrade d'un fichier détenu (QualityProfile.DelayUntil, Releases.Recent). Restes : la recherche active ne diffère pas. Délai persistant (ADR 0035, migration 0038, 2026-11-20) : la première apparition d'une release acceptée est enregistrée par unité et par version (table release_sightings, la plus ancienne publication vue ou l'heure de lecture ; une plus ancienne remplace) ; le délai court depuis elle, même quand la release sort de la page du flux, et ne repart plus de zéro. La prise (création d'un grab) efface la ligne de l'unité, des épisodes d'une saison prise, ou de tout le média. Reste : la recherche active ne diffère toujours pas ; une ligne reste si l'unité cesse d'être voulue sans prise (le délai suivant est alors déjà écoulé)."
     },
     {
       "id": "EF-15",

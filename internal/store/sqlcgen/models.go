@@ -288,6 +288,13 @@ type QualityProfileQuality struct {
 	Quality   string
 }
 
+type ReleaseSighting struct {
+	MediaID     int64
+	UnitID      int64
+	VersionID   int64
+	FirstSeenAt int64
+}
+
 type RemoteShare struct {
 	ID       int64
 	Name     string

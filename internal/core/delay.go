@@ -38,14 +38,20 @@ func (p QualityProfile) Settled(decision Decision) bool {
 
 // DelayUntil says until when the releases accepted for one unit are held
 // back. It returns the zero time when one of them may be taken now: the
-// profile has no delay, one of the releases is settled, or the delay, counted
-// from the oldest of them, is over. The caller then takes the best release
-// available at that moment, so a better release that came out meanwhile wins.
-func (p QualityProfile) DelayUntil(candidates []DelayCandidate, now time.Time) time.Time {
+// profile has no delay, one of the releases is settled, or the delay is over.
+// The delay counts from the first time an accepted release was seen for the
+// unit, firstSeen (zero when unknown), or from the oldest of the candidates
+// if one is older: a release that leaves the feed does not start it again
+// (ADR 0035). The caller then takes the best release available at that
+// moment, so a better release that came out meanwhile wins.
+func (p QualityProfile) DelayUntil(candidates []DelayCandidate, firstSeen, now time.Time) time.Time {
 	if p.DelayHours <= 0 || len(candidates) == 0 {
 		return time.Time{}
 	}
 	oldest := now
+	if !firstSeen.IsZero() && firstSeen.Before(oldest) {
+		oldest = firstSeen
+	}
 	for _, candidate := range candidates {
 		if p.Settled(candidate.Decision) {
 			return time.Time{}
@@ -60,4 +66,27 @@ func (p QualityProfile) DelayUntil(candidates []DelayCandidate, now time.Time) t
 	}
 
 	return until
+}
+
+// ReleaseSighting is when an accepted release was first seen for a unit of
+// a version, while its profile delays (EF-14): the delay counts from it, and
+// it is forgotten when a release is grabbed for the unit.
+type ReleaseSighting struct {
+	MediaID   int64
+	UnitID    int64
+	VersionID int64
+	SeenAt    time.Time
+}
+
+// FirstSeen returns when the releases a profile delays were first seen for
+// a unit: the oldest moment one of them came out, or now.
+func FirstSeen(candidates []DelayCandidate, now time.Time) time.Time {
+	first := now
+	for _, candidate := range candidates {
+		if !candidate.PublishedAt.IsZero() && candidate.PublishedAt.Before(first) {
+			first = candidate.PublishedAt
+		}
+	}
+
+	return first
 }

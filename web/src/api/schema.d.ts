@@ -3163,9 +3163,10 @@ export interface components {
             /** @description The least the custom formats of a release must add up to for it to be taken; 0 when absent. */
             minFormatScore?: number;
             /**
-             * @description Hours to wait, counted from the oldest release accepted for a
-             *     film, season or episode, for a wanted language or a better
-             *     quality before taking one; the best release available at the end
+             * @description Hours to wait, counted from the first time a release was accepted
+             *     for a film, season or episode (kept until a release is grabbed for
+             *     it, even when that release leaves the feed), for a wanted language
+             *     or a better quality before taking one; the best release available at the end
              *     of the delay is taken. A release that reaches the cutoff in a
              *     wanted language is taken at once. 0 when absent.
              */
