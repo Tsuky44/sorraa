@@ -388,6 +388,12 @@ type BlockedRelease struct {
 	Indexer string
 	// DownloadID is what the download client knew the release by.
 	DownloadID string
+	// InfoHash and GUID identify the release whatever its name (ADR 0035):
+	// the info hash of a torrent, in lower case, and the identifier the
+	// indexer gave it. Both are empty for a release blocked before they
+	// were kept.
+	InfoHash string
+	GUID     string
 	// Reason says why the release was blocked.
 	Reason    string
 	BlockedAt time.Time
@@ -401,7 +407,33 @@ func (g Grab) Blocked(now time.Time) BlockedRelease {
 		ReleaseName: g.ReleaseName,
 		Indexer:     g.Indexer,
 		DownloadID:  g.DownloadID,
+		InfoHash:    infoHashOf(g),
+		GUID:        g.GUID,
 		Reason:      g.Message,
 		BlockedAt:   now,
 	}
+}
+
+// infoHashOf returns the info hash of the torrent of a grab, which the
+// download client knows it by, or nothing for another protocol.
+func infoHashOf(g Grab) string {
+	if g.Protocol != DownloadTorrent {
+		return ""
+	}
+
+	return strings.ToLower(strings.TrimSpace(g.DownloadID))
+}
+
+// Blocks reports whether a release is the one blocked: the same name,
+// whatever its case, the same info hash, or the same GUID at the same
+// indexer.
+func (b BlockedRelease) Blocks(release ReleaseInfo) bool {
+	if name := strings.TrimSpace(release.Name); name != "" && strings.EqualFold(strings.TrimSpace(b.ReleaseName), name) {
+		return true
+	}
+	if b.InfoHash != "" && strings.EqualFold(b.InfoHash, strings.TrimSpace(release.InfoHash)) {
+		return true
+	}
+
+	return b.GUID != "" && b.GUID == release.GUID && strings.EqualFold(b.Indexer, release.Indexer)
 }

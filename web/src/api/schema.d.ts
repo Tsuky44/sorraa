@@ -2148,6 +2148,18 @@ export interface components {
             releaseName: string;
             /** @description The name of the indexer the release came from. */
             indexer?: string;
+            /**
+             * @description The info hash of a torrent, in lower case: the same torrent is
+             *     blocked under any name, from any indexer. Absent for usenet and for
+             *     the releases blocked before it was kept.
+             */
+            infoHash?: string;
+            /**
+             * @description The identifier the indexer gave the release: the same release at
+             *     the same indexer is blocked under any name. Absent for the
+             *     releases blocked before it was kept.
+             */
+            guid?: string;
             /** @description Why the release was blocked. */
             reason?: string;
             /** Format: date-time */

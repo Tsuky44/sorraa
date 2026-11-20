@@ -225,8 +225,8 @@ func TestAFailedGrabIsBlockedAndTriedAgain(t *testing.T) {
 	}
 	broken, err := db.CreateGrab(ctx, core.Grab{
 		MediaID: media.ID, UnitID: media.Units[0].ID, VersionID: media.Versions[0].ID, IndexerID: 1, Indexer: "Tracker",
-		DownloadClientID: 1, DownloadClient: "qBit", ReleaseName: "The.Matrix.1999.1080p-BAD", Protocol: core.DownloadTorrent,
-		DownloadID: "cccc", Status: core.GrabSent, GrabbedAt: noon,
+		DownloadClientID: 1, DownloadClient: "qBit", ReleaseName: "The.Matrix.1999.1080p-BAD", GUID: "https://tracker.example/t/1",
+		Protocol: core.DownloadTorrent, DownloadID: "cccc", Status: core.GrabSent, GrabbedAt: noon,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -253,7 +253,8 @@ func TestAFailedGrabIsBlockedAndTriedAgain(t *testing.T) {
 	// The failed release is on the blocklist of its media, with the reason.
 	blocked, err := db.BlockedReleases(ctx, media.ID, 0, 10)
 	if err != nil || len(blocked) != 1 || blocked[0].ReleaseName != broken.ReleaseName || blocked[0].Reason != "the client reports an error" ||
-		blocked[0].Indexer != "Tracker" || blocked[0].DownloadID != "cccc" || !blocked[0].BlockedAt.Equal(now.at) {
+		blocked[0].Indexer != "Tracker" || blocked[0].DownloadID != "cccc" || !blocked[0].BlockedAt.Equal(now.at) ||
+		blocked[0].InfoHash != "cccc" || blocked[0].GUID != "https://tracker.example/t/1" {
 		t.Fatalf("blocklist = %+v, %v; want the failed release with its reason", blocked, err)
 	}
 	// And a job waits to look for another release.
@@ -295,8 +296,8 @@ func TestAFailedGrabIsBlockedAndTriedAgain(t *testing.T) {
 	if err != nil || failed.Status != core.GrabFailed || failed.Message == "" {
 		t.Fatalf("Fail() = %+v, %v; want the grab failed, with why", failed, err)
 	}
-	if names, err := db.BlockedReleaseNames(ctx, media.ID); err != nil || len(names) != 2 {
-		t.Errorf("blocklist after Fail() = %v, %v; want both releases", names, err)
+	if identities, err := db.BlockedIdentities(ctx, media.ID); err != nil || len(identities) != 2 {
+		t.Errorf("blocklist after Fail() = %v, %v; want both releases", identities, err)
 	}
 	if _, err := grabs.Fail(ctx, retried.ID); !errors.Is(err, core.ErrGrabNotActive) {
 		t.Errorf("Fail(again) error = %v, want %v", err, core.ErrGrabNotActive)

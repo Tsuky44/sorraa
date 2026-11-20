@@ -214,9 +214,11 @@
         "internal/store/blocklist_test.go",
         "internal/app/grabs_test.go",
         "internal/app/search_test.go",
-        "internal/api/grabs_test.go"
+        "internal/api/grabs_test.go",
+        "internal/core/blocklist_test.go",
+        "internal/app/search_blocklist_test.go"
       ],
-      "notes": "Une release dont le téléchargement échoue (le client signale une erreur) ou qu'on abandonne (POST /grabs/{id}/fail, bouton « Abandonner » de la page Activité) va sur la liste noire de son média, avec la raison. Le moteur rejette ensuite toute release du même nom pour ce média (raison blocklisted), dans la recherche manuelle comme dans les prises automatiques. GET /blocked-releases (paginé, filtrable par média) et DELETE /blocked-releases/{id} pour redonner sa chance à une release ; section « Liste noire » de la page Activité. Constaté sur le serveur lancé le 2026-10-09. Restes : la correspondance se fait sur le nom (pas sur l'info hash ni la date Usenet) ; pas de blocage manuel d'une release depuis la recherche ; une prise disparue du client (retirée à la main) n'est pas bloquée."
+      "notes": "Une release dont le téléchargement échoue (le client signale une erreur) ou qu'on abandonne (POST /grabs/{id}/fail, bouton « Abandonner » de la page Activité) va sur la liste noire de son média, avec la raison. Le moteur rejette ensuite toute release du même nom pour ce média (raison blocklisted), dans la recherche manuelle comme dans les prises automatiques. GET /blocked-releases (paginé, filtrable par média) et DELETE /blocked-releases/{id} pour redonner sa chance à une release ; section « Liste noire » de la page Activité. Constaté sur le serveur lancé le 2026-10-09. Correspondance par identité (ADR 0035, migration 0039, 2026-11-20) : à l'échec, la liste noire garde aussi l'infohash du torrent (en minuscules, depuis l'identifiant de téléchargement de la prise) et le GUID donné par l'indexeur ; le moteur rejette (blocklisted) une release de même nom, de même infohash (sur tout indexeur, quelle que soit la casse) ou de même GUID au même indexeur. Les entrées antérieures restent comparées par le nom. GET /blocked-releases renvoie infoHash et guid. Restes : pas de blocage manuel depuis la recherche ; une prise retirée à la main du client n'est pas bloquée."
     },
     {
       "id": "EF-16",

@@ -1,7 +1,7 @@
 -- name: InsertBlockedRelease :exec
 -- A release already blocked for the media stays as it is.
-INSERT INTO blocked_releases (media_id, release_name, indexer_name, download_id, reason, blocked_at)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO blocked_releases (media_id, release_name, indexer_name, download_id, info_hash, guid, reason, blocked_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (media_id, release_name) DO NOTHING;
 
 -- name: ListBlockedReleases :many
@@ -14,8 +14,8 @@ WHERE blocked_releases.id < sqlc.arg(before_id)
 ORDER BY blocked_releases.id DESC
 LIMIT sqlc.arg(page_size);
 
--- name: ListBlockedReleaseNames :many
-SELECT release_name
+-- name: ListBlockedIdentities :many
+SELECT release_name, indexer_name, info_hash, guid
 FROM blocked_releases
 WHERE media_id = ?
 ORDER BY id

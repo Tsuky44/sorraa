@@ -86,6 +86,8 @@ func (s *server) ListBlockedReleases(ctx context.Context, request apigen.ListBlo
 			MediaTitle:  blocked.MediaTitle,
 			ReleaseName: blocked.ReleaseName,
 			Indexer:     optional(blocked.Indexer),
+			InfoHash:    optional(blocked.InfoHash),
+			Guid:        optional(blocked.GUID),
 			Reason:      optional(blocked.Reason),
 			BlockedAt:   blocked.BlockedAt,
 		})

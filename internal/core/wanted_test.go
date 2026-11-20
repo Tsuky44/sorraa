@@ -136,7 +136,7 @@ func TestCompareDecisionsOrdersTheBestFirst(t *testing.T) {
 func TestDecideRejectsABlockedRelease(t *testing.T) {
 	t.Parallel()
 
-	target := core.Target{Profile: hd(t), Blocked: []string{"The.Matrix.1999.1080p.BluRay.x264-BAD", " Another.Release-GRP "}}
+	target := core.Target{Profile: hd(t), Blocked: []core.BlockedRelease{{ReleaseName: "The.Matrix.1999.1080p.BluRay.x264-BAD"}, {ReleaseName: " Another.Release-GRP "}}}
 	release := func(name string) core.ReleaseInfo {
 		return core.ReleaseInfo{Name: name, Source: core.SourceBluray, Resolution: 1080, Revision: 1}
 	}

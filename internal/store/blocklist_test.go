@@ -29,7 +29,7 @@ func TestBlockedReleasesRoundTrip(t *testing.T) {
 		t.Helper()
 
 		err := s.BlockRelease(ctx, core.BlockedRelease{
-			MediaID: mediaID, ReleaseName: name, Indexer: "Tracker", DownloadID: "abcd", Reason: reason, BlockedAt: at,
+			MediaID: mediaID, ReleaseName: name, Indexer: "Tracker", DownloadID: "abcd", InfoHash: "abcd", GUID: "guid-" + name, Reason: reason, BlockedAt: at,
 		})
 		if err != nil {
 			t.Fatalf("BlockRelease(%s) error = %v", name, err)
@@ -41,9 +41,13 @@ func TestBlockedReleasesRoundTrip(t *testing.T) {
 	// Blocked once: the first reason stays.
 	block(film.ID, "the.matrix.1999.1080p-bad", "another reason")
 
-	names, err := s.BlockedReleaseNames(ctx, film.ID)
-	if err != nil || !reflect.DeepEqual(names, []string{"The.Matrix.1999.1080p-BAD", "The.Matrix.1999.720p-BAD"}) {
-		t.Errorf("BlockedReleaseNames(film) = %v, %v; want its two releases", names, err)
+	identities, err := s.BlockedIdentities(ctx, film.ID)
+	wantIdentities := []core.BlockedRelease{
+		{MediaID: film.ID, ReleaseName: "The.Matrix.1999.1080p-BAD", Indexer: "Tracker", InfoHash: "abcd", GUID: "guid-The.Matrix.1999.1080p-BAD"},
+		{MediaID: film.ID, ReleaseName: "The.Matrix.1999.720p-BAD", Indexer: "Tracker", InfoHash: "abcd", GUID: "guid-The.Matrix.1999.720p-BAD"},
+	}
+	if err != nil || !reflect.DeepEqual(identities, wantIdentities) {
+		t.Errorf("BlockedIdentities(film) = %+v, %v; want its two releases with what identifies them", identities, err)
 	}
 
 	all, err := s.BlockedReleases(ctx, 0, 0, 10)
@@ -52,7 +56,7 @@ func TestBlockedReleasesRoundTrip(t *testing.T) {
 	}
 	want := core.BlockedRelease{
 		ID: all[2].ID, MediaID: film.ID, MediaTitle: "The Matrix", ReleaseName: "The.Matrix.1999.1080p-BAD",
-		Indexer: "Tracker", DownloadID: "abcd", Reason: "error", BlockedAt: at,
+		Indexer: "Tracker", DownloadID: "abcd", InfoHash: "abcd", GUID: "guid-The.Matrix.1999.1080p-BAD", Reason: "error", BlockedAt: at,
 	}
 	if all[0].MediaTitle != "The Matrix Reloaded" || all[2] != want {
 		t.Errorf("BlockedReleases() = %+v\nwant the latest first, and last %+v", all, want)

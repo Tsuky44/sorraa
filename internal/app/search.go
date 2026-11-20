@@ -39,7 +39,9 @@ type MediaReader interface {
 // blocklist of a media (EF-15), the units resting after an upgrade went
 // wrong, and when the releases a profile delays were first seen (EF-14).
 type DecisionMemory interface {
-	BlockedReleaseNames(ctx context.Context, mediaID int64) ([]string, error)
+	// BlockedIdentities returns the releases blocked for a media, by name
+	// and by identity.
+	BlockedIdentities(ctx context.Context, mediaID int64) ([]core.BlockedRelease, error)
 	// UpgradePauses returns the units of a media resting after an upgrade
 	// went wrong.
 	UpgradePauses(ctx context.Context, mediaID int64) ([]core.UpgradePause, error)
@@ -128,7 +130,7 @@ func (r *Releases) Search(ctx context.Context, request ReleaseSearchRequest) (Re
 		return ReleaseSearch{}, fmt.Errorf("search releases for media %d: custom formats: %w", media.ID, err)
 	}
 
-	blocked, err := r.memory.BlockedReleaseNames(ctx, media.ID)
+	blocked, err := r.memory.BlockedIdentities(ctx, media.ID)
 	if err != nil {
 		return ReleaseSearch{}, fmt.Errorf("search releases for media %d: blocklist: %w", media.ID, err)
 	}
@@ -410,7 +412,7 @@ type feedMedia struct {
 	media   core.Media
 	version core.Version
 	profile core.QualityProfile
-	blocked []string
+	blocked []core.BlockedRelease
 	busy    []int64
 	pauses  []core.UpgradePause
 	// usable is false for a media nothing can be taken for: not monitored,
@@ -443,7 +445,7 @@ func (r *Releases) feedMedia(ctx context.Context, known map[int64]*feedMedia, me
 	if err != nil {
 		return nil, err
 	}
-	if entry.blocked, err = r.memory.BlockedReleaseNames(ctx, mediaID); err != nil {
+	if entry.blocked, err = r.memory.BlockedIdentities(ctx, mediaID); err != nil {
 		return nil, err
 	}
 	if entry.pauses, err = r.memory.UpgradePauses(ctx, mediaID); err != nil {

@@ -32,6 +32,8 @@ type BlockedRelease struct {
 	DownloadID  string
 	Reason      string
 	BlockedAt   int64
+	InfoHash    string
+	Guid        string
 }
 
 type CleanupRule struct {
