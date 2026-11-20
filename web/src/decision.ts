@@ -29,7 +29,7 @@ export function releaseFacts(release: ReleaseInfo): [FactName, string][] {
     ['year', release.year],
     ['seasons', release.seasons.join(', ')],
     ['episodes', release.episodes.join(', ')],
-    ['source', release.remux ? `${release.source ?? ''} remux`.trim() : release.source],
+    ['source', [release.source, release.remux && 'remux', release.light && 'light'].filter(Boolean).join(' ')],
     ['resolution', release.resolution],
     ['videoCodec', release.videoCodec],
     ['audioCodec', release.audioCodec],

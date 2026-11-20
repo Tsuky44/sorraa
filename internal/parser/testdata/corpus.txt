@@ -4,7 +4,7 @@
 # must read in it. Fields left out are empty. A bug in the parser starts
 # with a record added here; none leaves without a reason in the commit.
 #
-# title="…" year= seasons= episodes= abs= lead= source= remux res= video= audio=
+# title="…" year= seasons= episodes= abs= lead= source= remux light res= video= audio=
 # channels= atmos hdr= lang= subs= edition="…" proper repack revision= group=
 
 # --- Films ---------------------------------------------------------------
@@ -306,6 +306,32 @@ Web.of.Lies.2019.1080p.WEB-DL.x264-GRP
 
 abc123def456
     title="abc123def456"
+
+# --- Light encodes (French trackers) -------------------------------------
+# HDLight, 4KLight and mHD are small re-encodes of a disc: a Bluray source,
+# flagged light. HDRip is an encode of some HD source that does not say
+# which: at 720p and above it reads as a WEBRip, below as a DVD rip.
+
+Dune.Part.Two.2024.FRENCH.1080p.HDLight.x264-GROUP
+    title="Dune Part Two" year=2024 source=bluray light res=1080 video=h264 lang=fr group=GROUP
+
+Dune.Part.Two.2024.MULTi.2160p.4KLight.HDR.x265-GROUP
+    title="Dune Part Two" year=2024 source=bluray light res=2160 video=h265 hdr=hdr10 lang=multi group=GROUP
+
+Dune.Part.Two.2024.MULTi.4KLight.x265-GROUP
+    title="Dune Part Two" year=2024 source=bluray light res=2160 video=h265 lang=multi group=GROUP
+
+Dune.Part.Two.2024.FRENCH.720p.mHD.x264-GROUP
+    title="Dune Part Two" year=2024 source=bluray light res=720 video=h264 lang=fr group=GROUP
+
+Dune.Part.Two.2024.FRENCH.1080p.HDRip.x264-GROUP
+    title="Dune Part Two" year=2024 source=webrip res=1080 video=h264 lang=fr group=GROUP
+
+Dune.Part.Two.2024.FRENCH.HDRip.XviD-GROUP
+    title="Dune Part Two" year=2024 source=dvd video=xvid lang=fr group=GROUP
+
+The.Light.Between.Oceans.2016.FRENCH.1080p.BluRay.x264-GROUP
+    title="The Light Between Oceans" year=2016 source=bluray res=1080 video=h264 lang=fr group=GROUP
 
 # --- Absolute numbering (anime) -------------------------------------------
 

@@ -29,6 +29,10 @@ type ReleaseInfo struct {
 	Source Source
 	// Remux tells an untouched copy of a disc.
 	Remux bool
+	// Light tells a small re-encode of a disc (HDLight, 4KLight, mHD): of
+	// the quality of a Bluray encode, of less weight and detail. Custom
+	// formats single it out (source "light").
+	Light bool
 	// Resolution is the number of lines, or 0 when unknown.
 	Resolution int
 

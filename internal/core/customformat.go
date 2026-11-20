@@ -15,7 +15,7 @@ type ConditionKind string
 // The kinds of condition of a custom format.
 const (
 	// ConditionSource compares the source; the value "remux" asks for an
-	// untouched copy of a disc.
+	// untouched copy of a disc, "light" for a small re-encode of one.
 	ConditionSource ConditionKind = "source"
 	// ConditionResolution compares the number of lines.
 	ConditionResolution ConditionKind = "resolution"
@@ -43,6 +43,7 @@ const (
 	maxFormatConditions = 50
 	maxConditionRunes   = 200
 	conditionRemux      = "remux"
+	conditionLight      = "light"
 )
 
 // Condition is one test of a custom format on a release.
@@ -138,8 +139,11 @@ func (f CustomFormat) Matches(release ReleaseInfo) bool {
 func (c Condition) holds(release ReleaseInfo) bool {
 	switch c.Kind {
 	case ConditionSource:
-		if c.Value == conditionRemux {
+		switch c.Value {
+		case conditionRemux:
 			return release.Remux
+		case conditionLight:
+			return release.Light
 		}
 
 		return string(release.Source) == c.Value

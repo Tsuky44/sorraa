@@ -267,7 +267,7 @@ export const en = {
   'condition.group': 'Group',
   'condition.edition': 'Edition',
   'condition.name.example': '\\b(hdcam|korsub)\\b',
-  'condition.source.example': 'webdl, bluray, remux, tv…',
+  'condition.source.example': 'webdl, bluray, remux, light, tv…',
   'condition.resolution.example': '1080',
   'condition.video_codec.example': 'h265, h264, av1…',
   'condition.audio_codec.example': 'eac3, truehd, dts-hd…',

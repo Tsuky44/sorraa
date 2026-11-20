@@ -2019,7 +2019,8 @@ export interface components {
         /**
          * @description The fact of a release a condition looks at. `source`: one of cam,
          *     telesync, telecine, screener, dvd, tv, webrip, webdl, bluray, or
-         *     `remux` for an untouched copy of a disc. `resolution`: a number of
+         *     `remux` for an untouched copy of a disc, or `light` for a small
+         *     re-encode of one (HDLight, 4KLight, mHD). `resolution`: a number of
          *     lines. `video_codec`, `audio_codec`, `edition`, `group`: the value
          *     read in the name. `hdr`, `language`: one of the values the name
          *     states. `name`: a regular expression matched against the name of the
@@ -3367,6 +3368,8 @@ export interface components {
             /** @description The number of lines. */
             resolution?: number;
             remux: boolean;
+            /** @description A small re-encode of a disc (HDLight, 4KLight, mHD); its source is `bluray`. */
+            light: boolean;
             videoCodec?: string;
             audioCodec?: string;
             audioChannels?: string;

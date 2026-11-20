@@ -28,6 +28,7 @@ func TestCustomFormatMatches(t *testing.T) {
 		HDR: []string{"dv", "hdr10"}, Languages: []string{"multi"}, Group: "FLUX", Revision: 1,
 	}
 	remux := core.ReleaseInfo{Name: "Film.2020.1080p.BluRay.REMUX.AVC-GRP", Source: core.SourceBluray, Remux: true, Resolution: 1080}
+	light := core.ReleaseInfo{Name: "Film.2020.FRENCH.1080p.HDLight.x264-GRP", Source: core.SourceBluray, Light: true, Resolution: 1080}
 
 	tests := []struct {
 		name    string
@@ -40,6 +41,9 @@ func TestCustomFormatMatches(t *testing.T) {
 		{name: "a source", format: format(t, core.Condition{Kind: core.ConditionSource, Value: "webdl"}), release: release, want: true},
 		{name: "a remux", format: format(t, core.Condition{Kind: core.ConditionSource, Value: "remux"}), release: remux, want: true},
 		{name: "a remux is asked and the release is not one", format: format(t, core.Condition{Kind: core.ConditionSource, Value: "remux"}), release: release},
+		{name: "a light encode", format: format(t, core.Condition{Kind: core.ConditionSource, Value: "light"}), release: light, want: true},
+		{name: "a light encode is asked and the release is a remux", format: format(t, core.Condition{Kind: core.ConditionSource, Value: "light"}), release: remux},
+		{name: "a light encode is still a Bluray", format: format(t, core.Condition{Kind: core.ConditionSource, Value: "bluray"}), release: light, want: true},
 		{name: "a resolution", format: format(t, core.Condition{Kind: core.ConditionResolution, Value: "2160"}), release: release, want: true},
 		{name: "an HDR format among several", format: format(t, core.Condition{Kind: core.ConditionHDR, Value: "dv"}), release: release, want: true},
 		{name: "a language", format: format(t, core.Condition{Kind: core.ConditionLanguage, Value: "multi"}), release: release, want: true},

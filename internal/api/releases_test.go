@@ -18,7 +18,7 @@ func TestEvaluateAReleaseName(t *testing.T) {
 	}
 	wantRelease := map[string]any{
 		"title": "Breaking Bad", "seasons": []any{5.0}, "episodes": []any{15.0, 16.0},
-		"quality": "webdl-1080p", "source": "webdl", "resolution": 1080.0, "remux": false,
+		"quality": "webdl-1080p", "source": "webdl", "resolution": 1080.0, "remux": false, "light": false,
 		"videoCodec": "h264", "audioCodec": "ac3", "audioChannels": "5.1", "hdr": []any{}, "languages": []any{"multi"}, "subtitleLanguages": []any{},
 		"group": "GRP", "proper": false, "repack": false, "revision": 1.0,
 	}

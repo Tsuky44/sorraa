@@ -594,7 +594,7 @@ func (i *Importer) place(
 	// what its release says.
 	info := match.File.Info
 	if info.Quality() == core.QualityUnknown {
-		info.Source, info.Resolution, info.Remux = release.Source, release.Resolution, release.Remux
+		info.Source, info.Resolution, info.Remux, info.Light = release.Source, release.Resolution, release.Remux, release.Light
 	}
 	if info.VideoCodec == "" {
 		info.VideoCodec = release.VideoCodec

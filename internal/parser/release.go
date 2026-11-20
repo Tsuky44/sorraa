@@ -90,6 +90,10 @@ type Release struct {
 	Source Source
 	// Remux tells an untouched copy of the disc's video.
 	Remux bool
+	// Light tells a small re-encode of a disc, as French trackers name
+	// them (HDLight, 4KLight, mHD): a Bluray source, of less weight and
+	// less detail than an ordinary encode.
+	Light bool
 	// Resolution is the number of lines (720, 1080, 2160…), or 0.
 	Resolution int
 

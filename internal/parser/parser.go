@@ -50,13 +50,18 @@ var (
 
 	resolutionLines = regexp.MustCompile(`(?i)\b(480|540|576|720|1080|2160|4320)[pi]\b`)
 	resolutionSize  = regexp.MustCompile(`(?i)\b\d{3,4}x(480|540|576|720|1080|2160|4320)\b`)
-	resolution4K    = regexp.MustCompile(`(?i)\b(?:4k|uhd)\b`)
+	resolution4K    = regexp.MustCompile(`(?i)\b(?:4k|uhd)(?:[. -]?light)?\b`)
 
 	remux    = regexp.MustCompile(`(?i)\b(?:bd|uhd)?[. -]?remux\b`)
 	channels = regexp.MustCompile(`(?:^|[^0-9])(1\.0|2\.0|2\.1|5\.1|6\.1|7\.1)(?:$|[^0-9])`)
 	atmos    = regexp.MustCompile(`(?i)\batmos\b`)
 	proper   = regexp.MustCompile(`(?i)\bproper\b`)
 	repack   = regexp.MustCompile(`(?i)\b(?:repack|rerip)(\d)?\b`)
+
+	// light is a small re-encode of a disc, as French trackers name them.
+	light = regexp.MustCompile(`(?i)\b(?:f?hd|4k|uhd)[. -]?light\b|\bmhd\b`)
+	// hdRip is an encode of an HD source that does not say which one.
+	hdRip = regexp.MustCompile(`(?i)\bhd[. -]?rip\b`)
 
 	hdr10Plus = regexp.MustCompile(`(?i)\bhdr10(?:\+|plus\b)`)
 	hdr10     = regexp.MustCompile(`(?i)\bhdr(?:10)?\b`)
@@ -77,19 +82,27 @@ var sources = []struct {
 	source  Source
 	// strong tells a word that a title is unlikely to contain.
 	strong bool
+	// belowHD, when set, is the source instead when the name states no
+	// resolution of 720 lines or more.
+	belowHD Source
 }{
-	{remux, SourceBluray, true},
-	{regexp.MustCompile(`(?i)\b(?:blu[. -]?ray|bd[. -]?rip|br[. -]?rip|bdmv|bd25|bd50|bd66|bd100)\b`), SourceBluray, true},
-	{regexp.MustCompile(`(?i)\bweb[. -]?dl\b`), SourceWebDL, true},
-	{regexp.MustCompile(`(?i)\bweb[. -]?rip\b`), SourceWebRip, true},
-	{regexp.MustCompile(`(?i)\b(?:dvdscr|bdscr|screener|scr)\b`), SourceScreener, false},
-	{regexp.MustCompile(`(?i)\b(?:telecine|hdtc|tc)\b`), SourceTelecine, false},
-	{regexp.MustCompile(`(?i)\b(?:telesync|hdts|ts|pdvd)\b`), SourceTelesync, false},
-	{regexp.MustCompile(`(?i)\b(?:hd)?cam(?:[. -]?rip)?\b`), SourceCam, false},
-	{regexp.MustCompile(`(?i)\b(?:hdtv|pdtv|sdtv|dsr|dsrip|tvrip|satrip)\b`), SourceTV, true},
-	{regexp.MustCompile(`(?i)\bdvd(?:[. -]?rip|r|5|9)?\b`), SourceDVD, true},
+	{remux, SourceBluray, true, ""},
+	{light, SourceBluray, true, ""},
+	{regexp.MustCompile(`(?i)\b(?:blu[. -]?ray|bd[. -]?rip|br[. -]?rip|bdmv|bd25|bd50|bd66|bd100)\b`), SourceBluray, true, ""},
+	{regexp.MustCompile(`(?i)\bweb[. -]?dl\b`), SourceWebDL, true, ""},
+	{regexp.MustCompile(`(?i)\bweb[. -]?rip\b`), SourceWebRip, true, ""},
+	// HDRip says HD and nothing of where it was taken: an HD encode is
+	// most often of a web or TV stream, which WEBRip names best; without
+	// an HD resolution, it is a standard definition rip, as a DVD rip is.
+	{hdRip, SourceWebRip, true, SourceDVD},
+	{regexp.MustCompile(`(?i)\b(?:dvdscr|bdscr|screener|scr)\b`), SourceScreener, false, ""},
+	{regexp.MustCompile(`(?i)\b(?:telecine|hdtc|tc)\b`), SourceTelecine, false, ""},
+	{regexp.MustCompile(`(?i)\b(?:telesync|hdts|ts|pdvd)\b`), SourceTelesync, false, ""},
+	{regexp.MustCompile(`(?i)\b(?:hd)?cam(?:[. -]?rip)?\b`), SourceCam, false, ""},
+	{regexp.MustCompile(`(?i)\b(?:hdtv|pdtv|sdtv|dsr|dsrip|tvrip|satrip)\b`), SourceTV, true, ""},
+	{regexp.MustCompile(`(?i)\bdvd(?:[. -]?rip|r|5|9)?\b`), SourceDVD, true, ""},
 	// A bare WEB is an untouched download in scene names.
-	{regexp.MustCompile(`(?i)\bweb\b`), SourceWebDL, false},
+	{regexp.MustCompile(`(?i)\bweb\b`), SourceWebDL, false, ""},
 }
 
 var videoCodecs = []struct {
@@ -348,14 +361,16 @@ func firstStrongWord(name string) int {
 }
 
 func readVideo(words string, release *Release) {
+	var belowHD Source
 	for _, known := range sources {
 		if known.pattern.MatchString(words) {
-			release.Source = known.source
+			release.Source, belowHD = known.source, known.belowHD
 
 			break
 		}
 	}
 	release.Remux = remux.MatchString(words)
+	release.Light = !release.Remux && light.MatchString(words)
 
 	switch {
 	case resolutionLines.MatchString(words):
@@ -364,6 +379,9 @@ func readVideo(words string, release *Release) {
 		release.Resolution = atoi(resolutionSize.FindStringSubmatch(words)[1])
 	case resolution4K.MatchString(words):
 		release.Resolution = 2160
+	}
+	if belowHD != "" && release.Resolution < 720 {
+		release.Source = belowHD
 	}
 
 	for _, known := range videoCodecs {

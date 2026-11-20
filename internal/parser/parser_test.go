@@ -95,6 +95,7 @@ func describe(release parser.Release) string {
 	add("lead", number(release.Leading))
 	add("source", string(release.Source))
 	flag("remux", release.Remux)
+	flag("light", release.Light)
 	add("res", number(release.Resolution))
 	add("video", string(release.VideoCodec))
 	add("audio", string(release.AudioCodec))

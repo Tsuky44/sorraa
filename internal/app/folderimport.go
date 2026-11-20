@@ -527,7 +527,7 @@ func (f *FolderImporter) register(
 	// what its folder says.
 	info := match.File.Info
 	if info.Quality() == core.QualityUnknown {
-		info.Source, info.Resolution, info.Remux = named.Source, named.Resolution, named.Remux
+		info.Source, info.Resolution, info.Remux, info.Light = named.Source, named.Resolution, named.Remux, named.Light
 	}
 	if len(info.Languages) == 0 {
 		info.Languages = named.Languages

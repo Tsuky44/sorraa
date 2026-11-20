@@ -164,6 +164,7 @@ func ReadReleaseName(name string) core.ReleaseInfo {
 		Leading:           parsed.Leading,
 		Source:            core.Source(parsed.Source),
 		Remux:             parsed.Remux,
+		Light:             parsed.Light,
 		Resolution:        parsed.Resolution,
 		VideoCodec:        string(parsed.VideoCodec),
 		AudioCodec:        string(parsed.AudioCodec),
