@@ -41,6 +41,11 @@ func TestDecideRejectsAReleaseThatIsNotWhatIsWanted(t *testing.T) {
 			[]core.RejectionReason{core.RejectWrongUnit},
 		},
 		{
+			"an episode numbered from the first of a series when a film is wanted", film,
+			core.ReleaseInfo{Title: "Amelie", Absolute: []int{237}},
+			[]core.RejectionReason{core.RejectWrongUnit},
+		},
+		{
 			"a season under the title of another country, followed by the year", dubbed,
 			core.ReleaseInfo{Title: "Les Simpson 1989", Seasons: []int{37}},
 			nil,

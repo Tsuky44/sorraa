@@ -70,11 +70,11 @@ func (w Wanted) named(title string) bool {
 }
 
 // holds tells whether a release holds the wanted part of the title: a film
-// is not cut in episodes; a release for a series names a season, the wanted
+// is not cut in episodes, nor numbered as one; a release for a series names a season, the wanted
 // one when one is, and the wanted episode unless it is the whole season.
 func (w Wanted) holds(release ReleaseInfo) bool {
 	if w.Kind == MediaKindMovie {
-		return len(release.Seasons) == 0 && len(release.Episodes) == 0
+		return len(release.Seasons) == 0 && len(release.Episodes) == 0 && len(release.Absolute) == 0
 	}
 	if len(release.Seasons) == 0 {
 		// Numbered from the first episode of the series.

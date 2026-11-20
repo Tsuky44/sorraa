@@ -350,6 +350,47 @@ The.Light.Between.Oceans.2016.FRENCH.1080p.BluRay.x264-GROUP
 Movie Title - 2049 1080p BluRay x264-GRP
     title="Movie Title" year=2049 source=bluray res=1080 video=h264 group=GRP
 
+# French trackers number long series without a hyphen. Only three or four
+# digits that are not a year, after the title and without a year after
+# them, make an episode: a number of one or two digits, or a year after
+# it, keeps the film (Apollo 13, Fahrenheit 451).
+
+One.Piece.1089.VOSTFR.1080p.WEB.x264-GROUP
+    title="One Piece" abs=1089 source=webdl res=1080 video=h264 subs=fr group=GROUP
+
+One.Piece.1089.MULTi.1080p.WEB.x264-GROUP
+    title="One Piece" abs=1089 source=webdl res=1080 video=h264 lang=multi group=GROUP
+
+Detective.Conan.1120.VOSTFR.720p.WEB.x264-GROUP
+    title="Detective Conan" abs=1120 source=webdl res=720 video=h264 subs=fr group=GROUP
+
+One.Piece.1089v2.VOSTFR.1080p.WEB.x264-GROUP
+    title="One Piece" abs=1089 source=webdl res=1080 video=h264 subs=fr group=GROUP
+
+Fahrenheit.451.1966.1080p.BluRay.x264-GRP
+    title="Fahrenheit 451" year=1966 source=bluray res=1080 video=h264 group=GRP
+
+Apollo.13.1080p.BluRay.x264-GRP
+    title="Apollo 13" source=bluray res=1080 video=h264 group=GRP
+
+Toy.Story.4.FRENCH.1080p.BluRay.x264-GRP
+    title="Toy Story 4" source=bluray res=1080 video=h264 lang=fr group=GRP
+
+300.1080p.BluRay.x264-GRP
+    title="300" source=bluray res=1080 video=h264 group=GRP
+
+# Without a year, the language tags just ahead of the technical words end
+# the title; a language written as a word of the title stays in it.
+
+Dune.FRENCH.1080p.BluRay.x264-GRP
+    title="Dune" source=bluray res=1080 video=h264 lang=fr group=GRP
+
+Dune.MULTi.VFF.2160p.WEB-DL.x265-GRP
+    title="Dune" source=webdl res=2160 video=h265 lang=fr,multi group=GRP
+
+Talk.to.Me.in.French.1080p.WEB.x264-GRP
+    title="Talk to Me in French" source=webdl res=1080 video=h264 group=GRP
+
 # --- Episodes named without their season ----------------------------------
 # The files of a season pack often carry the episode alone; the season is
 # the one of the pack or of the folder (see core.MatchFiles).

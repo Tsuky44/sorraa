@@ -37,6 +37,10 @@ var (
 	// episodeAlone is an episode numbered without its season, as the files
 	// of a season pack are: "Title.E05", "Title - Ep 05", "Title Episode 5".
 	episodeAlone = regexp.MustCompile(`(?i)` + episodeWord + `[. ]?(\d{1,4})\b`)
+	// bareNumber is a number of three or four digits standing alone
+	// between separators, as French trackers number the episodes of long
+	// series: "One.Piece.1089.VOSTFR".
+	bareNumber = regexp.MustCompile(`[. ](\d{3,4})(?:v\d)?(?:[. ]|$)`)
 	// leadingNumber is a number opening a name: "01 - Pilot", "12".
 	leadingNumber = regexp.MustCompile(`^(\d{1,3})(?:$|\s*[-–]\s*[^\d\s])`)
 
@@ -218,9 +222,13 @@ func Parse(name string) Release {
 	} else if found := findEpisodeAlone(name); found != nil {
 		release.Absolute = []int{atoi(name[found[2]:found[3]])}
 		endTitle(found[0], found[1])
+	} else if found := findBareNumber(name); found != nil {
+		release.Absolute = []int{atoi(name[found[2]:found[3]])}
+		titleEnd, details = found[0], found[3]
 	} else {
 		strong := firstStrongWord(name)
-		titleEnd, details = strong, strong
+		titleEnd = withoutTags(name, strong)
+		details = titleEnd
 		for _, found := range year.FindAllStringIndex(name, -1) {
 			// A year opening the name is the title itself (2012, 1917).
 			if found[0] > 0 && found[0] < strong {
@@ -299,6 +307,72 @@ func findEpisodeAlone(name string) []int {
 	}
 
 	return found
+}
+
+// findBareNumber returns the submatches of the episode a name numbers from
+// the first of the series with a bare number, or nil. The number has three
+// or four digits, follows a title, comes before the technical words, does
+// not read as a year and has no year after it: a film keeps its number
+// (Apollo 13, Fahrenheit 451 1966), and a title that is a number opens the
+// name (300, 1917).
+func findBareNumber(name string) []int {
+	strong := firstStrongWord(name)
+	var last []int
+	for _, found := range bareNumber.FindAllStringSubmatchIndex(name, -1) {
+		if found[0] == 0 || found[2] >= strong {
+			break
+		}
+		last = found
+	}
+	if last == nil {
+		return nil
+	}
+	if number := atoi(name[last[2]:last[3]]); number == 0 || number >= 1900 && number <= 2099 || year.MatchString(name[last[3]:]) {
+		return nil
+	}
+
+	return last
+}
+
+// withoutTags returns where the title of a name ends when the technical
+// words start at end: before the language tags that come just ahead of
+// them ("Dune.FRENCH.1080p"). A tag written as a word of a title, with a
+// capital and lower case letters ("French"), stays in it, and so does the
+// first word of the name.
+func withoutTags(name string, end int) int {
+	for {
+		head := strings.TrimRight(name[:end], " .-")
+		start := strings.LastIndexAny(head, " .") + 1
+		if start == 0 || !isLanguageTag(head[start:]) {
+			return end
+		}
+		end = start
+	}
+}
+
+// isLanguageTag reports whether a word of a name is a language tag, for
+// the audio or the subtitles, rather than a word of the title.
+func isLanguageTag(word string) bool {
+	if r, size := utf8.DecodeRuneInString(word); unicode.IsUpper(r) && strings.ToLower(word[size:]) == word[size:] && size < len(word) {
+		return false
+	}
+	whole := func(pattern *regexp.Regexp) bool {
+		found := pattern.FindStringIndex(word)
+
+		return found != nil && found[0] == 0 && found[1] == len(word)
+	}
+	for _, known := range languages {
+		if whole(known.pattern) {
+			return true
+		}
+	}
+	for _, known := range subtitles {
+		if whole(known.pattern) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // readAbsolute records the absolute numbers an anime name gives, from the
