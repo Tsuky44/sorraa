@@ -359,3 +359,344 @@ Star.Wars.Episode.1.The.Phantom.Menace.1999.1080p.BluRay.x264-GRP
 
 300.2006.1080p.BluRay.x264-GRP.mkv
     title="300" year=2006 source=bluray res=1080 video=h264 group=GRP
+
+# =========================================================================
+# Names met on the live instance and realistic ones (titles of the made-up
+# ones are invented). Misreadings are kept in pending_p0.txt, not here.
+# =========================================================================
+
+# --- French trackers: MULTi, VFF, VFQ, TRUEFRENCH, VOSTFR, editions, proper ---
+
+Black.Clover.2017.S02.MULTI.VFF.1080p.BluRay.DTS.2.0.x264-Chris44
+    title="Black Clover" year=2017 seasons=2 source=bluray res=1080 video=h264 audio=dts channels=2.0 lang=fr,multi group=Chris44
+
+Black.Clover.S02E01.AD.MULTI.VFF.1080p.WEB.AAC.2.0.H264-TsundereRaws
+    title="Black Clover" seasons=2 episodes=1 source=webdl res=1080 video=h264 audio=aac channels=2.0 lang=fr,multi group=TsundereRaws
+
+Black.Clover.S02E03.VOSTFR.1080p.WEB.AAC.2.0.H264-TsundereRaws
+    title="Black Clover" seasons=2 episodes=3 source=webdl res=1080 video=h264 audio=aac channels=2.0 subs=fr group=TsundereRaws
+
+Dreamland.S01E03.VFF.VOSTFR.1080p.WEB.AAC.2.0.x264-TsundereRaws
+    title="Dreamland" seasons=1 episodes=3 source=webdl res=1080 video=h264 audio=aac channels=2.0 lang=fr subs=fr group=TsundereRaws
+
+Lupin.2021.S01.MULTi.VOF.2160p.WEBRip.10bits.DV.HDR10.EAC3.5.1.AV1-WHY7726
+    title="Lupin" year=2021 seasons=1 source=webrip res=2160 video=av1 audio=eac3 channels=5.1 hdr=dv,hdr10 lang=fr,multi group=WHY7726
+
+Lupin.S03E02.MULTI.VFF.2160p.WEB.HDR.EAC3.Atmos.5.1.H265-GRACE
+    title="Lupin" seasons=3 episodes=2 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 atmos hdr=hdr10 lang=fr,multi group=GRACE
+
+MobLand.S02E04.MULTi.VFF.2160p.WEB.DV.HDR10Plus.EAC3.5.1.H265-BATGirl
+    title="MobLand" seasons=2 episodes=4 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 hdr=dv,hdr10plus lang=fr,multi group=BATGirl
+
+Mobland.S02E10.FiNAL.VFF.1080p.WEB.AAC.2.0.H264-MTLQC
+    title="Mobland" seasons=2 episodes=10 source=webdl res=1080 video=h264 audio=aac channels=2.0 lang=fr group=MTLQC
+
+Off.Campus.S01.MULTI.VF2.2160p.WEB.HDR10Plus.EAC3.5.1.H265-TFA
+    title="Off Campus" seasons=1 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 hdr=hdr10plus lang=fr,multi group=TFA
+
+La.Diplomate.2023.S04.MULTi.VFF.2160p.WEB.DV.HDR10.EAC3.5.1.Atmos.H265-FRESH
+    title="La Diplomate" year=2023 seasons=4 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 atmos hdr=dv,hdr10 lang=fr,multi group=FRESH
+
+La.Diplomate.S03E02.MULTI.VFF.2160p.WEB.HDR.DDP.5.1.H265-HiggsBoson
+    title="La Diplomate" seasons=3 episodes=2 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 hdr=hdr10 lang=fr,multi group=HiggsBoson
+
+Evil.Dead.Burn.2026.MULTI.VFQ.2160p.BluRay.DV.HDR10.TRUEHD.7.1.x265-SESKAPILE
+    title="Evil Dead Burn" year=2026 source=bluray res=2160 video=h265 audio=truehd channels=7.1 hdr=dv,hdr10 lang=fr,multi group=SESKAPILE
+
+Spider.Man.Brand.New.Day.2026.AD.HYBRID.MULTI.VF2.2160p.WEB.DV.HDR10Plus.EAC3.5.1.H265-Fan2
+    title="Spider Man Brand New Day" year=2026 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 hdr=dv,hdr10plus lang=fr,multi group=Fan2
+
+Haikyu.S04.MULTI.VFF.1080p.BluRay.AAC.2.0.x265-AnimesForAll
+    title="Haikyu" seasons=4 source=bluray res=1080 video=h265 audio=aac channels=2.0 lang=fr,multi group=AnimesForAll
+
+Cyberpunk.Edgerunners.S02.MULTI.VFF.2160p.WEB.DV.HDR10.EAC3.5.1.H265-BTM
+    title="Cyberpunk Edgerunners" seasons=2 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 hdr=dv,hdr10 lang=fr,multi group=BTM
+
+Cyberpunk.Edgerunners.S01.2022.MULTI.VFF.1080p.BluRay.Opus.5.1.AV1-Firesoul64
+    title="Cyberpunk Edgerunners" seasons=1 source=bluray res=1080 video=av1 audio=opus channels=5.1 lang=fr,multi group=Firesoul64
+
+Black.Clover.S01E170.MULTI.VFF.1080p..BluRay.DTS.2.0.x264-AMB3R
+    title="Black Clover" seasons=1 episodes=170 source=bluray res=1080 video=h264 audio=dts channels=2.0 lang=fr,multi group=AMB3R
+
+Black.Clover.S01E001.MULTI.VFF.1080p.BluRay.DTS.2.0.x264-AMB3R
+    title="Black Clover" seasons=1 episodes=1 source=bluray res=1080 video=h264 audio=dts channels=2.0 lang=fr,multi group=AMB3R
+
+Dreamland.S01E04.VFF..1080p.WEB.AAC.2.0.x264-TsundereRaws
+    title="Dreamland" seasons=1 episodes=4 source=webdl res=1080 video=h264 audio=aac channels=2.0 lang=fr group=TsundereRaws
+
+Le.Fabuleux.Destin.2001.MULTi.TRUEFRENCH.1080p.BluRay.x264.DTS-FtLi
+    title="Le Fabuleux Destin" year=2001 source=bluray res=1080 video=h264 audio=dts lang=fr,multi group=FtLi
+
+Film.Francais.2019.TRUEFRENCH.720p.BluRay.x264-FtLi
+    title="Film Francais" year=2019 source=bluray res=720 video=h264 lang=fr group=FtLi
+
+Film.Francais.2019.VFF.1080p.WEB.H264-FRQC
+    title="Film Francais" year=2019 source=webdl res=1080 video=h264 lang=fr group=FRQC
+
+Film.Quebecois.2018.VFQ.1080p.WEB-DL.DDP5.1.H264-GRP
+    title="Film Quebecois" year=2018 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 lang=fr group=GRP
+
+Film.Sous.Titre.2021.VOSTFR.1080p.WEB.x264-GRP
+    title="Film Sous Titre" year=2021 source=webdl res=1080 video=h264 subs=fr group=GRP
+
+Un.Film.Qui.Passe.2017.SUBFRENCH.1080p.BluRay.x264-GRP
+    title="Un Film Qui Passe" year=2017 source=bluray res=1080 video=h264 subs=fr group=GRP
+
+Film.Leger.2017.FRENCH.BDRip.x264.AC3-GRP
+    title="Film Leger" year=2017 source=bluray video=h264 audio=ac3 lang=fr group=GRP
+
+Film.Leger.2016.FRENCH.DVDRip.XviD-GRP
+    title="Film Leger" year=2016 source=dvd video=xvid lang=fr group=GRP
+
+Film.Allemand.2020.German.1080p.WEB.h264-GRP
+    title="Film Allemand" year=2020 source=webdl res=1080 video=h264 lang=de group=GRP
+
+Film.Multi.2020.MULTi.VFi.1080p.WEB.H264-GRP
+    title="Film Multi" year=2020 source=webdl res=1080 video=h264 lang=fr,multi group=GRP
+
+Film.VFI.2020.VFI.1080p.BluRay.x264-GRP
+    title="Film VFI" year=2020 source=bluray res=1080 video=h264 lang=fr group=GRP
+
+Film.Edition.2015.MULTi.REMASTERED.1080p.BluRay.x264-GRP
+    title="Film Edition" year=2015 source=bluray res=1080 video=h264 lang=multi edition="remastered" group=GRP
+
+Film.Edition.2015.MULTi.DIRECTORS.CUT.1080p.BluRay.x264-GRP
+    title="Film Edition" year=2015 source=bluray res=1080 video=h264 lang=multi edition="director's cut" group=GRP
+
+Film.Edition.2012.EXTENDED.TRUEFRENCH.1080p.BluRay.x264-GRP
+    title="Film Edition" year=2012 source=bluray res=1080 video=h264 lang=fr edition="extended" group=GRP
+
+Film.Proper.2022.PROPER.MULTi.1080p.WEB.H264-GRP
+    title="Film Proper" year=2022 source=webdl res=1080 video=h264 lang=multi proper revision=2 group=GRP
+
+Film.Repack.2022.REPACK.TRUEFRENCH.1080p.WEB.H264-GRP
+    title="Film Repack" year=2022 source=webdl res=1080 video=h264 lang=fr repack revision=2 group=GRP
+
+# --- Streaming services ----------------------------------------------------
+
+Serie.Streaming.S01E01.1080p.NF.WEB-DL.DDP5.1.H.264-GRP
+    title="Serie Streaming" seasons=1 episodes=1 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 group=GRP
+
+Serie.Streaming.S01E02.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-GRP
+    title="Serie Streaming" seasons=1 episodes=2 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 atmos hdr=dv,hdr10 group=GRP
+
+Serie.Streaming.S02E05.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRP
+    title="Serie Streaming" seasons=2 episodes=5 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 group=GRP
+
+Serie.Streaming.S02E05.1080p.DSNP.WEB-DL.DDP5.1.H.264-GRP
+    title="Serie Streaming" seasons=2 episodes=5 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 group=GRP
+
+Serie.Streaming.S02E05.1080p.ATVP.WEB-DL.DDP5.1.H.264-GRP
+    title="Serie Streaming" seasons=2 episodes=5 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 group=GRP
+
+Serie.Streaming.S03E01.720p.HMAX.WEB-DL.DD5.1.H.264-GRP
+    title="Serie Streaming" seasons=3 episodes=1 source=webdl res=720 video=h264 audio=ac3 channels=5.1 group=GRP
+
+Serie.Streaming.S03E01.1080p.HULU.WEBRip.DDP5.1.x264-GRP
+    title="Serie Streaming" seasons=3 episodes=1 source=webrip res=1080 video=h264 audio=eac3 channels=5.1 group=GRP
+
+Serie.Streaming.S03E01.1080p.PCOK.WEB-DL.DDP5.1.H.264-GRP
+    title="Serie Streaming" seasons=3 episodes=1 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 group=GRP
+
+Serie.Streaming.S04E10.2160p.WEB.H265-GRP
+    title="Serie Streaming" seasons=4 episodes=10 source=webdl res=2160 video=h265 group=GRP
+
+Serie.Streaming.S04E10.1080p.WEB.h264-GRP
+    title="Serie Streaming" seasons=4 episodes=10 source=webdl res=1080 video=h264 group=GRP
+
+Serie.Canal.S01E03.MULTI.1080p.WEB.H264-GRP
+    title="Serie Canal" seasons=1 episodes=3 source=webdl res=1080 video=h264 lang=multi group=GRP
+
+Serie.Canal.S01E03.FRENCH.1080p.WEB-DL.AAC2.0.H.264-GRP
+    title="Serie Canal" seasons=1 episodes=3 source=webdl res=1080 video=h264 audio=aac channels=2.0 lang=fr group=GRP
+
+# --- Packs and complete seasons --------------------------------------------
+
+Serie.Pack.S01.1080p.BluRay.x264-GRP
+    title="Serie Pack" seasons=1 source=bluray res=1080 video=h264 group=GRP
+
+Serie.Pack.S01.COMPLETE.1080p.BluRay.x264-GRP
+    title="Serie Pack" seasons=1 source=bluray res=1080 video=h264 group=GRP
+
+Serie.Pack.S01-S03.1080p.BluRay.x264-GRP
+    title="Serie Pack" seasons=1,2,3 source=bluray res=1080 video=h264 group=GRP
+
+Serie.Pack.Season.1.Complete.720p.WEB-DL.x264-GRP
+    title="Serie Pack" seasons=1 source=webdl res=720 video=h264 group=GRP
+
+Serie.Pack.Saison.2.MULTi.1080p.WEB.H264-GRP
+    title="Serie Pack" seasons=2 source=webdl res=1080 video=h264 lang=multi group=GRP
+
+Serie.Pack.S02.MULTi.VFF.2160p.WEB.H265-GRP
+    title="Serie Pack" seasons=2 source=webdl res=2160 video=h265 lang=fr,multi group=GRP
+
+Serie.Pack.S01.FRENCH.720p.HDTV.x264-GRP
+    title="Serie Pack" seasons=1 source=tv res=720 video=h264 lang=fr group=GRP
+
+Serie.Pack.S05.VOSTFR.1080p.WEB.H264-GRP
+    title="Serie Pack" seasons=5 source=webdl res=1080 video=h264 subs=fr group=GRP
+
+# --- Several episodes in one release ---------------------------------------
+
+Serie.Multi.S01E01E02.1080p.WEB-DL.H264-GRP
+    title="Serie Multi" seasons=1 episodes=1,2 source=webdl res=1080 video=h264 group=GRP
+
+Serie.Multi.S01E01-E03.1080p.WEB-DL.H264-GRP
+    title="Serie Multi" seasons=1 episodes=1,2,3 source=webdl res=1080 video=h264 group=GRP
+
+Serie.Multi.S01E05E06E07E08.720p.HDTV.x264-GRP
+    title="Serie Multi" seasons=1 episodes=5,6,7,8 source=tv res=720 video=h264 group=GRP
+
+Serie.Multi.1x05.720p.HDTV.x264-GRP
+    title="Serie Multi" seasons=1 episodes=5 source=tv res=720 video=h264 group=GRP
+
+Serie.Multi.S10E22E23.1080p.BluRay.x264-GRP
+    title="Serie Multi" seasons=10 episodes=22,23 source=bluray res=1080 video=h264 group=GRP
+
+# --- Titles made of digits -------------------------------------------------
+
+9-1-1.S07E03.1080p.WEB.h264-GRP
+    title="9-1-1" seasons=7 episodes=3 source=webdl res=1080 video=h264 group=GRP
+
+9-1-1.Lone.Star.S04E01.720p.HDTV.x264-GRP
+    title="9-1-1 Lone Star" seasons=4 episodes=1 source=tv res=720 video=h264 group=GRP
+
+24.S01E01.1080p.BluRay.x264-GRP
+    title="24" seasons=1 episodes=1 source=bluray res=1080 video=h264 group=GRP
+
+24.Legacy.S01E01.720p.HDTV.x264-GRP
+    title="24 Legacy" seasons=1 episodes=1 source=tv res=720 video=h264 group=GRP
+
+1883.S01E01.1080p.WEB.h264-GRP
+    title="1883" seasons=1 episodes=1 source=webdl res=1080 video=h264 group=GRP
+
+1923.S02E03.2160p.WEB.H265-GRP
+    title="1923" seasons=2 episodes=3 source=webdl res=2160 video=h265 group=GRP
+
+3.Body.Problem.S01E01.1080p.NF.WEB-DL.DDP5.1.H.264-GRP
+    title="3 Body Problem" seasons=1 episodes=1 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 group=GRP
+
+11.22.63.S01E01.1080p.BluRay.x264-GRP
+    title="11 22 63" seasons=1 episodes=1 source=bluray res=1080 video=h264 group=GRP
+
+Fahrenheit.451.2018.1080p.BluRay.x264-GRP
+    title="Fahrenheit 451" year=2018 source=bluray res=1080 video=h264 group=GRP
+
+2012.2009.1080p.BluRay.x264-GRP
+    title="2012" year=2009 source=bluray res=1080 video=h264 group=GRP
+
+1917.2019.1080p.BluRay.x264-GRP
+    title="1917" year=2019 source=bluray res=1080 video=h264 group=GRP
+
+2001.A.Space.Odyssey.1968.1080p.BluRay.x264-GRP
+    title="2001 A Space Odyssey" year=1968 source=bluray res=1080 video=h264 group=GRP
+
+Blade.Runner.2049.2017.1080p.BluRay.x264-GRP
+    title="Blade Runner 2049" year=2017 source=bluray res=1080 video=h264 group=GRP
+
+Apollo.13.1995.1080p.BluRay.x264-GRP
+    title="Apollo 13" year=1995 source=bluray res=1080 video=h264 group=GRP
+
+21.Jump.Street.2012.MULTi.1080p.BluRay.x264-GRP
+    title="21 Jump Street" year=2012 source=bluray res=1080 video=h264 lang=multi group=GRP
+
+Seven.1995.REMASTERED.1080p.BluRay.x264-GRP
+    title="Seven" year=1995 source=bluray res=1080 video=h264 edition="remastered" group=GRP
+
+Se7en.1995.1080p.BluRay.x264-GRP
+    title="Se7en" year=1995 source=bluray res=1080 video=h264 group=GRP
+
+Mission.Impossible.Dead.Reckoning.Part.One.2023.1080p.WEB-DL.DDP5.1.Atmos.H.264-GRP
+    title="Mission Impossible Dead Reckoning Part One" year=2023 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 atmos group=GRP
+
+# --- Accents and initials --------------------------------------------------
+
+L'Odyssée.de.Pi.2012.MULTi.1080p.BluRay.x264-GRP
+    title="L'Odyssée de Pi" year=2012 source=bluray res=1080 video=h264 lang=multi group=GRP
+
+Amélie.2001.TRUEFRENCH.1080p.BluRay.x264-GRP
+    title="Amélie" year=2001 source=bluray res=1080 video=h264 lang=fr group=GRP
+
+Les.Misérables.2012.MULTi.1080p.BluRay.x264-GRP
+    title="Les Misérables" year=2012 source=bluray res=1080 video=h264 lang=multi group=GRP
+
+Le.Fabuleux.Destin.d'Amélie.Poulain.2001.1080p.BluRay.x264-GRP
+    title="Le Fabuleux Destin d'Amélie Poulain" year=2001 source=bluray res=1080 video=h264 group=GRP
+
+Étoile.Filante.S01E01.FRENCH.720p.HDTV.x264-GRP
+    title="Étoile Filante" seasons=1 episodes=1 source=tv res=720 video=h264 lang=fr group=GRP
+
+Mr.Robot.S02E03.720p.HDTV.x264-GRP
+    title="Mr Robot" seasons=2 episodes=3 source=tv res=720 video=h264 group=GRP
+
+S.W.A.T.2017.S06E01.1080p.WEB.h264-GRP
+    title="S.W.A.T." year=2017 seasons=6 episodes=1 source=webdl res=1080 video=h264 group=GRP
+
+S.W.A.T.S01E01.720p.HDTV.x264-GRP
+    title="S.W.A.T." seasons=1 episodes=1 source=tv res=720 video=h264 group=GRP
+
+Marvel's.Agents.of.S.H.I.E.L.D.S05E01.1080p.WEB.h264-GRP
+    title="Marvel's Agents of S.H.I.E.L.D." seasons=5 episodes=1 source=webdl res=1080 video=h264 group=GRP
+
+N.C.I.S.S20E01.1080p.WEB.h264-GRP
+    title="N.C.I.S." seasons=20 episodes=1 source=webdl res=1080 video=h264 group=GRP
+
+NCIS.Los.Angeles.S14E01.720p.HDTV.x264-GRP
+    title="NCIS Los Angeles" seasons=14 episodes=1 source=tv res=720 video=h264 group=GRP
+
+Dr.Who.2005.S11E01.1080p.WEB.h264-GRP
+    title="Dr Who" year=2005 seasons=11 episodes=1 source=webdl res=1080 video=h264 group=GRP
+
+Doctor.Who.2005.S14E01.2160p.WEB.H265-GRP
+    title="Doctor Who" year=2005 seasons=14 episodes=1 source=webdl res=2160 video=h265 group=GRP
+
+Mrs.Maisel.S01E01.1080p.WEB.h264-GRP
+    title="Mrs Maisel" seasons=1 episodes=1 source=webdl res=1080 video=h264 group=GRP
+
+A.P.B.2017.S01E01.720p.HDTV.x264-GRP
+    title="A.P.B." year=2017 seasons=1 episodes=1 source=tv res=720 video=h264 group=GRP
+
+# --- Anime, with and without brackets or hyphen ----------------------------
+
+[SubsPlease] Anime Un - 05 (1080p) [A1B2C3D4].mkv
+    title="Anime Un" abs=5 res=1080 group=SubsPlease
+
+[SubsPlease] Anime Un - 05v2 (720p) [A1B2C3D4].mkv
+    title="Anime Un" abs=5 res=720 group=SubsPlease
+
+[Erai-raws] Anime Deux - 12 [1080p][HEVC][Multiple Subtitle]
+    title="Anime Deux" abs=12 res=1080 video=h265 group=Erai-raws
+
+[ToonsHub] Anime Trois - 03 (1080p WEB-DL AAC2.0 H.264 MULTi)
+    title="Anime Trois" abs=3 source=webdl res=1080 video=h264 audio=aac channels=2.0 lang=multi group=ToonsHub
+
+[Tsundere-Raws] Anime Sept - 08 VOSTFR [1080p]
+    title="Anime Sept" abs=8 res=1080 subs=fr group=Tsundere-Raws
+
+Anime Huit - 120 [1080p]
+    title="Anime Huit" abs=120 res=1080
+
+Anime.Onze.E045.1080p.WEB.H264-GRP
+    title="Anime Onze" abs=45 source=webdl res=1080 video=h264 group=GRP
+
+Anime Douze S02E05 1080p WEB H264-GRP
+    title="Anime Douze" seasons=2 episodes=5 source=webdl res=1080 video=h264 group=GRP
+
+[SubsPlease] Anime Quatorze - 1105 (1080p) [A1B2C3D4].mkv
+    title="Anime Quatorze" abs=1105 res=1080 group=SubsPlease
+
+[Group] Anime Dixsept - 13 END [1080p]
+    title="Anime Dixsept" abs=13 res=1080 group=Group
+
+[Group] Anime 86 - 05 [1080p]
+    title="Anime 86" abs=5 res=1080 group=Group
+
+Anime.Vingt.2023.S01E05.MULTI.VFF.1080p.WEB.H264-GRP
+    title="Anime Vingt" year=2023 seasons=1 episodes=5 source=webdl res=1080 video=h264 lang=fr,multi group=GRP
+
+[Group] Anime Vingtun - 05 [1080p HEVC] [MULTI-SUBS]
+    title="Anime Vingtun" abs=5 res=1080 video=h265 group=Group
+
+# An episode chain read out of order is put in order (found by FuzzParse as S0E2E0).
+Show.Title.S01E03E01.720p.HDTV.x264-GRP
+    title="Show Title" seasons=1 episodes=1,3 source=tv res=720 video=h264 group=GRP

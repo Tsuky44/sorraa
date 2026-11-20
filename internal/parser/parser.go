@@ -317,7 +317,10 @@ func readEpisodes(marker string) []int {
 		return span(episodes[0], episodes[1])
 	}
 
-	return episodes
+	// A chain such as E02E00 is read in order, each episode once.
+	slices.Sort(episodes)
+
+	return slices.Compact(episodes)
 }
 
 // firstStrongWord returns where the first technical word that a title is

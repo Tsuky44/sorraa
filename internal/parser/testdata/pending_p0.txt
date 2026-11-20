@@ -1,0 +1,117 @@
+# Names the parser misreads today, with what it should read.
+#
+# Same format as corpus.txt, but TestCorpus does not run them: they wait for
+# the parser work of P0 (light encodes, German.DL, HDR10P, groups with a
+# hyphen, absolute numbering without a hyphen, brackets). TestPendingParser
+# only logs those that already pass, so they can move into corpus.txt. The
+# comment above a record says what is misread.
+
+# fr-trackers
+
+# HDR10P not read as HDR10+
+MobLand.2025.S02E09.MULTi.VFF.2160p.DV.HDR10P.WEB.EAC3.5.1.H265-FRQC
+    title="MobLand" year=2025 seasons=2 episodes=9 source=webdl res=2160 video=h265 audio=eac3 channels=5.1 hdr=dv,hdr10plus lang=fr,multi group=FRQC
+
+# group cut at its hyphen
+Blue.Box.S02E03.MULTI.VFF.1080p.WEB.EAC3.5.1.x264-Tsundere-Raws
+    title="Blue Box" seasons=2 episodes=3 source=webdl res=1080 video=h264 audio=eac3 channels=5.1 lang=fr,multi group=Tsundere-Raws
+
+# group cut at its hyphen
+TENGOKU.DAIMAKYO.S01.MULTI.VFF.1080p.WEB.AAC.2.0.H264-Tsundere-Raws
+    title="TENGOKU DAIMAKYO" seasons=1 source=webdl res=1080 video=h264 audio=aac channels=2.0 lang=fr,multi group=Tsundere-Raws
+
+# HDLight is a light encode; source and marker are not read
+Film.Leger.2020.MULTi.1080p.HDLight.x264.AC3-GRP
+    title="Film Leger" year=2020 res=1080 video=h264 audio=ac3 lang=multi group=GRP
+
+# HDLight
+Film.Leger.2020.TRUEFRENCH.HDLight.1080p.x264-GRP
+    title="Film Leger" year=2020 res=1080 video=h264 lang=fr group=GRP
+
+# 4KLight
+Film.Leger.2021.MULTi.2160p.4KLight.HDR.x265-GRP
+    title="Film Leger" year=2021 res=2160 video=h265 hdr=hdr10 lang=multi group=GRP
+
+# mHD carries no resolution
+Film.Leger.2019.FRENCH.mHD.x264.AC3-GRP
+    title="Film Leger" year=2019 video=h264 audio=ac3 lang=fr group=GRP
+
+# HDRip has no source
+Film.Leger.2018.FRENCH.720p.HDRip.XviD-GRP
+    title="Film Leger" year=2018 res=720 video=xvid lang=fr group=GRP
+
+# German.DL: dual language read as multi
+Film.Allemand.2020.German.DL.1080p.BluRay.x264-GRP
+    title="Film Allemand" year=2020 source=bluray res=1080 video=h264 lang=de group=GRP
+
+# streaming
+
+# packs
+
+# Integrale and MULTi stay in the title
+Serie.Pack.Integrale.MULTi.1080p.BluRay.x264-GRP
+    title="Serie Pack" source=bluray res=1080 video=h264 lang=multi group=GRP
+
+# COMPLETE.SERIES stays in the title
+Serie.Pack.COMPLETE.SERIES.1080p.BluRay.x264-GRP
+    title="Serie Pack" source=bluray res=1080 video=h264 group=GRP
+
+# multi episodes
+
+# episode range without the second E
+Serie.Multi.S02E01-02.MULTi.1080p.WEB.H264-GRP
+    title="Serie Multi" seasons=2 episodes=1,2 source=webdl res=1080 video=h264 lang=multi group=GRP
+
+# episode range in 1x01-02 form
+Serie.Multi.1x01-02.720p.HDTV.x264-GRP
+    title="Serie Multi" seasons=1 episodes=1,2 source=tv res=720 video=h264 group=GRP
+
+# titres a chiffres
+
+# accents et initiales
+
+# anime
+
+# Eng-Subs read as audio language
+[Judas] Anime Quatre - 07 [1080p][HEVC x265 10bit][Eng-Subs]
+    title="Anime Quatre" abs=7 res=1080 video=h265 subs=en group=Judas
+
+# BD source missing, Eng Sub read as audio
+[Anime Time] Anime Cinq - 02 [BD][1080p][HEVC 10bit x265][Dual Audio][Eng Sub]
+    title="Anime Cinq" abs=2 source=bluray res=1080 video=h265 lang=multi subs=en group=Anime Time
+
+# BD source missing
+[EMBER] Anime Six - 01 (BD 1080p HEVC)
+    title="Anime Six" abs=1 source=bluray res=1080 video=h265 group=EMBER
+
+# absolute number after a hyphen, no brackets
+Anime.Neuf.-.045.1080p.WEB.H264-GRP
+    title="Anime Neuf" abs=45 source=webdl res=1080 video=h264 group=GRP
+
+# absolute number without hyphen
+Anime.Dix.045.1080p.WEB.H264-GRP
+    title="Anime Dix" abs=45 source=webdl res=1080 video=h264 group=GRP
+
+# season then absolute-style episode
+Anime Treize - S02 - 05 [1080p]
+    title="Anime Treize" seasons=2 episodes=5 res=1080
+
+# bracketed batch with a range
+[Group] Anime Quinze (01-12) [1080p][BD]
+    title="Anime Quinze" abs=1,2,3,4,5,6,7,8,9,10,11,12 source=bluray res=1080 group=Group
+
+# bracketed batch
+[Group] Anime Seize Batch [BD 1080p]
+    title="Anime Seize" source=bluray res=1080 group=Group
+
+# season word before a bracketed absolute number
+[Group] Anime Dixhuit Season 2 - 05 [1080p]
+    title="Anime Dixhuit" seasons=2 episodes=5 res=1080 group=Group
+
+# MULTI VOSTFR before the season stay in the title
+Anime.Dixneuf.MULTI.VOSTFR.S01.1080p.BluRay.x264-GRP
+    title="Anime Dixneuf" seasons=1 source=bluray res=1080 video=h264 lang=multi subs=fr group=GRP
+
+# HDLight marker dropped
+Black.Clover.S01.MULTI.VFF.1080p.BluRay.HDLight.AAC.2.0.x265-KAF
+    title="Black Clover" seasons=1 source=bluray res=1080 video=h265 audio=aac channels=2.0 lang=fr,multi group=KAF
