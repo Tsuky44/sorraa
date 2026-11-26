@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -198,7 +199,7 @@ func (s *server) SetImportSettings(ctx context.Context, request apigen.SetImport
 	if err != nil {
 		return nil, err
 	}
-	settings.Mode, settings.Naming = core.ImportMode(request.Body.Mode), toNaming(request.Body.Naming)
+	settings.Mode, settings.Naming = core.ImportMode(request.Body.Mode), toNaming(request.Body.Naming, settings.Naming)
 	if request.Body.SeedMinRatio != nil {
 		settings.Seed.MinRatio = float64(*request.Body.SeedMinRatio)
 	}
@@ -225,12 +226,46 @@ func (s *server) PreviewNaming(_ context.Context, request apigen.PreviewNamingRe
 		return nil, fmt.Errorf("%w: no body", core.ErrInvalid)
 	}
 
-	examples, err := app.PreviewNaming(toNaming(*request.Body))
+	examples, err := app.PreviewNaming(toNaming(*request.Body, core.DefaultNaming()))
 	if err != nil {
 		return nil, err
 	}
 
 	return apigen.PreviewNaming200JSONResponse(toExamples(examples)), nil
+}
+
+func (s *server) ListNamingTokens(_ context.Context, request apigen.ListNamingTokensRequestObject) (apigen.ListNamingTokensResponseObject, error) {
+	separator := " "
+	if request.Params.Separator != nil {
+		separator = map[apigen.ListNamingTokensParamsSeparator]string{
+			apigen.ListNamingTokensParamsSeparatorDot: ".", apigen.ListNamingTokensParamsSeparatorDash: "-", apigen.ListNamingTokensParamsSeparatorUnderscore: "_",
+		}[*request.Params.Separator]
+	}
+	casing := core.NamingCaseDefault
+	if request.Params.Case != nil && (*request.Params.Case == apigen.Upper || *request.Params.Case == apigen.Lower) {
+		casing = core.NamingCase(*request.Params.Case)
+	}
+
+	tokens, presets := app.NamingTokenExamples(separator, casing)
+	out := apigen.NamingTokenCatalog{Tokens: make([]apigen.NamingTokenEntry, 0, len(tokens)), Formats: make([]apigen.NamingPresetEntry, 0, len(presets))}
+	for _, token := range tokens {
+		entry := apigen.NamingTokenEntry{Token: token.Token, Group: apigen.NamingTokenEntryGroup(token.Group), Known: token.Known, Targets: make([]apigen.NamingTarget, 0, len(token.Targets))}
+		for _, target := range token.Targets {
+			entry.Targets = append(entry.Targets, apigen.NamingTarget(target))
+		}
+		if token.Movie != "" {
+			entry.MovieExample = &token.Movie
+		}
+		if token.Series != "" {
+			entry.SeriesExample = &token.Series
+		}
+		out.Tokens = append(out.Tokens, entry)
+	}
+	for _, preset := range presets {
+		out.Formats = append(out.Formats, apigen.NamingPresetEntry{Target: apigen.NamingTarget(preset.Target), Template: preset.Template, Example: preset.Example})
+	}
+
+	return apigen.ListNamingTokens200JSONResponse(out), nil
 }
 
 func (s *server) ListPathMappings(ctx context.Context, _ apigen.ListPathMappingsRequestObject) (apigen.ListPathMappingsResponseObject, error) {
@@ -281,13 +316,39 @@ func toPathMapping(mapping core.PathMapping) apigen.PathMapping {
 	return out
 }
 
-func toNaming(naming apigen.NamingTemplates) core.NamingTemplates {
+// toNaming reads templates sent by a client; an option it leaves out keeps
+// its value in base.
+func toNaming(naming apigen.NamingTemplates, base core.NamingTemplates) core.NamingTemplates {
 	out := core.NamingTemplates{
 		MovieFile:      naming.MovieFile,
 		SeriesFolder:   naming.SeriesFolder,
 		SeasonFolder:   naming.SeasonFolder,
 		SpecialsFolder: core.DefaultSpecialsFolder,
 		EpisodeFile:    naming.EpisodeFile,
+		Movies:         base.Movies,
+		Series:         base.Series,
+		MultiEpisode:   base.MultiEpisode,
+	}
+	if naming.MovieRename != nil {
+		out.Movies.KeepNames = !*naming.MovieRename
+	}
+	if naming.MovieReplaceIllegal != nil {
+		out.Movies.DropIllegal = !*naming.MovieReplaceIllegal
+	}
+	if naming.MovieColon != nil {
+		out.Movies.Colon = core.ColonReplacement(*naming.MovieColon)
+	}
+	if naming.SeriesRename != nil {
+		out.Series.KeepNames = !*naming.SeriesRename
+	}
+	if naming.SeriesReplaceIllegal != nil {
+		out.Series.DropIllegal = !*naming.SeriesReplaceIllegal
+	}
+	if naming.SeriesColon != nil {
+		out.Series.Colon = core.ColonReplacement(*naming.SeriesColon)
+	}
+	if naming.MultiEpisodeStyle != nil {
+		out.MultiEpisode = core.MultiEpisodeStyle(*naming.MultiEpisodeStyle)
 	}
 	if naming.MovieFolder != nil {
 		out.MovieFolder = *naming.MovieFolder
@@ -331,12 +392,25 @@ func toImportSettings(settings app.ImportSettings) (apigen.ImportSettings, error
 }
 
 func fromNaming(naming core.NamingTemplates) apigen.NamingTemplates {
+	movieRename, seriesRename := !naming.Movies.KeepNames, !naming.Series.KeepNames
+	movieIllegal, seriesIllegal := !naming.Movies.DropIllegal, !naming.Series.DropIllegal
+	movieColon := apigen.ColonReplacement(cmp.Or(naming.Movies.Colon, core.ColonSpaceDash))
+	seriesColon := apigen.ColonReplacement(cmp.Or(naming.Series.Colon, core.ColonSpaceDash))
+	style := apigen.MultiEpisodeStyle(cmp.Or(naming.MultiEpisode, core.MultiEpisodeScene))
+
 	return apigen.NamingTemplates{
-		MovieFolder:    &naming.MovieFolder,
-		MovieFile:      naming.MovieFile,
-		SeriesFolder:   naming.SeriesFolder,
-		SeasonFolder:   naming.SeasonFolder,
-		SpecialsFolder: &naming.SpecialsFolder,
-		EpisodeFile:    naming.EpisodeFile,
+		MovieFolder:          &naming.MovieFolder,
+		MovieFile:            naming.MovieFile,
+		SeriesFolder:         naming.SeriesFolder,
+		SeasonFolder:         naming.SeasonFolder,
+		SpecialsFolder:       &naming.SpecialsFolder,
+		EpisodeFile:          naming.EpisodeFile,
+		MovieRename:          &movieRename,
+		MovieReplaceIllegal:  &movieIllegal,
+		MovieColon:           &movieColon,
+		SeriesRename:         &seriesRename,
+		SeriesReplaceIllegal: &seriesIllegal,
+		SeriesColon:          &seriesColon,
+		MultiEpisodeStyle:    &style,
 	}
 }

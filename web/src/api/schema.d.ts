@@ -1036,6 +1036,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/naming-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the tokens a naming template may use, and ready formats
+         * @description The tokens of sorraa and those of Sonarr and Radarr (ADR 0039), each
+         *     written with the separator and the case asked, with the templates it
+         *     fits and what it gives on the sample film and episode; and a few
+         *     ready formats per template with what they give.
+         */
+        get: operations["listNamingTokens"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/grabs/{grabId}/fail": {
         parameters: {
             query?: never;
@@ -2422,11 +2445,14 @@ export interface components {
         ImportMode: "hardlink" | "copy" | "move";
         /**
          * @description What the files of the library are called. A template is text with
-         *     tokens between braces, those of `NamingToken`: `{title}`, `{year}`,
-         *     `{season}`, `{episode}`, `{quality}`... A number can be padded:
-         *     `{season:00}`. A token whose value is unknown leaves nothing. The
-         *     file of a film needs `{title}`; the file of an episode `{season}`
-         *     and `{episode}`.
+         *     tokens between braces: those of `NamingToken` (`{title}`, `{year}`,
+         *     `{season}`, `{episode}`, `{quality}`...) and those of Sonarr and
+         *     Radarr (`{Movie Title}`, `{Quality Full}`..., listed by
+         *     `/naming-tokens`). A number can be padded: `{season:00}`. A token
+         *     whose value is unknown leaves nothing. The file of a film needs a
+         *     title token; the file of an episode a season and an episode token.
+         *     The options are optional: left out of a save, an option keeps its
+         *     stored value.
          */
         NamingTemplates: {
             /** @description The folder of a film in its root folder; empty to place film files directly in the root folder. */
@@ -2437,6 +2463,68 @@ export interface components {
             /** @description The folder of season 0; `Specials` when absent. */
             specialsFolder?: string;
             episodeFile: string;
+            /** @description Whether an imported film is named by its template; false keeps the name it came with. True when never set. */
+            movieRename?: boolean;
+            /** @description Whether what a file name cannot hold is replaced; false removes it. True when never set. */
+            movieReplaceIllegal?: boolean;
+            movieColon?: components["schemas"]["ColonReplacement"];
+            /** @description Whether an imported episode is named by its template; false keeps the name it came with. True when never set. */
+            seriesRename?: boolean;
+            /** @description Whether what a file name cannot hold is replaced; false removes it. True when never set. */
+            seriesReplaceIllegal?: boolean;
+            seriesColon?: components["schemas"]["ColonReplacement"];
+            multiEpisodeStyle?: components["schemas"]["MultiEpisodeStyle"];
+        };
+        /**
+         * @description What a colon of a value becomes: removed (`delete`), `-`
+         *     (`dash`), ` -` (`space_dash`, the default), ` - `
+         *     (`space_dash_space`), or ` - ` before a space and `-` otherwise
+         *     (`smart`).
+         * @enum {string}
+         */
+        ColonReplacement: "delete" | "dash" | "space_dash" | "space_dash_space" | "smart";
+        /**
+         * @description How a file of several episodes writes their numbers, on episodes 1
+         *     to 3: `extend` S01E01-02-03, `duplicate` S01E01.S01E02.S01E03,
+         *     `repeat` S01E01E02E03, `scene` S01E01-E02-E03 (the default),
+         *     `range` S01E01-03, `prefixed_range` S01E01-E03.
+         * @enum {string}
+         */
+        MultiEpisodeStyle: "extend" | "duplicate" | "repeat" | "scene" | "range" | "prefixed_range";
+        /**
+         * @description One template of `NamingTemplates`.
+         * @enum {string}
+         */
+        NamingTarget: "movie_file" | "movie_folder" | "series_folder" | "season_folder" | "episode_file";
+        NamingTokenCatalog: {
+            tokens: components["schemas"]["NamingTokenEntry"][];
+            formats: components["schemas"]["NamingPresetEntry"][];
+        };
+        NamingTokenEntry: {
+            /**
+             * @description The token as it is put in a template, braces included.
+             * @example {Movie Title}
+             */
+            token: string;
+            /**
+             * @description Where the token is listed; `short` holds sorraa's own tokens.
+             * @enum {string}
+             */
+            group: "movie" | "series" | "ids" | "season" | "episode" | "air_date" | "episode_title" | "quality" | "media_info" | "other" | "original" | "short";
+            /** @description The templates the token is listed for. */
+            targets: components["schemas"]["NamingTarget"][];
+            /** @description False for a token sorraa has no value for yet; it writes nothing. */
+            known: boolean;
+            /** @description What the token gives on the sample film; absent when it names no film or gives nothing. */
+            movieExample?: string;
+            /** @description What the token gives on the sample episode; absent when it names no series or gives nothing. */
+            seriesExample?: string;
+        };
+        NamingPresetEntry: {
+            target: components["schemas"]["NamingTarget"];
+            template: string;
+            /** @description What the format gives on the sample film or episode. */
+            example: string;
         };
         /**
          * @description A token of a naming template. Of the media: `title`,
@@ -2449,7 +2537,7 @@ export interface components {
          *     release.
          * @enum {string}
          */
-        NamingToken: "title" | "original_title" | "year" | "tmdb_id" | "season" | "episode" | "episode_title" | "air_date" | "quality" | "source" | "resolution" | "hdr" | "video_codec" | "audio_codec" | "audio_channels" | "languages" | "group" | "edition" | "release";
+        NamingToken: "title" | "original_title" | "year" | "tmdb_id" | "season" | "episode" | "episode_title" | "air_date" | "quality" | "source" | "resolution" | "hdr" | "video_codec" | "audio_codec" | "audio_channels" | "languages" | "group" | "edition" | "release" | "formats";
         NamingExamples: {
             movie: string;
             episode: string;
@@ -6086,6 +6174,32 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listNamingTokens: {
+        parameters: {
+            query?: {
+                /** @description What joins the words of a token and of its value. */
+                separator?: "space" | "dot" | "dash" | "underscore";
+                /** @description The case of a token and of its value. */
+                case?: "default" | "upper" | "lower";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tokens and the ready formats. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamingTokenCatalog"];
+                };
+            };
             default: components["responses"]["Problem"];
         };
     };
