@@ -63,10 +63,30 @@ func insertEvent(ctx context.Context, q *sqlcgen.Queries, event core.Event) erro
 // Events returns at most limit events, the latest first, older than
 // beforeID (0: from the latest); mediaID 0 means of every media.
 func (s *Store) Events(ctx context.Context, mediaID, beforeID int64, limit int) ([]core.Event, error) {
+	return s.FindEvents(ctx, core.ActivitySelection{MediaID: mediaID}, beforeID, limit)
+}
+
+// FindEvents returns at most limit events the selection keeps, the latest
+// first, older than beforeID (0: from the latest). Its criteria are read
+// as they are: WithinDays is for core.ActivityCriteria.At to turn into a
+// time.
+func (s *Store) FindEvents(ctx context.Context, selection core.ActivitySelection, beforeID int64, limit int) ([]core.Event, error) {
 	if beforeID <= 0 {
 		beforeID = math.MaxInt64
 	}
-	rows, err := s.reader().ListEvents(ctx, sqlcgen.ListEventsParams{BeforeID: beforeID, MediaID: mediaID, PageSize: int64(limit)})
+	c := selection.Criteria
+	rows, err := s.reader().ListEvents(ctx, sqlcgen.ListEventsParams{
+		BeforeID:  beforeID,
+		MediaID:   selection.MediaID,
+		Kinds:     joinValues(c.EventKinds),
+		MediaKind: string(c.MediaKind),
+		Indexers:  joinValues(c.Indexers),
+		Clients:   joinValues(c.DownloadClients),
+		Since:     unixOrZero(c.Since),
+		Until:     unixOrZero(c.Until),
+		Search:    searchText(c.Search),
+		PageSize:  int64(limit),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("select events: %w", err)
 	}
@@ -91,6 +111,31 @@ func (s *Store) Events(ctx context.Context, mediaID, beforeID int64, limit int) 
 	}
 
 	return events, nil
+}
+
+// CountEventKinds returns how many events each kind holds under the
+// selection, whatever kinds its criteria ask for; a kind with none is left
+// out.
+func (s *Store) CountEventKinds(ctx context.Context, selection core.ActivitySelection) (map[core.EventKind]int, error) {
+	c := selection.Criteria
+	rows, err := s.reader().CountEventKinds(ctx, sqlcgen.CountEventKindsParams{
+		MediaID:   selection.MediaID,
+		MediaKind: string(c.MediaKind),
+		Indexers:  joinValues(c.Indexers),
+		Clients:   joinValues(c.DownloadClients),
+		Since:     unixOrZero(c.Since),
+		Until:     unixOrZero(c.Until),
+		Search:    searchText(c.Search),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("count events: %w", err)
+	}
+	counts := make(map[core.EventKind]int, len(rows))
+	for _, row := range rows {
+		counts[core.EventKind(row.Kind)] = int(row.Events)
+	}
+
+	return counts, nil
 }
 
 // DeleteEvents removes events from the history for good and returns how

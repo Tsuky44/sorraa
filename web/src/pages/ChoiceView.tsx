@@ -115,6 +115,8 @@ export interface Selection {
   all: boolean
   some: boolean
   toggle: (id: number) => void
+  /** Ticks every one of the rows, or unticks them when they all are. */
+  toggleMany: (ids: readonly number[]) => void
   toggleAll: () => void
   clear: () => void
 }
@@ -134,6 +136,17 @@ export function useSelection(listed: readonly number[]): Selection {
         const next = new Set(current)
         if (next.has(id)) next.delete(id)
         else next.add(id)
+
+        return next
+      }),
+    toggleMany: ids =>
+      setPicked(current => {
+        const next = new Set(current)
+        const every = ids.every(id => next.has(id))
+        for (const id of ids) {
+          if (every) next.delete(id)
+          else next.add(id)
+        }
 
         return next
       }),

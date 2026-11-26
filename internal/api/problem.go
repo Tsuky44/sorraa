@@ -80,6 +80,8 @@ var problems = []struct {
 	{core.ErrCleanupRuleExists, http.StatusConflict, apigen.CleanupRuleExists, "Cleanup rule name already used"},
 	{core.ErrLibraryFilterNotFound, http.StatusNotFound, apigen.LibraryFilterNotFound, "Library filter not found"},
 	{core.ErrLibraryFilterExists, http.StatusConflict, apigen.LibraryFilterExists, "Library filter name already used"},
+	{core.ErrActivityFilterNotFound, http.StatusNotFound, apigen.ActivityFilterNotFound, "Activity filter not found"},
+	{core.ErrActivityFilterExists, http.StatusConflict, apigen.ActivityFilterExists, "Activity filter name already used in its tab"},
 	{core.ErrAPIKeyNotFound, http.StatusNotFound, apigen.ApiKeyNotFound, "API key not found"},
 	{core.ErrAPIKeyExists, http.StatusConflict, apigen.ApiKeyExists, "API key name already used"},
 	{core.ErrUnauthorized, http.StatusUnauthorized, apigen.ApiKeyRequired, "API key or sign-in required"},

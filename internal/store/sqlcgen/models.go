@@ -15,6 +15,13 @@ type Account struct {
 	CreatedAt    int64
 }
 
+type ActivityFilter struct {
+	ID       int64
+	Tab      string
+	Name     string
+	Criteria string
+}
+
 type ApiKey struct {
 	ID         int64
 	Name       string

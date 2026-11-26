@@ -1,9 +1,11 @@
+import { activityEn } from './activity'
 import { notificationsEn } from './notifications'
 import { visibilityEn } from './visibility'
 
 export const en = {
   ...visibilityEn,
   ...notificationsEn,
+  ...activityEn,
   'app.title': 'sorraa',
   'nav.label': 'Main menu',
   'nav.menu': 'Menu',

@@ -46,10 +46,45 @@ func (s *Store) BlockRelease(ctx context.Context, blocked core.BlockedRelease) e
 // first, older than beforeID (0: from the latest); mediaID 0 means of every
 // media.
 func (s *Store) BlockedReleases(ctx context.Context, mediaID, beforeID int64, limit int) ([]core.BlockedRelease, error) {
+	return s.FindBlockedReleases(ctx, core.ActivitySelection{MediaID: mediaID}, beforeID, limit)
+}
+
+// CountBlockedReleases returns how many blocked releases the selection
+// keeps.
+func (s *Store) CountBlockedReleases(ctx context.Context, selection core.ActivitySelection) (int, error) {
+	c := selection.Criteria
+	count, err := s.reader().CountBlockedReleases(ctx, sqlcgen.CountBlockedReleasesParams{
+		MediaID:   selection.MediaID,
+		MediaKind: string(c.MediaKind),
+		Indexers:  joinValues(c.Indexers),
+		Since:     unixOrZero(c.Since),
+		Until:     unixOrZero(c.Until),
+		Search:    searchText(c.Search),
+	})
+	if err != nil {
+		return 0, fmt.Errorf("count blocked releases: %w", err)
+	}
+
+	return int(count), nil
+}
+
+// FindBlockedReleases returns at most limit blocked releases the selection
+// keeps, the latest first, older than beforeID (0: from the latest).
+func (s *Store) FindBlockedReleases(ctx context.Context, selection core.ActivitySelection, beforeID int64, limit int) ([]core.BlockedRelease, error) {
 	if beforeID <= 0 {
 		beforeID = math.MaxInt64
 	}
-	rows, err := s.reader().ListBlockedReleases(ctx, sqlcgen.ListBlockedReleasesParams{BeforeID: beforeID, MediaID: mediaID, PageSize: int64(limit)})
+	c := selection.Criteria
+	rows, err := s.reader().ListBlockedReleases(ctx, sqlcgen.ListBlockedReleasesParams{
+		BeforeID:  beforeID,
+		MediaID:   selection.MediaID,
+		MediaKind: string(c.MediaKind),
+		Indexers:  joinValues(c.Indexers),
+		Since:     unixOrZero(c.Since),
+		Until:     unixOrZero(c.Until),
+		Search:    searchText(c.Search),
+		PageSize:  int64(limit),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("select blocked releases: %w", err)
 	}

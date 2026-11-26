@@ -10,6 +10,74 @@ import (
 	"database/sql"
 )
 
+const countEventKinds = `-- name: CountEventKinds :many
+SELECT events.kind, COUNT(*) AS events
+FROM events
+JOIN media ON media.id = events.media_id
+WHERE events.kind <> 'request_changed'
+  AND (CAST(?1 AS INTEGER) = 0 OR events.media_id = CAST(?1 AS INTEGER))
+  AND (CAST(?2 AS TEXT) = '' OR media.kind = CAST(?2 AS TEXT))
+  AND (CAST(?3 AS TEXT) = '' OR instr(CAST(?3 AS TEXT), char(31) || events.indexer_name || char(31)) > 0)
+  AND (CAST(?4 AS TEXT) = '' OR instr(CAST(?4 AS TEXT), char(31) || events.download_client_name || char(31)) > 0)
+  AND (CAST(?5 AS INTEGER) = 0 OR events.at >= CAST(?5 AS INTEGER))
+  AND (CAST(?6 AS INTEGER) = 0 OR events.at < CAST(?6 AS INTEGER))
+  AND (CAST(?7 AS TEXT) = ''
+       OR instr(lower(events.release_name), CAST(?7 AS TEXT)) > 0
+       OR instr(lower(media.title), CAST(?7 AS TEXT)) > 0
+       OR instr(lower(events.message), CAST(?7 AS TEXT)) > 0
+       OR instr(lower(events.indexer_name), CAST(?7 AS TEXT)) > 0
+       OR instr(lower(events.download_client_name), CAST(?7 AS TEXT)) > 0)
+GROUP BY events.kind
+`
+
+type CountEventKindsParams struct {
+	MediaID   int64
+	MediaKind string
+	Indexers  string
+	Clients   string
+	Since     int64
+	Until     int64
+	Search    string
+}
+
+type CountEventKindsRow struct {
+	Kind   string
+	Events int64
+}
+
+// How many events each kind holds under the criteria of ListEvents, the
+// kinds aside.
+func (q *Queries) CountEventKinds(ctx context.Context, arg CountEventKindsParams) ([]CountEventKindsRow, error) {
+	rows, err := q.db.QueryContext(ctx, countEventKinds,
+		arg.MediaID,
+		arg.MediaKind,
+		arg.Indexers,
+		arg.Clients,
+		arg.Since,
+		arg.Until,
+		arg.Search,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountEventKindsRow{}
+	for rows.Next() {
+		var i CountEventKindsRow
+		if err := rows.Scan(&i.Kind, &i.Events); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteEvent = `-- name: DeleteEvent :execrows
 DELETE FROM events
 WHERE id = ?
@@ -81,14 +149,33 @@ JOIN media ON media.id = events.media_id
 WHERE events.id < ?1
   AND events.kind <> 'request_changed'
   AND (CAST(?2 AS INTEGER) = 0 OR events.media_id = CAST(?2 AS INTEGER))
+  AND (CAST(?3 AS TEXT) = '' OR instr(CAST(?3 AS TEXT), char(31) || events.kind || char(31)) > 0)
+  AND (CAST(?4 AS TEXT) = '' OR media.kind = CAST(?4 AS TEXT))
+  AND (CAST(?5 AS TEXT) = '' OR instr(CAST(?5 AS TEXT), char(31) || events.indexer_name || char(31)) > 0)
+  AND (CAST(?6 AS TEXT) = '' OR instr(CAST(?6 AS TEXT), char(31) || events.download_client_name || char(31)) > 0)
+  AND (CAST(?7 AS INTEGER) = 0 OR events.at >= CAST(?7 AS INTEGER))
+  AND (CAST(?8 AS INTEGER) = 0 OR events.at < CAST(?8 AS INTEGER))
+  AND (CAST(?9 AS TEXT) = ''
+       OR instr(lower(events.release_name), CAST(?9 AS TEXT)) > 0
+       OR instr(lower(media.title), CAST(?9 AS TEXT)) > 0
+       OR instr(lower(events.message), CAST(?9 AS TEXT)) > 0
+       OR instr(lower(events.indexer_name), CAST(?9 AS TEXT)) > 0
+       OR instr(lower(events.download_client_name), CAST(?9 AS TEXT)) > 0)
 ORDER BY events.id DESC
-LIMIT ?3
+LIMIT ?10
 `
 
 type ListEventsParams struct {
-	BeforeID int64
-	MediaID  int64
-	PageSize int64
+	BeforeID  int64
+	MediaID   int64
+	Kinds     string
+	MediaKind string
+	Indexers  string
+	Clients   string
+	Since     int64
+	Until     int64
+	Search    string
+	PageSize  int64
 }
 
 type ListEventsRow struct {
@@ -96,9 +183,23 @@ type ListEventsRow struct {
 	MediaTitle string
 }
 
-// media_id 0 lists the events of every media.
+// The criteria of the activity (ADR 0045); an empty one keeps every event.
+// media_id 0 lists the events of every media. kinds, indexers and clients
+// are their values each between two unit separators (char 31); since and
+// until are Unix seconds, 0 for no bound; search is in lower case.
 func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListEventsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listEvents, arg.BeforeID, arg.MediaID, arg.PageSize)
+	rows, err := q.db.QueryContext(ctx, listEvents,
+		arg.BeforeID,
+		arg.MediaID,
+		arg.Kinds,
+		arg.MediaKind,
+		arg.Indexers,
+		arg.Clients,
+		arg.Since,
+		arg.Until,
+		arg.Search,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
