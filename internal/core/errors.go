@@ -105,6 +105,9 @@ var (
 	ErrQualityProfileExists = errors.New("quality profile name already used")
 	// ErrFolderNotFound reports a path that is not a directory on disk.
 	ErrFolderNotFound = errors.New("folder not found on disk")
+	// ErrFolderNotBrowsable reports a folder of the server the folder
+	// browser does not show: a pseudo file system, a hidden folder (ADR 0041).
+	ErrFolderNotBrowsable = errors.New("folder not browsable")
 	// ErrMediaExists reports a title that is already in the library.
 	ErrMediaExists = errors.New("media already in library")
 	// ErrRequestNotFound reports a request that does not exist.

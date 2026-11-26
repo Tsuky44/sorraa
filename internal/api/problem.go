@@ -24,6 +24,7 @@ var problems = []struct {
 	{core.ErrRootFolderExists, http.StatusConflict, apigen.RootFolderExists, "Root folder already declared"},
 	{core.ErrRootFolderInUse, http.StatusConflict, apigen.RootFolderInUse, "Root folder in use"},
 	{core.ErrFolderNotFound, http.StatusBadRequest, apigen.FolderNotFound, "Folder not found on disk"},
+	{core.ErrFolderNotBrowsable, http.StatusBadRequest, apigen.FolderNotBrowsable, "Folder not shown by the folder browser"},
 	{core.ErrQualityProfileNotFound, http.StatusNotFound, apigen.QualityProfileNotFound, "Quality profile not found"},
 	{core.ErrQualityProfileInUse, http.StatusConflict, apigen.QualityProfileInUse, "Quality profile in use"},
 	{core.ErrCustomFormatNotFound, http.StatusNotFound, apigen.CustomFormatNotFound, "Custom format not found"},

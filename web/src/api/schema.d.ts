@@ -1684,6 +1684,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/server-folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the folders of the server, to pick a root folder in
+         * @description The sub-folders of `path`, by name, or, without `path`, the places to
+         *     start from: the top of the file system, the mount points that are not
+         *     the system's own, the folders that commonly hold media, the home of
+         *     the server's process, the drives on Windows.
+         *
+         *     Names of folders only: no file is listed, nor a folder whose name
+         *     starts with a dot. The pseudo file systems of the system (`/proc`,
+         *     `/sys`, `/dev`) are refused (ADR 0041).
+         */
+        get: operations["listServerFolders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/root-folder-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Propose folders of the server that look like a library
+         * @description Walks the places of the server (see `/server-folders`), within limits
+         *     of depth, entries, videos and time, and proposes the folders that look
+         *     like a library and are not root folders yet: a name such as Films,
+         *     Movies, Séries or TV, or videos of several titles. Each says the kind
+         *     of media it suits when its content or its name says so, what it holds
+         *     and why it is proposed. Nothing is kept between two calls and nothing
+         *     is written (ADR 0041).
+         */
+        get: operations["listRootFolderSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/titles": {
         parameters: {
             query?: never;
@@ -4456,6 +4509,93 @@ export interface components {
             defaultFor?: components["schemas"]["MediaKind"][];
         };
         /**
+         * @description What a place to start browsing from is. `root`: the top of the file
+         *     system. `mount`: a mount point, such as a volume given to a container.
+         *     `media`: a folder that commonly holds media (`/media`, `/mnt`, `/srv`,
+         *     `/data`…). `home`: the home folder of the server's process. `drive`:
+         *     a drive of Windows.
+         * @enum {string}
+         */
+        ServerPlaceKind: "root" | "mount" | "media" | "home" | "drive";
+        ServerFolder: {
+            /** @description The name of the folder, or the path of a place. */
+            name: string;
+            /** @description The absolute path of the folder, as the server sees it. */
+            path: string;
+            place?: components["schemas"]["ServerPlaceKind"];
+            /**
+             * Format: int64
+             * @description The root folder this folder is, when it is one already.
+             */
+            rootFolderId?: number;
+        };
+        ServerFolderPage: {
+            /** @description The folder listed; absent for the places. */
+            path?: string;
+            /** @description The folder above the one listed; absent at the top and for the places. */
+            parent?: string;
+            /**
+             * Format: int64
+             * @description The bytes free on the volume of the folder listed; absent when unknown.
+             */
+            freeBytes?: number;
+            /** @description How many sub-folders the folder has, or how many places there are. */
+            total: number;
+            items: components["schemas"]["ServerFolder"][];
+            /** @description Pass as `cursor` to get the next page; absent on the last page. */
+            nextCursor?: string;
+        };
+        /**
+         * @description Why a folder is proposed. `mount_point`: it is a mount point.
+         *     `library_name`: its name is the name of a library (Films, Movies,
+         *     Séries, TV…). `several_titles`: it holds videos of several titles.
+         *     `episodes`: most of its videos are episodes. `films`: most of its
+         *     videos are films.
+         * @enum {string}
+         */
+        RootFolderSuggestionReason: "mount_point" | "library_name" | "several_titles" | "episodes" | "films";
+        RootFolderSuggestion: {
+            /** @description The absolute path of the folder, as the server sees it. */
+            path: string;
+            name: string;
+            kind?: components["schemas"]["MediaKind"];
+            /** @description The place the folder was found in, the folder itself when it is one. */
+            place: string;
+            placeKind: components["schemas"]["ServerPlaceKind"];
+            /** @description How many video files the folder holds, its sub-folders included. */
+            videos: number;
+            /** @description How many of them are episodes. */
+            episodes: number;
+            /** @description How many distinct titles the videos are of. */
+            titles: number;
+            /** @description The survey stopped at one of its limits; the counts are lower bounds. */
+            atLeast: boolean;
+            /**
+             * Format: int64
+             * @description The bytes free on the volume of the folder; absent when unknown.
+             */
+            freeBytes?: number;
+            reasons: components["schemas"]["RootFolderSuggestionReason"][];
+        };
+        /**
+         * @description Why a folder that looks like a library is not proposed.
+         *     `download_folder`: it is where a download client puts what it
+         *     downloads (the local path of a path mapping, or a folder named so).
+         *     `root_folder`: it is a root folder already.
+         * @enum {string}
+         */
+        SkippedFolderReason: "download_folder" | "root_folder";
+        SkippedFolder: {
+            path: string;
+            reason: components["schemas"]["SkippedFolderReason"];
+        };
+        RootFolderSuggestionList: {
+            /** @description The folders proposed, best first. */
+            items: components["schemas"]["RootFolderSuggestion"][];
+            /** @description The folders left out on purpose. */
+            skipped: components["schemas"]["SkippedFolder"][];
+        };
+        /**
          * @description What is done by itself for a media brought in from a folder. `none`:
          *     nothing, it is left alone. `existing`: what the folder holds is
          *     replaced when something better comes out, and nothing else is
@@ -4911,7 +5051,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
         };
     };
     responses: {
@@ -7539,6 +7679,56 @@ export interface operations {
             400: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listServerFolders: {
+        parameters: {
+            query?: {
+                /** @description The absolute path of the folder to list. */
+                path?: string;
+                /** @description Maximum number of folders in the page. */
+                limit?: number;
+                /** @description The `nextCursor` of the previous page. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of folders, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerFolderPage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listRootFolderSuggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The folders proposed, and the ones left out on purpose. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootFolderSuggestionList"];
+                };
+            };
             default: components["responses"]["Problem"];
         };
     };

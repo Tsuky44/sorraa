@@ -129,6 +129,14 @@ func newAPIWithSource(t *testing.T) (*httptest.Server, metadata) {
 func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services) {
 	t.Helper()
 
+	return newAPIOn(t)
+}
+
+// newAPIOn is newAPIWithServices, on a server whose folders start from
+// these places.
+func newAPIOn(t *testing.T, places ...core.ServerPlace) (*httptest.Server, metadata, api.Services) {
+	t.Helper()
+
 	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "sorraa.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -186,6 +194,7 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 			db, fileops.Dirs{}, fileops.New(db, clock), source, library, db, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil)),
 		),
 		PathMappings:   app.NewPathMappings(db),
+		ServerFolders:  app.NewServerFolders(db, db, fileops.NewServerFolders().WithPlaces(places...)),
 		RemoteShares:   app.NewRemoteShares(db, map[core.RemoteShareProtocol]app.RemoteConnector{core.RemoteShareSFTP: sftp.New()}, testSecrets(t)),
 		History:        app.NewHistory(db),
 		Calendar:       app.NewCalendar(db, clock),

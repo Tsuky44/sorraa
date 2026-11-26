@@ -233,6 +233,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Importer:        importer,
 		Metadata:        metadataConfig,
 		FolderImporter:  folderImporter,
+		ServerFolders:   app.NewServerFolders(db, db, fileops.NewServerFolders()),
 		PathMappings:    app.NewPathMappings(db),
 		RemoteShares:    remoteShares,
 		History:         app.NewHistory(db),
