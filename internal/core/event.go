@@ -54,6 +54,13 @@ type Event struct {
 	// RequestID is the request the event is about, for the events that are
 	// about one; 0 otherwise.
 	RequestID int64
+
+	// What the event keeps of what happened (ADR 0039), nil when it keeps
+	// nothing: the choice of a grab, the file an import replaced, what a
+	// failure led to.
+	Choice      *Choice
+	Replacement *Replacement
+	Failure     *FailureOutcome
 }
 
 // Event returns the line of history a grab stands for, of the kind and
@@ -67,6 +74,17 @@ func (g Grab) Event(kind EventKind, message string, at time.Time) Event {
 		Indexer:        g.Indexer,
 		DownloadClient: g.DownloadClient,
 		Message:        message,
+		Choice:         eventChoice(kind, g.Choice),
 		At:             at,
 	}
+}
+
+// eventChoice is the choice an event of a grab keeps: that of the grab, for
+// the event that tells it was taken.
+func eventChoice(kind EventKind, choice *Choice) *Choice {
+	if kind != EventGrabbed {
+		return nil
+	}
+
+	return choice
 }

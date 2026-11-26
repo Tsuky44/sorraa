@@ -12,6 +12,8 @@ type EventStore interface {
 	// Events returns at most limit events, the latest first, older than
 	// beforeID (0: from the latest), of one media or, for 0, of all.
 	Events(ctx context.Context, mediaID, beforeID int64, limit int) ([]core.Event, error)
+	// DeleteEvents removes events for good and returns how many there were.
+	DeleteEvents(ctx context.Context, ids []int64) (int, error)
 }
 
 // EventPage is one page of the history, the latest first.
@@ -55,4 +57,18 @@ func (h *History) List(ctx context.Context, mediaID, beforeID int64, limit int) 
 	}
 
 	return page, nil
+}
+
+// Delete removes events from the history for good and returns how many there
+// were (ADR 0039). An event a webhook was not told of yet is never told.
+func (h *History) Delete(ctx context.Context, ids []int64) (int, error) {
+	if len(ids) == 0 || len(ids) > MaxBatch {
+		return 0, fmt.Errorf("%w: a batch holds 1 to %d events", core.ErrInvalid, MaxBatch)
+	}
+	deleted, err := h.store.DeleteEvents(ctx, ids)
+	if err != nil {
+		return 0, fmt.Errorf("delete events: %w", err)
+	}
+
+	return deleted, nil
 }

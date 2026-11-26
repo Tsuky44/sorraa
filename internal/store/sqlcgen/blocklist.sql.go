@@ -22,8 +22,30 @@ func (q *Queries) DeleteBlockedRelease(ctx context.Context, id int64) (int64, er
 	return result.RowsAffected()
 }
 
+const deleteBlockedReleasesOfGrab = `-- name: DeleteBlockedReleasesOfGrab :execrows
+DELETE FROM blocked_releases
+WHERE media_id = ?1
+  AND (release_name = ?2 OR (CAST(?3 AS TEXT) <> '' AND download_id = CAST(?3 AS TEXT)))
+`
+
+type DeleteBlockedReleasesOfGrabParams struct {
+	MediaID     int64
+	ReleaseName string
+	DownloadID  string
+}
+
+// The blocklist entry a failed grab left: of its media, by its name or the
+// identifier its download client knew it by.
+func (q *Queries) DeleteBlockedReleasesOfGrab(ctx context.Context, arg DeleteBlockedReleasesOfGrabParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteBlockedReleasesOfGrab, arg.MediaID, arg.ReleaseName, arg.DownloadID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getGrab = `-- name: GetGrab :one
-SELECT grabs.id, grabs.media_id, grabs.unit_id, grabs.version_id, grabs.indexer_id, grabs.indexer_name, grabs.download_client_id, grabs.download_client_name, grabs.release_name, grabs.guid, grabs.protocol, grabs.size, grabs.download_id, grabs.status, grabs.grabbed_at, grabs.progress, grabs.left_bytes, grabs.speed, grabs.eta_seconds, grabs.download_path, grabs.message, grabs.updated_at, grabs.import_files, grabs.import_files_done, grabs.import_bytes, grabs.import_bytes_done, grabs.import_current, media.title AS media_title
+SELECT grabs.id, grabs.media_id, grabs.unit_id, grabs.version_id, grabs.indexer_id, grabs.indexer_name, grabs.download_client_id, grabs.download_client_name, grabs.release_name, grabs.guid, grabs.protocol, grabs.size, grabs.download_id, grabs.status, grabs.grabbed_at, grabs.progress, grabs.left_bytes, grabs.speed, grabs.eta_seconds, grabs.download_path, grabs.message, grabs.updated_at, grabs.import_files, grabs.import_files_done, grabs.import_bytes, grabs.import_bytes_done, grabs.import_current, grabs.choice, media.title AS media_title
 FROM grabs
 JOIN media ON media.id = grabs.media_id
 WHERE grabs.id = ?
@@ -65,6 +87,7 @@ func (q *Queries) GetGrab(ctx context.Context, id int64) (GetGrabRow, error) {
 		&i.Grab.ImportBytes,
 		&i.Grab.ImportBytesDone,
 		&i.Grab.ImportCurrent,
+		&i.Grab.Choice,
 		&i.MediaTitle,
 	)
 	return i, err

@@ -69,6 +69,11 @@ type GrabStore interface {
 	// remembers of the units of a media (EF-10).
 	UnitSearches(ctx context.Context, mediaID int64) (map[int64]core.UnitSearch, error)
 	SaveUnitSearch(ctx context.Context, search core.UnitSearch) error
+	// ForgetGrab removes a grab; core.ErrGrabNotFound for an unknown one.
+	ForgetGrab(ctx context.Context, id int64) error
+	// UnblockGrab takes off the blocklist what a failed grab put there and
+	// returns how many entries went.
+	UnblockGrab(ctx context.Context, grab core.Grab) (int, error)
 }
 
 // JobRetryGrab looks for another release after the grab whose identifier
@@ -157,11 +162,12 @@ func (g *Grabs) Grab(ctx context.Context, releaseID string) (core.Grab, error) {
 		return core.Grab{}, fmt.Errorf("grab release: %w", err)
 	}
 
-	return g.take(ctx, found)
+	return g.take(ctx, found, choiceFor(core.TriggerManual, found, nil))
 }
 
-// take hands a found release to a download client and records the grab.
-func (g *Grabs) take(ctx context.Context, found FoundRelease) (core.Grab, error) {
+// take hands a found release to a download client and records the grab,
+// with why it was taken.
+func (g *Grabs) take(ctx context.Context, found FoundRelease, choice core.Choice) (core.Grab, error) {
 	release := found.Release
 
 	if err := g.checkRoom(ctx, found); err != nil {
@@ -206,6 +212,7 @@ func (g *Grabs) take(ctx context.Context, found FoundRelease) (core.Grab, error)
 		DownloadID:       hash,
 		Status:           core.GrabSent,
 		GrabbedAt:        g.now(),
+		Choice:           &choice,
 	})
 	if err != nil {
 		return core.Grab{}, fmt.Errorf("record the grab of %q: %w", release.Name, err)
@@ -215,6 +222,43 @@ func (g *Grabs) take(ctx context.Context, found FoundRelease) (core.Grab, error)
 	g.record(ctx, event)
 
 	return grab, nil
+}
+
+// choiceFor is why a found release is taken (ADR 0039), among the releases
+// weighed with it for the same unit, the one to prefer first; weighed holds
+// the release taken, and is empty for a release taken by hand.
+func choiceFor(trigger core.GrabTrigger, found FoundRelease, weighed []FoundRelease) core.Choice {
+	target := found.Weighed
+	choice := core.Choice{
+		Trigger: trigger, Decision: found.Decision, Profile: target.Profile.Terms(), Held: target.Held, Weighed: len(weighed),
+	}
+	if target.Held != nil {
+		choice.Gains = target.Profile.Gains(*target.Held, core.HeldFile{
+			Quality: found.Decision.Quality, Revision: found.Info.Revision, Languages: found.Info.Languages,
+			SubtitleLanguages: found.Info.SubtitleLanguages, FormatScore: found.Decision.FormatScore,
+		}, target.OriginalLanguage)
+	}
+	var others []core.Contender
+	for i := range weighed {
+		if weighed[i].Decision.Accepted {
+			choice.Accepted++
+		}
+		if weighed[i].ID == found.ID {
+			continue
+		}
+		others = append(others, contenderOf(weighed[i]))
+	}
+	choice.Others = core.Alternatives(contenderOf(found), others)
+
+	return choice
+}
+
+// contenderOf is a found release as a choice weighs it.
+func contenderOf(found FoundRelease) core.Contender {
+	return core.Contender{
+		ReleaseName: found.Release.Name, Indexer: found.Indexer, Size: found.Release.Size, Seeders: found.Release.Seeders,
+		Published: found.Release.PublishedAt.Unix(), Decision: found.Decision,
+	}
 }
 
 // checkRoom refuses a release that does not fit in the root folder of the
@@ -338,7 +382,7 @@ func (g *Grabs) trackClient(ctx context.Context, clientID int64, grabs []core.Gr
 			g.logger.InfoContext(ctx, "grab changed", "grab_id", grab.ID, "release", grab.ReleaseName, "status", string(followed.Status))
 		}
 		if followed.Status == core.GrabFailed {
-			if err := g.failed(ctx, followed); err != nil {
+			if err := g.failed(ctx, followed, GiveUpOptions{Blocklist: true, SearchAgain: true}); err != nil {
 				return err
 			}
 		}
@@ -357,6 +401,20 @@ func (g *Grabs) trackClient(ctx context.Context, clientID int64, grabs []core.Gr
 // download client reports a failure. The download itself stays in the
 // client, for its user to remove.
 func (g *Grabs) Fail(ctx context.Context, id int64) (core.Grab, error) {
+	return g.GiveUp(ctx, id, GiveUpOptions{Blocklist: true, SearchAgain: true})
+}
+
+// GiveUpOptions says what giving up on a grab leads to (ADR 0039).
+type GiveUpOptions struct {
+	// Blocklist puts its release on the blocklist of its media.
+	Blocklist bool
+	// SearchAgain looks for another release of what it was for.
+	SearchAgain bool
+}
+
+// GiveUp is Fail with what it leads to: the release on the blocklist or
+// not, another one looked for or not.
+func (g *Grabs) GiveUp(ctx context.Context, id int64, options GiveUpOptions) (core.Grab, error) {
 	grab, err := g.store.Grab(ctx, id)
 	if err != nil {
 		return core.Grab{}, fmt.Errorf("fail grab %d: %w", id, err)
@@ -369,28 +427,37 @@ func (g *Grabs) Fail(ctx context.Context, id int64) (core.Grab, error) {
 	if err := g.store.UpdateGrabState(ctx, grab); err != nil {
 		return core.Grab{}, fmt.Errorf("fail grab %d: %w", id, err)
 	}
-	if err := g.failed(ctx, grab); err != nil {
+	if err := g.failed(ctx, grab, options); err != nil {
 		return core.Grab{}, fmt.Errorf("fail grab %d: %w", id, err)
 	}
 
 	return grab, nil
 }
 
-// failed draws the consequences of a failed grab: its release is not to
-// be taken again for this media (EF-15), and another one is looked for
-// (EF-23).
-func (g *Grabs) failed(ctx context.Context, grab core.Grab) error {
+// failed draws the consequences of a failed grab, as the options say: its
+// release is not to be taken again for this media (EF-15), and another one
+// is looked for (EF-23).
+func (g *Grabs) failed(ctx context.Context, grab core.Grab, options GiveUpOptions) error {
 	now := g.now()
-	g.record(ctx, grab.Event(core.EventDownloadFailed, grab.Message, now))
-	err := g.store.BlockRelease(ctx, grab.Blocked(now))
-	if errors.Is(err, core.ErrMediaNotFound) {
-		// The media left the library meanwhile: nothing to look for.
+	event := grab.Event(core.EventDownloadFailed, grab.Message, now)
+	event.Failure = &core.FailureOutcome{Blocklisted: options.Blocklist, SearchedAgain: options.SearchAgain}
+	g.record(ctx, event)
+	if options.Blocklist {
+		err := g.store.BlockRelease(ctx, grab.Blocked(now))
+		if errors.Is(err, core.ErrMediaNotFound) {
+			// The media left the library meanwhile: nothing to look for.
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("block release of grab %d: %w", grab.ID, err)
+		}
+		// The release is at fault: the unit rests before an upgrade is
+		// tried again.
+		g.pauseFailedUpgrade(ctx, grab, now)
+	}
+	if !options.SearchAgain {
 		return nil
 	}
-	if err != nil {
-		return fmt.Errorf("block release of grab %d: %w", grab.ID, err)
-	}
-	g.pauseFailedUpgrade(ctx, grab, now)
 	if err := g.queue.EnqueueJob(ctx, JobRetryGrab, strconv.FormatInt(grab.ID, 10), now); err != nil {
 		return fmt.Errorf("queue the retry of grab %d: %w", grab.ID, err)
 	}
@@ -416,7 +483,8 @@ func (g *Grabs) RetryJob(ctx context.Context, key string) error {
 		return fmt.Errorf("retry grab %d: %w", grabID, err)
 	}
 
-	taken, err := g.TakeBest(ctx, ReleaseSearchRequest{MediaID: failed.MediaID, UnitID: failed.UnitID, VersionID: failed.VersionID}, false)
+	request := ReleaseSearchRequest{MediaID: failed.MediaID, UnitID: failed.UnitID, VersionID: failed.VersionID}
+	taken, err := g.takeBest(ctx, request, false, core.TriggerRetry, &core.GrabRef{ID: failed.ID, ReleaseName: failed.ReleaseName})
 	switch {
 	case errors.Is(err, core.ErrMediaNotFound), errors.Is(err, core.ErrUnitNotFound),
 		errors.Is(err, core.ErrVersionNotFound), errors.Is(err, core.ErrQualityProfileNotFound):
@@ -442,6 +510,14 @@ func (g *Grabs) RetryJob(ctx context.Context, key string) error {
 // release that holds whole seasons comes before one that holds episodes:
 // what a search for a season is after.
 func (g *Grabs) TakeBest(ctx context.Context, request ReleaseSearchRequest, preferPacks bool) (*core.Grab, error) {
+	return g.takeBest(ctx, request, preferPacks, core.TriggerSearch, nil)
+}
+
+// takeBest is TakeBest for what started it, and the grab it follows when it
+// is a retry.
+func (g *Grabs) takeBest(
+	ctx context.Context, request ReleaseSearchRequest, preferPacks bool, trigger core.GrabTrigger, retryOf *core.GrabRef,
+) (*core.Grab, error) {
 	search, err := g.found.Search(ctx, request)
 	if err != nil {
 		return nil, err
@@ -471,7 +547,9 @@ func (g *Grabs) TakeBest(ctx context.Context, request ReleaseSearchRequest, pref
 		return nil, nil //nolint:nilnil // no release and no error: nothing is accepted
 	}
 
-	grab, err := g.take(ctx, *best)
+	choice := choiceFor(trigger, *best, search.Releases)
+	choice.RetryOf = retryOf
+	grab, err := g.take(ctx, *best, choice)
 	if err != nil {
 		return nil, err
 	}
@@ -683,6 +761,13 @@ func (g *Grabs) SyncFeeds(ctx context.Context) ([]core.Grab, error) {
 	}
 
 	type unit struct{ mediaID, unitID, versionID int64 }
+	// What a feed offered for each unit of a version, the one to prefer
+	// first: what the grab of one of them is chosen among.
+	offered := map[unit][]FoundRelease{}
+	for _, release := range found {
+		key := unit{release.MediaID, release.UnitID, release.VersionID}
+		offered[key] = append(offered[key], release)
+	}
 	done := map[unit]bool{}
 	sent := map[string]bool{}
 	var taken []core.Grab
@@ -697,7 +782,7 @@ func (g *Grabs) SyncFeeds(ctx context.Context) ([]core.Grab, error) {
 		done[key] = true
 		sent[release.Release.Name] = true
 
-		grab, err := g.take(ctx, release)
+		grab, err := g.take(ctx, release, choiceFor(core.TriggerFeed, release, offered[key]))
 		switch {
 		case errors.Is(err, core.ErrNoDownloadClient):
 			g.logger.WarnContext(ctx, "feeds read, nothing taken: no download client", "releases", len(found))

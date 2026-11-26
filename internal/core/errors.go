@@ -81,6 +81,10 @@ var (
 	ErrGrabNotFound = errors.New("grab not found")
 	// ErrGrabNotActive reports a grab that already came to its end.
 	ErrGrabNotActive = errors.New("grab already ended")
+	// ErrEventNotFound reports an event the history does not hold.
+	ErrEventNotFound = errors.New("event not found")
+	// ErrGrabImporting reports a grab whose import is under way.
+	ErrGrabImporting = errors.New("grab being imported")
 	// ErrBlockedReleaseNotFound reports a release that is not on the
 	// blocklist.
 	ErrBlockedReleaseNotFound = errors.New("blocked release not found")

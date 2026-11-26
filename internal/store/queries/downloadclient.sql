@@ -26,9 +26,9 @@ WHERE id = ?;
 -- name: InsertGrab :one
 INSERT INTO grabs (
     media_id, unit_id, version_id, indexer_id, indexer_name, download_client_id, download_client_name,
-    release_name, guid, protocol, size, download_id, status, grabbed_at
+    release_name, guid, protocol, size, download_id, status, grabbed_at, choice
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id;
 
 -- name: ListGrabs :many
@@ -51,4 +51,8 @@ WHERE id = ?;
 -- name: UpdateGrabImport :execrows
 UPDATE grabs
 SET import_files = ?, import_files_done = ?, import_bytes = ?, import_bytes_done = ?, import_current = ?
+WHERE id = ?;
+
+-- name: DeleteGrab :execrows
+DELETE FROM grabs
 WHERE id = ?;

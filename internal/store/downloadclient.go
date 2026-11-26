@@ -141,7 +141,11 @@ func toDownloadClient(row sqlcgen.DownloadClient) core.DownloadClient {
 // core.ErrMediaNotFound when the media is gone meanwhile.
 func (s *Store) CreateGrab(ctx context.Context, grab core.Grab) (core.Grab, error) {
 	grab.GrabbedAt = time.Unix(grab.GrabbedAt.Unix(), 0).UTC()
-	err := s.inTx(ctx, func(tx *sql.Tx) error {
+	choice, err := encodeChoice(grab.Choice)
+	if err != nil {
+		return core.Grab{}, err
+	}
+	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		id, err := sqlcgen.New(tx).InsertGrab(ctx, sqlcgen.InsertGrabParams{
 			MediaID:            grab.MediaID,
 			UnitID:             sql.NullInt64{Int64: grab.UnitID, Valid: grab.UnitID != 0},
@@ -157,6 +161,7 @@ func (s *Store) CreateGrab(ctx context.Context, grab core.Grab) (core.Grab, erro
 			DownloadID:         grab.DownloadID,
 			Status:             string(grab.Status),
 			GrabbedAt:          grab.GrabbedAt.Unix(),
+			Choice:             choice,
 		})
 		if isForeignKeyViolation(err) {
 			return core.ErrMediaNotFound
@@ -237,7 +242,24 @@ func toGrab(grab sqlcgen.Grab, mediaTitle string) core.Grab {
 			Files: int(grab.ImportFiles), FilesDone: int(grab.ImportFilesDone),
 			Bytes: grab.ImportBytes, BytesDone: grab.ImportBytesDone, Current: grab.ImportCurrent,
 		},
+		Choice: decodeChoice(grab.Choice),
 	}
+}
+
+// ForgetGrab removes a grab, or returns core.ErrGrabNotFound. Its events
+// stay in the history (ADR 0039).
+func (s *Store) ForgetGrab(ctx context.Context, id int64) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		deleted, err := sqlcgen.New(tx).DeleteGrab(ctx, id)
+		if err != nil {
+			return fmt.Errorf("delete grab %d: %w", id, err)
+		}
+		if deleted == 0 {
+			return core.ErrGrabNotFound
+		}
+
+		return nil
+	})
 }
 
 // SaveImportProgress records how far the import of a grab has come.

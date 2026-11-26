@@ -197,6 +197,14 @@ func TestGrabARelease(t *testing.T) {
 	}
 
 	resp, grab := call(t, srv, http.MethodPost, "/api/v1/grabs", `{"releaseId":"`+ids["FILE"]+`"}`)
+	// A release taken by hand says so, with what the engine thought of it
+	// (ADR 0039); the rest of its choice is the engine's own test.
+	choice, _ := grab["choice"].(map[string]any)
+	decision, _ := choice["decision"].(map[string]any)
+	if choice["trigger"] != "manual" || choice["weighed"] != 0.0 || decision["quality"] != "bluray-1080p" {
+		t.Errorf("choice of the grab = %v, want taken by hand, with its decision", choice)
+	}
+	delete(grab, "choice")
 	wantGrab := map[string]any{
 		"id": 1.0, "mediaId": 1.0, "versionId": 1.0, "indexerId": 1.0, "indexer": "Tracker", "downloadClientId": 1.0, "downloadClient": "qBit",
 		"releaseName": "The.Matrix.1999.1080p.BluRay.x264-FILE", "protocol": "torrent", "size": 1073741824.0,
@@ -248,6 +256,9 @@ func TestGrabARelease(t *testing.T) {
 	listed := map[string]any{"mediaTitle": "The Matrix"}
 	for key, value := range grab {
 		listed[key] = value
+	}
+	if items, _ := next["items"].([]any); len(items) == 1 {
+		delete(items[0].(map[string]any), "choice")
 	}
 	if items, _ := next["items"].([]any); len(items) != 1 || !reflect.DeepEqual(items[0], listed) || next["nextCursor"] != nil {
 		t.Errorf("GET next grabs = %v, want the first grab and no cursor", next)

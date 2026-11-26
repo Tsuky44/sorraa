@@ -24,6 +24,12 @@ export type FolderCandidate = components['schemas']['FolderCandidate']
 export type FolderImportResult = components['schemas']['FolderImportResult']
 export type FoundRelease = components['schemas']['FoundRelease']
 export type Grab = components['schemas']['Grab']
+export type GrabChoice = components['schemas']['GrabChoice']
+export type Alternative = components['schemas']['Alternative']
+export type HeldFile = components['schemas']['HeldFile']
+export type Replacement = components['schemas']['Replacement']
+export type GrabActionResult = components['schemas']['GrabActionResult']
+export type GrabAction = components['schemas']['GrabActionRequest']['action']
 export type Webhook = components['schemas']['Webhook']
 export type WebhookDraft = components['schemas']['WebhookDraft']
 export type WebhookEventKind = components['schemas']['WebhookEventKind']
@@ -624,23 +630,100 @@ export async function grabRelease(releaseId: string): Promise<Grab> {
 
 /** The latest grabs: of one media, or only those still followed in their download client. */
 export async function listGrabs(filter: { mediaId?: number; active?: boolean }): Promise<Grab[]> {
-  const { data, error } = await api.GET('/grabs', { params: { query: { ...filter, limit: 100 } } })
+  const { data, error } = await api.GET('/grabs', { params: { query: { ...filter, limit: BATCH } } })
   if (error) throw new ApiError(error)
 
   return data.items
 }
 
-/** Gives up on a grab still under way: its release is blocked and another one is looked for. */
-export async function failGrab(grabId: number): Promise<Grab> {
-  const { data, error } = await api.POST('/grabs/{grabId}/fail', { params: { path: { grabId } } })
+/** How many grabs, events or blocked releases one call reads or acts on. */
+export const BATCH = 200
+
+/** The pages of the queue read at most: the server follows 1000 downloads at once. */
+const QUEUE_PAGES = 5
+
+/** The whole queue, page after page: every download under way can be selected. */
+export async function listQueue(): Promise<Grab[]> {
+  const grabs: Grab[] = []
+  let cursor: string | undefined
+  for (let page = 0; page < QUEUE_PAGES; page++) {
+    const { data, error } = await api.GET('/grabs', { params: { query: { active: true, limit: BATCH, ...(cursor === undefined ? {} : { cursor }) } } })
+    if (error) throw new ApiError(error)
+    grabs.push(...data.items)
+    cursor = data.nextCursor
+    if (cursor === undefined) break
+  }
+
+  return grabs
+}
+
+/** What giving up on a grab leads to. */
+export interface GiveUpOptions {
+  blocklist: boolean
+  searchAgain: boolean
+}
+
+/** Gives up on a grab still under way: its release is blocked and another one is looked for, unless told otherwise. */
+export async function failGrab(grabId: number, options?: GiveUpOptions): Promise<Grab> {
+  const { data, error } = await api.POST('/grabs/{grabId}/fail', { params: { path: { grabId } }, ...(options === undefined ? {} : { body: options }) })
   if (error) throw new ApiError(error)
 
   return data
 }
 
+/** Removes a grab from sorraa; the download stays in its client. */
+export async function forgetGrab(grabId: number): Promise<void> {
+  const { error } = await api.DELETE('/grabs/{grabId}', { params: { path: { grabId } } })
+  if (error) throw new ApiError(error)
+}
+
+/** Splits identifiers into the batches the server takes. */
+export function batches(ids: readonly number[]): number[][] {
+  const out: number[][] = []
+  for (let start = 0; start < ids.length; start += BATCH) out.push(ids.slice(start, start + BATCH))
+
+  return out
+}
+
+/** Does one thing to many grabs, a batch at a time; each grab is answered on its own. */
+export async function actOnGrabs(action: GrabAction, grabIds: readonly number[], options?: GiveUpOptions): Promise<GrabActionResult[]> {
+  const results: GrabActionResult[] = []
+  for (const batch of batches(grabIds)) {
+    const { data, error } = await api.POST('/grab-actions', { body: { action, grabIds: batch, ...options } })
+    if (error) throw new ApiError(error)
+    results.push(...data.results)
+  }
+
+  return results
+}
+
+/** Removes events from the history for good, and says how many there were. */
+export async function deleteEvents(ids: readonly number[]): Promise<number> {
+  let deleted = 0
+  for (const batch of batches(ids)) {
+    const { data, error } = await api.POST('/event-deletions', { body: { ids: batch } })
+    if (error) throw new ApiError(error)
+    deleted += data.deleted
+  }
+
+  return deleted
+}
+
+/** Takes releases off the blocklist, and says how many there were. */
+export async function unblockReleases(ids: readonly number[]): Promise<number> {
+  let deleted = 0
+  for (const batch of batches(ids)) {
+    const { data, error } = await api.POST('/blocked-release-deletions', { body: { ids: batch } })
+    if (error) throw new ApiError(error)
+    deleted += data.deleted
+  }
+
+  return deleted
+}
+
 /** The latest releases put on the blocklist. */
 export async function listBlockedReleases(): Promise<BlockedRelease[]> {
-  const { data, error } = await api.GET('/blocked-releases', { params: { query: { limit: 100 } } })
+  const { data, error } = await api.GET('/blocked-releases', { params: { query: { limit: BATCH } } })
   if (error) throw new ApiError(error)
 
   return data.items
@@ -739,7 +822,7 @@ export async function searchMedia(mediaId: number): Promise<void> {
 
 /** The latest events of the history: of one media, or of the whole library. */
 export async function listEvents(mediaId?: number): Promise<Event[]> {
-  const { data, error } = await api.GET('/events', { params: { query: { ...(mediaId === undefined ? {} : { mediaId }), limit: 100 } } })
+  const { data, error } = await api.GET('/events', { params: { query: { ...(mediaId === undefined ? {} : { mediaId }), limit: BATCH } } })
   if (error) throw new ApiError(error)
 
   return data.items

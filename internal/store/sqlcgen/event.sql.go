@@ -10,9 +10,22 @@ import (
 	"database/sql"
 )
 
+const deleteEvent = `-- name: DeleteEvent :execrows
+DELETE FROM events
+WHERE id = ?
+`
+
+func (q *Queries) DeleteEvent(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteEvent, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const insertEvent = `-- name: InsertEvent :exec
-INSERT INTO events (media_id, unit_id, kind, release_name, quality, indexer_name, download_client_name, message, at, request_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO events (media_id, unit_id, kind, release_name, quality, indexer_name, download_client_name, message, at, request_id, detail)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertEventParams struct {
@@ -26,6 +39,7 @@ type InsertEventParams struct {
 	Message            string
 	At                 int64
 	RequestID          sql.NullInt64
+	Detail             string
 }
 
 func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) error {
@@ -40,12 +54,13 @@ func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) error 
 		arg.Message,
 		arg.At,
 		arg.RequestID,
+		arg.Detail,
 	)
 	return err
 }
 
 const listEvents = `-- name: ListEvents :many
-SELECT events.id, events.media_id, events.unit_id, events.kind, events.release_name, events.quality, events.indexer_name, events.download_client_name, events.message, events.at, events.request_id, media.title AS media_title
+SELECT events.id, events.media_id, events.unit_id, events.kind, events.release_name, events.quality, events.indexer_name, events.download_client_name, events.message, events.at, events.request_id, events.detail, media.title AS media_title
 FROM events
 JOIN media ON media.id = events.media_id
 WHERE events.id < ?1
@@ -88,6 +103,7 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 			&i.Event.Message,
 			&i.Event.At,
 			&i.Event.RequestID,
+			&i.Event.Detail,
 			&i.MediaTitle,
 		); err != nil {
 			return nil, err

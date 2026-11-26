@@ -124,6 +124,7 @@ type Event struct {
 	Message            string
 	At                 int64
 	RequestID          sql.NullInt64
+	Detail             string
 }
 
 type FeedCursor struct {
@@ -176,6 +177,7 @@ type Grab struct {
 	ImportBytes        int64
 	ImportBytesDone    int64
 	ImportCurrent      string
+	Choice             string
 }
 
 type HealthIssue struct {

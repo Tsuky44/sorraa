@@ -107,7 +107,7 @@ func (q *Queries) LastEventID(ctx context.Context) (int64, error) {
 }
 
 const listEventsAfter = `-- name: ListEventsAfter :many
-SELECT events.id, events.media_id, events.unit_id, events.kind, events.release_name, events.quality, events.indexer_name, events.download_client_name, events.message, events.at, events.request_id, media.title AS media_title, media.kind AS media_kind, media.tmdb_id AS media_tmdb_id,
+SELECT events.id, events.media_id, events.unit_id, events.kind, events.release_name, events.quality, events.indexer_name, events.download_client_name, events.message, events.at, events.request_id, events.detail, media.title AS media_title, media.kind AS media_kind, media.tmdb_id AS media_tmdb_id,
        media.tvdb_id AS media_tvdb_id, media.imdb_id AS media_imdb_id, units.title AS unit_title,
        units.kind AS unit_kind, units.season_number AS season_number, units.episode_number AS episode_number
 FROM events
@@ -157,6 +157,7 @@ func (q *Queries) ListEventsAfter(ctx context.Context, arg ListEventsAfterParams
 			&i.Event.Message,
 			&i.Event.At,
 			&i.Event.RequestID,
+			&i.Event.Detail,
 			&i.MediaTitle,
 			&i.MediaKind,
 			&i.MediaTmdbID,

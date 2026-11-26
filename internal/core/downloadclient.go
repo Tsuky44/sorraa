@@ -358,6 +358,9 @@ type Grab struct {
 	// Import says how far the import of the download has come; zero until
 	// one began.
 	Import ImportProgress
+	// Choice is why the release was taken (ADR 0039); nil for a grab made
+	// before it was kept.
+	Choice *Choice
 }
 
 // ImportProgress is how far the import of a grab has come: what was placed

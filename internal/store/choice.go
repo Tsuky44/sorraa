@@ -1,0 +1,377 @@
+package store
+
+import (
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/Tsuky44/sorraa/internal/core"
+)
+
+// What a grab and an event keep of why things happened (ADR 0039), as JSON.
+// The shapes are the store's own, so that a change of the domain types does
+// not invalidate what is stored: a field added later reads as its zero.
+
+type decisionJSON struct {
+	Accepted          bool                `json:"accepted"`
+	Upgrade           bool                `json:"upgrade,omitempty"`
+	Quality           string              `json:"quality,omitempty"`
+	QualityRank       int                 `json:"qualityRank,omitempty"`
+	QualityCount      int                 `json:"qualityCount,omitempty"`
+	Revision          int                 `json:"revision,omitempty"`
+	Language          string              `json:"language,omitempty"`
+	Multilingual      bool                `json:"multilingual,omitempty"`
+	Formats           []fullFormatJSON    `json:"formats,omitempty"`
+	FormatScore       int                 `json:"formatScore,omitempty"`
+	AfterEpisodes     bool                `json:"afterEpisodes,omitempty"`
+	Health            string              `json:"health,omitempty"`
+	SizeFit           string              `json:"sizeFit,omitempty"`
+	PerMinute         float64             `json:"perMinute,omitempty"`
+	IdealPerMinute    float64             `json:"idealPerMinute,omitempty"`
+	IndexerPriority   int                 `json:"indexerPriority,omitempty"`
+	Protocol          string              `json:"protocol,omitempty"`
+	ProtocolPreferred bool                `json:"protocolPreferred,omitempty"`
+	Episodes          []episodeJSON       `json:"episodes,omitempty"`
+	Rejections        []fullRejectionJSON `json:"rejections,omitempty"`
+}
+
+type fullFormatJSON struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	Score     int    `json:"score"`
+	Ladder    string `json:"ladder,omitempty"`
+	Forbidden bool   `json:"forbidden,omitempty"`
+}
+
+type episodeJSON struct {
+	Episode int    `json:"episode"`
+	Change  string `json:"change"`
+	Held    string `json:"held,omitempty"`
+	Reason  string `json:"reason,omitempty"`
+}
+
+type fullRejectionJSON struct {
+	Reason  string  `json:"reason"`
+	Quality string  `json:"quality,omitempty"`
+	Cutoff  string  `json:"cutoff,omitempty"`
+	Score   int     `json:"score,omitempty"`
+	Minimum int     `json:"minimum,omitempty"`
+	Format  string  `json:"format,omitempty"`
+	Actual  float64 `json:"actual,omitempty"`
+	Limit   float64 `json:"limit,omitempty"`
+	// Until is Unix seconds; 0 when none.
+	Until int64  `json:"until,omitempty"`
+	Pause string `json:"pause,omitempty"`
+}
+
+type heldJSON struct {
+	Quality           string   `json:"quality"`
+	Revision          int      `json:"revision,omitempty"`
+	Languages         []string `json:"languages,omitempty"`
+	SubtitleLanguages []string `json:"subtitleLanguages,omitempty"`
+	FormatScore       int      `json:"formatScore,omitempty"`
+}
+
+type profileTermsJSON struct {
+	Name               string `json:"name,omitempty"`
+	Cutoff             string `json:"cutoff,omitempty"`
+	UpgradesAllowed    bool   `json:"upgradesAllowed,omitempty"`
+	MinFormatScore     int    `json:"minFormatScore,omitempty"`
+	FormatScoreCutoff  int    `json:"formatScoreCutoff,omitempty"`
+	MinFormatScoreGain int    `json:"minFormatScoreGain,omitempty"`
+}
+
+type alternativeJSON struct {
+	ReleaseName string       `json:"releaseName"`
+	Indexer     string       `json:"indexer,omitempty"`
+	Size        int64        `json:"size,omitempty"`
+	Seeders     int          `json:"seeders,omitempty"`
+	Decision    decisionJSON `json:"decision"`
+	Behind      string       `json:"behind,omitempty"`
+}
+
+type grabRefJSON struct {
+	ID          int64  `json:"id"`
+	ReleaseName string `json:"releaseName"`
+}
+
+type choiceJSON struct {
+	Trigger  string            `json:"trigger"`
+	RetryOf  *grabRefJSON      `json:"retryOf,omitempty"`
+	Decision decisionJSON      `json:"decision"`
+	Profile  profileTermsJSON  `json:"profile"`
+	Held     *heldJSON         `json:"held,omitempty"`
+	Gains    []string          `json:"gains,omitempty"`
+	Weighed  int               `json:"weighed,omitempty"`
+	Accepted int               `json:"accepted,omitempty"`
+	Others   []alternativeJSON `json:"others,omitempty"`
+}
+
+type replacementJSON struct {
+	File     heldJSON  `json:"file"`
+	Replaced *heldJSON `json:"replaced,omitempty"`
+	Gains    []string  `json:"gains,omitempty"`
+}
+
+type failureJSON struct {
+	Blocklisted   bool `json:"blocklisted"`
+	SearchedAgain bool `json:"searchedAgain"`
+}
+
+// eventDetailJSON is the detail of an event: one key per kind of detail.
+type eventDetailJSON struct {
+	Choice      *choiceJSON      `json:"choice,omitempty"`
+	Replacement *replacementJSON `json:"replacement,omitempty"`
+	Failure     *failureJSON     `json:"failure,omitempty"`
+}
+
+// encodeChoice writes a choice as kept by a grab; empty for none.
+func encodeChoice(choice *core.Choice) (string, error) {
+	if choice == nil {
+		return "", nil
+	}
+	encoded, err := json.Marshal(toChoiceJSON(*choice))
+	if err != nil {
+		return "", fmt.Errorf("encode choice: %w", err)
+	}
+
+	return string(encoded), nil
+}
+
+// decodeChoice reads a choice kept by a grab. A choice that cannot be read
+// is treated as none: it explains, it decides nothing.
+func decodeChoice(stored string) *core.Choice {
+	if stored == "" {
+		return nil
+	}
+	var choice choiceJSON
+	if err := json.Unmarshal([]byte(stored), &choice); err != nil {
+		return nil
+	}
+	decoded := fromChoiceJSON(choice)
+
+	return &decoded
+}
+
+// encodeEventDetail writes what an event keeps; empty for nothing.
+func encodeEventDetail(event core.Event) (string, error) {
+	var detail eventDetailJSON
+	if event.Choice != nil {
+		choice := toChoiceJSON(*event.Choice)
+		detail.Choice = &choice
+	}
+	if event.Replacement != nil {
+		replacement := replacementJSON{
+			File: toHeldJSON(event.Replacement.File), Replaced: toHeldPointer(event.Replacement.Replaced), Gains: gainStrings(event.Replacement.Gains),
+		}
+		detail.Replacement = &replacement
+	}
+	if event.Failure != nil {
+		detail.Failure = &failureJSON{Blocklisted: event.Failure.Blocklisted, SearchedAgain: event.Failure.SearchedAgain}
+	}
+	if detail == (eventDetailJSON{}) {
+		return "", nil
+	}
+	encoded, err := json.Marshal(detail)
+	if err != nil {
+		return "", fmt.Errorf("encode event detail: %w", err)
+	}
+
+	return string(encoded), nil
+}
+
+// decodeEventDetail fills an event with what it keeps. A detail that cannot
+// be read is left out.
+func decodeEventDetail(stored string, event *core.Event) {
+	if stored == "" {
+		return
+	}
+	var detail eventDetailJSON
+	if err := json.Unmarshal([]byte(stored), &detail); err != nil {
+		return
+	}
+	if detail.Choice != nil {
+		choice := fromChoiceJSON(*detail.Choice)
+		event.Choice = &choice
+	}
+	if detail.Replacement != nil {
+		event.Replacement = &core.Replacement{
+			File: fromHeldJSON(detail.Replacement.File), Replaced: fromHeldPointer(detail.Replacement.Replaced), Gains: gainsOf(detail.Replacement.Gains),
+		}
+	}
+	if detail.Failure != nil {
+		event.Failure = &core.FailureOutcome{Blocklisted: detail.Failure.Blocklisted, SearchedAgain: detail.Failure.SearchedAgain}
+	}
+}
+
+func toChoiceJSON(choice core.Choice) choiceJSON {
+	out := choiceJSON{
+		Trigger:  string(choice.Trigger),
+		Decision: toDecisionJSON(choice.Decision),
+		Profile: profileTermsJSON{
+			Name: choice.Profile.Name, Cutoff: string(choice.Profile.Cutoff), UpgradesAllowed: choice.Profile.UpgradesAllowed,
+			MinFormatScore: choice.Profile.MinFormatScore, FormatScoreCutoff: choice.Profile.FormatScoreCutoff,
+			MinFormatScoreGain: choice.Profile.MinFormatScoreGain,
+		},
+		Held:     toHeldPointer(choice.Held),
+		Gains:    gainStrings(choice.Gains),
+		Weighed:  choice.Weighed,
+		Accepted: choice.Accepted,
+	}
+	if choice.RetryOf != nil {
+		out.RetryOf = &grabRefJSON{ID: choice.RetryOf.ID, ReleaseName: choice.RetryOf.ReleaseName}
+	}
+	for _, other := range choice.Others {
+		out.Others = append(out.Others, alternativeJSON{
+			ReleaseName: other.ReleaseName, Indexer: other.Indexer, Size: other.Size, Seeders: other.Seeders,
+			Decision: toDecisionJSON(other.Decision), Behind: string(other.Behind),
+		})
+	}
+
+	return out
+}
+
+func fromChoiceJSON(stored choiceJSON) core.Choice {
+	choice := core.Choice{
+		Trigger:  core.GrabTrigger(stored.Trigger),
+		Decision: fromDecisionJSON(stored.Decision),
+		Profile: core.ProfileTerms{
+			Name: stored.Profile.Name, Cutoff: core.Quality(stored.Profile.Cutoff), UpgradesAllowed: stored.Profile.UpgradesAllowed,
+			MinFormatScore: stored.Profile.MinFormatScore, FormatScoreCutoff: stored.Profile.FormatScoreCutoff,
+			MinFormatScoreGain: stored.Profile.MinFormatScoreGain,
+		},
+		Held:     fromHeldPointer(stored.Held),
+		Gains:    gainsOf(stored.Gains),
+		Weighed:  stored.Weighed,
+		Accepted: stored.Accepted,
+	}
+	if stored.RetryOf != nil {
+		choice.RetryOf = &core.GrabRef{ID: stored.RetryOf.ID, ReleaseName: stored.RetryOf.ReleaseName}
+	}
+	for _, other := range stored.Others {
+		choice.Others = append(choice.Others, core.Alternative{
+			ReleaseName: other.ReleaseName, Indexer: other.Indexer, Size: other.Size, Seeders: other.Seeders,
+			Decision: fromDecisionJSON(other.Decision), Behind: core.RankCriterion(other.Behind),
+		})
+	}
+
+	return choice
+}
+
+func toDecisionJSON(decision core.Decision) decisionJSON {
+	out := decisionJSON{
+		Accepted: decision.Accepted, Upgrade: decision.Upgrade, Quality: string(decision.Quality),
+		QualityRank: decision.QualityRank, QualityCount: decision.QualityCount, Revision: decision.Revision,
+		Language: string(decision.Language), Multilingual: decision.Multilingual, FormatScore: decision.FormatScore,
+		AfterEpisodes: decision.AfterEpisodes, Health: string(decision.Health), SizeFit: string(decision.SizeFit),
+		PerMinute: decision.PerMinute, IdealPerMinute: decision.IdealPerMinute, IndexerPriority: decision.IndexerPriority,
+		Protocol: string(decision.Protocol), ProtocolPreferred: decision.ProtocolPreferred,
+	}
+	for _, format := range decision.Formats {
+		out.Formats = append(out.Formats, fullFormatJSON{
+			ID: format.ID, Name: format.Name, Score: format.Score, Ladder: format.Ladder, Forbidden: format.Forbidden,
+		})
+	}
+	for _, episode := range decision.Episodes {
+		out.Episodes = append(out.Episodes, episodeJSON{
+			Episode: episode.Episode, Change: string(episode.Change), Held: string(episode.Held), Reason: string(episode.Reason),
+		})
+	}
+	for _, rejection := range decision.Rejections {
+		out.Rejections = append(out.Rejections, fullRejectionJSON{
+			Reason: string(rejection.Reason), Quality: string(rejection.Quality), Cutoff: string(rejection.Cutoff),
+			Score: rejection.Score, Minimum: rejection.Minimum, Format: rejection.Format, Actual: rejection.Actual,
+			Limit: rejection.Limit, Until: unixOrZero(rejection.Until), Pause: string(rejection.Pause),
+		})
+	}
+
+	return out
+}
+
+func fromDecisionJSON(stored decisionJSON) core.Decision {
+	decision := core.Decision{
+		Accepted: stored.Accepted, Upgrade: stored.Upgrade, Quality: core.Quality(stored.Quality),
+		QualityRank: stored.QualityRank, QualityCount: stored.QualityCount, Revision: stored.Revision,
+		Language: core.LanguageMatch(stored.Language), Multilingual: stored.Multilingual, FormatScore: stored.FormatScore,
+		AfterEpisodes: stored.AfterEpisodes, Health: core.SeedHealth(stored.Health), SizeFit: core.SizeFit(stored.SizeFit),
+		PerMinute: stored.PerMinute, IdealPerMinute: stored.IdealPerMinute, IndexerPriority: stored.IndexerPriority,
+		Protocol: core.DownloadProtocol(stored.Protocol), ProtocolPreferred: stored.ProtocolPreferred,
+	}
+	for _, format := range stored.Formats {
+		decision.Formats = append(decision.Formats, core.FormatMatch{
+			ID: format.ID, Name: format.Name, Score: format.Score, Ladder: format.Ladder, Forbidden: format.Forbidden,
+		})
+	}
+	for _, episode := range stored.Episodes {
+		decision.Episodes = append(decision.Episodes, core.EpisodeVerdict{
+			Episode: episode.Episode, Change: core.EpisodeChange(episode.Change), Held: core.Quality(episode.Held),
+			Reason: core.RejectionReason(episode.Reason),
+		})
+	}
+	for _, rejection := range stored.Rejections {
+		out := core.Rejection{
+			Reason: core.RejectionReason(rejection.Reason), Quality: core.Quality(rejection.Quality), Cutoff: core.Quality(rejection.Cutoff),
+			Score: rejection.Score, Minimum: rejection.Minimum, Format: rejection.Format, Actual: rejection.Actual,
+			Limit: rejection.Limit, Pause: core.UpgradePauseReason(rejection.Pause),
+		}
+		if rejection.Until != 0 {
+			out.Until = time.Unix(rejection.Until, 0).UTC()
+		}
+		decision.Rejections = append(decision.Rejections, out)
+	}
+
+	return decision
+}
+
+func toHeldJSON(held core.HeldFile) heldJSON {
+	return heldJSON{
+		Quality: string(held.Quality), Revision: held.Revision, Languages: held.Languages,
+		SubtitleLanguages: held.SubtitleLanguages, FormatScore: held.FormatScore,
+	}
+}
+
+func toHeldPointer(held *core.HeldFile) *heldJSON {
+	if held == nil {
+		return nil
+	}
+	out := toHeldJSON(*held)
+
+	return &out
+}
+
+func fromHeldJSON(stored heldJSON) core.HeldFile {
+	return core.HeldFile{
+		Quality: core.Quality(stored.Quality), Revision: stored.Revision, Languages: stored.Languages,
+		SubtitleLanguages: stored.SubtitleLanguages, FormatScore: stored.FormatScore,
+	}
+}
+
+func fromHeldPointer(stored *heldJSON) *core.HeldFile {
+	if stored == nil {
+		return nil
+	}
+	held := fromHeldJSON(*stored)
+
+	return &held
+}
+
+func gainStrings(gains []core.UpgradeGain) []string {
+	out := make([]string, 0, len(gains))
+	for _, gain := range gains {
+		out = append(out, string(gain))
+	}
+	if len(out) == 0 {
+		return nil
+	}
+
+	return out
+}
+
+func gainsOf(stored []string) []core.UpgradeGain {
+	var gains []core.UpgradeGain
+	for _, gain := range stored {
+		gains = append(gains, core.UpgradeGain(gain))
+	}
+
+	return gains
+}

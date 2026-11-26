@@ -25,6 +25,13 @@ LIMIT sqlc.arg(page_size);
 DELETE FROM blocked_releases
 WHERE id = ?;
 
+-- name: DeleteBlockedReleasesOfGrab :execrows
+-- The blocklist entry a failed grab left: of its media, by its name or the
+-- identifier its download client knew it by.
+DELETE FROM blocked_releases
+WHERE media_id = sqlc.arg(media_id)
+  AND (release_name = sqlc.arg(release_name) OR (CAST(sqlc.arg(download_id) AS TEXT) <> '' AND download_id = CAST(sqlc.arg(download_id) AS TEXT)));
+
 -- name: GetGrab :one
 SELECT sqlc.embed(grabs), media.title AS media_title
 FROM grabs

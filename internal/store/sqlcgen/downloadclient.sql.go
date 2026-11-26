@@ -23,6 +23,19 @@ func (q *Queries) DeleteDownloadClient(ctx context.Context, id int64) (int64, er
 	return result.RowsAffected()
 }
 
+const deleteGrab = `-- name: DeleteGrab :execrows
+DELETE FROM grabs
+WHERE id = ?
+`
+
+func (q *Queries) DeleteGrab(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteGrab, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getDownloadClient = `-- name: GetDownloadClient :one
 SELECT id, name, kind, url, username, password, enabled, priority, movie_category, series_category
 FROM download_clients
@@ -85,9 +98,9 @@ func (q *Queries) InsertDownloadClient(ctx context.Context, arg InsertDownloadCl
 const insertGrab = `-- name: InsertGrab :one
 INSERT INTO grabs (
     media_id, unit_id, version_id, indexer_id, indexer_name, download_client_id, download_client_name,
-    release_name, guid, protocol, size, download_id, status, grabbed_at
+    release_name, guid, protocol, size, download_id, status, grabbed_at, choice
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id
 `
 
@@ -106,6 +119,7 @@ type InsertGrabParams struct {
 	DownloadID         string
 	Status             string
 	GrabbedAt          int64
+	Choice             string
 }
 
 func (q *Queries) InsertGrab(ctx context.Context, arg InsertGrabParams) (int64, error) {
@@ -124,6 +138,7 @@ func (q *Queries) InsertGrab(ctx context.Context, arg InsertGrabParams) (int64, 
 		arg.DownloadID,
 		arg.Status,
 		arg.GrabbedAt,
+		arg.Choice,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -172,7 +187,7 @@ func (q *Queries) ListDownloadClients(ctx context.Context, pageSize int64) ([]Do
 }
 
 const listGrabs = `-- name: ListGrabs :many
-SELECT grabs.id, grabs.media_id, grabs.unit_id, grabs.version_id, grabs.indexer_id, grabs.indexer_name, grabs.download_client_id, grabs.download_client_name, grabs.release_name, grabs.guid, grabs.protocol, grabs.size, grabs.download_id, grabs.status, grabs.grabbed_at, grabs.progress, grabs.left_bytes, grabs.speed, grabs.eta_seconds, grabs.download_path, grabs.message, grabs.updated_at, grabs.import_files, grabs.import_files_done, grabs.import_bytes, grabs.import_bytes_done, grabs.import_current, media.title AS media_title
+SELECT grabs.id, grabs.media_id, grabs.unit_id, grabs.version_id, grabs.indexer_id, grabs.indexer_name, grabs.download_client_id, grabs.download_client_name, grabs.release_name, grabs.guid, grabs.protocol, grabs.size, grabs.download_id, grabs.status, grabs.grabbed_at, grabs.progress, grabs.left_bytes, grabs.speed, grabs.eta_seconds, grabs.download_path, grabs.message, grabs.updated_at, grabs.import_files, grabs.import_files_done, grabs.import_bytes, grabs.import_bytes_done, grabs.import_current, grabs.choice, media.title AS media_title
 FROM grabs
 JOIN media ON media.id = grabs.media_id
 WHERE grabs.id < ?1
@@ -238,6 +253,7 @@ func (q *Queries) ListGrabs(ctx context.Context, arg ListGrabsParams) ([]ListGra
 			&i.Grab.ImportBytes,
 			&i.Grab.ImportBytesDone,
 			&i.Grab.ImportCurrent,
+			&i.Grab.Choice,
 			&i.MediaTitle,
 		); err != nil {
 			return nil, err
