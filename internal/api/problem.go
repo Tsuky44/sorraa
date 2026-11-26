@@ -74,6 +74,8 @@ var problems = []struct {
 	{core.ErrRequestNotFound, http.StatusNotFound, apigen.RequestNotFound, "Request not found"},
 	{core.ErrWebhookNotFound, http.StatusNotFound, apigen.WebhookNotFound, "Webhook not found"},
 	{core.ErrWebhookExists, http.StatusConflict, apigen.WebhookExists, "Webhook name already used"},
+	{core.ErrNotificationNotFound, http.StatusNotFound, apigen.NotificationNotFound, "Notification not found"},
+	{core.ErrNotificationExists, http.StatusConflict, apigen.NotificationExists, "Notification name already used"},
 	{core.ErrCleanupRuleNotFound, http.StatusNotFound, apigen.CleanupRuleNotFound, "Cleanup rule not found"},
 	{core.ErrCleanupRuleExists, http.StatusConflict, apigen.CleanupRuleExists, "Cleanup rule name already used"},
 	{core.ErrLibraryFilterNotFound, http.StatusNotFound, apigen.LibraryFilterNotFound, "Library filter not found"},

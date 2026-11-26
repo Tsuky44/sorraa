@@ -25,9 +25,9 @@ import { IndexersSection } from './IndexersSection'
 import { problemText } from './problem'
 import { QualityProfilesSection } from './QualityProfilesSection'
 import { RemoteSharesSection } from './RemoteSharesSection'
+import { NotificationsSection } from './NotificationsSection'
 import { ROOT_FOLDER_SUGGESTIONS, RootFolderSuggestions } from './RootFolderSuggestions'
 import { ServerFolderPicker } from './ServerFolderPicker'
-import { WebhooksSection } from './WebhooksSection'
 
 /** The query key of the root folders, shared by every screen that lists them. */
 export const ROOT_FOLDERS = ['root-folders'] as const
@@ -45,7 +45,7 @@ const SECTIONS: Record<SettingsSlug, () => ReactNode> = {
   import: () => <ImportSection />,
   metadata: () => <MetadataSection />,
   apikeys: () => <ApiKeysSection />,
-  webhooks: () => <WebhooksSection />,
+  notifications: () => <NotificationsSection />,
   cleanup: () => <CleanupSection />,
 }
 

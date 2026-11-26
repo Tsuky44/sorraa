@@ -7,6 +7,10 @@ describe('settingsSection', () => {
     expect(settingsSection('indexers')).toBe('indexers')
   })
 
+  it('leads the address of the webhooks to the notifications', () => {
+    expect(settingsSection('webhooks')).toBe('notifications')
+  })
+
   it('falls back to the first section', () => {
     expect(settingsSection(undefined)).toBe('folders')
     expect(settingsSection('nothing')).toBe('folders')

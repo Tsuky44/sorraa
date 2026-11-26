@@ -21,6 +21,14 @@ import (
 	"github.com/Tsuky44/sorraa/internal/connector/downloader/qbittorrent"
 	"github.com/Tsuky44/sorraa/internal/connector/indexer/newznab"
 	"github.com/Tsuky44/sorraa/internal/connector/metadata/tmdb"
+	"github.com/Tsuky44/sorraa/internal/connector/notify/discord"
+	"github.com/Tsuky44/sorraa/internal/connector/notify/email"
+	"github.com/Tsuky44/sorraa/internal/connector/notify/gotify"
+	"github.com/Tsuky44/sorraa/internal/connector/notify/ntfy"
+	"github.com/Tsuky44/sorraa/internal/connector/notify/pushover"
+	signalcli "github.com/Tsuky44/sorraa/internal/connector/notify/signal"
+	"github.com/Tsuky44/sorraa/internal/connector/notify/slack"
+	"github.com/Tsuky44/sorraa/internal/connector/notify/telegram"
 	"github.com/Tsuky44/sorraa/internal/connector/notify/webhook"
 	"github.com/Tsuky44/sorraa/internal/connector/probe/ffprobe"
 	"github.com/Tsuky44/sorraa/internal/connector/remotefs/ftp"
@@ -173,7 +181,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	}
 	// A release is taken, and a download imported, only where the volume
 	// has the room; a torrent that has to seed is not emptied by a move.
-	refresher.WithRenaming(db, files)
+	refresher.WithRenaming(db, files, db)
 	space := app.NewSpaceGuard(files, db, db, logger)
 	grabs.WithSpaceGuard(space)
 	importer := app.NewImporter(db, db, library, db, db, files, time.Now, logger).
@@ -186,6 +194,14 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	requests := app.NewRequests(db, library, grabs, time.Now, logger)
 	webhooks := app.NewWebhooks(db, webhook.New(nil), requests, secrets, time.Now, logger)
 	runner.Every(app.JobDeliverWebhooks, app.WebhookInterval, webhooks.DeliverJob)
+	// The services a notification can speak to (EF-42, ADR 0043), in the
+	// order they are offered.
+	notifications := app.NewNotifications(db, webhooks, secrets, tmdb.DefaultImageBaseURL, time.Now, logger,
+		discord.New(nil), telegram.New(nil, ""), slack.New(nil), signalcli.New(nil),
+		ntfy.New(nil), gotify.New(nil), pushover.New(nil, ""),
+		email.New(time.Now), webhook.NewNotifier(nil, time.Now),
+	)
+	runner.Every(app.JobDeliverNotifications, app.NotificationInterval, notifications.DeliverJob)
 	cleanups := app.NewCleanups(db, downloadClients, db, time.Now, logger)
 	runner.Every(app.JobPlanCleanups, app.CleanupPlanInterval, cleanups.PlanJob)
 	runner.Handle(app.JobRunCleanup, cleanups.RunJob)
@@ -241,12 +257,13 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Requests:        requests,
 		Webhooks:        webhooks,
 		LibraryFilters:  app.NewLibraryFilters(db),
+		Notifications:   notifications,
 		Cleanups:        cleanups,
-		Removal:         app.NewLibraryRemoval(db, files),
+		Removal:         app.NewLibraryRemoval(db, files).WithEvents(db, time.Now),
 		Trash:           trash,
 		Rescan:          app.NewLibraryRescan(db, rootFolders, fileops.Dirs{}, folderImporter, library, filesCheck.Invalidate),
 		Tidy:            app.NewLibraryTidy(db, db, fileops.Dirs{}, files, filesCheck.Invalidate),
-		Renamer:         app.NewLibraryRenamer(db, fileops.Dirs{}, files, filesCheck.Invalidate, logger).WithFormats(db),
+		Renamer:         app.NewLibraryRenamer(db, fileops.Dirs{}, files, filesCheck.Invalidate, logger).WithFormats(db).WithEvents(db, time.Now),
 		APIKeys:         app.NewAPIKeys(db, time.Now),
 		Decisions:       decisions,
 		Wanted:          app.NewWanted(db, app.NewQualityProfiles(db), time.Now),

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
 )
@@ -24,15 +25,19 @@ type RenameStore interface {
 // renaming gives their title to the files placed while the source had none
 // (EF-31).
 type renaming struct {
-	store  RenameStore
-	files  FileRenamer
+	store RenameStore
+	files FileRenamer
+	// events, when set, is told of the files renamed.
+	events EventRecorder
+	now    func() time.Time
 	logger *slog.Logger
 }
 
 // WithRenaming makes a refresh rename the files that were placed under
-// "Episode 4" once the source gives the episode its title.
-func (r *Refresher) WithRenaming(store RenameStore, files FileRenamer) *Refresher {
-	r.renaming = &renaming{store: store, files: files, logger: r.logger}
+// "Episode 4" once the source gives the episode its title. With events, the
+// rename is written in the history of the media (ADR 0043).
+func (r *Refresher) WithRenaming(store RenameStore, files FileRenamer, events EventRecorder) *Refresher {
+	r.renaming = &renaming{store: store, files: files, events: events, now: r.now, logger: r.logger}
 
 	return r
 }
@@ -63,6 +68,7 @@ func (n *renaming) run(ctx context.Context, before, after core.Media, changes []
 		path string
 	}
 	done := map[location]bool{}
+	var renamedTo []string
 	for _, file := range before.Files {
 		at := location{file.RootFolderID, file.Path}
 		if done[at] {
@@ -82,26 +88,37 @@ func (n *renaming) run(ctx context.Context, before, after core.Media, changes []
 		if !changed {
 			continue
 		}
-		n.rename(ctx, before.ID, at.root, at.path, target)
+		if n.rename(ctx, before.ID, at.root, at.path, target) {
+			renamedTo = append(renamedTo, target)
+		}
+	}
+	if len(renamedTo) > 0 && n.events != nil {
+		event := core.Event{MediaID: before.ID, Kind: core.EventRenamed, Message: renamedMessage(renamedTo), At: n.now().UTC()}
+		if err := n.events.RecordEvent(context.WithoutCancel(ctx), event); err != nil {
+			n.logger.WarnContext(ctx, "rename not recorded in the history", "media_id", before.ID, "error", err)
+		}
 	}
 }
 
-func (n *renaming) rename(ctx context.Context, mediaID, rootID int64, from, to string) {
+// rename reports whether the file was renamed.
+func (n *renaming) rename(ctx context.Context, mediaID, rootID int64, from, to string) bool {
 	root, err := n.store.RootFolder(ctx, rootID)
 	if err != nil {
 		n.logger.WarnContext(ctx, "file not renamed", "media_id", mediaID, "path", from, "error", err)
 
-		return
+		return false
 	}
 	if err := n.files.Rename(ctx, root.Path, from, to); err != nil {
 		n.logger.WarnContext(ctx, "file not renamed", "media_id", mediaID, "path", from, "error", err)
 
-		return
+		return false
 	}
 	if err := n.store.MoveMediaFiles(ctx, rootID, from, to); err != nil {
 		n.logger.WarnContext(ctx, "renamed file not recorded", "media_id", mediaID, "path", to, "error", err)
 
-		return
+		return false
 	}
 	n.logger.InfoContext(ctx, "file renamed with the title of its episode", "media_id", mediaID, "from", from, "to", to)
+
+	return true
 }

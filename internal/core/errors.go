@@ -133,6 +133,17 @@ var (
 	// ErrWebhookSecretUnreadable reports a secret that can no longer be
 	// opened: the secret key changed, and the secret has to be entered again.
 	ErrWebhookSecretUnreadable = errors.New("webhook secret cannot be read: enter it again")
+	// ErrNotificationNotFound reports a notification that does not exist.
+	ErrNotificationNotFound = errors.New("notification not found")
+	// ErrNotificationExists reports a name another notification has.
+	ErrNotificationExists = errors.New("notification name already used")
+	// ErrNotificationDelivery reports a message the service did not accept
+	// or that did not reach it. It never quotes an address or a token.
+	ErrNotificationDelivery = errors.New("notification not delivered")
+	// ErrNotificationSecretUnreadable reports a secret of a notification
+	// that can no longer be opened: the secret key changed, and the secret
+	// has to be entered again.
+	ErrNotificationSecretUnreadable = errors.New("notification secret cannot be read: enter it again")
 	// ErrAPIKeyNotFound reports an API key that does not exist.
 	ErrAPIKeyNotFound = errors.New("API key not found")
 	// ErrAPIKeyExists reports a name another API key has.

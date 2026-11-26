@@ -29,7 +29,32 @@ const (
 	// so (a file removed, a rescan, a season that came out). Message says
 	// the new state.
 	EventRequestChanged EventKind = "request_changed"
+	// EventRenamed: files of a media were renamed. Message is the new path
+	// when one file was, "<n> files" when several (ADR 0043).
+	EventRenamed EventKind = "renamed"
+	// EventDeleted: a media or a season was taken out of the library.
+	// Message is DeletedWithFiles or DeletedFilesKept. The event of a media
+	// removed whole outlives it: it carries no MediaID but Removed.
+	EventDeleted EventKind = "deleted"
 )
+
+// What the message of an EventDeleted says of the files.
+const (
+	DeletedWithFiles = "files deleted"
+	DeletedFilesKept = "files kept"
+)
+
+// RemovedMedia is what a media was, kept by the event of its removal, which
+// outlives the media and its history (ADR 0043).
+type RemovedMedia struct {
+	ID     int64
+	Kind   MediaKind
+	Title  string
+	Year   int
+	TMDBID int64
+	TVDBID int64
+	IMDBID string
+}
 
 // Event is one line of the history of a media: what was searched, grabbed,
 // imported, upgraded, and what went wrong.
@@ -61,6 +86,10 @@ type Event struct {
 	Choice      *Choice
 	Replacement *Replacement
 	Failure     *FailureOutcome
+
+	// Removed is what the media was, for the removal of a whole media;
+	// nil otherwise.
+	Removed *RemovedMedia
 }
 
 // Event returns the line of history a grab stands for, of the kind and

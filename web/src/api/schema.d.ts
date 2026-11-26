@@ -1983,6 +1983,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/notification-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the services a notification can speak to
+         * @description What each service takes (EF-42, ADR 0043): its fields, which of them
+         *     are secret, the events it can be given, and whether it is told the
+         *     whole history (a machine) or the last six hours only (a person). The
+         *     interface draws the form of a notification from it.
+         */
+        get: operations["listNotificationProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the notifications
+         * @description A notification is a connection to a service (Discord, Telegram,
+         *     Slack, Signal, ntfy, Gotify, Pushover, e-mail, a generic webhook)
+         *     that is told the events of the history it chose, as a webhook is
+         *     (ADR 0020, 0041). Its secrets are never returned: `secrets` lists the
+         *     keys of those it holds. The webhooks MediaHub follows stay under
+         *     `/webhooks`.
+         */
+        get: operations["listNotifications"];
+        put?: never;
+        /**
+         * Declare a notification
+         * @description It is told what happens from its creation on, not what happened.
+         */
+        post: operations["addNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/{notificationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificationId: components["parameters"]["NotificationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the settings of a notification
+         * @description A notification keeps its service and its place in the history. A
+         *     secret left out of `secrets` stays as it is; an empty one is cleared.
+         */
+        put: operations["replaceNotification"];
+        post?: never;
+        /** Forget a notification */
+        delete: operations["removeNotification"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/{notificationId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificationId: components["parameters"]["NotificationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a notification a test message
+         * @description A service that refuses it is an outcome, answered with 200: `detail`
+         *     says why, without quoting an address or a token.
+         */
+        post: operations["testNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notification-tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test message with settings not saved yet
+         * @description Tests the form before it is saved. With `notificationId`, the secrets
+         *     the draft leaves out are those that notification keeps, when it is of
+         *     the same service. A refusal is an outcome, answered with 200.
+         */
+        post: operations["testNotificationDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cleanup-rules": {
         parameters: {
             query?: never;
@@ -3002,10 +3123,13 @@ export interface components {
          *     the trash. `download_failed`: a download failed or was given up on
          *     and its release is on the blocklist. `import_failed`: a completed
          *     download could not be brought into the library. For the last two
-         *     `message` says why.
+         *     `message` says why. `renamed`: files of the media were renamed
+         *     (`message` is the new path, or `<n> files`). `deleted`: a season was
+         *     taken out of the library (`message` is `files deleted` or `files kept`);
+         *     the removal of a whole media goes with its history.
          * @enum {string}
          */
-        EventKind: "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed";
+        EventKind: "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed" | "renamed" | "deleted";
         Event: {
             /** Format: int64 */
             id: number;
@@ -3386,10 +3510,13 @@ export interface components {
          *     came out): `requestId` names it, `requests` says how it stands.
          *     `health_degraded` and `health_restored` are about no media: a problem
          *     appeared (`message` names the problems), and the installation is
-         *     healthy again.
+         *     healthy again. `renamed`: files of a media were renamed (`message` is
+         *     the new path, or `<n> files`). `deleted`: a media or a season was
+         *     taken out of the library (`message` is `files deleted` or `files kept`);
+         *     for a whole media, `media` is what it was.
          * @enum {string}
          */
-        WebhookEventKind: "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed" | "request_changed" | "health_degraded" | "health_restored";
+        WebhookEventKind: "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed" | "request_changed" | "health_degraded" | "health_restored" | "renamed" | "deleted";
         Webhook: {
             /** Format: int64 */
             id: number;
@@ -3419,6 +3546,89 @@ export interface components {
         WebhookTest: {
             ok: boolean;
             /** @description Why the delivery failed; absent when it did not. */
+            detail?: string;
+        };
+        /**
+         * @description A field of a service. `secret` fields are sealed and never returned;
+         *     `multiline` ones are written on several lines (a list, headers).
+         *     `choices` are the values of a `choice`, `min` and `max` bound a
+         *     `number`, `default` is the value of a field left empty.
+         */
+        NotificationField: {
+            key: string;
+            /** @enum {string} */
+            kind: "text" | "url" | "number" | "choice" | "boolean";
+            secret: boolean;
+            required: boolean;
+            multiline: boolean;
+            choices?: string[];
+            default?: string;
+            min?: number;
+            max?: number;
+            maxLength?: number;
+        };
+        NotificationProvider: {
+            /** @description The service, as a notification names it (`discord`, `telegram`, `slack`, `signal`, `ntfy`, `gotify`, `pushover`, `email`, `webhook`). */
+            provider: string;
+            name: string;
+            /** @enum {string} */
+            category: "chat" | "push" | "email" | "machine";
+            /** @description True for a service read by a machine, told every event however old; a person's service is told of the last six hours only. */
+            wholeHistory: boolean;
+            /** @description The events the service can be given. */
+            events: components["schemas"]["WebhookEventKind"][];
+            fields: components["schemas"]["NotificationField"][];
+        };
+        NotificationProviderList: {
+            items: components["schemas"]["NotificationProvider"][];
+        };
+        Notification: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            provider: string;
+            /** @description The fields that are not secret, by key. */
+            settings: {
+                [key: string]: string;
+            };
+            /** @description The keys of the secrets the notification holds; their values are never returned. */
+            secrets: string[];
+            /** @description The events delivered; empty means all those the service takes. */
+            events: components["schemas"]["WebhookEventKind"][];
+            enabled: boolean;
+            /** @description Why the last message was not delivered; absent when it was. */
+            lastError?: string;
+        };
+        NotificationDraft: {
+            name: string;
+            provider: string;
+            /** @description The fields that are not secret, by key. A field left out takes its default. */
+            settings?: {
+                [key: string]: string;
+            };
+            /** @description The secrets typed, by key. Stored encrypted. A value sets a secret, an empty one clears an optional one, a key left out keeps the one there is. */
+            secrets?: {
+                [key: string]: string;
+            };
+            /** @description The events to deliver. All those the service takes when absent or empty. */
+            events?: components["schemas"]["WebhookEventKind"][];
+            /** @description True when absent. */
+            enabled?: boolean;
+        };
+        NotificationTestRequest: {
+            draft: components["schemas"]["NotificationDraft"];
+            /**
+             * Format: int64
+             * @description The notification whose secrets the draft keeps.
+             */
+            notificationId?: number;
+        };
+        NotificationList: {
+            items: components["schemas"]["Notification"][];
+        };
+        NotificationTest: {
+            ok: boolean;
+            /** @description Why the message was not taken; absent when it was. */
             detail?: string;
         };
         CleanupRule: {
@@ -3697,7 +3907,8 @@ export interface components {
         };
         /**
          * @description The body of a delivery. It changes additively. `media` and `unit` are
-         *     absent from a `test` and from the health events; `unit` is absent
+         *     absent from a `test` and from the health events; for the `deleted`
+         *     event of a whole media, `media` is what it was; `unit` is absent
          *     from an event about the whole media. `requests` are the requests for the media as they stand after
          *     the event, so a receiver need not ask for them.
          */
@@ -3708,7 +3919,7 @@ export interface components {
              */
             id: number;
             /** @enum {string} */
-            event: "test" | "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed" | "request_changed" | "health_degraded" | "health_restored";
+            event: "test" | "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed" | "request_changed" | "health_degraded" | "health_restored" | "renamed" | "deleted";
             /** Format: date-time */
             at: string;
             media?: {
@@ -5136,7 +5347,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "notification_not_found" | "notification_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
         };
     };
     responses: {
@@ -5155,6 +5366,7 @@ export interface components {
         DownloadClientId: number;
         WebhookId: number;
         LibraryFilterId: number;
+        NotificationId: number;
         CleanupRuleId: number;
         IndexerId: number;
         /** @description Delete the files for good, without the trash. False when absent. */
@@ -8185,6 +8397,180 @@ export interface operations {
                     "application/json": components["schemas"]["WebhookTest"];
                 };
             };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listNotificationProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The services, in the order they are offered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationProviderList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The notifications, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    addNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationDraft"];
+            };
+        };
+        responses: {
+            /** @description The notification was declared. */
+            201: {
+                headers: {
+                    /** @description The URL of the new notification. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notification"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    replaceNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificationId: components["parameters"]["NotificationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationDraft"];
+            };
+        };
+        responses: {
+            /** @description The notification after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notification"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificationId: components["parameters"]["NotificationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The notification was forgotten. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    testNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificationId: components["parameters"]["NotificationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The outcome of the test. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationTest"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    testNotificationDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationTestRequest"];
+            };
+        };
+        responses: {
+            /** @description The outcome of the test. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationTest"];
+                };
+            };
+            400: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };

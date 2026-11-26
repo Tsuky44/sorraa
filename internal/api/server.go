@@ -94,6 +94,7 @@ type Services struct {
 	Requests        Requests
 	Webhooks        Webhooks
 	LibraryFilters  LibraryFilterBook
+	Notifications   Notifications
 	Cleanups        Cleanups
 	Removal         Removal
 	Trash           TrashBin

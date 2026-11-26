@@ -19,6 +19,7 @@ import (
 	"github.com/Tsuky44/sorraa/internal/arrimport"
 	"github.com/Tsuky44/sorraa/internal/connector/downloader/qbittorrent"
 	"github.com/Tsuky44/sorraa/internal/connector/indexer/newznab"
+	"github.com/Tsuky44/sorraa/internal/connector/notify/discord"
 	"github.com/Tsuky44/sorraa/internal/connector/notify/webhook"
 	"github.com/Tsuky44/sorraa/internal/connector/remotefs/sftp"
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -168,6 +169,7 @@ func newAPIOn(t *testing.T, places ...core.ServerPlace) (*httptest.Server, metad
 	if err != nil {
 		t.Fatal(err)
 	}
+	webhooks := app.NewWebhooks(db, webhook.New(nil), requests, testSecrets(t), clock, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	presets, err := app.LoadPresets()
 	if err != nil {
 		t.Fatal(err)
@@ -193,13 +195,15 @@ func newAPIOn(t *testing.T, places ...core.ServerPlace) (*httptest.Server, metad
 		FolderImporter: app.NewFolderImporter(
 			db, fileops.Dirs{}, fileops.New(db, clock), source, library, db, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil)),
 		),
-		PathMappings:   app.NewPathMappings(db),
-		ServerFolders:  app.NewServerFolders(db, db, fileops.NewServerFolders().WithPlaces(places...)),
-		RemoteShares:   app.NewRemoteShares(db, map[core.RemoteShareProtocol]app.RemoteConnector{core.RemoteShareSFTP: sftp.New()}, testSecrets(t)),
-		History:        app.NewHistory(db),
-		Calendar:       app.NewCalendar(db, clock),
-		Requests:       requests,
-		Webhooks:       app.NewWebhooks(db, webhook.New(nil), requests, testSecrets(t), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
+		PathMappings:  app.NewPathMappings(db),
+		ServerFolders: app.NewServerFolders(db, db, fileops.NewServerFolders().WithPlaces(places...)),
+		RemoteShares:  app.NewRemoteShares(db, map[core.RemoteShareProtocol]app.RemoteConnector{core.RemoteShareSFTP: sftp.New()}, testSecrets(t)),
+		History:       app.NewHistory(db),
+		Calendar:      app.NewCalendar(db, clock),
+		Requests:      requests,
+		Webhooks:      webhooks,
+		Notifications: app.NewNotifications(db, webhooks, testSecrets(t), "", clock, slog.New(slog.NewTextHandler(io.Discard, nil)),
+			discord.New(nil), webhook.NewNotifier(nil, clock)),
 		APIKeys:        app.NewAPIKeys(db, clock),
 		LibraryFilters: app.NewLibraryFilters(db),
 		Cleanups:       app.NewCleanups(db, downloadClients, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),

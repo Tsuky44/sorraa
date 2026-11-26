@@ -35,7 +35,7 @@ export const SETTINGS_SECTIONS = [
   { slug: 'import', label: 'settings.import.title' },
   { slug: 'metadata', label: 'settings.metadata.title' },
   { slug: 'apikeys', label: 'settings.apikeys.title' },
-  { slug: 'webhooks', label: 'settings.webhooks.title' },
+  { slug: 'notifications', label: 'settings.notifications.title' },
   { slug: 'cleanup', label: 'settings.cleanup.title' },
 ] as const satisfies readonly { slug: string; label: MessageKey }[]
 
@@ -46,6 +46,8 @@ const MOVED: ReadonlyMap<string, SettingsSlug> = new Map([
   // The scores and the simulator, and the release tester, are part of each quality profile.
   ['scores', 'profiles'],
   ['tester', 'profiles'],
+  // The webhooks are one part of the notifications.
+  ['webhooks', 'notifications'],
 ])
 
 /** The section an old slug now belongs to; undefined for a slug that did not move. */
@@ -55,7 +57,9 @@ export function movedSection(slug: string | undefined): SettingsSlug | undefined
 
 /** The section a slug of the address names; the first one for an unknown or missing slug. */
 export function settingsSection(slug: string | undefined): SettingsSlug {
-  return SETTINGS_SECTIONS.find(section => section.slug === slug)?.slug ?? SETTINGS_SECTIONS[0].slug
+  const current = slug === undefined ? undefined : (MOVED.get(slug) ?? slug)
+
+  return SETTINGS_SECTIONS.find(section => section.slug === current)?.slug ?? SETTINGS_SECTIONS[0].slug
 }
 
 /** Text as compared by a search: lower case, without accents. */

@@ -129,7 +129,8 @@ func TestLibraryRenamerPreviewsVerifiesCollisionsAndApplies(t *testing.T) {
 
 	files := fileops.New(db, time.Now)
 	invalidated := false
-	renamer := app.NewLibraryRenamer(db, fileops.Dirs{}, files, func() { invalidated = true }, discardLogger())
+	renamer := app.NewLibraryRenamer(db, fileops.Dirs{}, files, func() { invalidated = true }, discardLogger()).
+		WithEvents(db, func() time.Time { return now })
 
 	// 1. Preview (apply: false).
 	preview, err := renamer.Run(ctx, app.RenameRequest{Apply: false})
@@ -192,6 +193,15 @@ func TestLibraryRenamerPreviewsVerifiesCollisionsAndApplies(t *testing.T) {
 		if f.Path != wantMultiTo {
 			t.Errorf("stored file path = %q, want %q", f.Path, wantMultiTo)
 		}
+	}
+
+	// The history of each media says its files were renamed (ADR 0043).
+	history, err := db.Events(ctx, series.ID, 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != 1 || history[0].Kind != core.EventRenamed || history[0].Message != wantMultiTo {
+		t.Errorf("history of the series = %+v, want one renamed event naming the new path", history)
 	}
 }
 

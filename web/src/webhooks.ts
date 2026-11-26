@@ -11,6 +11,8 @@ export const WEBHOOK_EVENTS = [
   'request_changed',
   'health_degraded',
   'health_restored',
+  'renamed',
+  'deleted',
 ] as const satisfies readonly WebhookEventKind[]
 
 /** The name a webhook made for MediaHub is proposed under. */

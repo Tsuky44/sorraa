@@ -1,8 +1,10 @@
 import type { Messages } from './index'
+import { notificationsFr } from './notifications'
 import { visibilityFr } from './visibility'
 
 export const fr: Messages = {
   ...visibilityFr,
+  ...notificationsFr,
   'app.title': 'sorraa',
   'nav.label': 'Menu principal',
   'nav.menu': 'Menu',
@@ -694,9 +696,9 @@ export const fr: Messages = {
   'settings.apikeys.required.hint':
     'L’interface reste utilisable sur la machine où tourne sorraa. Activez-le avant d’ouvrir sorraa au réseau.',
   'settings.apikeys.required.nokey': 'Générez d’abord une clé : sans elle, aucun outil d’une autre machine ne pourrait entrer.',
-  'settings.webhooks.title': 'Webhooks',
+  'settings.webhooks.title': 'MediaHub',
   'settings.webhooks.hint':
-    'Un webhook est une adresse que sorraa appelle, avec un message signé, à chaque évènement : une release prise, un fichier importé, une demande qui avance. Un récepteur injoignable est réessayé, et aucun de ses messages n’est sauté.',
+    'Le compagnon de demandes suit tout l’historique par un webhook signé : une adresse que sorraa appelle, avec un message signé, à chaque évènement (une release prise, un fichier importé, une demande qui avance). Un récepteur injoignable est réessayé, et aucun de ses messages n’est sauté.',
   'settings.webhooks.mediahub':
     'Pour MediaHub : mettez <adresse de MediaHub>/api/webhooks/sorraa comme adresse, par exemple http://mediahub:3000/api/webhooks/sorraa, et comme secret celui que MediaHub a généré, dans son onglet Automatisation.',
   'settings.webhooks.none': 'Aucun webhook.',
