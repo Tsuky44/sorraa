@@ -487,6 +487,10 @@ func toMedia(media core.Media) apigen.Media {
 	if media.Year != 0 {
 		out.Year = &media.Year
 	}
+	if media.SeriesStatus != "" {
+		status := apigen.SeriesStatus(media.SeriesStatus)
+		out.SeriesStatus = &status
+	}
 	if len(media.Aliases) > 0 {
 		out.Aliases = &media.Aliases
 	}

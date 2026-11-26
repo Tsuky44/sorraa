@@ -94,7 +94,7 @@ export function LibraryOptions({
             <section>
               <h3>{t('library.options.onPoster')}</h3>
               <div className="option-checks">
-                {(['posterFlag', 'posterBar', 'posterTitle'] as const).map(key => (
+                {(['posterState', 'posterFlag', 'posterBar', 'posterTitle'] as const).map(key => (
                   <label key={key}>
                     <input type="checkbox" checked={display[key]} onChange={() => set({ [key]: !display[key] })} />
                     {t(`library.options.${key}`)}
@@ -182,6 +182,17 @@ export function LibraryOptions({
             </section>
           </>
         )}
+        <section>
+          <h3>{t('library.options.everyView')}</h3>
+          <div className="option-checks">
+            {(['cutoffMark', 'legend'] as const).map(key => (
+              <label key={key}>
+                <input type="checkbox" checked={display[key]} onChange={() => set({ [key]: !display[key] })} />
+                {t(`library.options.${key}`)}
+              </label>
+            ))}
+          </div>
+        </section>
       </div>
       <footer className="options-foot">
         <span className="meta">{t('library.options.kept')}</span>

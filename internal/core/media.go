@@ -49,6 +49,35 @@ const (
 	UnitStatusDownloaded UnitStatus = "downloaded"
 )
 
+// SeriesStatus says whether a series goes on, as its metadata source
+// tells. The zero value is not known: a film, or a series the source says
+// nothing of.
+type SeriesStatus string
+
+// The statuses of a series.
+const (
+	// SeriesStatusContinuing is a series that goes on: new episodes may
+	// come, announced or not.
+	SeriesStatusContinuing SeriesStatus = "continuing"
+	// SeriesStatusEnded is a series that came to its end: no new episode
+	// is expected.
+	SeriesStatusEnded SeriesStatus = "ended"
+	// SeriesStatusCanceled is a series stopped before its end: no new
+	// episode is expected either.
+	SeriesStatusCanceled SeriesStatus = "canceled"
+)
+
+// Valid reports whether s is a status the library knows; the zero value is
+// not one.
+func (s SeriesStatus) Valid() bool {
+	return s == SeriesStatusContinuing || s == SeriesStatusEnded || s == SeriesStatusCanceled
+}
+
+// Over reports whether no new episode of the series is expected.
+func (s SeriesStatus) Over() bool {
+	return s == SeriesStatusEnded || s == SeriesStatusCanceled
+}
+
 // DefaultVersionName names the version every media is created with.
 const DefaultVersionName = "Default"
 
@@ -74,10 +103,13 @@ type Media struct {
 	TMDBID     int64
 	// TVDBID and IMDBID are the numbers of the title at TVDB and IMDb, when
 	// the metadata source knows them: 0 and empty otherwise.
-	TVDBID    int64
-	IMDBID    string
-	Monitored bool
-	AddedAt   time.Time
+	TVDBID int64
+	IMDBID string
+	// SeriesStatus says whether a series goes on; empty for a film and
+	// while the source has not said.
+	SeriesStatus SeriesStatus
+	Monitored    bool
+	AddedAt      time.Time
 	// RefreshedAt is when the metadata were last read from the source.
 	RefreshedAt time.Time
 	Units       []Unit
@@ -309,6 +341,9 @@ type TitleMetadata struct {
 	// and empty when it has none.
 	TVDBID int64
 	IMDBID string
+	// SeriesStatus says whether a series goes on; empty for a film and when
+	// the source does not say.
+	SeriesStatus SeriesStatus
 	// ReleaseDate is the release of a film or the first airing of a series;
 	// the zero time when the source has none.
 	ReleaseDate time.Time
@@ -369,6 +404,10 @@ func NewMedia(meta TitleMetadata, now time.Time) (Media, error) {
 	if !meta.ReleaseDate.IsZero() {
 		year = meta.ReleaseDate.Year()
 	}
+	status := meta.SeriesStatus
+	if meta.Kind != MediaKindSeries || !status.Valid() {
+		status = ""
+	}
 
 	return Media{
 		Kind:          meta.Kind,
@@ -384,6 +423,7 @@ func NewMedia(meta TitleMetadata, now time.Time) (Media, error) {
 		TMDBID:            meta.TMDBID,
 		TVDBID:            max(meta.TVDBID, 0),
 		IMDBID:            strings.TrimSpace(meta.IMDBID),
+		SeriesStatus:      status,
 		Monitored:         true,
 		AddedAt:           now.UTC(),
 		RefreshedAt:       now.UTC(),

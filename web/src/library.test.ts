@@ -12,6 +12,7 @@ import {
   countCriteria,
   countUnits,
   criteriaFromParams,
+  downloadsByMedia,
   formatRuntime,
   formatSize,
   moveColumn,
@@ -20,6 +21,8 @@ import {
   readDisplay,
   sameCriteria,
   seasonsOf,
+  seriesOver,
+  titleState,
   toggleFact,
   toggleValue,
   withoutCriterion,
@@ -220,5 +223,39 @@ describe('writing a summary', () => {
 
     expect(qualityText({ qualities: [{ quality: 'webdl-1080p', units: 8 }, { quality: 'hdtv-720p', units: 2 }] }, name)).toBe('WEBDL-1080P +1')
     expect(qualityText({ qualities: [] }, name)).toBe('')
+  })
+})
+
+describe('the state of a title at a glance', () => {
+  it('reads empty, partial and complete from what came out and what is held', () => {
+    expect(titleState({ released: 23, held: 0 })).toBe('empty')
+    expect(titleState({ released: 148, held: 142 })).toBe('partial')
+    expect(titleState({ released: 8, held: 8 })).toBe('complete')
+  })
+
+  it('is upcoming while nothing came out, whatever is held', () => {
+    expect(titleState({ released: 0, held: 0 })).toBe('upcoming')
+  })
+
+  it('counts the downloads of each media in the queue', () => {
+    const counts = downloadsByMedia([{ mediaId: 17 }, { mediaId: 414 }, { mediaId: 414 }])
+
+    expect(counts.get(17)).toBe(1)
+    expect(counts.get(414)).toBe(2)
+    expect(counts.has(422)).toBe(false)
+  })
+
+  it('tells an ended or canceled series from one that goes on', () => {
+    expect(seriesOver('ended')).toBe(true)
+    expect(seriesOver('canceled')).toBe(true)
+    expect(seriesOver('continuing')).toBe(false)
+    expect(seriesOver(undefined)).toBe(false)
+  })
+
+  it('keeps the state chip on and the cutoff arrow off unless told otherwise', () => {
+    expect(DEFAULT_DISPLAY.posterState).toBe(true)
+    expect(DEFAULT_DISPLAY.cutoffMark).toBe(false)
+    expect(DEFAULT_DISPLAY.legend).toBe(true)
+    expect(readDisplay(JSON.stringify({ cutoffMark: true, legend: false }))).toMatchObject({ cutoffMark: true, legend: false, posterState: true })
   })
 })

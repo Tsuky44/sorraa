@@ -9,6 +9,7 @@ import {
   type MediaSummary,
   listLibraryFilters,
   listMedia,
+  listQueue,
   listQualities,
   listQualityProfiles,
   listRootFolders,
@@ -17,7 +18,7 @@ import { fill } from '../decision'
 import { formatDate, plural, t } from '../i18n'
 import { languageName } from '../languages'
 import { Icon, type IconName } from '../layout/Icon'
-import { Page } from '../layout/Layout'
+import { Page, QUEUE } from '../layout/Layout'
 import { Monitored } from '../layout/Monitored'
 import { Poster } from '../layout/Poster'
 import {
@@ -31,6 +32,7 @@ import {
   VIEWS,
   countCriteria,
   criteriaFromParams,
+  downloadsByMedia,
   formatRuntime,
   formatSize,
   loadDisplay,
@@ -40,6 +42,7 @@ import {
   sameCriteria,
   saveDisplay,
   summaryOf,
+  titleState,
   withoutCriterion,
   writeCriteria,
 } from '../library'
@@ -47,6 +50,7 @@ import { LibraryFiltersPanel, LIBRARY_FILTERS } from './LibraryFilters'
 import { LibraryOptions } from './LibraryOptions'
 import { QUALITY_PROFILES } from './QualityProfilesSection'
 import { ROOT_FOLDERS } from './SettingsPage'
+import { SeriesFlag, StateBar, StateChips, StateLegend } from './TitleState'
 
 /** How long the search waits for the next keystroke before asking the server. */
 const SEARCH_DELAY_MS = 250
@@ -134,6 +138,9 @@ export function LibraryPage() {
   const profiles = useQuery({ queryKey: QUALITY_PROFILES, queryFn: listQualityProfiles })
   const folders = useQuery({ queryKey: ROOT_FOLDERS, queryFn: listRootFolders })
   const saved = useQuery({ queryKey: LIBRARY_FILTERS, queryFn: listLibraryFilters })
+  // The menu reads the queue every few seconds; the library shares its cache.
+  const queue = useQuery({ queryKey: QUEUE, queryFn: listQueue })
+  const downloads = useMemo(() => downloadsByMedia(queue.data ?? []), [queue.data])
   const lookups: Lookups = {
     quality: id => qualities.data?.find(quality => quality.id === id)?.name ?? id,
     profile: id => profiles.data?.find(profile => profile.id === id)?.name ?? '',
@@ -287,18 +294,19 @@ export function LibraryPage() {
           </Link>
         </div>
       )}
-      {items.length > 0 && view === 'posters' && <PosterGrid items={items} display={display} lookups={lookups} />}
+      {items.length > 0 && view === 'posters' && <PosterGrid items={items} display={display} lookups={lookups} downloads={downloads} />}
       {items.length > 0 && view === 'table' && (
         <LibraryTable
           items={items}
           display={display}
           order={order}
           lookups={lookups}
+          downloads={downloads}
           onSort={reorder}
           onColumns={() => setPanel('table')}
         />
       )}
-      {items.length > 0 && view === 'compact' && <CompactList items={items} display={display} lookups={lookups} />}
+      {items.length > 0 && view === 'compact' && <CompactList items={items} display={display} lookups={lookups} downloads={downloads} />}
       <div ref={sentinel} />
       {library.hasNextPage && (
         <p className="more">
@@ -312,6 +320,7 @@ export function LibraryPage() {
           </button>
         </p>
       )}
+      {items.length > 0 && display.legend && <StateLegend cutoffMark={display.cutoffMark} />}
       {panel === 'filters' && (
         <LibraryFiltersPanel
           criteria={criteria}
@@ -477,6 +486,8 @@ function factText(fact: Fact, media: Media, summary: MediaSummary, lookups: Look
       return media.kind === 'series'
         ? `${summary.seasons} ${plural(summary.seasons, 'library.seasons')} · ${summary.units} ${plural(summary.units, 'library.episodes')}`
         : ''
+    case 'series':
+      return media.seriesStatus === undefined ? '' : t(`series.${media.seriesStatus}`)
     case 'progress':
       return summary.released > 0 ? `${summary.held}/${summary.released}` : ''
     case 'quality':
@@ -496,17 +507,6 @@ function factText(fact: Fact, media: Media, summary: MediaSummary, lookups: Look
     case 'nextRelease':
       return summary.nextRelease === undefined ? '' : formatDate(summary.nextRelease)
   }
-}
-
-/** How much of what came out is on disk, as a bar; nothing while nothing came out. */
-function Progress({ summary }: { summary: MediaSummary }) {
-  if (summary.released === 0) return null
-
-  return (
-    <span className="bar" data-complete={summary.held === summary.released} aria-hidden="true">
-      <span style={{ width: `${(summary.held / summary.released) * 100}%` }} />
-    </span>
-  )
 }
 
 function heldText(summary: MediaSummary): string {
@@ -529,7 +529,10 @@ function Facts({ facts, media, summary, lookups }: { facts: Fact[]; media: Media
   return <>{parts}</>
 }
 
-function PosterGrid({ items, display, lookups }: { items: Media[]; display: LibraryDisplay; lookups: Lookups }) {
+/** How many downloads the queue follows for each media. */
+type Downloads = Map<number, number>
+
+function PosterGrid({ items, display, lookups, downloads }: { items: Media[]; display: LibraryDisplay; lookups: Lookups; downloads: Downloads }) {
   return (
     <ul className="grid" data-size={display.posterSize}>
       {items.map(media => {
@@ -540,7 +543,11 @@ function PosterGrid({ items, display, lookups }: { items: Media[]; display: Libr
             <Link to={`/media/${media.id}`} className="card" aria-label={display.posterTitle ? undefined : media.title}>
               <span className="poster-frame">
                 <Poster path={media.posterPath} title={media.title} />
-                {display.posterBar && <Progress summary={summary} />}
+                {display.posterState && <SeriesFlag status={media.seriesStatus} />}
+                {display.posterState && (
+                  <StateChips summary={summary} downloads={downloads.get(media.id) ?? 0} cutoffMark={display.cutoffMark} />
+                )}
+                {display.posterBar && <StateBar summary={summary} />}
                 {display.posterFlag && (
                   <span className="poster-flag" data-monitored={media.monitored} aria-hidden="true">
                     <Icon name="bookmark" size={14} />
@@ -566,6 +573,7 @@ function LibraryTable({
   display,
   order,
   lookups,
+  downloads,
   onSort,
   onColumns,
 }: {
@@ -573,6 +581,7 @@ function LibraryTable({
   display: LibraryDisplay
   order: LibraryOrder
   lookups: Lookups
+  downloads: Downloads
   onSort: (order: LibraryOrder) => void
   onColumns: () => void
 }) {
@@ -636,14 +645,18 @@ function LibraryTable({
                   <Monitored monitored={media.monitored} />
                 </td>
                 <th scope="row">
-                  <Link to={`/media/${media.id}`}>{media.title}</Link>
+                  <span className="row-title">
+                    <Link to={`/media/${media.id}`}>{media.title}</Link>
+                    <SeriesFlag status={media.seriesStatus} />
+                  </span>
                 </th>
                 {columns.map(fact => (
                   <td key={fact} className={fact === 'size' || fact === 'runtime' ? 'numeric nowrap' : 'nowrap'}>
                     {fact === 'progress' ? (
                       <span className="list-progress">
-                        <Progress summary={summary} />
-                        <span className="ratio">{factText(fact, media, summary, lookups)}</span>
+                        <StateBar summary={summary} />
+                        <StateChips summary={summary} downloads={downloads.get(media.id) ?? 0} cutoffMark={display.cutoffMark} />
+                        {titleState(summary) !== 'partial' && <span className="ratio">{factText(fact, media, summary, lookups)}</span>}
                       </span>
                     ) : fact === 'quality' && summary.qualities.length > 0 ? (
                       <span className="quality-tag">{factText(fact, media, summary, lookups)}</span>
@@ -672,14 +685,14 @@ function FactHeader({
   return <>{render(t(`library.column.${fact}`), FACT_SORT[fact], fact === 'size' || fact === 'runtime' ? 'numeric' : undefined)}</>
 }
 
-function CompactList({ items, display, lookups }: { items: Media[]; display: LibraryDisplay; lookups: Lookups }) {
+function CompactList({ items, display, lookups, downloads }: { items: Media[]; display: LibraryDisplay; lookups: Lookups; downloads: Downloads }) {
   return (
     <ul className="compact-list" data-poster={display.compactPoster}>
       {items.map(media => {
         const summary = summaryOf(media)
 
         return (
-          <li key={media.id}>
+          <li key={media.id} data-monitored={media.monitored}>
             {display.compactPoster && (
               <span className="compact-poster">
                 <Poster path={media.posterPath} title={media.title} />
@@ -689,6 +702,7 @@ function CompactList({ items, display, lookups }: { items: Media[]; display: Lib
               <div className="compact-title">
                 <Monitored monitored={media.monitored} />
                 <Link to={`/media/${media.id}`}>{media.title}</Link>
+                <SeriesFlag status={media.seriesStatus} />
               </div>
               {display.compactFacts.length > 0 && (
                 <div className="meta compact-facts">
@@ -698,8 +712,9 @@ function CompactList({ items, display, lookups }: { items: Media[]; display: Lib
               {display.compactOverview && media.overview !== '' && <p className="compact-overview">{media.overview}</p>}
             </div>
             <span className="list-progress compact-progress">
-              <Progress summary={summary} />
-              {summary.released > 0 && (
+              <StateBar summary={summary} />
+              <StateChips summary={summary} downloads={downloads.get(media.id) ?? 0} cutoffMark={display.cutoffMark} />
+              {summary.released > 0 && titleState(summary) !== 'partial' && (
                 <span className="ratio" title={heldText(summary)}>
                   {summary.held}/{summary.released}
                 </span>

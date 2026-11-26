@@ -229,3 +229,23 @@ func TestAvailabilityOfTitlesByNumber(t *testing.T) {
 		t.Errorf("GET /availability without a number: status %d, body %v; want 400", resp.StatusCode, problem)
 	}
 }
+
+func TestASeriesSaysWhetherItEnded(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	_, series := call(t, srv, http.MethodPost, "/api/v1/media", `{"kind":"series","tmdbId":1396}`)
+	if series["seriesStatus"] != "ended" {
+		t.Errorf("POST /media of an ended series: seriesStatus = %v, want ended", series["seriesStatus"])
+	}
+	_, film := call(t, srv, http.MethodPost, "/api/v1/media", `{"kind":"movie","tmdbId":603}`)
+	if status, ok := film["seriesStatus"]; ok {
+		t.Errorf("POST /media of a film: seriesStatus = %v, want none", status)
+	}
+
+	_, page := call(t, srv, http.MethodGet, "/api/v1/media?kind=series", "")
+	items, _ := page["items"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["seriesStatus"] != "ended" {
+		t.Errorf("GET /media?kind=series = %v, want the series with its status", items)
+	}
+}

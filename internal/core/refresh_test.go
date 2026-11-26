@@ -180,3 +180,22 @@ func TestMediaRefreshRefusesAnotherTitle(t *testing.T) {
 		})
 	}
 }
+
+func TestMediaRefreshReadsWhetherASeriesEnded(t *testing.T) {
+	t.Parallel()
+
+	source := sourceSeries()
+	source.SeriesStatus = core.SeriesStatusEnded
+
+	got, changes, err := storedSeries().Refresh(source)
+	if err != nil {
+		t.Fatalf("Refresh() error = %v", err)
+	}
+	if got.SeriesStatus != core.SeriesStatusEnded {
+		t.Errorf("Refresh() series status = %q, want %q", got.SeriesStatus, core.SeriesStatusEnded)
+	}
+	// A new status is a new detail: the refresh has to store it.
+	if want := []core.Change{{Kind: core.ChangeDetailsUpdated}}; !reflect.DeepEqual(changes, want) {
+		t.Errorf("Refresh() changes = %+v, want %+v", changes, want)
+	}
+}

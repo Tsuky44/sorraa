@@ -1,10 +1,12 @@
 import type { Messages } from './index'
 import { notificationsFr } from './notifications'
+import { titleStateFr } from './titleState'
 import { visibilityFr } from './visibility'
 
 export const fr: Messages = {
   ...visibilityFr,
   ...notificationsFr,
+  ...titleStateFr,
   'app.title': 'sorraa',
   'nav.label': 'Menu principal',
   'nav.menu': 'Menu',

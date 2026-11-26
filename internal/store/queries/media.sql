@@ -1,7 +1,7 @@
 -- name: InsertMedia :one
 INSERT INTO media (kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at,
-                   original_language, alternative_titles, runtime_minutes, tvdb_id, imdb_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   original_language, alternative_titles, runtime_minutes, tvdb_id, imdb_id, series_status)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id;
 
 -- name: InsertUnit :one
@@ -15,12 +15,12 @@ VALUES (?, ?, ?, ?)
 RETURNING id;
 
 -- name: GetMedia :one
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles, runtime_minutes, tvdb_id, imdb_id
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles, runtime_minutes, tvdb_id, imdb_id, series_status
 FROM media
 WHERE id = ?;
 
 -- name: ListMedia :many
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles, runtime_minutes, tvdb_id, imdb_id
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles, runtime_minutes, tvdb_id, imdb_id, series_status
 FROM media
 WHERE (sqlc.arg(kind) = '' OR kind = sqlc.arg(kind))
   AND (sqlc.arg(search) = '' OR instr(lower(title), sqlc.arg(search)) > 0 OR instr(lower(original_title), sqlc.arg(search)) > 0)
@@ -56,7 +56,7 @@ WHERE id = ? AND media_id = ?;
 -- name: UpdateMediaDetails :execrows
 UPDATE media
 SET title = ?, original_title = ?, year = ?, overview = ?, poster_path = ?, refreshed_at = ?, original_language = ?,
-    alternative_titles = ?, runtime_minutes = ?, tvdb_id = ?, imdb_id = ?
+    alternative_titles = ?, runtime_minutes = ?, tvdb_id = ?, imdb_id = ?, series_status = ?
 WHERE id = ?;
 
 -- name: UpdateUnitDetails :execrows

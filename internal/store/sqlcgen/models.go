@@ -247,6 +247,7 @@ type Media struct {
 	RuntimeMinutes    int64
 	TvdbID            int64
 	ImdbID            string
+	SeriesStatus      string
 }
 
 type MediaAlias struct {

@@ -185,6 +185,7 @@ func TestTitle(t *testing.T) {
 				PosterPath:        "/poster1396.jpg",
 				TVDBID:            81189,
 				IMDBID:            "tt0903747",
+				SeriesStatus:      core.SeriesStatusEnded,
 				ReleaseDate:       date(2008, 1, 20),
 				Seasons: []core.SeasonMetadata{
 					{Number: 0, Title: "Specials", ReleaseDate: date(2009, 2, 17), Episodes: []core.EpisodeMetadata{

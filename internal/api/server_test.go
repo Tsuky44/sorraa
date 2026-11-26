@@ -147,6 +147,7 @@ func newAPIOn(t *testing.T, places ...core.ServerPlace) (*httptest.Server, metad
 		604: {Kind: core.MediaKindMovie, TMDBID: 604, Title: "The Matrix Reloaded"},
 		1396: {
 			Kind: core.MediaKindSeries, TMDBID: 1396, TVDBID: 81189, IMDBID: "tt0903747", Title: "Breaking Bad", ReleaseDate: time.Date(2008, 1, 20, 0, 0, 0, 0, time.UTC),
+			SeriesStatus: core.SeriesStatusEnded,
 			Seasons: []core.SeasonMetadata{
 				{Number: 0, Title: "Specials", Episodes: []core.EpisodeMetadata{{Number: 1, Title: "Good Cop / Bad Cop"}}},
 				{Number: 1, Title: "Season 1", Episodes: []core.EpisodeMetadata{

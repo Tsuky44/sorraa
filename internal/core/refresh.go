@@ -12,8 +12,8 @@ type ChangeKind string
 
 // The kinds of change a refresh detects.
 const (
-	// ChangeDetailsUpdated is a new title, original title, year, overview
-	// or poster of the media itself.
+	// ChangeDetailsUpdated is a new title, original title, year, overview,
+	// poster or series status of the media itself.
 	ChangeDetailsUpdated ChangeKind = "details_updated"
 	// ChangeUnitAdded is a season or an episode the library did not have.
 	ChangeUnitAdded ChangeKind = "unit_added"
@@ -69,7 +69,8 @@ func (m Media) Refresh(meta TitleMetadata) (Media, []Change, error) {
 	var changes []Change
 	if m.Title != fresh.Title || m.OriginalTitle != fresh.OriginalTitle || m.Year != fresh.Year ||
 		m.OriginalLanguage != fresh.OriginalLanguage || !slices.Equal(m.AlternativeTitles, fresh.AlternativeTitles) ||
-		m.Overview != fresh.Overview || m.PosterPath != fresh.PosterPath || m.TVDBID != fresh.TVDBID || m.IMDBID != fresh.IMDBID {
+		m.Overview != fresh.Overview || m.PosterPath != fresh.PosterPath || m.TVDBID != fresh.TVDBID || m.IMDBID != fresh.IMDBID ||
+		m.SeriesStatus != fresh.SeriesStatus {
 		changes = append(changes, Change{Kind: ChangeDetailsUpdated})
 	}
 	m.Title, m.OriginalTitle, m.Year = fresh.Title, fresh.OriginalTitle, fresh.Year
@@ -77,6 +78,7 @@ func (m Media) Refresh(meta TitleMetadata) (Media, []Change, error) {
 	m.RuntimeMinutes = fresh.RuntimeMinutes
 	m.Overview, m.PosterPath = fresh.Overview, fresh.PosterPath
 	m.TVDBID, m.IMDBID = fresh.TVDBID, fresh.IMDBID
+	m.SeriesStatus = fresh.SeriesStatus
 
 	known := make(map[unitKey]Unit, len(m.Units))
 	for _, unit := range m.Units {
