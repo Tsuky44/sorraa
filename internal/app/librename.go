@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
 )
@@ -104,6 +105,17 @@ type LibraryRenamer struct {
 	// formats, when set, gives the custom formats a file name may carry
 	// (the naming token "formats").
 	formats FormatLister
+	// events, when set, is told of each media whose files were renamed.
+	events EventRecorder
+	now    func() time.Time
+}
+
+// WithEvents makes the renamer write a renamed event in the history of each
+// media whose files it renamed (ADR 0041), dated by now.
+func (r *LibraryRenamer) WithEvents(events EventRecorder, now func() time.Time) *LibraryRenamer {
+	r.events, r.now = events, now
+
+	return r
 }
 
 // WithFormats makes the renamer write the custom formats that ask for it in
@@ -409,6 +421,8 @@ func (r *LibraryRenamer) apply(
 	ctx context.Context, items []RenameItem, roots map[int64]core.RootFolder, targets []RenameTarget, report *RenameReport,
 ) {
 	selected := map[fileLocation]bool{}
+	renamed := map[int64][]string{}
+	var order []int64
 	for _, t := range targets {
 		selected[fileLocation{rootID: t.RootFolderID, path: t.From}] = true
 	}
@@ -444,10 +458,23 @@ func (r *LibraryRenamer) apply(
 		}
 		item.Status = RenameRenamed
 		report.Renamed++
+		if _, seen := renamed[item.MediaID]; !seen {
+			order = append(order, item.MediaID)
+		}
+		renamed[item.MediaID] = append(renamed[item.MediaID], item.To)
 		r.logger.InfoContext(ctx, "file renamed by library rename", "media_id", item.MediaID, "from", item.From, "to", item.To)
 	}
 
 	if report.Renamed > 0 && r.afterwards != nil {
 		r.afterwards()
+	}
+	if r.events == nil {
+		return
+	}
+	for _, mediaID := range order {
+		event := core.Event{MediaID: mediaID, Kind: core.EventRenamed, Message: renamedMessage(renamed[mediaID]), At: r.now().UTC()}
+		if err := r.events.RecordEvent(context.WithoutCancel(ctx), event); err != nil {
+			r.logger.WarnContext(ctx, "rename not recorded in the history", "media_id", mediaID, "error", err)
+		}
 	}
 }

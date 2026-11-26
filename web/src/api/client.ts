@@ -28,6 +28,11 @@ export type Webhook = components['schemas']['Webhook']
 export type WebhookDraft = components['schemas']['WebhookDraft']
 export type WebhookEventKind = components['schemas']['WebhookEventKind']
 export type WebhookTest = components['schemas']['WebhookTest']
+export type Notification = components['schemas']['Notification']
+export type NotificationDraft = components['schemas']['NotificationDraft']
+export type NotificationField = components['schemas']['NotificationField']
+export type NotificationProvider = components['schemas']['NotificationProvider']
+export type NotificationTest = components['schemas']['NotificationTest']
 export type CleanupRule = components['schemas']['CleanupRule']
 export type CleanupRuleDraft = components['schemas']['CleanupRuleDraft']
 export type CleanupPlan = components['schemas']['CleanupPlan']
@@ -481,6 +486,61 @@ export async function removeWebhook(webhookId: number): Promise<void> {
 /** Sends a webhook a test delivery; a receiver that refuses it is an outcome, not an error. */
 export async function testWebhook(webhookId: number): Promise<WebhookTest> {
   const { data, error } = await api.POST('/webhooks/{webhookId}/test', { params: { path: { webhookId } } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** What each service a notification can speak to takes, in the order they are offered. */
+export async function listNotificationProviders(): Promise<NotificationProvider[]> {
+  const { data, error } = await api.GET('/notification-providers')
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+/** The notifications, by name. */
+export async function listNotifications(): Promise<Notification[]> {
+  const { data, error } = await api.GET('/notifications')
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+export async function addNotification(draft: NotificationDraft): Promise<Notification> {
+  const { data, error } = await api.POST('/notifications', { body: draft })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Changes the settings of a notification; it keeps every secret the draft leaves out. */
+export async function replaceNotification(change: { notificationId: number; draft: NotificationDraft }): Promise<Notification> {
+  const { data, error } = await api.PUT('/notifications/{notificationId}', {
+    params: { path: { notificationId: change.notificationId } },
+    body: change.draft,
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function removeNotification(notificationId: number): Promise<void> {
+  const { error } = await api.DELETE('/notifications/{notificationId}', { params: { path: { notificationId } } })
+  if (error) throw new ApiError(error)
+}
+
+/** Sends a notification a test message; a service that refuses it is an outcome, not an error. */
+export async function testNotification(notificationId: number): Promise<NotificationTest> {
+  const { data, error } = await api.POST('/notifications/{notificationId}/test', { params: { path: { notificationId } } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Sends a test message with the settings of a form, before they are saved. */
+export async function testNotificationDraft(test: { draft: NotificationDraft; notificationId?: number }): Promise<NotificationTest> {
+  const { data, error } = await api.POST('/notification-tests', { body: test })
   if (error) throw new ApiError(error)
 
   return data

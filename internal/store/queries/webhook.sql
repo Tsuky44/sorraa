@@ -34,7 +34,8 @@ FROM events;
 
 -- name: ListEventsAfter :many
 SELECT sqlc.embed(events), media.title AS media_title, media.kind AS media_kind, media.tmdb_id AS media_tmdb_id,
-       media.tvdb_id AS media_tvdb_id, media.imdb_id AS media_imdb_id, units.title AS unit_title,
+       media.tvdb_id AS media_tvdb_id, media.imdb_id AS media_imdb_id, media.year AS media_year,
+       media.poster_path AS media_poster_path, units.title AS unit_title,
        units.kind AS unit_kind, units.season_number AS season_number, units.episode_number AS episode_number
 FROM events
 LEFT JOIN media ON media.id = events.media_id

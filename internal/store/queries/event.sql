@@ -1,6 +1,7 @@
 -- name: InsertEvent :exec
-INSERT INTO events (media_id, unit_id, kind, release_name, quality, indexer_name, download_client_name, message, at, request_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO events (media_id, unit_id, kind, release_name, quality, indexer_name, download_client_name, message, at, request_id,
+                    removed_media_id, removed_kind, removed_title, removed_year, removed_tmdb_id, removed_tvdb_id, removed_imdb_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: ListEvents :many
 -- media_id 0 lists the events of every media.

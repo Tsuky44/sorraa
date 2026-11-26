@@ -24,7 +24,10 @@ const (
 // EventKinds lists the kinds of event of the history, which are the events
 // a webhook can be given.
 func EventKinds() []EventKind {
-	return []EventKind{EventSearched, EventGrabbed, EventImported, EventUpgraded, EventDownloadFailed, EventImportFailed, EventRequestChanged, EventHealthDegraded, EventHealthRestored}
+	return []EventKind{
+		EventSearched, EventGrabbed, EventImported, EventUpgraded, EventDownloadFailed, EventImportFailed, EventRequestChanged,
+		EventHealthDegraded, EventHealthRestored, EventRenamed, EventDeleted,
+	}
 }
 
 // Valid reports whether k is a kind of event of the history.
@@ -133,4 +136,8 @@ type DeliveredEvent struct {
 	UnitKind UnitKind
 	Season   int
 	Episode  int
+	// Year and PosterPath are those of the media, for a message that names
+	// it; PosterPath is the path of its poster at the source.
+	Year       int
+	PosterPath string
 }

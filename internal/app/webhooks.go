@@ -343,7 +343,14 @@ func (w *Webhooks) Payload(ctx context.Context, event core.DeliveredEvent) Webho
 	}
 	if event.MediaID == 0 {
 		// An event about no media, such as a change of health, has nothing
-		// to say of media or requests.
+		// to say of media or requests; the removal of a media says what it
+		// was.
+		if removed := event.Removed; removed != nil {
+			payload.Media = &PayloadMedia{
+				ID: removed.ID, Kind: removed.Kind, TMDBID: removed.TMDBID, TVDBID: removed.TVDBID, IMDBID: removed.IMDBID, Title: removed.Title,
+			}
+		}
+
 		return payload
 	}
 	payload.Media = &PayloadMedia{

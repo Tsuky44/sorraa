@@ -19,6 +19,7 @@ import (
 	"github.com/Tsuky44/sorraa/internal/arrimport"
 	"github.com/Tsuky44/sorraa/internal/connector/downloader/qbittorrent"
 	"github.com/Tsuky44/sorraa/internal/connector/indexer/newznab"
+	"github.com/Tsuky44/sorraa/internal/connector/notify/discord"
 	"github.com/Tsuky44/sorraa/internal/connector/notify/webhook"
 	"github.com/Tsuky44/sorraa/internal/connector/remotefs/sftp"
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -160,6 +161,7 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 	if err != nil {
 		t.Fatal(err)
 	}
+	webhooks := app.NewWebhooks(db, webhook.New(nil), requests, testSecrets(t), clock, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	presets, err := app.LoadPresets()
 	if err != nil {
 		t.Fatal(err)
@@ -190,11 +192,13 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 		History:      app.NewHistory(db),
 		Calendar:     app.NewCalendar(db, clock),
 		Requests:     requests,
-		Webhooks:     app.NewWebhooks(db, webhook.New(nil), requests, testSecrets(t), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
-		APIKeys:      app.NewAPIKeys(db, clock),
-		Cleanups:     app.NewCleanups(db, downloadClients, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
-		Decisions:    decisions,
-		Wanted:       app.NewWanted(db, app.NewQualityProfiles(db), clock),
+		Webhooks:     webhooks,
+		Notifications: app.NewNotifications(db, webhooks, testSecrets(t), "", clock, slog.New(slog.NewTextHandler(io.Discard, nil)),
+			discord.New(nil), webhook.NewNotifier(nil, clock)),
+		APIKeys:   app.NewAPIKeys(db, clock),
+		Cleanups:  app.NewCleanups(db, downloadClients, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
+		Decisions: decisions,
+		Wanted:    app.NewWanted(db, app.NewQualityProfiles(db), clock),
 		Health: app.NewHealth(db, []app.HealthCheck{
 			app.IndexerCheck{Indexers: indexers, Outcomes: app.NewIndexerWatch(indexers, clock)},
 			app.DownloadClientCheck{Clients: downloadClients},

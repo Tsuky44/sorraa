@@ -141,7 +141,7 @@ func (s *Store) EventsAfter(ctx context.Context, afterID int64, limit int) ([]co
 
 	events := make([]core.DeliveredEvent, 0, len(rows))
 	for _, row := range rows {
-		events = append(events, core.DeliveredEvent{
+		event := core.DeliveredEvent{
 			Event: core.Event{
 				ID:             row.Event.ID,
 				MediaID:        row.Event.MediaID.Int64,
@@ -156,15 +156,27 @@ func (s *Store) EventsAfter(ctx context.Context, afterID int64, limit int) ([]co
 				At:             time.Unix(row.Event.At, 0).UTC(),
 				RequestID:      row.Event.RequestID.Int64,
 			},
-			MediaKind: core.MediaKind(row.MediaKind.String),
-			TMDBID:    row.MediaTmdbID.Int64,
-			TVDBID:    row.MediaTvdbID.Int64,
-			IMDBID:    row.MediaImdbID.String,
-			UnitTitle: row.UnitTitle.String,
-			UnitKind:  core.UnitKind(row.UnitKind.String),
-			Season:    int(row.SeasonNumber.Int64),
-			Episode:   int(row.EpisodeNumber.Int64),
-		})
+			MediaKind:  core.MediaKind(row.MediaKind.String),
+			TMDBID:     row.MediaTmdbID.Int64,
+			TVDBID:     row.MediaTvdbID.Int64,
+			IMDBID:     row.MediaImdbID.String,
+			UnitTitle:  row.UnitTitle.String,
+			UnitKind:   core.UnitKind(row.UnitKind.String),
+			Season:     int(row.SeasonNumber.Int64),
+			Episode:    int(row.EpisodeNumber.Int64),
+			Year:       int(row.MediaYear.Int64),
+			PosterPath: row.MediaPosterPath.String,
+		}
+		if row.Event.RemovedMediaID != 0 && !row.Event.MediaID.Valid {
+			// The media is gone: the event says what it was.
+			event.Removed = &core.RemovedMedia{
+				ID: row.Event.RemovedMediaID, Kind: core.MediaKind(row.Event.RemovedKind), Title: row.Event.RemovedTitle, Year: int(row.Event.RemovedYear),
+				TMDBID: row.Event.RemovedTmdbID, TVDBID: row.Event.RemovedTvdbID, IMDBID: row.Event.RemovedImdbID,
+			}
+			event.MediaTitle, event.MediaKind, event.Year = row.Event.RemovedTitle, core.MediaKind(row.Event.RemovedKind), int(row.Event.RemovedYear)
+			event.TMDBID, event.TVDBID, event.IMDBID = row.Event.RemovedTmdbID, row.Event.RemovedTvdbID, row.Event.RemovedImdbID
+		}
+		events = append(events, event)
 	}
 
 	return events, nil

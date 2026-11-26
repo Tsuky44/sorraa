@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
 )
@@ -33,6 +34,30 @@ type FileRemover interface {
 type LibraryRemoval struct {
 	store RemovalStore
 	files FileRemover
+	// events, when set, is told of each removal (ADR 0041).
+	events EventRecorder
+	now    func() time.Time
+}
+
+// WithEvents makes each removal write a deleted event in the history, dated
+// by now. The event of a media removed whole outlives it.
+func (l *LibraryRemoval) WithEvents(events EventRecorder, now func() time.Time) *LibraryRemoval {
+	l.events, l.now = events, now
+
+	return l
+}
+
+// record writes the event of a removal. The removal is done: a failure to
+// write it is not one of the removal.
+func (l *LibraryRemoval) record(ctx context.Context, event core.Event, deleteFiles bool) {
+	if l.events == nil {
+		return
+	}
+	event.Kind, event.At, event.Message = core.EventDeleted, l.now().UTC(), core.DeletedFilesKept
+	if deleteFiles {
+		event.Message = core.DeletedWithFiles
+	}
+	_ = l.events.RecordEvent(context.WithoutCancel(ctx), event)
 }
 
 // NewLibraryRemoval wires the removal use cases to their ports.
@@ -58,6 +83,9 @@ func (l *LibraryRemoval) RemoveMedia(ctx context.Context, id int64, deleteFiles 
 	if err := l.store.DeleteMedia(ctx, id); err != nil {
 		return fmt.Errorf("remove media %d: %w", id, err)
 	}
+	l.record(ctx, core.Event{Removed: &core.RemovedMedia{
+		ID: media.ID, Kind: media.Kind, Title: media.Title, Year: media.Year, TMDBID: media.TMDBID, TVDBID: media.TVDBID, IMDBID: media.IMDBID,
+	}}, deleteFiles)
 
 	return nil
 }
@@ -109,6 +137,8 @@ func (l *LibraryRemoval) RemoveSeason(ctx context.Context, id int64, season int,
 			}
 		}
 	}
+
+	l.record(ctx, core.Event{MediaID: id, UnitID: media.Units[i].ID}, deleteFiles)
 
 	updated, err := l.store.Media(ctx, id)
 	if err != nil {

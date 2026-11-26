@@ -36,16 +36,21 @@ export const SETTINGS_SECTIONS = [
   { slug: 'import', label: 'settings.import.title' },
   { slug: 'metadata', label: 'settings.metadata.title' },
   { slug: 'apikeys', label: 'settings.apikeys.title' },
-  { slug: 'webhooks', label: 'settings.webhooks.title' },
+  { slug: 'notifications', label: 'settings.notifications.title' },
   { slug: 'cleanup', label: 'settings.cleanup.title' },
   { slug: 'tester', label: 'tester.title' },
 ] as const satisfies readonly { slug: string; label: MessageKey }[]
 
 export type SettingsSlug = (typeof SETTINGS_SECTIONS)[number]['slug']
 
+/** Slugs that moved, and where they lead now. */
+const MOVED: Record<string, SettingsSlug> = { webhooks: 'notifications' }
+
 /** The section a slug of the address names; the first one for an unknown or missing slug. */
 export function settingsSection(slug: string | undefined): SettingsSlug {
-  return SETTINGS_SECTIONS.find(section => section.slug === slug)?.slug ?? SETTINGS_SECTIONS[0].slug
+  const current = slug === undefined ? undefined : (MOVED[slug] ?? slug)
+
+  return SETTINGS_SECTIONS.find(section => section.slug === current)?.slug ?? SETTINGS_SECTIONS[0].slug
 }
 
 /** Text as compared by a search: lower case, without accents. */

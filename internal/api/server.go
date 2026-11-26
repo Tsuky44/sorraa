@@ -92,6 +92,7 @@ type Services struct {
 	Calendar        Calendar
 	Requests        Requests
 	Webhooks        Webhooks
+	Notifications   Notifications
 	Cleanups        Cleanups
 	Removal         Removal
 	Trash           TrashBin

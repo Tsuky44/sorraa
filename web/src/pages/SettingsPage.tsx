@@ -25,7 +25,7 @@ import { QualityProfilesSection } from './QualityProfilesSection'
 import { ReleaseTester } from './ReleaseTester'
 import { RemoteSharesSection } from './RemoteSharesSection'
 import { ScoringSection } from './ScoringSection'
-import { WebhooksSection } from './WebhooksSection'
+import { NotificationsSection } from './NotificationsSection'
 
 /** The query key of the root folders, shared by every screen that lists them. */
 export const ROOT_FOLDERS = ['root-folders'] as const
@@ -44,7 +44,7 @@ const SECTIONS: Record<SettingsSlug, () => ReactNode> = {
   import: () => <ImportSection />,
   metadata: () => <MetadataSection />,
   apikeys: () => <ApiKeysSection />,
-  webhooks: () => <WebhooksSection />,
+  notifications: () => <NotificationsSection />,
   cleanup: () => <CleanupSection />,
   tester: () => <ReleaseTester />,
 }

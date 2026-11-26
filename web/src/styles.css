@@ -2776,3 +2776,93 @@ fieldset.plain legend {
   padding-top: 0.6rem;
   border-top: 1px solid var(--border);
 }
+
+/* ───────────── Notifications (EF-42): the choice of a service, the form of a connection. ───────────── */
+
+.section-head {
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.picker-dialog {
+  width: min(60rem, calc(100vw - 2rem));
+}
+
+.picker-dialog .dialog-body {
+  display: grid;
+  gap: 1.1rem;
+}
+
+.group-label {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.providers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
+  gap: 0.625rem;
+}
+
+button.provider-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 0.35rem;
+  height: auto;
+  min-height: 5.75rem;
+  padding: 0.85rem 1rem;
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+  text-align: left;
+  white-space: normal;
+}
+
+button.provider-tile:hover {
+  background: var(--hover);
+  border-color: var(--border-strong);
+}
+
+button.provider-tile[data-recommended='true'] {
+  border-color: var(--accent);
+}
+
+.provider-tile .provider-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.provider-tile .meta {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.provider-tile .tag {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.picker-later {
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.8125rem;
+}
+
+.event-group + .event-group {
+  margin-top: 0.25rem;
+}
+
+.error-text {
+  color: var(--danger);
+}

@@ -124,6 +124,13 @@ type Event struct {
 	Message            string
 	At                 int64
 	RequestID          sql.NullInt64
+	RemovedMediaID     int64
+	RemovedKind        string
+	RemovedTitle       string
+	RemovedYear        int64
+	RemovedTmdbID      int64
+	RemovedTvdbID      int64
+	RemovedImdbID      string
 }
 
 type FeedCursor struct {
@@ -261,6 +268,18 @@ type MediaFile struct {
 	ImportedAt        int64
 	SubtitleLanguages string
 	TracksProbed      int64
+}
+
+type Notification struct {
+	ID        int64
+	Name      string
+	Provider  string
+	Settings  string
+	Secrets   string
+	Events    string
+	Enabled   int64
+	Cursor    int64
+	LastError string
 }
 
 type PathMapping struct {

@@ -311,7 +311,7 @@ func TestRefreshNamesAFilePlacedBeforeItsEpisodeHadATitle(t *testing.T) {
 	t.Parallel()
 	refresher, store, _, source := newRefresher(t)
 	files, recorded := &renameFiles{}, &renameStore{}
-	refresher.WithRenaming(recorded, files)
+	refresher.WithRenaming(recorded, files, nil)
 
 	// The episode came without a name, and its file was placed under
 	// "Episode 1".

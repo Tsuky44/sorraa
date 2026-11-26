@@ -11,8 +11,9 @@ import (
 )
 
 const insertEvent = `-- name: InsertEvent :exec
-INSERT INTO events (media_id, unit_id, kind, release_name, quality, indexer_name, download_client_name, message, at, request_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO events (media_id, unit_id, kind, release_name, quality, indexer_name, download_client_name, message, at, request_id,
+                    removed_media_id, removed_kind, removed_title, removed_year, removed_tmdb_id, removed_tvdb_id, removed_imdb_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertEventParams struct {
@@ -26,6 +27,13 @@ type InsertEventParams struct {
 	Message            string
 	At                 int64
 	RequestID          sql.NullInt64
+	RemovedMediaID     int64
+	RemovedKind        string
+	RemovedTitle       string
+	RemovedYear        int64
+	RemovedTmdbID      int64
+	RemovedTvdbID      int64
+	RemovedImdbID      string
 }
 
 func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) error {
@@ -40,12 +48,19 @@ func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) error 
 		arg.Message,
 		arg.At,
 		arg.RequestID,
+		arg.RemovedMediaID,
+		arg.RemovedKind,
+		arg.RemovedTitle,
+		arg.RemovedYear,
+		arg.RemovedTmdbID,
+		arg.RemovedTvdbID,
+		arg.RemovedImdbID,
 	)
 	return err
 }
 
 const listEvents = `-- name: ListEvents :many
-SELECT events.id, events.media_id, events.unit_id, events.kind, events.release_name, events.quality, events.indexer_name, events.download_client_name, events.message, events.at, events.request_id, media.title AS media_title
+SELECT events.id, events.media_id, events.unit_id, events.kind, events.release_name, events.quality, events.indexer_name, events.download_client_name, events.message, events.at, events.request_id, events.removed_media_id, events.removed_kind, events.removed_title, events.removed_year, events.removed_tmdb_id, events.removed_tvdb_id, events.removed_imdb_id, media.title AS media_title
 FROM events
 JOIN media ON media.id = events.media_id
 WHERE events.id < ?1
@@ -88,6 +103,13 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 			&i.Event.Message,
 			&i.Event.At,
 			&i.Event.RequestID,
+			&i.Event.RemovedMediaID,
+			&i.Event.RemovedKind,
+			&i.Event.RemovedTitle,
+			&i.Event.RemovedYear,
+			&i.Event.RemovedTmdbID,
+			&i.Event.RemovedTvdbID,
+			&i.Event.RemovedImdbID,
 			&i.MediaTitle,
 		); err != nil {
 			return nil, err

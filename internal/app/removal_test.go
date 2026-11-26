@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Tsuky44/sorraa/internal/app"
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -149,7 +150,7 @@ func TestRemovingASeasonDeletesItsFilesAndLeavesTheRest(t *testing.T) {
 	ctx := context.Background()
 	view, media := heldShow(t, f)
 	remover := &fakeRemover{}
-	removal := app.NewLibraryRemoval(f.db, remover)
+	removal := app.NewLibraryRemoval(f.db, remover).WithEvents(f.db, func() time.Time { return now })
 
 	updated, err := removal.RemoveSeason(ctx, media.ID, 2, true)
 	if err != nil {
@@ -167,6 +168,11 @@ func TestRemovingASeasonDeletesItsFilesAndLeavesTheRest(t *testing.T) {
 	}
 	if got, err := f.requests.Request(ctx, view.ID); err != nil || !slices.Equal(got.Seasons, []int{1}) {
 		t.Errorf("Request() = %+v, %v, want the request without season 2", got.Seasons, err)
+	}
+	// The history says the season was taken out, with its files (ADR 0041).
+	history, err := f.db.Events(ctx, media.ID, 0, 10)
+	if err != nil || len(history) != 1 || history[0].Kind != core.EventDeleted || history[0].Message != core.DeletedWithFiles {
+		t.Errorf("history = %+v, %v, want one deleted event, files deleted", history, err)
 	}
 
 	if _, err := removal.RemoveSeason(ctx, media.ID, 9, false); !errors.Is(err, core.ErrUnitNotFound) {
