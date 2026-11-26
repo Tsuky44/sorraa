@@ -1,4 +1,4 @@
-import type { LibraryCriteria, LibrarySort, LibraryState, MediaSummary, MetadataChange, SortOrder, Unit } from './api/client'
+import type { Grab, LibraryCriteria, LibraryItem, LibrarySort, LibraryState, MediaSummary, MetadataChange, SortOrder, Unit } from './api/client'
 import { fill } from './decision'
 import { language, t } from './i18n'
 
@@ -234,6 +234,7 @@ export const FACTS = [
   'kind',
   'year',
   'content',
+  'series',
   'progress',
   'quality',
   'size',
@@ -272,6 +273,12 @@ export interface LibraryDisplay {
   posterFlag: boolean
   posterBar: boolean
   posterTitle: boolean
+  /** The chip that says the state of the title on its poster (ADR 0048). */
+  posterState: boolean
+  /** An arrow on the state of a title held below the cutoff of its profile, in every view. */
+  cutoffMark: boolean
+  /** What the signs of the state mean, at the foot of the library. */
+  legend: boolean
   /** The facts under a poster, in the order of FACTS. */
   posterFacts: Fact[]
   /** The columns of the table after the title, in their order. */
@@ -290,6 +297,9 @@ export const DEFAULT_DISPLAY: LibraryDisplay = {
   posterFlag: true,
   posterBar: true,
   posterTitle: true,
+  posterState: true,
+  cutoffMark: false,
+  legend: true,
   posterFacts: ['kind', 'year', 'progress', 'quality', 'size'],
   columns: [
     ...TABLE_COLUMNS.map(fact => ({ fact, shown: true })),
@@ -352,6 +362,9 @@ export function readDisplay(stored: string | null): LibraryDisplay {
     posterFlag: flag('posterFlag'),
     posterBar: flag('posterBar'),
     posterTitle: flag('posterTitle'),
+    posterState: flag('posterState'),
+    cutoffMark: flag('cutoffMark'),
+    legend: flag('legend'),
     posterFacts: facts(raw.posterFacts, DEFAULT_DISPLAY.posterFacts),
     columns: columns(raw.columns),
     compactPoster: flag('compactPoster'),
@@ -426,4 +439,30 @@ export function qualityText(summary: Pick<MediaSummary, 'qualities'>, nameOf: (i
   if (best === undefined) return ''
 
   return others.length > 0 ? `${nameOf(best.quality)} +${others.length}` : nameOf(best.quality)
+}
+
+/* The state of a title at a glance (ADR 0048). */
+
+/** Where a title stands: all of what came out on disk, part of it, none of it, or nothing out yet. */
+export type TitleState = 'complete' | 'partial' | 'empty' | 'upcoming'
+
+/** The state of a title from its summary, specials aside, by the rule of the progress bar. */
+export function titleState(summary: Pick<MediaSummary, 'released' | 'held'>): TitleState {
+  if (summary.released === 0) return 'upcoming'
+  if (summary.held === 0) return 'empty'
+
+  return summary.held < summary.released ? 'partial' : 'complete'
+}
+
+/** How many downloads the queue follows for each media. */
+export function downloadsByMedia(queue: readonly Pick<Grab, 'mediaId'>[]): Map<number, number> {
+  const counts = new Map<number, number>()
+  for (const grab of queue) counts.set(grab.mediaId, (counts.get(grab.mediaId) ?? 0) + 1)
+
+  return counts
+}
+
+/** Whether no new episode of a series is expected. */
+export function seriesOver(status: LibraryItem['seriesStatus']): status is 'ended' | 'canceled' {
+  return status === 'ended' || status === 'canceled'
 }

@@ -2560,6 +2560,14 @@ export interface components {
         };
         /** @enum {string} */
         MediaKind: "movie" | "series";
+        /**
+         * @description Whether a series goes on, as the metadata source tells (ADR 0048).
+         *     `continuing`: new episodes may come, announced or not. `ended`: the
+         *     series came to its end. `canceled`: it was stopped before. In the
+         *     last two, no new episode is expected.
+         * @enum {string}
+         */
+        SeriesStatus: "continuing" | "ended" | "canceled";
         /** @enum {string} */
         UnitKind: "movie" | "season" | "episode";
         /**
@@ -2662,6 +2670,8 @@ export interface components {
             tvdbId?: number;
             /** @description The number of the title at IMDb; absent while unknown. */
             imdbId?: string;
+            /** @description Whether a series goes on; absent for a film and while the metadata source has not said. */
+            seriesStatus?: components["schemas"]["SeriesStatus"];
             monitored: boolean;
             /** Format: date-time */
             addedAt: string;
@@ -2847,7 +2857,8 @@ export interface components {
             changes: components["schemas"]["MetadataChange"][];
         };
         /**
-         * @description `details_updated`: the title, year, overview or poster of the media.
+         * @description `details_updated`: the title, year, overview, poster or series status
+         *     of the media.
          *     `unit_added`: a season or an episode the library did not have.
          *     `unit_renamed`: a new title for a unit. `release_date_changed`: a
          *     release date that moved, appeared or disappeared.
@@ -5370,6 +5381,8 @@ export interface components {
             tvdbId?: number;
             /** @description The number of the title at IMDb; absent while unknown. */
             imdbId?: string;
+            /** @description Whether a series goes on; absent for a film and while the metadata source has not said. */
+            seriesStatus?: components["schemas"]["SeriesStatus"];
             monitored: boolean;
             /** Format: date-time */
             addedAt: string;

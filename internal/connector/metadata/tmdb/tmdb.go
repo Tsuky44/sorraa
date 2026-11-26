@@ -297,6 +297,7 @@ type seriesResponse struct {
 	Overview     string `json:"overview"`
 	PosterPath   string `json:"poster_path"`
 	FirstAirDate string `json:"first_air_date"`
+	Status       string `json:"status"`
 	Seasons      []struct {
 		SeasonNumber int `json:"season_number"`
 	} `json:"seasons"`
@@ -320,6 +321,23 @@ func (body seriesResponse) otherTitles() []string {
 	}
 
 	return append(names, body.Translations.names()...)
+}
+
+// seriesStatus reads what TMDb says of the run of a series (ADR 0048):
+// "Ended" ends it, "Canceled" stops it, whichever way it is spelt; any
+// other status ("Returning Series", "In Production"…) means it goes on.
+// A series TMDb says nothing of has no status.
+func seriesStatus(status string) core.SeriesStatus {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "":
+		return ""
+	case "ended":
+		return core.SeriesStatusEnded
+	case "canceled", "cancelled":
+		return core.SeriesStatusCanceled
+	default:
+		return core.SeriesStatusContinuing
+	}
 }
 
 type seasonResponse struct {
@@ -355,6 +373,7 @@ func (c *Client) seriesDetails(ctx context.Context, tmdbID int64) (core.TitleMet
 		PosterPath:        body.PosterPath,
 		TVDBID:            body.ExternalIDs.TVDBID,
 		IMDBID:            body.ExternalIDs.IMDBID,
+		SeriesStatus:      seriesStatus(body.Status),
 		ReleaseDate:       parseDate(body.FirstAirDate),
 	}
 	numbers := make([]int, 0, len(body.Seasons))

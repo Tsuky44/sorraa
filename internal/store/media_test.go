@@ -53,6 +53,7 @@ func series(t *testing.T) core.Media {
 
 	return newMedia(t, core.TitleMetadata{
 		Kind: core.MediaKindSeries, TMDBID: 1396, Title: "Breaking Bad", ReleaseDate: time.Date(2008, 1, 20, 0, 0, 0, 0, time.UTC),
+		SeriesStatus: core.SeriesStatusContinuing,
 		Seasons: []core.SeasonMetadata{
 			{Number: 0, Title: "Specials", Episodes: []core.EpisodeMetadata{{Number: 1, Title: "Good Cop / Bad Cop"}}},
 			{Number: 1, Title: "Season 1", Episodes: []core.EpisodeMetadata{

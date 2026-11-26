@@ -57,7 +57,7 @@ func (q *Queries) GetEpisodeOrder(ctx context.Context, mediaID int64) (string, e
 }
 
 const getMedia = `-- name: GetMedia :one
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles, runtime_minutes, tvdb_id, imdb_id
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles, runtime_minutes, tvdb_id, imdb_id, series_status
 FROM media
 WHERE id = ?
 `
@@ -82,6 +82,7 @@ func (q *Queries) GetMedia(ctx context.Context, id int64) (Media, error) {
 		&i.RuntimeMinutes,
 		&i.TvdbID,
 		&i.ImdbID,
+		&i.SeriesStatus,
 	)
 	return i, err
 }
@@ -210,8 +211,8 @@ func (q *Queries) InsertEpisodeGroupEntry(ctx context.Context, arg InsertEpisode
 
 const insertMedia = `-- name: InsertMedia :one
 INSERT INTO media (kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at,
-                   original_language, alternative_titles, runtime_minutes, tvdb_id, imdb_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   original_language, alternative_titles, runtime_minutes, tvdb_id, imdb_id, series_status)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id
 `
 
@@ -231,6 +232,7 @@ type InsertMediaParams struct {
 	RuntimeMinutes    int64
 	TvdbID            int64
 	ImdbID            string
+	SeriesStatus      string
 }
 
 func (q *Queries) InsertMedia(ctx context.Context, arg InsertMediaParams) (int64, error) {
@@ -250,6 +252,7 @@ func (q *Queries) InsertMedia(ctx context.Context, arg InsertMediaParams) (int64
 		arg.RuntimeMinutes,
 		arg.TvdbID,
 		arg.ImdbID,
+		arg.SeriesStatus,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -513,7 +516,7 @@ func (q *Queries) ListEpisodeGroups(ctx context.Context, mediaID int64) ([]ListE
 }
 
 const listMedia = `-- name: ListMedia :many
-SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles, runtime_minutes, tvdb_id, imdb_id
+SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles, runtime_minutes, tvdb_id, imdb_id, series_status
 FROM media
 WHERE (?1 = '' OR kind = ?1)
   AND (?2 = '' OR instr(lower(title), ?2) > 0 OR instr(lower(original_title), ?2) > 0)
@@ -569,6 +572,7 @@ func (q *Queries) ListMedia(ctx context.Context, arg ListMediaParams) ([]Media, 
 			&i.RuntimeMinutes,
 			&i.TvdbID,
 			&i.ImdbID,
+			&i.SeriesStatus,
 		); err != nil {
 			return nil, err
 		}
@@ -893,7 +897,7 @@ func (q *Queries) SetVersionRootFolder(ctx context.Context, arg SetVersionRootFo
 const updateMediaDetails = `-- name: UpdateMediaDetails :execrows
 UPDATE media
 SET title = ?, original_title = ?, year = ?, overview = ?, poster_path = ?, refreshed_at = ?, original_language = ?,
-    alternative_titles = ?, runtime_minutes = ?, tvdb_id = ?, imdb_id = ?
+    alternative_titles = ?, runtime_minutes = ?, tvdb_id = ?, imdb_id = ?, series_status = ?
 WHERE id = ?
 `
 
@@ -909,6 +913,7 @@ type UpdateMediaDetailsParams struct {
 	RuntimeMinutes    int64
 	TvdbID            int64
 	ImdbID            string
+	SeriesStatus      string
 	ID                int64
 }
 
@@ -925,6 +930,7 @@ func (q *Queries) UpdateMediaDetails(ctx context.Context, arg UpdateMediaDetails
 		arg.RuntimeMinutes,
 		arg.TvdbID,
 		arg.ImdbID,
+		arg.SeriesStatus,
 		arg.ID,
 	)
 	if err != nil {

@@ -61,6 +61,7 @@ func (s *Store) MediaSummaries(ctx context.Context, now time.Time) ([]core.Media
 			IMDBID:           row.ImdbID,
 			Overview:         row.Overview,
 			PosterPath:       row.PosterPath,
+			SeriesStatus:     core.SeriesStatus(row.SeriesStatus),
 		})
 	}
 	// at returns the summary of a media, or nil for one added between two

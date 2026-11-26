@@ -171,6 +171,9 @@ func TestLibraryItemsListTheLibraryWithoutUnitsAndFiles(t *testing.T) {
 	if summary["released"] != 1.0 || len(versions) != 1 || item["title"] != "Breaking Bad" || item["tmdbId"] != 1396.0 {
 		t.Errorf("item = %v, want Breaking Bad with its summary and its version", item)
 	}
+	if item["seriesStatus"] != "ended" {
+		t.Errorf("item seriesStatus = %v, want ended (ADR 0048)", item["seriesStatus"])
+	}
 	if tag := resp.Header.Get("ETag"); !strings.HasPrefix(tag, `W/"`) || resp.Header.Get("Cache-Control") != "private, no-cache" {
 		t.Errorf("ETag %q, Cache-Control %q; want a weak tag, asked again every time", tag, resp.Header.Get("Cache-Control"))
 	}

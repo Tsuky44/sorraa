@@ -59,7 +59,7 @@ func TestMediaSummariesCountWhatEachMediaHolds(t *testing.T) {
 		},
 		{
 			MediaID: show.ID, Kind: core.MediaKindSeries, Title: "Breaking Bad", Year: 2008, Monitored: true, AddedAt: show.AddedAt, TMDBID: 1396,
-			Overview: show.Overview, PosterPath: show.PosterPath,
+			Overview: show.Overview, PosterPath: show.PosterPath, SeriesStatus: core.SeriesStatusContinuing,
 			Versions: []core.VersionSummary{{ID: show.Versions[0].ID, Name: core.DefaultVersionName}},
 			Seasons:  2, Units: 3, Released: 1, Held: 1, LastRelease: time.Date(2008, 1, 20, 0, 0, 0, 0, time.UTC),
 			FileGroups: []core.FileGroup{

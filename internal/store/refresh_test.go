@@ -32,7 +32,7 @@ func TestUpdateMediaStoresARefresh(t *testing.T) {
 
 	refreshed, _, err := created.Refresh(core.TitleMetadata{
 		Kind: core.MediaKindSeries, TMDBID: 1396, Title: "Breaking Bad", Overview: "A chemistry teacher.", PosterPath: "/bb.jpg",
-		ReleaseDate: time.Date(2008, 1, 20, 0, 0, 0, 0, time.UTC),
+		ReleaseDate: time.Date(2008, 1, 20, 0, 0, 0, 0, time.UTC), SeriesStatus: core.SeriesStatusEnded,
 		Seasons: []core.SeasonMetadata{
 			{Number: 1, Title: "Season 1", Episodes: []core.EpisodeMetadata{
 				{Number: 1, Title: "Pilot", ReleaseDate: time.Date(2008, 1, 21, 0, 0, 0, 0, time.UTC)},
@@ -74,6 +74,9 @@ func TestUpdateMediaStoresARefresh(t *testing.T) {
 	}
 	if got.Overview != "A chemistry teacher." || len(got.Units) != 10 || !got.RefreshedAt.Equal(refreshed.RefreshedAt) {
 		t.Errorf("Media() = %+v, want the new overview, 10 units and the refresh time", got)
+	}
+	if got.SeriesStatus != core.SeriesStatusEnded {
+		t.Errorf("Media() series status = %q, want the one a refresh stored, %q", got.SeriesStatus, core.SeriesStatusEnded)
 	}
 	if got.Units[3].ReleaseDate.Day() != 21 || got.Units[5].Title != "...And the Bag's in the River" {
 		t.Errorf("Media() units = %+v, want the pilot moved to the 21st and the third episode added", got.Units)

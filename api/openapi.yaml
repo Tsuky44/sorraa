@@ -4342,6 +4342,14 @@ components:
     MediaKind:
       type: string
       enum: [movie, series]
+    SeriesStatus:
+      type: string
+      description: |
+        Whether a series goes on, as the metadata source tells (ADR 0048).
+        `continuing`: new episodes may come, announced or not. `ended`: the
+        series came to its end. `canceled`: it was stopped before. In the
+        last two, no new episode is expected.
+      enum: [continuing, ended, canceled]
     UnitKind:
       type: string
       enum: [movie, season, episode]
@@ -4482,6 +4490,10 @@ components:
         imdbId:
           type: string
           description: The number of the title at IMDb; absent while unknown.
+        seriesStatus:
+          allOf:
+            - $ref: "#/components/schemas/SeriesStatus"
+          description: Whether a series goes on; absent for a film and while the metadata source has not said.
         monitored:
           type: boolean
         addedAt:
@@ -4841,7 +4853,8 @@ components:
     MetadataChangeKind:
       type: string
       description: |
-        `details_updated`: the title, year, overview or poster of the media.
+        `details_updated`: the title, year, overview, poster or series status
+        of the media.
         `unit_added`: a season or an episode the library did not have.
         `unit_renamed`: a new title for a unit. `release_date_changed`: a
         release date that moved, appeared or disappeared.
@@ -8956,6 +8969,10 @@ components:
         imdbId:
           type: string
           description: The number of the title at IMDb; absent while unknown.
+        seriesStatus:
+          allOf:
+            - $ref: "#/components/schemas/SeriesStatus"
+          description: Whether a series goes on; absent for a film and while the metadata source has not said.
         monitored:
           type: boolean
         addedAt:

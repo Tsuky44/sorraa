@@ -8,7 +8,7 @@ SELECT revision FROM library_revision WHERE id = 1;
 
 -- name: ListMediaSummaryRows :many
 SELECT id, kind, title, original_title, year, original_language, runtime_minutes, monitored, added_at,
-       tmdb_id, tvdb_id, imdb_id, overview, poster_path
+       tmdb_id, tvdb_id, imdb_id, overview, poster_path, series_status
 FROM media
 ORDER BY id;
 

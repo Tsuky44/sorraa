@@ -217,3 +217,34 @@ func TestAbsolutePathPutsAFileUnderItsRootFolder(t *testing.T) {
 		}
 	}
 }
+
+func TestNewMediaKeepsTheStatusOfASeriesOnly(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		kind   core.MediaKind
+		status core.SeriesStatus
+		want   core.SeriesStatus
+	}{
+		{name: "an ended series", kind: core.MediaKindSeries, status: core.SeriesStatusEnded, want: core.SeriesStatusEnded},
+		{name: "a canceled series", kind: core.MediaKindSeries, status: core.SeriesStatusCanceled, want: core.SeriesStatusCanceled},
+		{name: "a series that goes on", kind: core.MediaKindSeries, status: core.SeriesStatusContinuing, want: core.SeriesStatusContinuing},
+		{name: "a series whose source does not say", kind: core.MediaKindSeries},
+		{name: "a status the library does not know is none", kind: core.MediaKindSeries, status: "paused"},
+		{name: "a film has none", kind: core.MediaKindMovie, status: core.SeriesStatusEnded},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			media, err := core.NewMedia(core.TitleMetadata{Kind: tt.kind, TMDBID: 1, Title: "Title", SeriesStatus: tt.status}, date(2026, 11, 26))
+			if err != nil {
+				t.Fatalf("NewMedia() error = %v", err)
+			}
+			if media.SeriesStatus != tt.want {
+				t.Errorf("NewMedia() series status = %q, want %q", media.SeriesStatus, tt.want)
+			}
+		})
+	}
+}

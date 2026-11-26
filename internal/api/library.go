@@ -187,6 +187,10 @@ func toLibraryItem(summary core.MediaSummary) apigen.LibraryItem {
 		year := summary.Year
 		out.Year = &year
 	}
+	if summary.SeriesStatus != "" {
+		status := apigen.SeriesStatus(summary.SeriesStatus)
+		out.SeriesStatus = &status
+	}
 	for _, version := range summary.Versions {
 		out.Versions = append(out.Versions, toVersion(core.Version(version)))
 	}

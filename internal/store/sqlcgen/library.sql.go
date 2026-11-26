@@ -192,7 +192,7 @@ func (q *Queries) ListLibraryFilters(ctx context.Context, pageSize int64) ([]Lib
 
 const listMediaSummaryRows = `-- name: ListMediaSummaryRows :many
 SELECT id, kind, title, original_title, year, original_language, runtime_minutes, monitored, added_at,
-       tmdb_id, tvdb_id, imdb_id, overview, poster_path
+       tmdb_id, tvdb_id, imdb_id, overview, poster_path, series_status
 FROM media
 ORDER BY id
 `
@@ -212,6 +212,7 @@ type ListMediaSummaryRowsRow struct {
 	ImdbID           string
 	Overview         string
 	PosterPath       string
+	SeriesStatus     string
 }
 
 func (q *Queries) ListMediaSummaryRows(ctx context.Context) ([]ListMediaSummaryRowsRow, error) {
@@ -238,6 +239,7 @@ func (q *Queries) ListMediaSummaryRows(ctx context.Context) ([]ListMediaSummaryR
 			&i.ImdbID,
 			&i.Overview,
 			&i.PosterPath,
+			&i.SeriesStatus,
 		); err != nil {
 			return nil, err
 		}

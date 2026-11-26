@@ -91,7 +91,10 @@ type MediaSummary struct {
 	// its title.
 	Overview   string
 	PosterPath string
-	Versions   []VersionSummary
+	// SeriesStatus says whether a series goes on (ADR 0048); empty for a
+	// film and while the source has not said.
+	SeriesStatus SeriesStatus
+	Versions     []VersionSummary
 	// Seasons counts the seasons, specials aside.
 	Seasons int
 	Units   int

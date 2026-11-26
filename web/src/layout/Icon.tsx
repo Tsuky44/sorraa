@@ -26,6 +26,7 @@ const PATHS = {
   chevronRight: 'M9 6l6 6-6 6',
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   bookmark: 'M7 4h10v16l-5-4-5 4z',
+  flag: 'M6 21V4h11l-2.5 4L17 12H6',
   tidy: 'M14 4l6 6M9 9l6 6M4 20l5-5M15 3l6 6-9 9-6-6z',
   rename: 'M4 20h4l10.5-10.5a2.1 2.1 0 0 0-4-4L4 16v4z',
   filter: 'M3 5h18l-7 8v6l-4 2v-8z',

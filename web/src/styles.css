@@ -5549,3 +5549,172 @@ button.file-history:hover {
     gap: 0.25rem;
   }
 }
+
+/* ───────────── The state of a title (ADR 0048). ───────────── */
+/* Each state has its colour, its shape (a check, a count, a magnifier, a date) and its bar: never the hue alone. */
+
+.state-chips {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.state-chip {
+  --chip: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.3rem;
+  border-radius: 1rem;
+  background: var(--chip);
+  color: light-dark(#ffffff, #0e0f11);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.state-chip .icon {
+  stroke-width: 2.4;
+}
+
+.state-chip[data-state='complete'] {
+  --chip: var(--success);
+}
+
+.state-chip[data-state='partial'] {
+  --chip: var(--warning);
+}
+
+.state-chip[data-state='empty'] {
+  --chip: var(--danger);
+}
+
+.state-chip[data-state='downloading'] {
+  --chip: var(--info);
+}
+
+.state-chip[data-state='upcoming'] {
+  --chip: var(--active);
+  color: var(--text);
+}
+
+/* On a poster: the chips bottom left, above the bar; the flag of a series that is over top left. */
+
+.poster-frame .state-chips {
+  position: absolute;
+  bottom: 0.65rem;
+  left: 0.4rem;
+}
+
+.poster-frame .state-chip {
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.35rem;
+  font-size: 0.7rem;
+  box-shadow: 0 0 0 1.5px #0000004d;
+}
+
+.poster-frame .state-chip[data-state='upcoming'] {
+  background: #000000b3;
+  color: #fff;
+}
+
+.poster-frame .bar {
+  height: 0.3rem;
+}
+
+.bar[data-state='complete'] > span {
+  background: var(--success);
+}
+
+.bar[data-state='partial'] > span {
+  background: var(--warning);
+}
+
+.bar[data-state='empty'] {
+  background: color-mix(in srgb, var(--danger) 35%, var(--active));
+}
+
+.poster-frame .bar[data-state='empty'] {
+  background: color-mix(in srgb, var(--danger) 55%, #00000073);
+}
+
+.series-flag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.05rem 0.4rem 0.05rem 0.3rem;
+  border-radius: var(--radius-sm);
+  background: var(--active);
+  color: var(--muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.poster-frame .series-flag {
+  position: absolute;
+  top: 0.4rem;
+  left: 0.4rem;
+  background: #000000b3;
+  color: #fff;
+}
+
+/* A title that is not monitored fades: sorraa does nothing for it. */
+
+.grid li[data-monitored='false'] .poster-frame .poster,
+.compact-list li[data-monitored='false'] .compact-poster .poster {
+  filter: grayscale(0.85);
+  opacity: 0.55;
+}
+
+/* The title and the flag of a series on one line: every row of the table keeps one height. */
+.row-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.row-title a {
+  min-width: 0;
+}
+
+/* What the signs mean, at the foot of the library. */
+
+.state-legend {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.state-legend ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.75rem;
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  list-style: none;
+}
+
+.state-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.state-legend .poster-flag {
+  position: static;
+  width: 1.25rem;
+  height: 1.25rem;
+}
