@@ -151,3 +151,55 @@ func TestVideosSkipsHiddenSystemExtrasAndSamples(t *testing.T) {
 		t.Errorf("Videos(absent) error = %v, want fs.ErrNotExist", err)
 	}
 }
+
+func TestScanRootIncludesSamplesExtrasAndDirs(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	for _, rel := range []string{
+		"Dune (2021)/Dune.2021.mkv",
+		"Dune (2021)/Extras/trailer.mkv",
+		"Dune (2021)/sample.mkv",
+		"Dune (2021)/poster.jpg",
+		".hidden/secret.mkv",
+		"@eaDir/thumb.mkv",
+		fileops.TrashFolder + "/2026-10/old.mkv",
+	} {
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(root, "EmptyDir"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	entries, err := (fileops.Dirs{}).ScanRoot(root)
+	if err != nil {
+		t.Fatalf("ScanRoot() error = %v", err)
+	}
+	got := map[string]bool{}
+	for _, e := range entries {
+		got[e.Path] = e.Dir
+	}
+	for _, want := range []string{
+		"Dune (2021)",
+		"Dune (2021)/Dune.2021.mkv",
+		"Dune (2021)/Extras",
+		"Dune (2021)/Extras/trailer.mkv",
+		"Dune (2021)/sample.mkv",
+		"Dune (2021)/poster.jpg",
+		"EmptyDir",
+	} {
+		if _, ok := got[want]; !ok {
+			t.Errorf("ScanRoot() missing %q in %v", want, got)
+		}
+	}
+	for _, skip := range []string{".hidden", "@eaDir", fileops.TrashFolder} {
+		if _, ok := got[skip]; ok {
+			t.Errorf("ScanRoot() should skip %q", skip)
+		}
+	}
+}

@@ -207,6 +207,12 @@ function Issue({ issue }: { issue: HealthIssue }) {
         {describe('health.severity', issue.severity)}
       </span>{' '}
       <strong>{issueTitle(issue)}</strong>
+      {issue.code === 'files_orphaned' && (
+        <>
+          {' '}
+          <Link to="/maintenance?tab=tidy">{t('health.tidy.link')}</Link>
+        </>
+      )}
       {issue.detail !== undefined && issue.detail !== '' && <p className="meta">{issue.detail}</p>}
       <p className="meta">{fill(t('health.since'), { date: formatDateTime(issue.since) })}</p>
     </li>

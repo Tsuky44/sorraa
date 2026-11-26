@@ -157,3 +157,58 @@ func (Dirs) Videos(root string) ([]core.DownloadedFile, error) {
 
 	return files, nil
 }
+
+// ScanRoot returns every non-hidden, non-trash, non-system file and directory
+// under root (including samples and extra/bonus folders), with slash-separated
+// relative paths.
+func (Dirs) ScanRoot(root string) ([]core.DiskEntry, error) {
+	info, err := os.Stat(root)
+	if err != nil {
+		return nil, fmt.Errorf("scan root %s: %w", root, err)
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("scan root %s: %w", root, fs.ErrInvalid)
+	}
+
+	var entries []core.DiskEntry
+	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			if path == root {
+				return err
+			}
+
+			return nil
+		}
+		if path == root {
+			return nil
+		}
+		if entry.IsDir() {
+			if strings.HasPrefix(entry.Name(), ".") || entry.Name() == TrashFolder || core.IsIgnoredDir(entry.Name()) {
+				return filepath.SkipDir
+			}
+		} else if strings.HasPrefix(entry.Name(), ".") {
+			return nil
+		}
+
+		relative, err := filepath.Rel(root, path)
+		if err != nil {
+			return nil //nolint:nilerr // unreachable relative path is skipped
+		}
+		var size int64
+		if !entry.IsDir() {
+			info, err := entry.Info()
+			if err != nil {
+				return nil //nolint:nilerr // unreadable entry metadata is skipped
+			}
+			size = info.Size()
+		}
+		entries = append(entries, core.DiskEntry{Path: filepath.ToSlash(relative), Size: size, Dir: entry.IsDir()})
+
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("scan root %s: %w", root, err)
+	}
+
+	return entries, nil
+}

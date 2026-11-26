@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import {
   type Media,
@@ -99,6 +99,10 @@ export function MediaPage() {
         <Icon name="refresh" size={16} />
         {refresh.isPending ? t('refresh.pending') : t('refresh.submit')}
       </button>
+      <Link to={`/maintenance?tab=rename&mediaId=${mediaId}`} className="button quiet">
+        <Icon name="rename" size={16} />
+        {t('media.rename')}
+      </Link>
       <button type="button" className="quiet" aria-expanded={removing} onClick={() => setRemoving(!removing)}>
         <Icon name="trash" size={16} />
         {t('media.remove')}

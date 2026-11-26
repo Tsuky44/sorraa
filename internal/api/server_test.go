@@ -194,6 +194,8 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 		}, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		Accounts: accounts,
 		Rescan:   app.NewLibraryRescan(db, folders, fileops.Dirs{}, nil, nil, nil),
+		Tidy:     app.NewLibraryTidy(db, db, fileops.Dirs{}, fileops.New(db, clock), nil),
+		Renamer:  app.NewLibraryRenamer(db, fileops.Dirs{}, fileops.New(db, clock), nil, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		Trash:    app.NewTrash(db, fileops.New(db, clock), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 	}
 

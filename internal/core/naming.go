@@ -63,6 +63,45 @@ type FileFacts struct {
 	Extension string
 }
 
+// FileFactsFrom builds FileFacts for an existing library file by merging what
+// the library stored (quality, languages, release name) with what parsing the
+// filename or release name found.
+func FileFactsFrom(file MediaFile, parsed ReleaseInfo, extension string) FileFacts {
+	quality := file.Quality
+	if quality == "" || quality == QualityUnknown {
+		quality = parsed.Quality()
+	}
+	source, resolution := parsed.Source, parsed.Resolution
+	if (source == "" || resolution == 0) && quality != "" && quality != QualityUnknown {
+		qSource, qRes, _ := quality.SourceAndResolution()
+		if source == "" {
+			source = qSource
+		}
+		if resolution == 0 {
+			resolution = qRes
+		}
+	}
+	languages := file.Languages
+	if len(languages) == 0 {
+		languages = parsed.Languages
+	}
+
+	return FileFacts{
+		Quality:       quality,
+		Group:         parsed.Group,
+		Edition:       parsed.Edition,
+		Source:        source,
+		Resolution:    resolution,
+		VideoCodec:    parsed.VideoCodec,
+		AudioCodec:    parsed.AudioCodec,
+		AudioChannels: parsed.AudioChannels,
+		HDR:           slices.Clone(parsed.HDR),
+		Languages:     slices.Clone(languages),
+		ReleaseName:   file.ReleaseName,
+		Extension:     extension,
+	}
+}
+
 const (
 	maxTemplateLength = 255
 	// maxNameBytes bounds a folder or file name, under the 255 bytes most

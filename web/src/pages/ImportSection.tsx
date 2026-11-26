@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useId, useRef, useState } from 'react'
+import { Link } from 'react-router'
 
 import {
   type ImportSettings,
@@ -174,6 +175,9 @@ function ImportForm({ settings }: { settings: ImportSettings }) {
         <button type="submit" disabled={save.isPending || preview.isError}>
           {t('settings.profiles.save')}
         </button>
+        <Link to="/maintenance?tab=rename" className="button quiet">
+          {t('settings.naming.bulkRename')}
+        </Link>
         <span role="status" className="meta">
           {save.isSuccess ? t('settings.import.saved') : ''}
         </span>

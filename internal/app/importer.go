@@ -211,29 +211,11 @@ func (i *Importer) WithGuards(space *SpaceGuard, seed SeedSource) *Importer {
 // Settings returns the settings of the import: what was chosen or, for
 // what never was, the defaults.
 func (i *Importer) Settings(ctx context.Context) (ImportSettings, error) {
-	defaults := core.DefaultNaming()
-	settings := ImportSettings{Mode: core.ImportHardlink, Naming: defaults}
-
-	read := []struct {
-		key  string
-		into *string
-	}{
-		{settingMovieFolder, &settings.Naming.MovieFolder},
-		{settingMovieFile, &settings.Naming.MovieFile},
-		{settingSeriesFolder, &settings.Naming.SeriesFolder},
-		{settingSeasonFolder, &settings.Naming.SeasonFolder},
-		{settingSpecials, &settings.Naming.SpecialsFolder},
-		{settingEpisodeFile, &settings.Naming.EpisodeFile},
+	naming, err := readNamingTemplates(ctx, i.settings)
+	if err != nil {
+		return ImportSettings{}, fmt.Errorf("import settings: %w", err)
 	}
-	for _, setting := range read {
-		value, found, err := i.settings.Setting(ctx, setting.key)
-		if err != nil {
-			return ImportSettings{}, fmt.Errorf("import settings: %w", err)
-		}
-		if found {
-			*setting.into = value
-		}
-	}
+	settings := ImportSettings{Mode: core.ImportHardlink, Naming: naming}
 	mode, found, err := i.settings.Setting(ctx, settingImportMode)
 	if err != nil {
 		return ImportSettings{}, fmt.Errorf("import settings: %w", err)
@@ -244,13 +226,44 @@ func (i *Importer) Settings(ctx context.Context) (ImportSettings, error) {
 	if err := i.readNumbers(ctx, &settings); err != nil {
 		return ImportSettings{}, fmt.Errorf("import settings: %w", err)
 	}
-	// Templates stored by a version that accepted more than this one does
-	// are not used to name files.
-	if settings.Naming.Validate() != nil {
-		settings.Naming = defaults
-	}
 
 	return settings, nil
+}
+
+type namingReader interface {
+	Setting(ctx context.Context, key string) (string, bool, error)
+}
+
+func readNamingTemplates(ctx context.Context, reader namingReader) (core.NamingTemplates, error) {
+	defaults := core.DefaultNaming()
+	naming := defaults
+	read := []struct {
+		key  string
+		into *string
+	}{
+		{settingMovieFolder, &naming.MovieFolder},
+		{settingMovieFile, &naming.MovieFile},
+		{settingSeriesFolder, &naming.SeriesFolder},
+		{settingSeasonFolder, &naming.SeasonFolder},
+		{settingSpecials, &naming.SpecialsFolder},
+		{settingEpisodeFile, &naming.EpisodeFile},
+	}
+	for _, setting := range read {
+		value, found, err := reader.Setting(ctx, setting.key)
+		if err != nil {
+			return core.NamingTemplates{}, err
+		}
+		if found {
+			*setting.into = value
+		}
+	}
+	// Templates stored by a version that accepted more than this one does
+	// are not used to name files.
+	if naming.Validate() != nil {
+		return defaults, nil //nolint:nilerr // stored templates that no longer validate fall back to defaults
+	}
+
+	return naming, nil
 }
 
 // SetSettings changes the settings of the import. Files already in the

@@ -35,6 +35,16 @@ export type CleanupItem = components['schemas']['CleanupItem']
 export type CleanupRun = components['schemas']['CleanupRun']
 export type CleanupSkipReason = components['schemas']['CleanupSkipReason']
 export type LibraryRescan = components['schemas']['LibraryRescan']
+export type TidyCategory = components['schemas']['TidyCategory']
+export type LibraryTidyItem = components['schemas']['LibraryTidyItem']
+export type LibraryTidyReport = components['schemas']['LibraryTidyReport']
+export type LibraryTidyDeleteItem = components['schemas']['LibraryTidyDeleteItem']
+export type LibraryTidyDeleteRequest = components['schemas']['LibraryTidyDeleteRequest']
+export type LibraryTidyDeleteReport = components['schemas']['LibraryTidyDeleteReport']
+export type RenameStatus = components['schemas']['RenameStatus']
+export type LibraryRenameItem = components['schemas']['LibraryRenameItem']
+export type LibraryRenameReport = components['schemas']['LibraryRenameReport']
+export type LibraryRenameRequest = components['schemas']['LibraryRenameRequest']
 export type ImportMonitoring = components['schemas']['ImportMonitoring']
 export type ImportResult = components['schemas']['ImportResult']
 export type ImportSettings = components['schemas']['ImportSettings']
@@ -824,6 +834,30 @@ export async function rescanLibrary({ apply, addTitles }: { apply: boolean; addT
 /** Checks the installation now, and answers with what is found. */
 export async function runHealthCheck(): Promise<SystemHealth> {
   const { data, error } = await api.POST('/system-health/checks')
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Scans all root folders and the library for duplicates and unused files. */
+export async function scanLibraryTidy(): Promise<LibraryTidyReport> {
+  const { data, error } = await api.POST('/library/tidy-scans')
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Removes the verified files (to trash or permanently) and video-less folders. */
+export async function deleteLibraryTidyItems(request: LibraryTidyDeleteRequest): Promise<LibraryTidyDeleteReport> {
+  const { data, error } = await api.POST('/library/tidy-deletions', { body: request })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Previews or applies configured naming templates across existing library files. */
+export async function renameLibrary(request: LibraryRenameRequest): Promise<LibraryRenameReport> {
+  const { data, error } = await api.POST('/library/renames', { body: request })
   if (error) throw new ApiError(error)
 
   return data

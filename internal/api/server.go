@@ -93,6 +93,8 @@ type Services struct {
 	Removal         Removal
 	Trash           TrashBin
 	Rescan          Rescan
+	Tidy            LibraryTidy
+	Renamer         LibraryRenamer
 	APIKeys         KeyRing
 	// Decisions, Wanted and Health are what lets a person see why the
 	// library is as it is.

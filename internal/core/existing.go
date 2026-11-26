@@ -8,6 +8,14 @@ type FolderEntry struct {
 	Dir  bool
 }
 
+// DiskEntry is a file or directory found inside a root folder, with its
+// slash-separated path relative to the root folder.
+type DiskEntry struct {
+	Path string
+	Size int64
+	Dir  bool
+}
+
 // SkipHeld is the reason a file of a folder is not taken in: the version
 // already holds another file of that film or of those episodes.
 const SkipHeld SkipReason = "already_held"

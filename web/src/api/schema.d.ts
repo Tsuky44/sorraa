@@ -401,6 +401,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/library/tidy-scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Scan the library for duplicates, samples, extras, orphans and video-less folders
+         * @description Walks every readable root folder and compares disk files against the
+         *     library. Nothing is modified or removed on disk.
+         */
+        post: operations["scanLibraryTidy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/tidy-deletions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove verified duplicate or unused files and video-less folders
+         * @description Removes the selected files (to the trash of their root folder by
+         *     default, or permanently when `permanent` is true) and video-less
+         *     folders. Tracked library files are refused unless `mediaFileId` is
+         *     explicitly given for an identical-quality duplicate across versions.
+         */
+        post: operations["deleteLibraryTidyItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/renames": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview or apply the configured naming templates across existing library files
+         * @description Computes the destination path of each library file using the configured
+         *     naming templates, checks for missing sources and collisions, and — when
+         *     `apply` is true — renames the selected (or all ready) files on disk and
+         *     updates the library database.
+         */
+        post: operations["renameLibrary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/custom-formats": {
         parameters: {
             query?: never;
@@ -3905,6 +3972,117 @@ export interface components {
             movies: number;
             series: number;
         };
+        /**
+         * @description Classification of a duplicate or unused item found by a tidy scan.
+         * @enum {string}
+         */
+        TidyCategory: "duplicate" | "identical_quality" | "sample" | "extra" | "orphan" | "empty_dir";
+        LibraryTidyCounts: {
+            duplicate: number;
+            identicalQuality: number;
+            sample: number;
+            extra: number;
+            orphan: number;
+            emptyDir: number;
+        };
+        LibraryTidyItem: {
+            /** Format: int64 */
+            rootFolderId: number;
+            rootPath: string;
+            path: string;
+            isDir: boolean;
+            category: components["schemas"]["TidyCategory"];
+            /** Format: int64 */
+            size: number;
+            /** Format: int64 */
+            mediaId?: number;
+            mediaKind?: components["schemas"]["MediaKind"];
+            mediaTitle?: string;
+            /** Format: int64 */
+            mediaFileId?: number;
+            keptPath?: string;
+            /** Format: int64 */
+            keptSize?: number;
+            keptQuality?: string;
+            candidateQuality?: string;
+            nonVideoFiles?: number;
+        };
+        LibraryTidyReport: {
+            items: components["schemas"]["LibraryTidyItem"][];
+            counts: components["schemas"]["LibraryTidyCounts"];
+            /** Format: int64 */
+            totalBytes: number;
+            truncated: boolean;
+            skippedRoots: string[];
+            rootsScanned: number;
+            mediaScanned: number;
+        };
+        LibraryTidyDeleteItem: {
+            /** Format: int64 */
+            rootFolderId: number;
+            path: string;
+            isDir?: boolean;
+            /** Format: int64 */
+            mediaFileId?: number;
+        };
+        LibraryTidyDeleteRequest: {
+            permanent?: boolean;
+            items: components["schemas"]["LibraryTidyDeleteItem"][];
+        };
+        LibraryTidyFailure: {
+            /** Format: int64 */
+            rootFolderId: number;
+            path: string;
+            error: string;
+        };
+        LibraryTidyDeleteReport: {
+            deleted: number;
+            /** Format: int64 */
+            bytesFreed: number;
+            failed: components["schemas"]["LibraryTidyFailure"][];
+        };
+        /** @enum {string} */
+        RenameStatus: "ready" | "conflict" | "missing" | "renamed" | "failed";
+        LibraryRenameTarget: {
+            /** Format: int64 */
+            rootFolderId: number;
+            from: string;
+        };
+        LibraryRenameRequest: {
+            apply?: boolean;
+            kind?: components["schemas"]["MediaKind"];
+            /** Format: int64 */
+            mediaId?: number;
+            targets?: components["schemas"]["LibraryRenameTarget"][];
+        };
+        LibraryRenameItem: {
+            /** Format: int64 */
+            mediaId: number;
+            mediaKind: components["schemas"]["MediaKind"];
+            mediaTitle: string;
+            /** Format: int64 */
+            rootFolderId: number;
+            rootPath: string;
+            from: string;
+            to: string;
+            status: components["schemas"]["RenameStatus"];
+            reason?: string;
+        };
+        LibraryRenameReport: {
+            applied: boolean;
+            naming: components["schemas"]["NamingTemplates"];
+            mediaScanned: number;
+            filesScanned: number;
+            unchanged: number;
+            ready: number;
+            conflicts: number;
+            missing: number;
+            renamed: number;
+            failed: number;
+            truncated: boolean;
+            skippedRoots: string[];
+            items: components["schemas"]["LibraryRenameItem"][];
+        };
         RescanRemovedMedia: {
             /** Format: int64 */
             id: number;
@@ -4565,6 +4743,80 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    scanLibraryTidy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The duplicate and unused items found across the library. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryTidyReport"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteLibraryTidyItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryTidyDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description How many items were deleted, how much space was freed, and any failures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryTidyDeleteReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    renameLibrary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryRenameRequest"];
+            };
+        };
+        responses: {
+            /** @description The rename plan, and what was renamed when applied. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryRenameReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

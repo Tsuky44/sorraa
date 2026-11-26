@@ -175,13 +175,22 @@ func (f *Files) move(ctx context.Context, verb, root, from, relative string) err
 	if err != nil {
 		return err
 	}
-	if _, err := os.Stat(destination); err == nil {
-		return fmt.Errorf("%s %s: %w", verb, relative, ErrDestinationExists)
+	caseOnly := false
+	if dstInfo, err := os.Stat(destination); err == nil {
+		srcInfo, srcErr := os.Stat(source)
+		if srcErr == nil && os.SameFile(srcInfo, dstInfo) && strings.EqualFold(source, destination) && source != destination {
+			caseOnly = true
+		} else {
+			return fmt.Errorf("%s %s: %w", verb, relative, ErrDestinationExists)
+		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("%s %s: %w", verb, relative, err)
 	}
 
 	err = f.journaled(ctx, core.FileOperation{Kind: core.FileOperationMove, Source: source, Destination: destination}, func() error {
+		if caseOnly {
+			return renameCaseOnly(root, from, relative, source, destination)
+		}
 		if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil { //nolint:gosec // as the library
 			return fmt.Errorf("create folder: %w", err)
 		}
@@ -190,6 +199,31 @@ func (f *Files) move(ctx context.Context, verb, root, from, relative string) err
 	})
 	if err != nil {
 		return fmt.Errorf("%s %s: %w", verb, relative, err)
+	}
+
+	return nil
+}
+
+// renameCaseOnly renames directory segments and the final file when only letter
+// casing differs on a case-insensitive filesystem.
+func renameCaseOnly(root, from, to, source, destination string) error {
+	fromParts := strings.Split(strings.Trim(from, "/"), "/")
+	toParts := strings.Split(strings.Trim(to, "/"), "/")
+	cur := filepath.Clean(root)
+	// Rename any directory segment whose casing changed.
+	for i := 0; i < len(fromParts)-1 && i < len(toParts)-1; i++ {
+		if fromParts[i] != toParts[i] && strings.EqualFold(fromParts[i], toParts[i]) {
+			if err := os.Rename(filepath.Join(cur, fromParts[i]), filepath.Join(cur, toParts[i])); err != nil {
+				return err
+			}
+		}
+		cur = filepath.Join(cur, toParts[i])
+	}
+	// If the directory depth matches and only the base name differs in case,
+	// rename the file in place inside the (now properly cased) directory.
+	currentSource := filepath.Join(filepath.Dir(destination), filepath.Base(source))
+	if currentSource != destination {
+		return os.Rename(currentSource, destination)
 	}
 
 	return nil

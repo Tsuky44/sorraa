@@ -155,6 +155,61 @@ func QualityOf(source Source, resolution int, remux bool) Quality {
 	}
 }
 
+// SourceAndResolution returns the source, resolution in lines, and whether the
+// quality is an untouched disc remux. Unknown returns empty values.
+func (q Quality) SourceAndResolution() (Source, int, bool) {
+	switch q {
+	case QualityCam:
+		return SourceCam, 0, false
+	case QualityTelesync:
+		return SourceTelesync, 0, false
+	case QualityTelecine:
+		return SourceTelecine, 0, false
+	case QualityScreener:
+		return SourceScreener, 0, false
+	case QualitySDTV:
+		return SourceTV, 480, false
+	case QualityDVD:
+		return SourceDVD, 480, false
+	case QualityWebRip480p:
+		return SourceWebRip, 480, false
+	case QualityWebDL480p:
+		return SourceWebDL, 480, false
+	case QualityBluray480p:
+		return SourceBluray, 480, false
+	case QualityHDTV720p:
+		return SourceTV, 720, false
+	case QualityWebRip720p:
+		return SourceWebRip, 720, false
+	case QualityWebDL720p:
+		return SourceWebDL, 720, false
+	case QualityBluray720p:
+		return SourceBluray, 720, false
+	case QualityHDTV1080p:
+		return SourceTV, 1080, false
+	case QualityWebRip1080p:
+		return SourceWebRip, 1080, false
+	case QualityWebDL1080p:
+		return SourceWebDL, 1080, false
+	case QualityBluray1080p:
+		return SourceBluray, 1080, false
+	case QualityRemux1080p:
+		return SourceBluray, 1080, true
+	case QualityHDTV2160p:
+		return SourceTV, 2160, false
+	case QualityWebRip2160p:
+		return SourceWebRip, 2160, false
+	case QualityWebDL2160p:
+		return SourceWebDL, 2160, false
+	case QualityBluray2160p:
+		return SourceBluray, 2160, false
+	case QualityRemux2160p:
+		return SourceBluray, 2160, true
+	default:
+		return "", 0, false
+	}
+}
+
 // QualityProfile says which qualities are accepted for a version of a media
 // and how far to go (EF-11). Profiles are shared by every media (EA-01).
 type QualityProfile struct {

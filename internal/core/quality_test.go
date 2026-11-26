@@ -200,3 +200,32 @@ func TestMediaWithProfilesResolvesTheProfileOfEachVersion(t *testing.T) {
 		})
 	}
 }
+
+func TestQualitySourceAndResolution(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		quality core.Quality
+		source  core.Source
+		res     int
+		remux   bool
+	}{
+		{core.QualityBluray1080p, core.SourceBluray, 1080, false},
+		{core.QualityRemux2160p, core.SourceBluray, 2160, true},
+		{core.QualityWebDL720p, core.SourceWebDL, 720, false},
+		{core.QualityWebRip480p, core.SourceWebRip, 480, false},
+		{core.QualityHDTV1080p, core.SourceTV, 1080, false},
+		{core.QualityDVD, core.SourceDVD, 480, false},
+		{core.QualityUnknown, "", 0, false},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.quality), func(t *testing.T) {
+			t.Parallel()
+			src, res, remux := tt.quality.SourceAndResolution()
+			if src != tt.source || res != tt.res || remux != tt.remux {
+				t.Errorf("(%s).SourceAndResolution() = (%q, %d, %v); want (%q, %d, %v)",
+					tt.quality, src, res, remux, tt.source, tt.res, tt.remux)
+			}
+		})
+	}
+}

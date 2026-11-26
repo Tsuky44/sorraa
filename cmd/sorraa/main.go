@@ -235,6 +235,8 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Removal:         app.NewLibraryRemoval(db, files),
 		Trash:           trash,
 		Rescan:          app.NewLibraryRescan(db, rootFolders, fileops.Dirs{}, folderImporter, library, filesCheck.Invalidate),
+		Tidy:            app.NewLibraryTidy(db, db, fileops.Dirs{}, files, filesCheck.Invalidate),
+		Renamer:         app.NewLibraryRenamer(db, fileops.Dirs{}, files, filesCheck.Invalidate, logger),
 		APIKeys:         app.NewAPIKeys(db, time.Now),
 		Decisions:       decisions,
 		Wanted:          app.NewWanted(db, app.NewQualityProfiles(db), time.Now),

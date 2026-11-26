@@ -455,4 +455,13 @@ func TestRenameGivesAFileAnotherNameWithoutOverwriting(t *testing.T) {
 	if err := files.Rename(ctx, library, "Show/other.mkv", "Show/S01E01 - Pilot.mkv"); !errors.Is(err, fileops.ErrDestinationExists) {
 		t.Errorf("Rename() over a file = %v, want %v", err, fileops.ErrDestinationExists)
 	}
+
+	// Case-only rename on file and parent folder (matters on case-insensitive OSes like Windows).
+	write(t, filepath.Join(library, "the matrix (1999)", "the matrix.mkv"), "neo")
+	if err := files.Rename(ctx, library, "the matrix (1999)/the matrix.mkv", "The Matrix (1999)/The Matrix.mkv"); err != nil {
+		t.Fatalf("case-only Rename() = %v", err)
+	}
+	if got := read(t, filepath.Join(library, "The Matrix (1999)", "The Matrix.mkv")); got != "neo" {
+		t.Errorf("case-only Rename() holds %q, want %q", got, "neo")
+	}
 }

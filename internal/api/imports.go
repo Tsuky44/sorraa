@@ -320,19 +320,23 @@ func toImportSettings(settings app.ImportSettings) (apigen.ImportSettings, error
 	seedRatio, seedHours := float32(settings.Seed.MinRatio), int(settings.Seed.MinTime.Hours())
 
 	return apigen.ImportSettings{
-		Mode: apigen.ImportMode(settings.Mode),
-		Naming: apigen.NamingTemplates{
-			MovieFolder:    &settings.Naming.MovieFolder,
-			MovieFile:      settings.Naming.MovieFile,
-			SeriesFolder:   settings.Naming.SeriesFolder,
-			SeasonFolder:   settings.Naming.SeasonFolder,
-			SpecialsFolder: &settings.Naming.SpecialsFolder,
-			EpisodeFile:    settings.Naming.EpisodeFile,
-		},
+		Mode:         apigen.ImportMode(settings.Mode),
+		Naming:       fromNaming(settings.Naming),
 		SeedMinRatio: &seedRatio,
 		SeedMinHours: &seedHours,
 		MinFreeGB:    &settings.MinFreeGB,
 		Examples:     toExamples(examples),
 		Tokens:       &tokens,
 	}, nil
+}
+
+func fromNaming(naming core.NamingTemplates) apigen.NamingTemplates {
+	return apigen.NamingTemplates{
+		MovieFolder:    &naming.MovieFolder,
+		MovieFile:      naming.MovieFile,
+		SeriesFolder:   naming.SeriesFolder,
+		SeasonFolder:   naming.SeasonFolder,
+		SpecialsFolder: &naming.SpecialsFolder,
+		EpisodeFile:    naming.EpisodeFile,
+	}
 }

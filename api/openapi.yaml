@@ -595,6 +595,79 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /library/tidy-scans:
+    post:
+      operationId: scanLibraryTidy
+      summary: Scan the library for duplicates, samples, extras, orphans and video-less folders
+      description: |
+        Walks every readable root folder and compares disk files against the
+        library. Nothing is modified or removed on disk.
+      tags: [media]
+      responses:
+        "200":
+          description: The duplicate and unused items found across the library.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryTidyReport"
+        default:
+          $ref: "#/components/responses/Problem"
+  /library/tidy-deletions:
+    post:
+      operationId: deleteLibraryTidyItems
+      summary: Remove verified duplicate or unused files and video-less folders
+      description: |
+        Removes the selected files (to the trash of their root folder by
+        default, or permanently when `permanent` is true) and video-less
+        folders. Tracked library files are refused unless `mediaFileId` is
+        explicitly given for an identical-quality duplicate across versions.
+      tags: [media]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LibraryTidyDeleteRequest"
+      responses:
+        "200":
+          description: How many items were deleted, how much space was freed, and any failures.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryTidyDeleteReport"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /library/renames:
+    post:
+      operationId: renameLibrary
+      summary: Preview or apply the configured naming templates across existing library files
+      description: |
+        Computes the destination path of each library file using the configured
+        naming templates, checks for missing sources and collisions, and — when
+        `apply` is true — renames the selected (or all ready) files on disk and
+        updates the library database.
+      tags: [media]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LibraryRenameRequest"
+      responses:
+        "200":
+          description: The rename plan, and what was renamed when applied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryRenameReport"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /custom-formats:
     get:
       operationId: listCustomFormats
@@ -6309,6 +6382,241 @@ components:
           type: integer
         series:
           type: integer
+    TidyCategory:
+      type: string
+      description: Classification of a duplicate or unused item found by a tidy scan.
+      enum: [duplicate, identical_quality, sample, extra, orphan, empty_dir]
+    LibraryTidyCounts:
+      type: object
+      required: [duplicate, identicalQuality, sample, extra, orphan, emptyDir]
+      properties:
+        duplicate:
+          type: integer
+        identicalQuality:
+          type: integer
+        sample:
+          type: integer
+        extra:
+          type: integer
+        orphan:
+          type: integer
+        emptyDir:
+          type: integer
+    LibraryTidyItem:
+      type: object
+      required: [rootFolderId, rootPath, path, isDir, category, size]
+      properties:
+        rootFolderId:
+          type: integer
+          format: int64
+        rootPath:
+          type: string
+        path:
+          type: string
+        isDir:
+          type: boolean
+        category:
+          $ref: "#/components/schemas/TidyCategory"
+        size:
+          type: integer
+          format: int64
+        mediaId:
+          type: integer
+          format: int64
+        mediaKind:
+          $ref: "#/components/schemas/MediaKind"
+        mediaTitle:
+          type: string
+        mediaFileId:
+          type: integer
+          format: int64
+        keptPath:
+          type: string
+        keptSize:
+          type: integer
+          format: int64
+        keptQuality:
+          type: string
+        candidateQuality:
+          type: string
+        nonVideoFiles:
+          type: integer
+    LibraryTidyReport:
+      type: object
+      required: [items, counts, totalBytes, truncated, skippedRoots, rootsScanned, mediaScanned]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LibraryTidyItem"
+        counts:
+          $ref: "#/components/schemas/LibraryTidyCounts"
+        totalBytes:
+          type: integer
+          format: int64
+        truncated:
+          type: boolean
+        skippedRoots:
+          type: array
+          items:
+            type: string
+        rootsScanned:
+          type: integer
+        mediaScanned:
+          type: integer
+    LibraryTidyDeleteItem:
+      type: object
+      required: [rootFolderId, path]
+      properties:
+        rootFolderId:
+          type: integer
+          format: int64
+          minimum: 1
+        path:
+          type: string
+          minLength: 1
+        isDir:
+          type: boolean
+        mediaFileId:
+          type: integer
+          format: int64
+          minimum: 1
+    LibraryTidyDeleteRequest:
+      type: object
+      required: [items]
+      properties:
+        permanent:
+          type: boolean
+        items:
+          type: array
+          maxItems: 5000
+          items:
+            $ref: "#/components/schemas/LibraryTidyDeleteItem"
+    LibraryTidyFailure:
+      type: object
+      required: [rootFolderId, path, error]
+      properties:
+        rootFolderId:
+          type: integer
+          format: int64
+        path:
+          type: string
+        error:
+          type: string
+    LibraryTidyDeleteReport:
+      type: object
+      required: [deleted, bytesFreed, failed]
+      properties:
+        deleted:
+          type: integer
+        bytesFreed:
+          type: integer
+          format: int64
+        failed:
+          type: array
+          items:
+            $ref: "#/components/schemas/LibraryTidyFailure"
+    RenameStatus:
+      type: string
+      enum: [ready, conflict, missing, renamed, failed]
+    LibraryRenameTarget:
+      type: object
+      required: [rootFolderId, from]
+      properties:
+        rootFolderId:
+          type: integer
+          format: int64
+          minimum: 1
+        from:
+          type: string
+          minLength: 1
+    LibraryRenameRequest:
+      type: object
+      properties:
+        apply:
+          type: boolean
+        kind:
+          $ref: "#/components/schemas/MediaKind"
+        mediaId:
+          type: integer
+          format: int64
+          minimum: 1
+        targets:
+          type: array
+          maxItems: 5000
+          items:
+            $ref: "#/components/schemas/LibraryRenameTarget"
+    LibraryRenameItem:
+      type: object
+      required: [mediaId, mediaKind, mediaTitle, rootFolderId, rootPath, from, to, status]
+      properties:
+        mediaId:
+          type: integer
+          format: int64
+        mediaKind:
+          $ref: "#/components/schemas/MediaKind"
+        mediaTitle:
+          type: string
+        rootFolderId:
+          type: integer
+          format: int64
+        rootPath:
+          type: string
+        from:
+          type: string
+        to:
+          type: string
+        status:
+          $ref: "#/components/schemas/RenameStatus"
+        reason:
+          type: string
+    LibraryRenameReport:
+      type: object
+      required:
+        - applied
+        - naming
+        - mediaScanned
+        - filesScanned
+        - unchanged
+        - ready
+        - conflicts
+        - missing
+        - renamed
+        - failed
+        - truncated
+        - skippedRoots
+        - items
+      properties:
+        applied:
+          type: boolean
+        naming:
+          $ref: "#/components/schemas/NamingTemplates"
+        mediaScanned:
+          type: integer
+        filesScanned:
+          type: integer
+        unchanged:
+          type: integer
+        ready:
+          type: integer
+        conflicts:
+          type: integer
+        missing:
+          type: integer
+        renamed:
+          type: integer
+        failed:
+          type: integer
+        truncated:
+          type: boolean
+        skippedRoots:
+          type: array
+          items:
+            type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LibraryRenameItem"
     RescanRemovedMedia:
       type: object
       required: [id, kind, title]

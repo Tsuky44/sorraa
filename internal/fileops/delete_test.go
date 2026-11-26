@@ -97,3 +97,54 @@ func TestEmptyTrashKeepsOnlyTheDayUnderWay(t *testing.T) {
 		t.Errorf("EmptyTrash() without a trash = %+v, %v; want nothing to do", freed, err)
 	}
 }
+
+func TestDeleteDirRefusesFoldersHoldingVideos(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	files, _, _, library := newFiles(t)
+	write(t, filepath.Join(library, "EmptySidecars", "movie.nfo"), "nfo")
+	write(t, filepath.Join(library, "HasVideo", "film.mkv"), "video")
+
+	if err := files.DeleteDir(ctx, library, "EmptySidecars"); err != nil {
+		t.Fatalf("DeleteDir(EmptySidecars) error = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(library, "EmptySidecars")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("EmptySidecars still exists: %v", err)
+	}
+	if err := files.DeleteDir(ctx, library, "HasVideo"); err == nil {
+		t.Error("DeleteDir(HasVideo) error = nil, want refusal when a video is inside")
+	}
+	if err := files.DeleteDir(ctx, library, "."); err == nil {
+		t.Error("DeleteDir(.) error = nil, want refusal on root")
+	}
+}
+
+func TestPruneEmptyDirsLeavesNonEmptyOnesAlone(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	files, _, _, library := newFiles(t)
+	if err := os.MkdirAll(filepath.Join(library, "Old", "Season 01"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(library, "Keep", "note.txt"), "hi")
+	if err := os.MkdirAll(filepath.Join(library, "Keep", "EmptySub"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := files.PruneEmptyDirs(ctx, library, "Old/Season 01/ep.mkv"); err != nil {
+		t.Fatalf("PruneEmptyDirs(Old) error = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(library, "Old")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Old still exists: %v", err)
+	}
+
+	if err := files.PruneEmptyDirs(ctx, library, "Keep/EmptySub/ep.mkv"); err != nil {
+		t.Fatalf("PruneEmptyDirs(Keep) error = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(library, "Keep", "EmptySub")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Keep/EmptySub still exists: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(library, "Keep", "note.txt")); err != nil {
+		t.Errorf("Keep/note.txt was removed: %v", err)
+	}
+}

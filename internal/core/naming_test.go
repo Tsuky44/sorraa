@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -266,5 +267,31 @@ func TestRenamedEpisodePath(t *testing.T) {
 				t.Errorf("RenamedEpisodePath() = %q, %v; want %q, %v", got, renamed, tt.want, tt.renamed)
 			}
 		})
+	}
+}
+
+func TestFileFactsFrom(t *testing.T) {
+	t.Parallel()
+
+	file := core.MediaFile{
+		Quality:     core.QualityBluray1080p,
+		Languages:   []string{"fr", "en"},
+		ReleaseName: "",
+	}
+	parsed := core.ReleaseInfo{
+		VideoCodec:    "h265",
+		AudioCodec:    "dts",
+		AudioChannels: "5.1",
+		Group:         "GRP",
+	}
+	facts := core.FileFactsFrom(file, parsed, ".mkv")
+	if facts.Quality != core.QualityBluray1080p || facts.Source != core.SourceBluray || facts.Resolution != 1080 {
+		t.Errorf("facts quality/source/res = %v/%v/%d; want bluray-1080p/bluray/1080", facts.Quality, facts.Source, facts.Resolution)
+	}
+	if !slices.Equal(facts.Languages, []string{"fr", "en"}) {
+		t.Errorf("facts.Languages = %v; want [fr en]", facts.Languages)
+	}
+	if facts.VideoCodec != "h265" || facts.Group != "GRP" || facts.ReleaseName != "" || facts.Extension != ".mkv" {
+		t.Errorf("facts = %+v; unexpected fields", facts)
 	}
 }

@@ -19,6 +19,7 @@ export const MAIN: readonly Destination[] = [
 
 /** The screens that set sorraa up and watch over it. */
 export const ADMIN: readonly Destination[] = [
+  { to: '/maintenance', label: 'nav.maintenance', icon: 'tidy' },
   { to: '/settings', label: 'nav.settings', icon: 'settings' },
   { to: '/system', label: 'nav.system', icon: 'system' },
 ]

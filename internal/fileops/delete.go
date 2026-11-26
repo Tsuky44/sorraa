@@ -43,6 +43,74 @@ func (f *Files) Delete(ctx context.Context, root, relative string) error {
 	return nil
 }
 
+// ErrFolderHoldsVideo reports that a folder cannot be removed because a video
+// file still sits inside it.
+var ErrFolderHoldsVideo = errors.New("folder still holds a video")
+
+// DeleteDir removes a directory under root that contains no video files, along
+// with any empty parent folders left behind (root excluded).
+func (f *Files) DeleteDir(ctx context.Context, root, relative string) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("delete dir %s: %w", relative, err)
+	}
+	cleanRel := strings.Trim(relative, "/")
+	if cleanRel == "" || cleanRel == "." {
+		return fmt.Errorf("delete dir %s: %w", relative, ErrOutsideRoot)
+	}
+	target, err := within(root, cleanRel)
+	if err != nil {
+		return err
+	}
+	info, err := os.Stat(target)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("delete dir %s: %w", relative, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("delete dir %s: not a directory", relative)
+	}
+	if holdsVideo(target) {
+		return fmt.Errorf("delete dir %s: %w", relative, ErrFolderHoldsVideo)
+	}
+	if err := os.RemoveAll(target); err != nil {
+		return fmt.Errorf("delete dir %s: %w", relative, err)
+	}
+
+	return removeEmptyParents(root, filepath.Dir(target))
+}
+
+// PruneEmptyDirs removes empty directories above the given relative file path,
+// stopping at the first non-empty directory or the root folder itself.
+func (f *Files) PruneEmptyDirs(ctx context.Context, root, relativeFile string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	target, err := within(root, relativeFile)
+	if err != nil {
+		return err
+	}
+
+	return removeEmptyParents(root, filepath.Dir(target))
+}
+
+func removeEmptyParents(root, startDir string) error {
+	cleanRoot := filepath.Clean(root)
+	for dir := startDir; strings.HasPrefix(dir, cleanRoot+string(filepath.Separator)); dir = filepath.Dir(dir) {
+		err := os.Remove(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			// Directory is not empty (or cannot be removed): stop walking up.
+			return nil //nolint:nilerr // non-empty parent directories are intentionally kept
+		}
+	}
+
+	return nil
+}
+
 // holdsVideo tells whether a video is left under dir. A folder that cannot
 // be read counts as holding one: in doubt, nothing goes.
 func holdsVideo(dir string) bool {

@@ -359,11 +359,16 @@
       "titre": "Modèles de renommage configurables avec aperçu",
       "preuves": [
         "internal/core/naming_test.go",
+        "internal/core/quality_test.go",
         "internal/app/importer_test.go",
+        "internal/app/librename_test.go",
         "internal/api/imports_test.go",
-        "web/src/naming.test.ts"
+        "internal/api/tidy_test.go",
+        "internal/fileops/files_test.go",
+        "web/src/naming.test.ts",
+        "web/src/tidy.test.ts"
       ],
-      "notes": "Modèles de nommage à variables pour le dossier (facultatif, vide par défaut pour placer les films directement à la racine) et le fichier d'un film, le dossier d'une série, d'une saison, des épisodes spéciaux (saison 0) et le fichier d'un épisode. Dix-neuf variables : du média ({title}, {original_title}, {year}, {tmdb_id}), de l'épisode ({season:00}, {episode:00}, {episode_title}, {air_date}) et du fichier, d'après son nom ou celui de sa release ({quality}, {source}, {resolution}, {hdr}, {video_codec}, {audio_codec}, {audio_channels}, {languages}, {group}, {edition}, {release}) ; une variable sans valeur ne laisse rien ; GET/PUT /settings/import les lit et les change, avec l'aperçu sur un film, un épisode et un fichier à deux épisodes ; POST /naming-previews montre l'aperçu de modèles non enregistrés ; section « Import et nommage » des Réglages avec aperçu au fil de la frappe (film, épisode, deux épisodes, épisode spécial) et la liste des variables, chacune expliquée : un clic l'insère dans le modèle en cours, là où est le curseur. Constaté sur le serveur lancé le 2026-10-10. Le rendu donne toujours un nom accepté par Windows et Linux et ne peut pas sortir du dossier. Un épisode sans titre (vide, « TBA », « Episode 4 », « Épisode 4 ») est rangé sous « Episode N » au lieu de bloquer ou de laisser un trou ; quand un rafraîchissement apporte le vrai titre, le fichier dont le nom portait « Episode N » est renommé (fileops.Rename, journalisé, jamais par-dessus un autre fichier, chemin enregistré mis à jour), les dossiers et les noms d'une autre forme restent intacts (demandé par l'utilisateur le 2026-10-26). Reste en_cours : les fichiers déjà rangés gardent leur nom quand les modèles changent (pas de renommage de masse de l'existant) ; pas d'option pour garder le nom d'origine du fichier ; les variables techniques viennent du nom de la release, pas encore du fichier lui-même (EF-34)."
+      "notes": "Modèles de nommage à variables pour le dossier (facultatif, vide par défaut pour placer les films directement à la racine) et le fichier d'un film, le dossier d'une série, d'une saison, des épisodes spéciaux (saison 0) et le fichier d'un épisode. Dix-neuf variables : du média ({title}, {original_title}, {year}, {tmdb_id}), de l'épisode ({season:00}, {episode:00}, {episode_title}, {air_date}) et du fichier, d'après son nom ou celui de sa release ({quality}, {source}, {resolution}, {hdr}, {video_codec}, {audio_codec}, {audio_channels}, {languages}, {group}, {edition}, {release}) ; une variable sans valeur ne laisse rien ; GET/PUT /settings/import les lit et les change, avec l'aperçu sur un film, un épisode et un fichier à deux épisodes ; POST /naming-previews montre l'aperçu de modèles non enregistrés ; section « Import et nommage » des Réglages avec aperçu au fil de la frappe (film, épisode, deux épisodes, épisode spécial) et la liste des variables, chacune expliquée : un clic l'insère dans le modèle en cours, là où est le curseur. Constaté sur le serveur lancé le 2026-10-10. Le rendu donne toujours un nom accepté par Windows et Linux et ne peut pas sortir du dossier. Un épisode sans titre (vide, « TBA », « Episode 4 », « Épisode 4 ») est rangé sous « Episode N » au lieu de bloquer ou de laisser un trou ; quand un rafraîchissement apporte le vrai titre, le fichier dont le nom portait « Episode N » est renommé (fileops.Rename, journalisé, jamais par-dessus un autre fichier, chemin enregistré mis à jour), les dossiers et les noms d'une autre forme restent intacts (demandé par l'utilisateur le 2026-10-26). Renommage de masse de l'existant (ADR 0037, 2026-11-26) : POST /library/renames (aperçu puis application, global ou par média/type, sélection des fichiers vérifiés, détection des collisions et des sources manquantes, renommage journalisé y compris changement de casse sur Windows, suppression des dossiers vides laissés derrière, écran Ménage & renommage). Reste en_cours : pas d'option pour garder le nom d'origine du fichier ; les variables techniques viennent du nom de la release, pas encore du fichier lui-même (EF-34)."
     },
     {
       "id": "EF-32",
@@ -590,10 +595,16 @@
       "id": "EA-11",
       "section": "5",
       "prio": "C",
-      "statut": "a_faire",
+      "statut": "fait",
       "titre": "Détection de doublons sur toute la bibliothèque",
-      "preuves": [],
-      "notes": ""
+      "preuves": [
+        "internal/app/libtidy_test.go",
+        "internal/api/tidy_test.go",
+        "internal/fileops/delete_test.go",
+        "internal/fileops/dirs_test.go",
+        "web/src/tidy.test.ts"
+      ],
+      "notes": "ADR 0036 (2026-11-26) : POST /library/tidy-scans et POST /library/tidy-deletions ; écran Ménage & renommage (/maintenance). Détecte sur tous les dossiers racine les vidéos en double (dans le dossier d'un média ou d'un autre fichier non importé pour le même film ou épisode, avec comparaison côte à côte du fichier conservé), les doublons de qualité identique entre versions d'une même unité, les samples, les bonus/extras, les vidéos orphelines et les dossiers sans vidéo. Suppression sélective après vérification (à la corbeille par défaut, ou définitive au choix), avec garde refusant de supprimer un fichier suivi sauf doublon de qualité entre versions explicitement ciblé."
     },
     {
       "id": "EA-12",
