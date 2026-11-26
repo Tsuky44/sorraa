@@ -65,9 +65,14 @@
         "internal/store/rootfolder_test.go",
         "internal/app/rootfolders_test.go",
         "internal/api/rootfolders_test.go",
-        "internal/fileops/dirs_test.go"
+        "internal/fileops/dirs_test.go",
+        "internal/core/serverfolders_test.go",
+        "internal/fileops/serverfolders_test.go",
+        "internal/app/serverfolders_test.go",
+        "internal/api/serverfolders_test.go",
+        "web/src/rootFolders.test.ts"
       ],
-      "notes": "Dossiers racine déclarés, listés, retirés (refus s'ils contiennent un titre) via /root-folders et l'écran Réglages ; un défaut par type de média ; un titre ajouté va dans le dossier demandé ou dans celui par défaut de son type, et chaque version porte son dossier (EA-03). Constaté sur le serveur lancé le 2026-10-09. Pas encore possible : changer le dossier d'un titre déjà ajouté, refuser deux dossiers imbriqués, afficher l'espace libre (EA-05)."
+      "notes": "Dossiers racine déclarés, listés, retirés (refus s'ils contiennent un titre) via /root-folders et l'écran Réglages ; un défaut par type de média ; un titre ajouté va dans le dossier demandé ou dans celui par défaut de son type, et chaque version porte son dossier (EA-03). Constaté sur le serveur lancé le 2026-10-09. Pas encore possible : changer le dossier d'un titre déjà ajouté, refuser deux dossiers imbriqués, afficher l'espace libre (EA-05). Propositions et sélecteur de dossiers (ADR 0039, 2026-11-26) : GET /root-folder-suggestions parcourt les emplacements du serveur (points de montage, /media, /mnt…, dossier personnel, lecteurs Windows ; 5 niveaux, 100 000 entrées et 10 000 vidéos par emplacement, 5 s au total) et propose en grandes cartes les dossiers qui ressemblent à une bibliothèque (nom Films, Séries, TV…, ou au moins 10 vidéos de 3 titres sous un emplacement), avec le type déduit du contenu ou du nom, le nombre de vidéos, la place libre et les raisons ; un clic l’ajoute, par défaut pour son type si ce type n’en a pas. Les dossiers de téléchargement (chemin local d’une correspondance, noms downloads, torrents…) et les dossiers racine déjà déclarés sont écartés et nommés. GET /server-folders liste les sous-dossiers d’un dossier du serveur (noms seulement, sans /proc, /sys, /dev ni dossiers cachés) pour le bouton « Parcourir… ». Après un ajout, l’écran reste sur les réglages avec un lien vers l’import de l’existant. Constaté le 2026-11-26 sur le serveur lancé (Windows, arborescence de démonstration sur un lecteur S:) : ajout en un clic, sélecteur. Pas encore essayé sur l’instance Docker ; sur un poste de bureau, des dossiers personnels avec beaucoup de vidéos sont aussi proposés."
     },
     {
       "id": "EF-05",

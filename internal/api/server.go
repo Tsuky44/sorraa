@@ -86,6 +86,7 @@ type Services struct {
 	Importer        Importer
 	Metadata        MetadataConfig
 	FolderImporter  FolderImporter
+	ServerFolders   ServerFolders
 	PathMappings    PathMappings
 	RemoteShares    RemoteShares
 	History         History

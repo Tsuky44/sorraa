@@ -82,6 +82,11 @@ export type ReleaseEvaluation = components['schemas']['ReleaseEvaluation']
 export type ReleaseInfo = components['schemas']['ReleaseInfo']
 export type ReleaseSearch = components['schemas']['ReleaseSearch']
 export type RootFolder = components['schemas']['RootFolder']
+export type RootFolderSuggestion = components['schemas']['RootFolderSuggestion']
+export type RootFolderSuggestionList = components['schemas']['RootFolderSuggestionList']
+export type ServerFolder = components['schemas']['ServerFolder']
+export type ServerFolderPage = components['schemas']['ServerFolderPage']
+export type ServerPlaceKind = components['schemas']['ServerPlaceKind']
 export type Title = components['schemas']['Title']
 export type Unit = components['schemas']['Unit']
 export type Version = components['schemas']['Version']
@@ -214,6 +219,22 @@ export async function updateRootFolder(change: { rootFolderId: number; defaultFo
 export async function removeRootFolder(rootFolderId: number): Promise<void> {
   const { error } = await api.DELETE('/root-folders/{rootFolderId}', { params: { path: { rootFolderId } } })
   if (error) throw new ApiError(error)
+}
+
+/** The folders of the server that look like a library and are no root folder yet (ADR 0039). */
+export async function listRootFolderSuggestions(): Promise<RootFolderSuggestionList> {
+  const { data, error } = await api.GET('/root-folder-suggestions')
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** One page of the folders in a folder of the server, or the places to start from without a path. */
+export async function listServerFolders(page: { path?: string | undefined; cursor?: string | undefined }): Promise<ServerFolderPage> {
+  const { data, error } = await api.GET('/server-folders', { params: { query: { path: page.path, cursor: page.cursor } } })
+  if (error) throw new ApiError(error)
+
+  return data
 }
 
 /** Every quality a profile can accept, the best first. */

@@ -27,6 +27,8 @@ const PATHS = {
   bookmark: 'M7 4h10v16l-5-4-5 4z',
   tidy: 'M14 4l6 6M9 9l6 6M4 20l5-5M15 3l6 6-9 9-6-6z',
   rename: 'M4 20h4l10.5-10.5a2.1 2.1 0 0 0-4-4L4 16v4z',
+  folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  up: 'M12 19V5M5 12l7-7 7 7',
 } as const
 
 export type IconName = keyof typeof PATHS

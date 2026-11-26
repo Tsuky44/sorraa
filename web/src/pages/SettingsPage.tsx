@@ -1,6 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type UseMutationResult, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, type ReactNode, useId, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 
 import {
   type MediaKind,
@@ -10,7 +10,9 @@ import {
   removeRootFolder,
   updateRootFolder,
 } from '../api/client'
+import { fill } from '../decision'
 import { t } from '../i18n'
+import { Icon } from '../layout/Icon'
 import { Page } from '../layout/Layout'
 import { SETTINGS_SECTIONS, type SettingsSlug, settingsSection } from '../navigation'
 import { ApiKeysSection } from './ApiKeysSection'
@@ -24,7 +26,9 @@ import { problemText } from './problem'
 import { QualityProfilesSection } from './QualityProfilesSection'
 import { ReleaseTester } from './ReleaseTester'
 import { RemoteSharesSection } from './RemoteSharesSection'
+import { ROOT_FOLDER_SUGGESTIONS, RootFolderSuggestions } from './RootFolderSuggestions'
 import { ScoringSection } from './ScoringSection'
+import { ServerFolderPicker } from './ServerFolderPicker'
 import { WebhooksSection } from './WebhooksSection'
 
 /** The query key of the root folders, shared by every screen that lists them. */
@@ -73,9 +77,24 @@ function RootFolders() {
   const queryClient = useQueryClient()
   const folders = useQuery({ queryKey: ROOT_FOLDERS, queryFn: listRootFolders })
   const onSuccess = () => queryClient.invalidateQueries({ queryKey: ROOT_FOLDERS })
+  // What the server proposes changes with the root folders; the survey reads
+  // the disks, so nothing waits for it.
+  const onChange = async () => {
+    void queryClient.invalidateQueries({ queryKey: ROOT_FOLDER_SUGGESTIONS })
+    await queryClient.invalidateQueries({ queryKey: ROOT_FOLDERS })
+  }
   const update = useMutation({ mutationFn: updateRootFolder, onSuccess })
-  const remove = useMutation({ mutationFn: removeRootFolder, onSuccess })
-  const failure = update.error ?? remove.error
+  const add = useMutation({ mutationFn: addRootFolder, onSuccess: onChange })
+  const remove = useMutation({
+    mutationFn: removeRootFolder,
+    onSuccess: async () => {
+      // The folder just added may be the one taken away.
+      add.reset()
+      await onChange()
+    },
+  })
+  const failure = update.error ?? remove.error ?? add.error
+  const added = add.data
 
   function toggle(folder: RootFolder, kind: MediaKind, on: boolean) {
     const defaultFor = on ? [...folder.defaultFor, kind] : folder.defaultFor.filter(other => other !== kind)
@@ -94,6 +113,16 @@ function RootFolders() {
       <p role="alert" className="error">
         {failure === null ? '' : problemText(failure)}
       </p>
+      {added !== undefined && (
+        <p role="status" className="notice">
+          {fill(
+            t(added.defaultFor.length === 1 && added.defaultFor[0] !== undefined ? `settings.folders.added.${added.defaultFor[0]}` : 'settings.folders.added'),
+            { path: added.path },
+          )}{' '}
+          {/* What the folder already holds is one click away, to be brought in. */}
+          <Link to={`/root-folders/${added.id}/import`}>{t('settings.folders.added.import')}</Link>
+        </p>
+      )}
       {folders.data?.length === 0 && <p className="empty">{t('settings.folders.none')}</p>}
       {folders.data !== undefined && folders.data.length > 0 && (
         <div className="table-wrap">
@@ -154,29 +183,28 @@ function RootFolders() {
           </table>
         </div>
       )}
-      <AddRootFolder />
+      <RootFolderSuggestions
+        folders={folders.data ?? []}
+        adding={add.isPending}
+        onAdd={(path, defaultFor) => add.mutate({ path, defaultFor })}
+      />
+      <h3 className="add-other">{t('settings.folders.add.other')}</h3>
+      <AddRootFolder add={add} />
     </section>
   )
 }
 
-function AddRootFolder() {
+type AddFolder = UseMutationResult<RootFolder, Error, { path: string; defaultFor?: MediaKind[] }>
+
+/** A folder typed, or picked in the folders of the server, added as a root folder. */
+function AddRootFolder({ add }: { add: AddFolder }) {
   const [path, setPath] = useState('')
+  const [browsing, setBrowsing] = useState(false)
   const pathId = useId()
-  const queryClient = useQueryClient()
-  const navigate = useNavigate()
-  const add = useMutation({
-    mutationFn: addRootFolder,
-    onSuccess: async folder => {
-      setPath('')
-      await queryClient.invalidateQueries({ queryKey: ROOT_FOLDERS })
-      // What the folder already holds is shown at once, to be brought in.
-      await navigate(`/root-folders/${folder.id}/import`)
-    },
-  })
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    add.mutate({ path: path.trim() })
+    add.mutate({ path: path.trim() }, { onSuccess: () => setPath('') })
   }
 
   return (
@@ -192,13 +220,15 @@ function AddRootFolder() {
           value={path}
           onChange={event => setPath(event.target.value)}
         />
+        <button type="button" className="quiet" onClick={() => setBrowsing(true)}>
+          <Icon name="folder" size={15} />
+          {t('settings.folders.browse')}
+        </button>
         <button type="submit" disabled={path.trim() === '' || add.isPending}>
           {t('settings.folders.add.submit')}
         </button>
       </form>
-      <p role="alert" className="error">
-        {add.isError ? problemText(add.error) : ''}
-      </p>
+      {browsing && <ServerFolderPicker start={path} onPick={setPath} onClose={() => setBrowsing(false)} />}
     </>
   )
 }

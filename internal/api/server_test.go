@@ -129,6 +129,14 @@ func newAPIWithSource(t *testing.T) (*httptest.Server, metadata) {
 func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services) {
 	t.Helper()
 
+	return newAPIOn(t)
+}
+
+// newAPIOn is newAPIWithServices, on a server whose folders start from
+// these places.
+func newAPIOn(t *testing.T, places ...core.ServerPlace) (*httptest.Server, metadata, api.Services) {
+	t.Helper()
+
 	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "sorraa.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -185,16 +193,17 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 		FolderImporter: app.NewFolderImporter(
 			db, fileops.Dirs{}, fileops.New(db, clock), source, library, db, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil)),
 		),
-		PathMappings: app.NewPathMappings(db),
-		RemoteShares: app.NewRemoteShares(db, map[core.RemoteShareProtocol]app.RemoteConnector{core.RemoteShareSFTP: sftp.New()}, testSecrets(t)),
-		History:      app.NewHistory(db),
-		Calendar:     app.NewCalendar(db, clock),
-		Requests:     requests,
-		Webhooks:     app.NewWebhooks(db, webhook.New(nil), requests, testSecrets(t), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
-		APIKeys:      app.NewAPIKeys(db, clock),
-		Cleanups:     app.NewCleanups(db, downloadClients, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
-		Decisions:    decisions,
-		Wanted:       app.NewWanted(db, app.NewQualityProfiles(db), clock),
+		PathMappings:  app.NewPathMappings(db),
+		ServerFolders: app.NewServerFolders(db, db, fileops.NewServerFolders().WithPlaces(places...)),
+		RemoteShares:  app.NewRemoteShares(db, map[core.RemoteShareProtocol]app.RemoteConnector{core.RemoteShareSFTP: sftp.New()}, testSecrets(t)),
+		History:       app.NewHistory(db),
+		Calendar:      app.NewCalendar(db, clock),
+		Requests:      requests,
+		Webhooks:      app.NewWebhooks(db, webhook.New(nil), requests, testSecrets(t), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
+		APIKeys:       app.NewAPIKeys(db, clock),
+		Cleanups:      app.NewCleanups(db, downloadClients, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
+		Decisions:     decisions,
+		Wanted:        app.NewWanted(db, app.NewQualityProfiles(db), clock),
 		Health: app.NewHealth(db, []app.HealthCheck{
 			app.IndexerCheck{Indexers: indexers, Outcomes: app.NewIndexerWatch(indexers, clock)},
 			app.DownloadClientCheck{Clients: downloadClients},

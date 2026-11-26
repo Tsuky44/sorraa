@@ -2339,6 +2339,73 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /server-folders:
+    get:
+      operationId: listServerFolders
+      summary: List the folders of the server, to pick a root folder in
+      description: |
+        The sub-folders of `path`, by name, or, without `path`, the places to
+        start from: the top of the file system, the mount points that are not
+        the system's own, the folders that commonly hold media, the home of
+        the server's process, the drives on Windows.
+
+        Names of folders only: no file is listed, nor a folder whose name
+        starts with a dot. The pseudo file systems of the system (`/proc`,
+        `/sys`, `/dev`) are refused (ADR 0039).
+      tags: [settings]
+      parameters:
+        - name: path
+          in: query
+          description: The absolute path of the folder to list.
+          schema:
+            type: string
+            minLength: 1
+        - name: limit
+          in: query
+          description: Maximum number of folders in the page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 200
+        - name: cursor
+          in: query
+          description: The `nextCursor` of the previous page.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of folders, by name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerFolderPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /root-folder-suggestions:
+    get:
+      operationId: listRootFolderSuggestions
+      summary: Propose folders of the server that look like a library
+      description: |
+        Walks the places of the server (see `/server-folders`), within limits
+        of depth, entries, videos and time, and proposes the folders that look
+        like a library and are not root folders yet: a name such as Films,
+        Movies, Séries or TV, or videos of several titles. Each says the kind
+        of media it suits when its content or its name says so, what it holds
+        and why it is proposed. Nothing is kept between two calls and nothing
+        is written (ADR 0039).
+      tags: [settings]
+      responses:
+        "200":
+          description: The folders proposed, and the ones left out on purpose.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RootFolderSuggestionList"
+        default:
+          $ref: "#/components/responses/Problem"
   /titles:
     get:
       operationId: searchTitles
@@ -6537,6 +6604,133 @@ components:
           description: Exactly the kinds the folder becomes the default for.
           items:
             $ref: "#/components/schemas/MediaKind"
+    ServerPlaceKind:
+      type: string
+      description: |
+        What a place to start browsing from is. `root`: the top of the file
+        system. `mount`: a mount point, such as a volume given to a container.
+        `media`: a folder that commonly holds media (`/media`, `/mnt`, `/srv`,
+        `/data`…). `home`: the home folder of the server's process. `drive`:
+        a drive of Windows.
+      enum: [root, mount, media, home, drive]
+    ServerFolder:
+      type: object
+      required: [name, path]
+      properties:
+        name:
+          type: string
+          description: The name of the folder, or the path of a place.
+        path:
+          type: string
+          description: The absolute path of the folder, as the server sees it.
+        place:
+          $ref: "#/components/schemas/ServerPlaceKind"
+        rootFolderId:
+          type: integer
+          format: int64
+          description: The root folder this folder is, when it is one already.
+    ServerFolderPage:
+      type: object
+      required: [items, total]
+      properties:
+        path:
+          type: string
+          description: The folder listed; absent for the places.
+        parent:
+          type: string
+          description: The folder above the one listed; absent at the top and for the places.
+        freeBytes:
+          type: integer
+          format: int64
+          description: The bytes free on the volume of the folder listed; absent when unknown.
+        total:
+          type: integer
+          description: How many sub-folders the folder has, or how many places there are.
+        items:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/ServerFolder"
+        nextCursor:
+          type: string
+          description: Pass as `cursor` to get the next page; absent on the last page.
+    RootFolderSuggestionReason:
+      type: string
+      description: |
+        Why a folder is proposed. `mount_point`: it is a mount point.
+        `library_name`: its name is the name of a library (Films, Movies,
+        Séries, TV…). `several_titles`: it holds videos of several titles.
+        `episodes`: most of its videos are episodes. `films`: most of its
+        videos are films.
+      enum: [mount_point, library_name, several_titles, episodes, films]
+    RootFolderSuggestion:
+      type: object
+      required: [path, name, place, placeKind, videos, episodes, titles, atLeast, reasons]
+      properties:
+        path:
+          type: string
+          description: The absolute path of the folder, as the server sees it.
+        name:
+          type: string
+        kind:
+          $ref: "#/components/schemas/MediaKind"
+        place:
+          type: string
+          description: The place the folder was found in, the folder itself when it is one.
+        placeKind:
+          $ref: "#/components/schemas/ServerPlaceKind"
+        videos:
+          type: integer
+          description: How many video files the folder holds, its sub-folders included.
+        episodes:
+          type: integer
+          description: How many of them are episodes.
+        titles:
+          type: integer
+          description: How many distinct titles the videos are of.
+        atLeast:
+          type: boolean
+          description: The survey stopped at one of its limits; the counts are lower bounds.
+        freeBytes:
+          type: integer
+          format: int64
+          description: The bytes free on the volume of the folder; absent when unknown.
+        reasons:
+          type: array
+          items:
+            $ref: "#/components/schemas/RootFolderSuggestionReason"
+    SkippedFolderReason:
+      type: string
+      description: |
+        Why a folder that looks like a library is not proposed.
+        `download_folder`: it is where a download client puts what it
+        downloads (the local path of a path mapping, or a folder named so).
+        `root_folder`: it is a root folder already.
+      enum: [download_folder, root_folder]
+    SkippedFolder:
+      type: object
+      required: [path, reason]
+      properties:
+        path:
+          type: string
+        reason:
+          $ref: "#/components/schemas/SkippedFolderReason"
+    RootFolderSuggestionList:
+      type: object
+      required: [items, skipped]
+      properties:
+        items:
+          type: array
+          maxItems: 12
+          description: The folders proposed, best first.
+          items:
+            $ref: "#/components/schemas/RootFolderSuggestion"
+        skipped:
+          type: array
+          maxItems: 20
+          description: The folders left out on purpose.
+          items:
+            $ref: "#/components/schemas/SkippedFolder"
     ImportMonitoring:
       type: string
       description: |
@@ -7331,6 +7525,7 @@ components:
             - root_folder_exists
             - root_folder_in_use
             - folder_not_found
+            - folder_not_browsable
             - quality_profile_not_found
             - quality_profile_exists
             - quality_profile_in_use
