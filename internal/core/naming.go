@@ -33,7 +33,7 @@ type NamingTemplates struct {
 // DefaultNaming returns the templates of a new installation.
 func DefaultNaming() NamingTemplates {
 	return NamingTemplates{
-		MovieFolder:    "{title} ({year})",
+		MovieFolder:    "",
 		MovieFile:      "{title} ({year}) {quality}",
 		SeriesFolder:   "{title} ({year})",
 		SeasonFolder:   "Season {season:00}",
@@ -95,17 +95,25 @@ func (n NamingTemplates) Validate() error {
 	templates := []struct {
 		what, text string
 		needs      []string
+		optional   bool
 	}{
-		{"the folder of a film", n.MovieFolder, nil},
-		{"the file of a film", n.MovieFile, []string{"title"}},
-		{"the folder of a series", n.SeriesFolder, nil},
-		{"the folder of a season", n.SeasonFolder, nil},
-		{"the folder of the specials", n.SpecialsFolder, nil},
-		{"the file of an episode", n.EpisodeFile, []string{"season", "episode"}},
+		{"the folder of a film", n.MovieFolder, nil, true},
+		{"the file of a film", n.MovieFile, []string{"title"}, false},
+		{"the folder of a series", n.SeriesFolder, nil, false},
+		{"the folder of a season", n.SeasonFolder, nil, false},
+		{"the folder of the specials", n.SpecialsFolder, nil, false},
+		{"the file of an episode", n.EpisodeFile, []string{"season", "episode"}, false},
 	}
 	for _, template := range templates {
 		text := strings.TrimSpace(template.text)
-		if text == "" || len(text) > maxTemplateLength {
+		if text == "" {
+			if template.optional {
+				continue
+			}
+
+			return fmt.Errorf("%w: %s needs a template of at most %d characters", ErrInvalid, template.what, maxTemplateLength)
+		}
+		if len(text) > maxTemplateLength {
 			return fmt.Errorf("%w: %s needs a template of at most %d characters", ErrInvalid, template.what, maxTemplateLength)
 		}
 		if strings.ContainsAny(text, `/\`) {
@@ -136,11 +144,16 @@ func (n NamingTemplates) Validate() error {
 }
 
 // MoviePath returns where the file of a film goes, from its root folder:
-// its folder and its file name, separated by a slash.
+// its file name directly in the root folder when MovieFolder is empty, or
+// its folder and file name separated by a slash.
 func (n NamingTemplates) MoviePath(media Media, facts FileFacts) string {
 	values := facts.values(media)
+	file := name(n.MovieFile, values, facts.Extension)
+	if strings.TrimSpace(n.MovieFolder) == "" {
+		return file
+	}
 
-	return name(n.MovieFolder, values, "") + "/" + name(n.MovieFile, values, facts.Extension)
+	return name(n.MovieFolder, values, "") + "/" + file
 }
 
 // EpisodePath returns where the file of one or several episodes of the

@@ -184,15 +184,18 @@ func TestFoldersOfARootFolderAreToldWhichTitlesTheyAre(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := newFolderImporter(t)
-	f.file(t, "The Matrix (1999)/The.Matrix.1999.1080p.BluRay.x264-GRP.mkv", 10)
-	f.file(t, "Dune (2021)/Dune.mkv", 10)
-	f.file(t, "Dune/Dune.mkv", 10)
-	f.file(t, "Blade Runner 2049/film.mkv", 10)
-	f.file(t, "Xenomorph {tmdb-348}/film.mkv", 10)
-	f.file(t, "Home videos/2019.mkv", 10)
-	f.file(t, "The.Matrix.Reloaded.2003.720p.WEB-DL.mkv", 10)
+	f.file(t, "The Matrix (1999)/The.Matrix.1999.1080p.BluRay.x264-GRP.mkv", 1000)
+	f.file(t, "Dune (2021)/Dune.2021.1080p.mkv", 1000)
+	f.file(t, "Dune/Dune.mkv", 1000)
+	f.file(t, "Action/Blade.Runner.2049.mkv", 1000)
+	f.file(t, "Action/Xenomorph {tmdb-348}.mkv", 1000)
+	f.file(t, "Home videos/2019.mkv", 1000)
+	f.file(t, "The.Matrix.Reloaded.2003.720p.WEB-DL.mkv", 1000)
 	// Neither a title nor to be listed.
-	f.file(t, ".sorraa-trash/2026-10-09/old.mkv", 10)
+	f.file(t, "Dune (2021)/Extras/Making of.mkv", 1000)
+	f.file(t, "Dune (2021)/sample.mkv", 100)
+	f.file(t, "JustNfo/movie.nfo", 100)
+	f.file(t, ".sorraa-trash/2026-10-09/old.mkv", 1000)
 	f.file(t, "notes.txt", 10)
 
 	page, err := f.importer.Folders(ctx, f.root.ID, core.MediaKindMovie, "", 0)
@@ -213,29 +216,36 @@ func TestFoldersOfARootFolderAreToldWhichTitlesTheyAre(t *testing.T) {
 		got = append(got, proposal{folder.Name, first, folder.Exact})
 	}
 	want := []proposal{
-		{"Blade Runner 2049", 335984, true},
+		{"Action/Blade.Runner.2049.mkv", 335984, true},
+		{"Action/Xenomorph {tmdb-348}.mkv", 348, true},
+		{"Dune (2021)/Dune.2021.1080p.mkv", 438631, true},
 		// Two films of that name: the first found is proposed, to be looked at.
-		{"Dune", 841, false},
-		{"Dune (2021)", 438631, true},
-		{"Home videos", 0, false},
-		{"The Matrix (1999)", 603, true},
+		{"Dune/Dune.mkv", 841, false},
+		{"Home videos/2019.mkv", 0, false},
+		{"The Matrix (1999)/The.Matrix.1999.1080p.BluRay.x264-GRP.mkv", 603, true},
 		{"The.Matrix.Reloaded.2003.720p.WEB-DL.mkv", 604, true},
-		{"Xenomorph {tmdb-348}", 348, true},
 	}
 	if !reflect.DeepEqual(got, want) || page.NextAfter != "" {
 		t.Fatalf("Folders() = %+v, next %q\nwant %+v", got, page.NextAfter, want)
 	}
 
-	// A folder taken in is no longer listed; the title it is says so.
-	if _, err := f.importer.Import(ctx, app.FolderImport{RootFolderID: f.root.ID, Folder: "Dune (2021)", Kind: core.MediaKindMovie, TMDBID: 438631}); err != nil {
+	// A video taken in is no longer listed; another video in the same folder remains.
+	if _, err := f.importer.Import(ctx, app.FolderImport{
+		RootFolderID: f.root.ID, Folder: "Dune (2021)/Dune.2021.1080p.mkv", Kind: core.MediaKindMovie, TMDBID: 438631,
+	}); err != nil {
 		t.Fatalf("Import() error = %v", err)
 	}
-	page, err = f.importer.Folders(ctx, f.root.ID, core.MediaKindMovie, "Blade Runner 2049", 2)
+	if _, err := f.importer.Import(ctx, app.FolderImport{
+		RootFolderID: f.root.ID, Folder: "Action/Blade.Runner.2049.mkv", Kind: core.MediaKindMovie, TMDBID: 335984,
+	}); err != nil {
+		t.Fatalf("Import(second in Action) error = %v", err)
+	}
+	page, err = f.importer.Folders(ctx, f.root.ID, core.MediaKindMovie, "Action/Xenomorph {tmdb-348}.mkv", 2)
 	if err != nil {
 		t.Fatalf("Folders() error = %v", err)
 	}
-	if len(page.Items) != 2 || page.Items[0].Name != "Dune" || page.Items[1].Name != "Home videos" || page.NextAfter != "Home videos" || page.Total != 6 {
-		t.Fatalf("Folders(after the first, two at a time) = %+v, next %q, total %d", page.Items, page.NextAfter, page.Total)
+	if len(page.Items) != 2 || page.Items[0].Name != "Dune/Dune.mkv" || page.Items[1].Name != "Home videos/2019.mkv" || page.NextAfter != "Home videos/2019.mkv" || page.Total != 5 {
+		t.Fatalf("Folders(after the second, two at a time) = %+v, next %q, total %d", page.Items, page.NextAfter, page.Total)
 	}
 	if candidates := page.Items[0].Candidates; len(candidates) != 2 || candidates[0].MediaID != 0 || candidates[1].MediaID == 0 {
 		t.Errorf("candidates of Dune = %+v, want the film of 2021 said to be in the library", candidates)
@@ -246,11 +256,11 @@ func TestFoldersRecognisesExternalIDsTagsInvertedArticlesAndIgnoresSystemFolders
 	t.Parallel()
 	ctx := context.Background()
 	f := newFolderImporter(t)
-	f.file(t, "Something Else [imdb-tt0078748]/film.mkv", 10)
-	f.file(t, "Alien [1080p] [VOSTFR]/film.mkv", 10)
-	f.file(t, "Matrix, The (1999)/film.mkv", 10)
-	f.file(t, "@eaDir/thumb.mkv", 10)
-	f.file(t, "#recycle/old.mkv", 10)
+	f.file(t, "Something Else [imdb-tt0078748].mkv", 1000)
+	f.file(t, "Alien [1080p] [VOSTFR].mkv", 1000)
+	f.file(t, "Matrix, The (1999).mkv", 1000)
+	f.file(t, "@eaDir/thumb.mkv", 1000)
+	f.file(t, "#recycle/old.mkv", 1000)
 
 	page, err := f.importer.Folders(ctx, f.root.ID, core.MediaKindMovie, "", 0)
 	if err != nil {
@@ -262,15 +272,15 @@ func TestFoldersRecognisesExternalIDsTagsInvertedArticlesAndIgnoresSystemFolders
 	got := map[string]int64{}
 	for _, item := range page.Items {
 		if !item.Exact || len(item.Candidates) == 0 {
-			t.Errorf("folder %q = %+v; want exact match", item.Name, item)
+			t.Errorf("file %q = %+v; want exact match", item.Name, item)
 			continue
 		}
 		got[item.Name] = item.Candidates[0].Title.TMDBID
 	}
 	want := map[string]int64{
-		"Alien [1080p] [VOSTFR]":          348,
-		"Matrix, The (1999)":              603,
-		"Something Else [imdb-tt0078748]": 348,
+		"Alien [1080p] [VOSTFR].mkv":          348,
+		"Matrix, The (1999).mkv":              603,
+		"Something Else [imdb-tt0078748].mkv": 348,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("matched = %v, want %v", got, want)
@@ -332,7 +342,7 @@ func TestFoldersErrors(t *testing.T) {
 	if _, err := f.importer.Folders(ctx, f.root.ID, core.MediaKindMovie, "", app.MaxFolderPageSize+1); !errors.Is(err, core.ErrInvalid) {
 		t.Errorf("Folders(too many at a time) error = %v", err)
 	}
-	f.file(t, "Unreachable/film.mkv", 10)
+	f.file(t, "Unreachable.mkv", 1000)
 	if _, err := f.importer.Folders(ctx, f.root.ID, core.MediaKindMovie, "", 0); !errors.Is(err, core.ErrMetadataUnavailable) {
 		t.Errorf("Folders(metadata source down) error = %v", err)
 	}
@@ -344,7 +354,7 @@ func TestFoldersErrors(t *testing.T) {
 	}
 }
 
-func TestImportAFilmFolderLeavesItAlone(t *testing.T) {
+func TestImportAFilmVideoFileLeavesItAlone(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := newFolderImporter(t)
@@ -354,15 +364,15 @@ func TestImportAFilmFolderLeavesItAlone(t *testing.T) {
 	f.file(t, "The Matrix (1999)/The.Matrix.1999.fr.srt", 10)
 	before := f.onDisk(t)
 
-	result, err := f.importer.Import(ctx, app.FolderImport{RootFolderID: f.root.ID, Folder: "The Matrix (1999)", Kind: core.MediaKindMovie, TMDBID: 603})
+	result, err := f.importer.Import(ctx, app.FolderImport{RootFolderID: f.root.ID, Folder: film, Kind: core.MediaKindMovie, TMDBID: 603})
 	if err != nil {
 		t.Fatalf("Import() error = %v", err)
 	}
 	if !result.Created || len(result.Registered) != 1 || result.Registered[0].Path != film || result.Registered[0].Quality != core.QualityBluray1080p {
 		t.Fatalf("Import() = created %v, %+v; want the film registered where it is", result.Created, result.Registered)
 	}
-	if len(result.Skipped) != 2 {
-		t.Errorf("Import() skipped %+v, want the bonus and the subtitles", result.Skipped)
+	if len(result.Skipped) != 0 {
+		t.Errorf("Import() skipped %+v, want only the video file read", result.Skipped)
 	}
 	// Nothing is done by itself unless asked.
 	media := result.Media
@@ -382,7 +392,7 @@ func TestImportAFilmFolderLeavesItAlone(t *testing.T) {
 
 	// Asked again, it changes nothing.
 	again, err := f.importer.Import(ctx, app.FolderImport{
-		RootFolderID: f.root.ID, Folder: "The Matrix (1999)", Kind: core.MediaKindMovie, TMDBID: 603, Monitoring: core.ImportMonitorAll,
+		RootFolderID: f.root.ID, Folder: film, Kind: core.MediaKindMovie, TMDBID: 603, Monitoring: core.ImportMonitorAll,
 	})
 	if err != nil || again.Created || again.Media.ID != media.ID || again.Media.Monitored || len(again.Media.Files) != 1 {
 		t.Errorf("Import() again = %+v, %v; want the same media, as it was", again, err)
@@ -477,22 +487,24 @@ func TestImportAFolderForATitleTheLibraryHas(t *testing.T) {
 	f.file(t, "Dune 4K/Dune.2021.2160p.BluRay.mkv", 4000)
 
 	first, err := f.importer.Import(ctx, app.FolderImport{
-		RootFolderID: f.root.ID, Folder: "Dune (2021)", Kind: core.MediaKindMovie, TMDBID: 438631, Monitoring: core.ImportMonitorAll,
+		RootFolderID: f.root.ID, Folder: "Dune (2021)/Dune.2021.1080p.BluRay.mkv", Kind: core.MediaKindMovie, TMDBID: 438631, Monitoring: core.ImportMonitorAll,
 	})
 	if err != nil {
 		t.Fatalf("Import() error = %v", err)
 	}
 
-	// A second folder of the same film does not take the place of the first.
-	second, err := f.importer.Import(ctx, app.FolderImport{RootFolderID: f.root.ID, Folder: "Dune 4K", Kind: core.MediaKindMovie, TMDBID: 438631})
+	// A second file of the same film does not take the place of the first.
+	second, err := f.importer.Import(ctx, app.FolderImport{
+		RootFolderID: f.root.ID, Folder: "Dune 4K/Dune.2021.2160p.BluRay.mkv", Kind: core.MediaKindMovie, TMDBID: 438631,
+	})
 	if err != nil {
 		t.Fatalf("Import() error = %v", err)
 	}
 	if second.Created || second.Media.ID != first.Media.ID || len(second.Registered) != 0 {
-		t.Fatalf("Import(second folder) = %+v, want nothing registered for the media there is", second)
+		t.Fatalf("Import(second file) = %+v, want nothing registered for the media there is", second)
 	}
 	if len(second.Skipped) != 1 || second.Skipped[0].Reason != core.SkipHeld {
-		t.Errorf("Import(second folder) skipped %+v, want the film said to be held already", second.Skipped)
+		t.Errorf("Import(second file) skipped %+v, want the film said to be held already", second.Skipped)
 	}
 	if !second.Media.Monitored || len(second.Media.Files) != 1 || second.Media.Files[0].Path != "Dune (2021)/Dune.2021.1080p.BluRay.mkv" {
 		t.Errorf("media = %+v, want it as the first import left it", second.Media)
@@ -503,8 +515,9 @@ func TestImportAFolderErrors(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := newFolderImporter(t)
-	f.file(t, "The Matrix (1999)/film.mkv", 10)
-	valid := app.FolderImport{RootFolderID: f.root.ID, Folder: "The Matrix (1999)", Kind: core.MediaKindMovie, TMDBID: 603}
+	f.file(t, "The Matrix (1999)/film.mkv", 1000)
+	f.file(t, "notes.txt", 10)
+	valid := app.FolderImport{RootFolderID: f.root.ID, Folder: "The Matrix (1999)/film.mkv", Kind: core.MediaKindMovie, TMDBID: 603}
 
 	tests := []struct {
 		name   string
@@ -514,12 +527,17 @@ func TestImportAFolderErrors(t *testing.T) {
 		{"an unknown kind", func(r *app.FolderImport) { r.Kind = "book" }, core.ErrInvalid},
 		{"no title", func(r *app.FolderImport) { r.TMDBID = 0 }, core.ErrInvalid},
 		{"an unknown monitoring", func(r *app.FolderImport) { r.Monitoring = "upgrade" }, core.ErrInvalid},
-		{"a path out of the root folder", func(r *app.FolderImport) { r.Folder = "../elsewhere" }, core.ErrInvalid},
-		{"a path into a folder", func(r *app.FolderImport) { r.Folder = "The Matrix (1999)/film.mkv" }, core.ErrInvalid},
-		{"the trash", func(r *app.FolderImport) { r.Folder = fileops.TrashFolder }, core.ErrInvalid},
+		{"a path out of the root folder", func(r *app.FolderImport) { r.Folder = "../elsewhere.mkv" }, core.ErrInvalid},
+		{"a folder for a movie", func(r *app.FolderImport) { r.Folder = "The Matrix (1999)" }, core.ErrInvalid},
+		{"a non-video file for a movie", func(r *app.FolderImport) { r.Folder = "notes.txt" }, core.ErrInvalid},
+		{"an extra folder for a movie", func(r *app.FolderImport) { r.Folder = "Extras/film.mkv" }, core.ErrInvalid},
+		{"a path into a folder for a series", func(r *app.FolderImport) {
+			r.Kind, r.TMDBID, r.Folder = core.MediaKindSeries, 1396, "Breaking Bad/S01E01.mkv"
+		}, core.ErrInvalid},
+		{"the trash", func(r *app.FolderImport) { r.Folder = fileops.TrashFolder + "/old.mkv" }, core.ErrInvalid},
 		{"no folder", func(r *app.FolderImport) { r.Folder = "" }, core.ErrInvalid},
 		{"an unknown root folder", func(r *app.FolderImport) { r.RootFolderID++ }, core.ErrRootFolderNotFound},
-		{"a folder that is not there", func(r *app.FolderImport) { r.Folder = "Absent" }, core.ErrFolderNotFound},
+		{"a file that is not there", func(r *app.FolderImport) { r.Folder = "Absent.mkv" }, core.ErrFolderNotFound},
 		{"a title the source does not know", func(r *app.FolderImport) { r.TMDBID = 999 }, core.ErrTitleNotFound},
 	}
 	for _, tt := range tests {
@@ -678,6 +696,8 @@ func TestAFullImportBringsInEveryFolderItCanTellTheTitleOf(t *testing.T) {
 	// Two films go by that name and nothing tells which.
 	f.file(t, "Dune/Dune.mkv", 1000)
 	f.file(t, "Nothing Like It/movie.mkv", 1000)
+	// A folder with only an nfo is ignored completely.
+	f.file(t, "JustNfo/readme.nfo", 100)
 
 	plain, err := f.rescan().Rescan(ctx, app.RescanRequest{})
 	if err != nil {
@@ -703,8 +723,8 @@ func TestAFullImportBringsInEveryFolderItCanTellTheTitleOf(t *testing.T) {
 		}
 	}
 	wantAdded := map[string][]string{
-		"Dune (1984)":       {"Dune (1984)"},
-		"The Matrix (1999)": {"The Matrix (1999)", "The.Matrix.1999.720p.WEB-DL.x264-GRP.mkv"},
+		"Dune (1984)":       {"Dune (1984)/Dune.1984.1080p.BluRay.x264-GRP.mkv"},
+		"The Matrix (1999)": {"The Matrix (1999)/The.Matrix.1999.1080p.BluRay.x264-GRP.mkv", "The.Matrix.1999.720p.WEB-DL.x264-GRP.mkv"},
 	}
 	if !reflect.DeepEqual(added, wantAdded) {
 		t.Errorf("preview added %v, want %v", added, wantAdded)
@@ -713,7 +733,7 @@ func TestAFullImportBringsInEveryFolderItCanTellTheTitleOf(t *testing.T) {
 	for _, folder := range preview.FoldersUnresolved {
 		unresolved[folder.Folder] = folder.Reason
 	}
-	if want := map[string]app.UnresolvedReason{"Dune": app.UnresolvedUncertain, "Nothing Like It": app.UnresolvedNotFound}; !reflect.DeepEqual(unresolved, want) {
+	if want := map[string]app.UnresolvedReason{"Dune/Dune.mkv": app.UnresolvedUncertain, "Nothing Like It/movie.mkv": app.UnresolvedNotFound}; !reflect.DeepEqual(unresolved, want) {
 		t.Errorf("preview left %v, want %v", unresolved, want)
 	}
 	if preview.Movies != 2 || preview.Series != 1 {
@@ -750,4 +770,43 @@ func TestAFullImportBringsInEveryFolderItCanTellTheTitleOf(t *testing.T) {
 
 func titleWithYear(title string, year int) string {
 	return title + " (" + strconv.Itoa(year) + ")"
+}
+
+func TestAFullImportOfAMovieRootScansVideoFilesNotFolders(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFolderImporter(t)
+	movieRoot, err := f.db.CreateRootFolder(ctx, func() core.RootFolder {
+		rf, _ := core.NewRootFolder(t.TempDir(), []core.MediaKind{core.MediaKindMovie})
+		return rf
+	}())
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(rel string, size int) {
+		target := filepath.Join(movieRoot.Path, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(target, make([]byte, size), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("Action/The.Matrix.1999.1080p.mkv", 1000)
+	write("Action/Dune.2021.1080p.mp4", 1000)
+	write("JustNfo/readme.nfo", 100)
+	write("Extras/Making.of.mkv", 1000)
+	write("sample.mkv", 100)
+
+	rescan := app.NewLibraryRescan(f.db, rescanFolders{movieRoot}, fileops.Dirs{}, f.importer, nil, nil)
+	report, err := rescan.Rescan(ctx, app.RescanRequest{Apply: true, AddTitles: true})
+	if err != nil {
+		t.Fatalf("Rescan() error = %v", err)
+	}
+	if len(report.FoldersUnresolved) != 0 {
+		t.Errorf("FoldersUnresolved = %+v, want folders with no video or extras ignored", report.FoldersUnresolved)
+	}
+	if report.Movies != 2 || len(report.TitlesAdded) != 2 {
+		t.Fatalf("Rescan() = %+v, want both movies from Action/ added individually", report)
+	}
 }

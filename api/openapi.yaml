@@ -1975,13 +1975,13 @@ paths:
           minimum: 1
     get:
       operationId: listExistingFolders
-      summary: List the folders of a root folder the library holds nothing of
+      summary: List the unimported items of a root folder
       description: |
-        What a root folder held before the library knew of it: each of its
-        folders the library holds no file in, by name, with the titles of
-        the given kind it may be, the likeliest first. A video file that is
-        in no folder is listed under its own name. Each folder costs a
-        question to the metadata source: pages are small.
+        What a root folder held before the library knew of it: for `series`,
+        each of its folders the library holds no file in, by name; for `movie`,
+        each video file under the root folder (including subfolders, skipping
+        extras and samples) not yet in the library, by relative path. Each item
+        costs a question to the metadata source: pages are small.
       tags: [settings]
       parameters:
         - name: kind
@@ -3583,7 +3583,7 @@ components:
       enum: [hardlink, copy, move]
     NamingTemplates:
       type: object
-      required: [movieFolder, movieFile, seriesFolder, seasonFolder, episodeFile]
+      required: [movieFile, seriesFolder, seasonFolder, episodeFile]
       description: |
         What the files of the library are called. A template is text with
         tokens between braces, those of `NamingToken`: `{title}`, `{year}`,
@@ -3595,6 +3595,7 @@ components:
         movieFolder:
           type: string
           maxLength: 255
+          description: The folder of a film in its root folder; empty to place film files directly in the root folder.
         movieFile:
           type: string
           maxLength: 255
@@ -5887,7 +5888,7 @@ components:
       properties:
         name:
           type: string
-          description: The name of the folder in its root folder, or of the video file that is in no folder.
+          description: The name of the folder in its root folder (for series), or the relative slash-separated path of the video file (for movies).
         title:
           type: string
           description: The title read in the name; empty when none could be.
@@ -5928,7 +5929,7 @@ components:
         folder:
           type: string
           minLength: 1
-          description: The name of the folder, as listed.
+          description: The name of the folder (for series) or the relative video file path (for movies), as listed.
         kind:
           $ref: "#/components/schemas/MediaKind"
         tmdbId:

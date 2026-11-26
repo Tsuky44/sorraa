@@ -101,3 +101,59 @@ func (Dirs) VideoFiles(root string, limit int) ([]string, bool, error) {
 
 	return files, truncated, nil
 }
+
+// Videos returns every library video file under root (ignoring hidden files,
+// the trash, system directories, extra/bonus folders and sample excerpts), by
+// path relative to root with slashes. It returns an error wrapping
+// fs.ErrNotExist when root does not exist.
+func (Dirs) Videos(root string) ([]core.DownloadedFile, error) {
+	info, err := os.Stat(root)
+	if err != nil {
+		return nil, fmt.Errorf("list videos of %s: %w", root, err)
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("list videos of %s: %w", root, fs.ErrInvalid)
+	}
+
+	var files []core.DownloadedFile
+	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			if path == root {
+				return err
+			}
+			// A folder that cannot be read hides its files, not the others.
+			return nil
+		}
+		if entry.IsDir() {
+			if path != root && (strings.HasPrefix(entry.Name(), ".") || entry.Name() == TrashFolder ||
+				core.IsIgnoredDir(entry.Name()) || core.IsExtraDir(entry.Name())) {
+				return filepath.SkipDir
+			}
+
+			return nil
+		}
+		if strings.HasPrefix(entry.Name(), ".") || !core.IsVideoFile(entry.Name()) {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return nil //nolint:nilerr // an entry whose metadata cannot be read is skipped
+		}
+		relative, err := filepath.Rel(root, path)
+		if err != nil {
+			return nil //nolint:nilerr // a path that cannot be made relative is not one of the root
+		}
+		rel := filepath.ToSlash(relative)
+		if core.IsSampleFile(rel, info.Size()) {
+			return nil
+		}
+		files = append(files, core.DownloadedFile{Path: rel, Source: path, Size: info.Size()})
+
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list videos of %s: %w", root, err)
+	}
+
+	return files, nil
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -38,6 +39,7 @@ type RescanFolders interface {
 type RescanDisk interface {
 	Exists(path string) (bool, error)
 	Entries(path string) ([]core.FolderEntry, error)
+	Videos(root string) ([]core.DownloadedFile, error)
 }
 
 // RescanGone is a file the library holds that is no longer on disk.
@@ -194,9 +196,10 @@ func NewLibraryRescan(store RescanStore, folders RescanFolders, disk RescanDisk,
 type rescanRoot struct {
 	folder  core.RootFolder
 	entries []rescanEntry
+	videos  []rescanEntry
 }
 
-// rescanEntry is a folder, or a loose video, of a root folder.
+// rescanEntry is a folder, or a video file, of a root folder.
 type rescanEntry struct {
 	name string
 	dir  bool
@@ -214,8 +217,10 @@ type rescan struct {
 	request RescanRequest
 	report  *RescanReport
 	roots   map[int64]*rescanRoot
-	// claimed are the folders a media of the library was found in.
-	claimed map[rescanFolder]bool
+	// claimed are the folders a series of the library was found in;
+	// claimedVideos are the video files a film of the library was found at.
+	claimed       map[rescanFolder]bool
+	claimedVideos map[rescanFolder]bool
 	// orphans are the media with no file and no folder, removed once the
 	// folders no media claims are identified.
 	orphans []core.Media
@@ -229,7 +234,10 @@ type rescan struct {
 // kept even with no folder: it is waiting for its first download.
 func (l *LibraryRescan) Rescan(ctx context.Context, request RescanRequest) (RescanReport, error) {
 	report := RescanReport{Applied: request.Apply}
-	r := &rescan{request: request, report: &report, roots: map[int64]*rescanRoot{}, claimed: map[rescanFolder]bool{}, linked: map[int64]int{}}
+	r := &rescan{
+		request: request, report: &report, roots: map[int64]*rescanRoot{},
+		claimed: map[rescanFolder]bool{}, claimedVideos: map[rescanFolder]bool{}, linked: map[int64]int{},
+	}
 
 	folders, err := l.folders.List(ctx)
 	if err != nil {
@@ -242,11 +250,20 @@ func (l *LibraryRescan) Rescan(ctx context.Context, request RescanRequest) (Resc
 
 			continue
 		}
+		videos, err := l.disk.Videos(folder.Path)
+		if err != nil {
+			report.SkippedRoots = append(report.SkippedRoots, folder.Path)
+
+			continue
+		}
 		root := &rescanRoot{folder: folder}
 		for _, entry := range entries {
 			if importable(entry) {
 				root.entries = append(root.entries, rescanEntry{name: entry.Name, dir: entry.Dir, read: readFolderName(entry.Name, entry.Dir)})
 			}
+		}
+		for _, video := range videos {
+			root.videos = append(root.videos, rescanEntry{name: video.Path, dir: false, read: readFolderName(video.Path, false)})
 		}
 		r.roots[folder.ID] = root
 		report.RootsScanned++
@@ -333,7 +350,11 @@ func (l *LibraryRescan) rescanMedia(ctx context.Context, r *rescan, media core.M
 
 	folders, unread := l.locate(media, r.roots)
 	for _, folder := range folders {
-		r.claimed[folder] = true
+		if media.Kind == core.MediaKindMovie {
+			r.claimedVideos[folder] = true
+		} else {
+			r.claimed[folder] = true
+		}
 	}
 	if len(folders) > 0 {
 		return l.link(ctx, r, media, folders)
@@ -467,7 +488,11 @@ func (r *rescan) unmatched(media core.Media, trials []folderTrial) {
 			}
 			entry.Videos++
 			if len(entry.Examples) < examples {
-				entry.Examples = append(entry.Examples, trial.folder.name+"/"+skipped.Path)
+				example := trial.folder.name
+				if media.Kind == core.MediaKindSeries {
+					example += "/" + skipped.Path
+				}
+				entry.Examples = append(entry.Examples, example)
 			}
 		}
 		if entry.Videos > 0 {
@@ -515,6 +540,21 @@ func (l *LibraryRescan) locate(media core.Media, roots map[int64]*rescanRoot) (f
 		root, readable := roots[id]
 		if !readable {
 			unread = true
+
+			continue
+		}
+		if media.Kind == core.MediaKindMovie {
+			holds := map[string]bool{}
+			for _, file := range media.Files {
+				if file.RootFolderID == id {
+					holds[file.Path] = true
+				}
+			}
+			for _, video := range root.videos {
+				if holds[video.name] || l.names(media, titles, video) {
+					folders = append(folders, rescanFolder{rootID: id, name: video.name})
+				}
+			}
 
 			continue
 		}
@@ -572,11 +612,12 @@ func squash(title string) string {
 	return b.String()
 }
 
-// unclaimed is a folder of a root folder no media was found in, and what
-// identifying it gave.
+// unclaimed is a folder or video file of a root folder no media was found
+// in, and what identifying it gave.
 type unclaimed struct {
 	root  core.RootFolder
 	entry rescanEntry
+	kind  core.MediaKind
 	// title is the one taken, when one is safe enough.
 	title FolderCandidate
 	exact bool
@@ -586,22 +627,14 @@ type unclaimed struct {
 	err    error
 }
 
-// addTitles brings in the folders no media was found in: each is
-// identified at the metadata source, then given to the media of the
+// addTitles brings in the unclaimed series folders and film video files: each
+// is identified at the metadata source, then given to the media of the
 // library it is, or added as a title, or left for the import screen.
 func (l *LibraryRescan) addTitles(ctx context.Context, r *rescan) error {
 	if l.adopter == nil {
 		return nil
 	}
-	var pending []*unclaimed
-	for _, id := range sortedRoots(r.roots) {
-		root := r.roots[id]
-		for _, entry := range root.entries {
-			if !r.claimed[rescanFolder{rootID: id, name: entry.name}] {
-				pending = append(pending, &unclaimed{root: root.folder, entry: entry})
-			}
-		}
-	}
+	pending := unclaimedEntries(r)
 
 	// The lookups at the metadata source are network I/O: a few at a time.
 	var (
@@ -632,7 +665,7 @@ func (l *LibraryRescan) addTitles(ctx context.Context, r *rescan) error {
 			}
 			r.report.FoldersUnresolved = append(r.report.FoldersUnresolved, unresolved)
 		case folder.title.MediaID != 0:
-			if err := l.claim(ctx, r, folder.title.MediaID, path); err != nil {
+			if err := l.claim(ctx, r, folder.title.MediaID, folder.kind, path); err != nil {
 				return err
 			}
 		default:
@@ -668,13 +701,91 @@ func (l *LibraryRescan) addTitles(ctx context.Context, r *rescan) error {
 	return nil
 }
 
-// identify tells which title a folder no media was found in is: as the
-// kind its root folder is the default for, or as both when it is the
-// default for none or for both.
+// unclaimedEntries lists the series folders and film video files no media
+// claimed yet, according to what each root folder is set to hold.
+func unclaimedEntries(r *rescan) []*unclaimed {
+	var pending []*unclaimed
+	for _, id := range sortedRoots(r.roots) {
+		root := r.roots[id]
+		switch {
+		case len(root.folder.DefaultFor) == 1 && root.folder.DefaultFor[0] == core.MediaKindMovie:
+			for _, video := range root.videos {
+				if !r.claimedVideos[rescanFolder{rootID: id, name: video.name}] {
+					pending = append(pending, &unclaimed{root: root.folder, entry: video, kind: core.MediaKindMovie})
+				}
+			}
+		case len(root.folder.DefaultFor) == 1 && root.folder.DefaultFor[0] == core.MediaKindSeries:
+			for _, entry := range root.entries {
+				if !r.claimed[rescanFolder{rootID: id, name: entry.name}] {
+					pending = append(pending, &unclaimed{root: root.folder, entry: entry, kind: core.MediaKindSeries})
+				}
+			}
+		default:
+			seriesDirs := map[string]bool{}
+			for _, entry := range root.entries {
+				if !entry.dir {
+					continue
+				}
+				if r.claimed[rescanFolder{rootID: id, name: entry.name}] {
+					seriesDirs[entry.name] = true
+
+					continue
+				}
+				if hasSeriesVideos(root.videos, entry.name) {
+					seriesDirs[entry.name] = true
+					pending = append(pending, &unclaimed{root: root.folder, entry: entry, kind: core.MediaKindSeries})
+				}
+			}
+			for _, video := range root.videos {
+				if r.claimedVideos[rescanFolder{rootID: id, name: video.name}] {
+					continue
+				}
+				if topDir, _, nested := strings.Cut(video.name, "/"); nested && seriesDirs[topDir] {
+					continue
+				}
+				if isEpisodeVideoPath(video.name) {
+					continue
+				}
+				pending = append(pending, &unclaimed{root: root.folder, entry: video, kind: core.MediaKindMovie})
+			}
+		}
+	}
+
+	return pending
+}
+
+func hasSeriesVideos(videos []rescanEntry, dirName string) bool {
+	prefix := dirName + "/"
+	for _, video := range videos {
+		if strings.HasPrefix(video.name, prefix) && isEpisodeVideoPath(video.name[len(prefix):]) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func isEpisodeVideoPath(rel string) bool {
+	parts := strings.Split(rel, "/")
+	for _, folder := range parts[:len(parts)-1] {
+		if _, ok := core.FolderSeason(ReadReleaseName(folder)); ok {
+			return true
+		}
+	}
+	file := parts[len(parts)-1]
+	info := ReadReleaseName(strings.TrimSuffix(file, path.Ext(file)))
+
+	return len(info.Seasons) > 0 || len(info.Episodes) > 0 || len(info.Absolute) > 0
+}
+
+// identify tells which title an unclaimed folder or video file is.
 func (l *LibraryRescan) identify(ctx context.Context, folder *unclaimed) {
-	kinds := folder.root.DefaultFor
-	if len(kinds) != 1 {
-		kinds = []core.MediaKind{core.MediaKindSeries, core.MediaKindMovie}
+	kinds := []core.MediaKind{folder.kind}
+	if folder.kind == "" {
+		kinds = folder.root.DefaultFor
+		if len(kinds) != 1 {
+			kinds = []core.MediaKind{core.MediaKindSeries, core.MediaKindMovie}
+		}
 	}
 
 	var safe []unclaimed
@@ -717,10 +828,14 @@ func safeEnough(folder ExistingFolder) bool {
 		folder.Year != 0 && releaseYear(first.Title) == folder.Year
 }
 
-// claim takes the files of a folder for the media of the library it was
-// found to be.
-func (l *LibraryRescan) claim(ctx context.Context, r *rescan, mediaID int64, folder rescanFolder) error {
-	r.claimed[folder] = true
+// claim takes the files of a folder or video for the media of the library it
+// was found to be.
+func (l *LibraryRescan) claim(ctx context.Context, r *rescan, mediaID int64, kind core.MediaKind, folder rescanFolder) error {
+	if kind == core.MediaKindMovie {
+		r.claimedVideos[folder] = true
+	} else {
+		r.claimed[folder] = true
+	}
 	r.orphans = slices.DeleteFunc(r.orphans, func(media core.Media) bool { return media.ID == mediaID })
 	media, err := l.store.Media(ctx, mediaID)
 	if errors.Is(err, core.ErrMediaNotFound) {

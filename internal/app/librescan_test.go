@@ -63,6 +63,7 @@ func (f rescanFolders) List(context.Context) ([]core.RootFolder, error) { return
 // rescanDisk holds the entries of each root folder and the files that exist.
 type rescanDisk struct {
 	entries map[string][]core.FolderEntry
+	videos  map[string][]core.DownloadedFile
 	files   map[string]bool
 }
 
@@ -75,6 +76,14 @@ func (d rescanDisk) Entries(path string) ([]core.FolderEntry, error) {
 	}
 
 	return entries, nil
+}
+
+func (d rescanDisk) Videos(root string) ([]core.DownloadedFile, error) {
+	if _, ok := d.entries[root]; !ok {
+		return nil, fs.ErrNotExist
+	}
+
+	return d.videos[root], nil
 }
 
 func dir(name string) core.FolderEntry { return core.FolderEntry{Name: name, Dir: true} }
@@ -99,7 +108,8 @@ func TestRescanForgetsGoneFilesAndRemovesMediaWithNoFolder(t *testing.T) {
 		heldMedia(6, core.MediaKindMovie, "Fast & Furious", 2013, false),
 	}}
 	disk := rescanDisk{
-		entries: map[string][]core.FolderEntry{"/media": {dir("BLUE LOCK"), dir("Fast & Furious (2009)")}},
+		entries: map[string][]core.FolderEntry{"/media": {dir("BLUE LOCK"), dir("Fast & Furious (2009)"), dir("Fast & Furious (2013)")}},
+		videos:  map[string][]core.DownloadedFile{"/media": {{Path: "Fast & Furious (2009).mkv", Size: 1000}}},
 		files:   map[string]bool{"/media/Blue Box/S01E02.mkv": true},
 	}
 	rescan := app.NewLibraryRescan(store, rescanFolders{{ID: 1, Path: "/media"}}, disk, nil, nil, nil)

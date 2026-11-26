@@ -15,7 +15,7 @@ import (
 	"github.com/Tsuky44/sorraa/internal/fileops"
 )
 
-const matrixPath = "The Matrix (1999)/The Matrix (1999) Bluray-1080p.mkv"
+const matrixPath = "The Matrix (1999) Bluray-1080p.mkv"
 
 // heldMatrix is a library that holds the film in Bluray 1080p, imported
 // from a first release.

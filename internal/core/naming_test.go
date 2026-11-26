@@ -23,19 +23,19 @@ func TestDefaultNamingOfAFilm(t *testing.T) {
 			"a film",
 			core.Media{Kind: core.MediaKindMovie, Title: "The Matrix", Year: 1999},
 			core.FileFacts{Quality: core.QualityBluray1080p, Extension: ".mkv"},
-			"The Matrix (1999)/The Matrix (1999) Bluray-1080p.mkv",
+			"The Matrix (1999) Bluray-1080p.mkv",
 		},
 		{
 			"a title a file system refuses",
 			core.Media{Kind: core.MediaKindMovie, Title: `Mission: Impossible / "Fallout"?`, Year: 2018},
 			core.FileFacts{Quality: core.QualityWebDL2160p, Extension: "MKV"},
-			"Mission - Impossible - Fallout (2018)/Mission - Impossible - Fallout (2018) WEB-DL-2160p.mkv",
+			"Mission - Impossible - Fallout (2018) WEB-DL-2160p.mkv",
 		},
 		{
 			"no year and no quality: nothing is left hanging",
 			core.Media{Kind: core.MediaKindMovie, Title: "Untitled."},
 			core.FileFacts{Extension: ".mp4"},
-			"Untitled/Untitled.mp4",
+			"Untitled.mp4",
 		},
 	}
 	for _, tt := range tests {
@@ -140,13 +140,22 @@ func TestANameNeverLeavesItsFolder(t *testing.T) {
 
 	hostile := core.Media{Kind: core.MediaKindMovie, Title: `..\..\Windows/System32`, Year: 2000}
 	got := naming.MoviePath(hostile, core.FileFacts{Extension: ".mkv/../../x"})
-	if strings.Contains(got, "..") || strings.Contains(got, `\`) || strings.Count(got, "/") != 1 {
-		t.Errorf("MoviePath(hostile) = %q, want one folder and one file, without any way up", got)
+	if strings.Contains(got, "..") || strings.Contains(got, `\`) || strings.Contains(got, "/") {
+		t.Errorf("MoviePath(hostile) = %q, want one file directly in root, without any way up", got)
+	}
+	namingWithFolder := naming
+	namingWithFolder.MovieFolder = "{title} ({year})"
+	gotWithFolder := namingWithFolder.MoviePath(hostile, core.FileFacts{Extension: ".mkv/../../x"})
+	if strings.Contains(gotWithFolder, "..") || strings.Contains(gotWithFolder, `\`) || strings.Count(gotWithFolder, "/") != 1 {
+		t.Errorf("MoviePath(hostile, with folder) = %q, want one folder and one file, without any way up", gotWithFolder)
 	}
 
 	reserved := core.Media{Kind: core.MediaKindMovie, Title: "CON"}
-	if got := naming.MoviePath(reserved, core.FileFacts{Extension: ".mkv"}); strings.HasPrefix(got, "CON/") {
-		t.Errorf("MoviePath(reserved name) = %q, want a folder Windows accepts", got)
+	if got := naming.MoviePath(reserved, core.FileFacts{Extension: ".mkv"}); got == "CON.mkv" {
+		t.Errorf("MoviePath(reserved name) = %q, want a file name Windows accepts", got)
+	}
+	if got := namingWithFolder.MoviePath(reserved, core.FileFacts{Extension: ".mkv"}); strings.HasPrefix(got, "CON/") {
+		t.Errorf("MoviePath(reserved name, with folder) = %q, want a folder Windows accepts", got)
 	}
 
 	long := core.Media{Kind: core.MediaKindMovie, Title: strings.Repeat("é", 400), Year: 2000}

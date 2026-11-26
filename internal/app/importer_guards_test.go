@@ -78,7 +78,7 @@ func TestImportRefusesACopyThereIsNoRoomFor(t *testing.T) {
 	if result.Grab.Status != core.GrabImportFailed || !strings.Contains(result.Grab.Message, "not enough room") || len(result.Imported) != 0 {
 		t.Errorf("Import() = %+v; want the grab import_failed for want of room, nothing imported", result)
 	}
-	if f.inLibrary("The Matrix (1999)/The Matrix (1999) Bluray-1080p.mkv") {
+	if f.inLibrary("The Matrix (1999) Bluray-1080p.mkv") {
 		t.Error("a file was written though there was no room")
 	}
 
@@ -153,7 +153,7 @@ func TestMoveWaitsForATorrentToSeed(t *testing.T) {
 			if moved := statErr != nil; moved != tt.wantMoved || result.Seeding == tt.wantMoved {
 				t.Errorf("source moved %v, Seeding %v; want moved %v", moved, result.Seeding, tt.wantMoved)
 			}
-			if !f.inLibrary("The Matrix (1999)/The Matrix (1999) Bluray-1080p.mkv") {
+			if !f.inLibrary("The Matrix (1999) Bluray-1080p.mkv") {
 				t.Error("the library does not hold the film")
 			}
 		})

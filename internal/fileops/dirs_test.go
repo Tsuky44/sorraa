@@ -108,3 +108,46 @@ func TestVideoFilesSkipsWhatIsNotTheLibrary(t *testing.T) {
 		t.Error("VideoFiles() of a folder that is not there error = nil, want an error")
 	}
 }
+
+func TestVideosSkipsHiddenSystemExtrasAndSamples(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	files := map[string]int{
+		"The.Matrix.1999.mkv":                    1000,
+		"Action/Blade.Runner.2049.mp4":           1000,
+		"Dune (2021)/Dune.2021.mkv":              1000,
+		"Dune (2021)/Dune.2021.nfo":              100,
+		"Dune (2021)/Extras/Making of.mkv":       1000,
+		"Dune (2021)/sample.mkv":                 100,
+		"JustNfo/movie.nfo":                      100,
+		".hidden/secret.mkv":                     1000,
+		"@eaDir/thumb.mkv":                       1000,
+		"#recycle/old.mkv":                       1000,
+		fileops.TrashFolder + "/2026-10/old.mkv": 1000,
+	}
+	for rel, size := range files {
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, make([]byte, size), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := (fileops.Dirs{}).Videos(root)
+	if err != nil {
+		t.Fatalf("Videos() error = %v", err)
+	}
+	var paths []string
+	for _, f := range got {
+		paths = append(paths, f.Path)
+	}
+	want := []string{"Action/Blade.Runner.2049.mp4", "Dune (2021)/Dune.2021.mkv", "The.Matrix.1999.mkv"}
+	if !reflect.DeepEqual(paths, want) {
+		t.Errorf("Videos() = %v; want %v", paths, want)
+	}
+	if _, err := (fileops.Dirs{}).Videos(filepath.Join(root, "absent")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Videos(absent) error = %v, want fs.ErrNotExist", err)
+	}
+}

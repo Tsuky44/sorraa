@@ -166,7 +166,7 @@ func TestImportAFilmThenItsUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Import() error = %v", err)
 	}
-	const first = "The Matrix (1999)/The Matrix (1999) Bluray-1080p.mkv"
+	const first = "The Matrix (1999) Bluray-1080p.mkv"
 	if result.Grab.Status != core.GrabImported || len(result.Imported) != 1 || result.Imported[0].Path != first || len(result.Skipped) != 2 {
 		t.Fatalf("Import() = %+v; want the film imported under its name, the sample and the nfo left", result)
 	}
@@ -204,7 +204,7 @@ func TestImportAFilmThenItsUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Import(upgrade) error = %v", err)
 	}
-	const second = "The Matrix (1999)/The Matrix (1999) Remux-2160p.mkv"
+	const second = "The Matrix (1999) Remux-2160p.mkv"
 	if len(result.Imported) != 1 || result.Imported[0].Path != second || result.Imported[0].Replaced != ".sorraa-trash/2026-10-09/The Matrix (1999) Bluray-1080p.mkv" {
 		t.Fatalf("Import(upgrade) = %+v; want the remux in, the Bluray in the trash", result.Imported)
 	}
@@ -368,7 +368,7 @@ func TestImportSettings(t *testing.T) {
 
 	examples, err := app.PreviewNaming(saved.Naming)
 	want := app.NamingExamples{
-		Movie:        "The Matrix (1999)/The Matrix [Bluray-1080p].mkv",
+		Movie:        "The Matrix [Bluray-1080p].mkv",
 		Episode:      "Breaking Bad (2008)/Season 02/Breaking Bad - S02E12 - Phoenix WEB-DL-1080p.mkv",
 		MultiEpisode: "Breaking Bad (2008)/Season 02/Breaking Bad - S02E12-E13 - Phoenix + ABQ WEB-DL-1080p.mkv",
 		Special:      "Breaking Bad (2008)/Season 00/Breaking Bad - S00E01 - Good Cop - Bad Cop WEB-DL-1080p.mkv",
@@ -379,6 +379,7 @@ func TestImportSettings(t *testing.T) {
 
 	// The examples say enough for every token to show something.
 	technical := saved.Naming
+	technical.MovieFolder = "{title} ({year})"
 	technical.MovieFile = "{title} [{source} {resolution}][{video_codec} {audio_codec} {audio_channels}] {tmdb_id}"
 	technical.EpisodeFile = "{title} S{season:00}E{episode:00} {air_date} [{languages}]"
 	examples, err = app.PreviewNaming(technical)

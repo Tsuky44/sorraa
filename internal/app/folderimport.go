@@ -40,6 +40,9 @@ type FolderImportStore interface {
 	// MediaFolders returns the folders of a root folder the library holds
 	// files in.
 	MediaFolders(ctx context.Context, rootFolderID int64) ([]string, error)
+	// MediaFilePaths returns up to limit paths of the files held under a
+	// root folder, after the file given.
+	MediaFilePaths(ctx context.Context, rootFolderID, afterID int64, limit int) ([]string, int64, error)
 	// MediaIDByTMDB returns 0 for a title the library does not have.
 	MediaIDByTMDB(ctx context.Context, kind core.MediaKind, tmdbID int64) (int64, error)
 	CreateMedia(ctx context.Context, media core.Media) (core.Media, error)
@@ -52,6 +55,7 @@ type FolderImportStore interface {
 // wrapping fs.ErrNotExist when the folder is not there.
 type FolderLister interface {
 	Entries(path string) ([]core.FolderEntry, error)
+	Videos(root string) ([]core.DownloadedFile, error)
 }
 
 // FileLister is the port to the files under a path: the file itself, or
@@ -161,10 +165,11 @@ func NewFolderImporter(
 	}
 }
 
-// Folders returns the page that follows after of the folders of a root
-// folder the library holds nothing of, by name, each with the titles of
-// the given kind it may be. A film that is in no folder is listed under
-// the name of its file. A limit of 0 means the default page size.
+// Folders returns the page that follows after of the unimported items of a
+// root folder, by name, each with the titles of the given kind it may be:
+// video files (anywhere under the root folder, skipping extras and samples)
+// for films, and top-level folders for series. A limit of 0 means the
+// default page size.
 func (f *FolderImporter) Folders(ctx context.Context, rootFolderID int64, kind core.MediaKind, after string, limit int) (ExistingFolderPage, error) {
 	if !kind.Valid() {
 		return ExistingFolderPage{}, fmt.Errorf("%w: unknown kind %q", core.ErrInvalid, kind)
@@ -180,32 +185,57 @@ func (f *FolderImporter) Folders(ctx context.Context, rootFolderID int64, kind c
 	if err != nil {
 		return ExistingFolderPage{}, fmt.Errorf("folders of root folder %d: %w", rootFolderID, err)
 	}
-	// Looking at the disk happens outside any transaction.
-	entries, err := f.folders.Entries(root.Path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return ExistingFolderPage{}, fmt.Errorf("%w: %s", core.ErrFolderNotFound, root.Path)
-	}
-	if err != nil {
-		return ExistingFolderPage{}, fmt.Errorf("folders of root folder %d: %w", rootFolderID, err)
-	}
-	known, err := f.store.MediaFolders(ctx, rootFolderID)
-	if err != nil {
-		return ExistingFolderPage{}, fmt.Errorf("folders of root folder %d: %w", rootFolderID, err)
-	}
 
 	var names []string
 	dirs := map[string]bool{}
 	total := 0
-	for _, entry := range entries {
-		if !importable(entry) || slices.Contains(known, entry.Name) {
-			continue
+	if kind == core.MediaKindMovie {
+		// Looking at the disk happens outside any transaction.
+		videos, err := f.folders.Videos(root.Path)
+		if errors.Is(err, fs.ErrNotExist) {
+			return ExistingFolderPage{}, fmt.Errorf("%w: %s", core.ErrFolderNotFound, root.Path)
 		}
-		total++
-		if after != "" && entry.Name <= after {
-			continue
+		if err != nil {
+			return ExistingFolderPage{}, fmt.Errorf("folders of root folder %d: %w", rootFolderID, err)
 		}
-		names = append(names, entry.Name)
-		dirs[entry.Name] = entry.Dir
+		known, err := knownFilePaths(ctx, f.store, rootFolderID)
+		if err != nil {
+			return ExistingFolderPage{}, fmt.Errorf("folders of root folder %d: %w", rootFolderID, err)
+		}
+		for _, video := range videos {
+			if known[video.Path] {
+				continue
+			}
+			total++
+			if after != "" && video.Path <= after {
+				continue
+			}
+			names = append(names, video.Path)
+		}
+	} else {
+		// Looking at the disk happens outside any transaction.
+		entries, err := f.folders.Entries(root.Path)
+		if errors.Is(err, fs.ErrNotExist) {
+			return ExistingFolderPage{}, fmt.Errorf("%w: %s", core.ErrFolderNotFound, root.Path)
+		}
+		if err != nil {
+			return ExistingFolderPage{}, fmt.Errorf("folders of root folder %d: %w", rootFolderID, err)
+		}
+		known, err := f.store.MediaFolders(ctx, rootFolderID)
+		if err != nil {
+			return ExistingFolderPage{}, fmt.Errorf("folders of root folder %d: %w", rootFolderID, err)
+		}
+		for _, entry := range entries {
+			if !importable(entry) || slices.Contains(known, entry.Name) {
+				continue
+			}
+			total++
+			if after != "" && entry.Name <= after {
+				continue
+			}
+			names = append(names, entry.Name)
+			dirs[entry.Name] = entry.Dir
+		}
 	}
 	slices.Sort(names)
 
@@ -240,12 +270,26 @@ func (f *FolderImporter) Folders(ctx context.Context, rootFolderID int64, kind c
 	return page, nil
 }
 
-var ignoredDirs = []string{
-	"@eadir",
-	"#recycle",
-	"$recycle.bin",
-	"system volume information",
-	"lost+found",
+// knownFilePaths returns the set of file paths held under a root folder.
+func knownFilePaths(ctx context.Context, store FolderImportStore, rootFolderID int64) (map[string]bool, error) {
+	known := map[string]bool{}
+	var after int64
+	for checked := 0; checked < maxFilesChecked; {
+		paths, last, err := store.MediaFilePaths(ctx, rootFolderID, after, filePathsBatch)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range paths {
+			known[p] = true
+		}
+		checked += len(paths)
+		if len(paths) < filePathsBatch {
+			break
+		}
+		after = last
+	}
+
+	return known, nil
 }
 
 // importable tells what of a root folder may be a title: a folder, or a
@@ -255,7 +299,7 @@ func importable(entry core.FolderEntry) bool {
 		return false
 	}
 	if entry.Dir {
-		return !slices.Contains(ignoredDirs, strings.ToLower(entry.Name))
+		return !core.IsIgnoredDir(entry.Name)
 	}
 
 	return core.IsVideoFile(entry.Name)
@@ -374,10 +418,11 @@ var (
 )
 
 // readFolderName reads the name of a folder, or of a video file when dir
-// is false.
+// is false (using its base name without extension).
 func readFolderName(name string, dir bool) folderName {
 	if !dir {
-		name = strings.TrimSuffix(name, path.Ext(name))
+		base := path.Base(name)
+		name = strings.TrimSuffix(base, path.Ext(base))
 	}
 
 	var read folderName
@@ -441,15 +486,17 @@ func (f *FolderImporter) Import(ctx context.Context, request FolderImport) (Fold
 		return FolderImportResult{}, fmt.Errorf("%w: TMDb id must be positive, got %d", core.ErrInvalid, request.TMDBID)
 	case !request.Monitoring.Valid():
 		return FolderImportResult{}, fmt.Errorf("%w: unknown monitoring %q", core.ErrInvalid, request.Monitoring)
-	case strings.ContainsAny(request.Folder, `/\`) || !importable(core.FolderEntry{Name: request.Folder, Dir: true}) || !filepath.IsLocal(request.Folder):
+	case request.Kind == core.MediaKindSeries && (strings.ContainsAny(request.Folder, `/\`) || !importable(core.FolderEntry{Name: request.Folder, Dir: true}) || !filepath.IsLocal(request.Folder)):
 		return FolderImportResult{}, fmt.Errorf("%w: %q is not the name of a folder of a root folder", core.ErrInvalid, request.Folder)
+	case request.Kind == core.MediaKindMovie && !validMovieFilePath(request.Folder):
+		return FolderImportResult{}, fmt.Errorf("%w: %q is not a video file of a root folder", core.ErrInvalid, request.Folder)
 	}
 
 	root, err := f.store.RootFolder(ctx, request.RootFolderID)
 	if err != nil {
 		return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
 	}
-	location := filepath.Join(root.Path, request.Folder)
+	location := filepath.Join(root.Path, filepath.FromSlash(request.Folder))
 	listed, err := f.files.List(location)
 	if errors.Is(err, fs.ErrNotExist) {
 		return FolderImportResult{}, fmt.Errorf("%w: %s", core.ErrFolderNotFound, location)
@@ -457,12 +504,16 @@ func (f *FolderImporter) Import(ctx context.Context, request FolderImport) (Fold
 	if err != nil {
 		return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
 	}
+	if request.Kind == core.MediaKindMovie && (len(listed) != 1 || listed[0].Source != location) {
+		return FolderImportResult{}, fmt.Errorf("%w: %q is not a video file", core.ErrInvalid, request.Folder)
+	}
 	candidates := candidateFiles(listed)
-	// A film in no folder: the entry of the root folder is the file.
+	// A film is always a single video file; a series may be a folder or a single file.
 	loose := len(listed) == 1 && listed[0].Source == location
 	rawName := request.Folder
 	if loose {
-		rawName = strings.TrimSuffix(rawName, path.Ext(rawName))
+		base := path.Base(rawName)
+		rawName = strings.TrimSuffix(base, path.Ext(base))
 	}
 	named := ReadReleaseName(rawName)
 
@@ -586,6 +637,25 @@ func (f *FolderImporter) Import(ctx context.Context, request FolderImport) (Fold
 // as the import screen proposes them; dir is false for a film in no folder.
 func (f *FolderImporter) Identify(ctx context.Context, kind core.MediaKind, name string, dir bool) (ExistingFolder, error) {
 	return f.propose(ctx, kind, name, dir)
+}
+
+// validMovieFilePath checks that rel is a local slash-separated relative path
+// to a library video file, outside hidden, system and extra directories.
+func validMovieFilePath(rel string) bool {
+	if rel == "" || strings.Contains(rel, `\`) || !filepath.IsLocal(filepath.FromSlash(rel)) || !core.IsVideoFile(rel) {
+		return false
+	}
+	parts := strings.Split(rel, "/")
+	for i, part := range parts {
+		if part == "" || strings.HasPrefix(part, ".") || core.IsIgnoredDir(part) {
+			return false
+		}
+		if i < len(parts)-1 && core.IsExtraDir(part) {
+			return false
+		}
+	}
+
+	return true
 }
 
 // bestFolderEpisodeGroup picks an alternate episode group of a new series when

@@ -88,7 +88,7 @@ function ImportForm({ settings }: { settings: ImportSettings }) {
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    save.mutate({ mode, naming })
+    save.mutate({ mode, naming: { ...naming, movieFolder: naming.movieFolder ?? '' } })
   }
 
   /** Puts a token in the active template, where its caret is, and gives the caret back. */
@@ -126,7 +126,7 @@ function ImportForm({ settings }: { settings: ImportSettings }) {
             <input
               id={`${id}-${template}`}
               type="text"
-              required
+              required={template !== 'movieFolder'}
               maxLength={TEMPLATE_LENGTH}
               spellCheck={false}
               autoComplete="off"
@@ -137,6 +137,7 @@ function ImportForm({ settings }: { settings: ImportSettings }) {
               onFocus={() => setActive(template)}
               onChange={event => setNaming({ ...naming, [template]: event.target.value })}
             />
+            {template === 'movieFolder' && <p className="meta">{t('settings.naming.movieFolder.hint')}</p>}
           </div>
         ))}
         <div role="group" aria-labelledby={`${id}-tokens`}>

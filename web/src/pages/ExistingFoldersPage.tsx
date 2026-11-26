@@ -150,10 +150,14 @@ export function ExistingFoldersPage() {
     await queryClient.resetQueries({ queryKey: ['existing-folders', rootFolderId, kind] })
   }
 
+  const movieMode = kind === 'movie'
   const scanProgressText =
     serverTotal !== undefined
-      ? fill(t('existing.scan.progress'), { loaded: String(folders.length), total: String(totalCount) })
-      : fill(t('existing.scan.progress.unknown'), { loaded: String(folders.length) })
+      ? fill(t(movieMode ? 'existing.scan.progress.movie' : 'existing.scan.progress'), {
+          loaded: String(folders.length),
+          total: String(totalCount),
+        })
+      : fill(t(movieMode ? 'existing.scan.progress.unknown.movie' : 'existing.scan.progress.unknown'), { loaded: String(folders.length) })
 
   return (
     <Page title={t('existing.title')} back={{ to: '/settings/folders', label: t('settings.folders.title') }}>
@@ -168,7 +172,7 @@ export function ExistingFoldersPage() {
           <h2 id="existing-folder" className="path">
             {root.path}
           </h2>
-          <p className="meta">{t('existing.hint')}</p>
+          <p className="meta">{t(movieMode ? 'existing.hint.movie' : 'existing.hint')}</p>
           <div className="search">
             <label htmlFor={kindId}>{t('existing.kind')}</label>
             <select
@@ -220,7 +224,7 @@ export function ExistingFoldersPage() {
                 <span className="meta">
                   {listing.hasNextPage || listing.isFetchingNextPage
                     ? scanProgressText
-                    : fill(t('existing.scan.done'), {
+                    : fill(t(movieMode ? 'existing.scan.done.movie' : 'existing.scan.done'), {
                         total: String(folders.length),
                         ready: String(counts.ready + counts.done),
                         review: String(counts.review),
@@ -254,7 +258,7 @@ export function ExistingFoldersPage() {
             {listing.isError ? problemText(listing.error) : ''}
           </p>
           <div aria-live="polite">
-            {listing.isPending && <p className="empty">{t('existing.loading')}</p>}
+            {listing.isPending && <p className="empty">{t(movieMode ? 'existing.loading.movie' : 'existing.loading')}</p>}
             {listing.isSuccess && !listing.hasNextPage && folders.length === 0 && <p className="empty">{t('existing.none')}</p>}
           </div>
 
@@ -274,7 +278,7 @@ export function ExistingFoldersPage() {
                   ))}
                 </div>
                 <label htmlFor={filterId} className="visually-hidden">
-                  {t('existing.filter.placeholder')}
+                  {t(movieMode ? 'existing.filter.placeholder.movie' : 'existing.filter.placeholder')}
                 </label>
                 <input
                   id={filterId}
@@ -282,18 +286,18 @@ export function ExistingFoldersPage() {
                   value={folderFilter}
                   spellCheck={false}
                   autoComplete="off"
-                  placeholder={t('existing.filter.placeholder')}
+                  placeholder={t(movieMode ? 'existing.filter.placeholder.movie' : 'existing.filter.placeholder')}
                   onChange={event => setFolderFilter(event.target.value)}
                 />
               </div>
               {visible.length === 0 ? (
-                <p className="empty">{t('existing.filter.empty')}</p>
+                <p className="empty">{t(movieMode ? 'existing.filter.empty.movie' : 'existing.filter.empty')}</p>
               ) : (
                 <div className="table-wrap">
                   <table>
                     <thead>
                       <tr>
-                        <th scope="col">{t('existing.column.folder')}</th>
+                        <th scope="col">{t(movieMode ? 'existing.column.file' : 'existing.column.folder')}</th>
                         <th scope="col">{t('existing.column.title')}</th>
                         <th scope="col">{t('existing.column.monitoring')}</th>
                         <th scope="col">{t('existing.column.import')}</th>

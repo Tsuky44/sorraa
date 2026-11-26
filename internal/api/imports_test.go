@@ -85,7 +85,7 @@ func TestACompletedDownloadIsImported(t *testing.T) {
 		t.Fatalf("POST path mapping: status %d, body %v\nwant %v", resp.StatusCode, mapping, wantMapping)
 	}
 
-	const name = "The Matrix (1999)/The Matrix (1999) Bluray-1080p.mkv"
+	const name = "The Matrix (1999) Bluray-1080p.mkv"
 	resp, imported := call(t, srv, http.MethodPost, "/api/v1/grabs/1/import", "")
 	importedGrab, _ := imported["grab"].(map[string]any)
 	files, _ := imported["imported"].([]any)
@@ -218,12 +218,12 @@ func TestImportSettings(t *testing.T) {
 
 	_, defaults := call(t, srv, http.MethodGet, "/api/v1/settings/import", "")
 	wantNaming := map[string]any{
-		"movieFolder": "{title} ({year})", "movieFile": "{title} ({year}) {quality}", "seriesFolder": "{title} ({year})",
+		"movieFolder": "", "movieFile": "{title} ({year}) {quality}", "seriesFolder": "{title} ({year})",
 		"seasonFolder": "Season {season:00}", "specialsFolder": "Specials",
 		"episodeFile": "{title} - S{season:00}E{episode:00} - {episode_title} {quality}",
 	}
 	wantExamples := map[string]any{
-		"movie":        "The Matrix (1999)/The Matrix (1999) Bluray-1080p.mkv",
+		"movie":        "The Matrix (1999) Bluray-1080p.mkv",
 		"episode":      "Breaking Bad (2008)/Season 02/Breaking Bad - S02E12 - Phoenix WEB-DL-1080p.mkv",
 		"multiEpisode": "Breaking Bad (2008)/Season 02/Breaking Bad - S02E12-E13 - Phoenix + ABQ WEB-DL-1080p.mkv",
 		"special":      "Breaking Bad (2008)/Specials/Breaking Bad - S00E01 - Good Cop - Bad Cop WEB-DL-1080p.mkv",
@@ -261,6 +261,12 @@ func TestImportSettings(t *testing.T) {
 	resp, preview := call(t, srv, http.MethodPost, "/api/v1/naming-previews", strings.Replace(templates, `"{title}.{year}.{quality}-{group}"`, `"{title} [{edition}]"`, 1))
 	if resp.StatusCode != http.StatusOK || preview["movie"] != "The Matrix/The Matrix [remastered].mkv" {
 		t.Errorf("preview: status %d, body %v; want the film under the previewed template", resp.StatusCode, preview)
+	}
+	// An empty or omitted movieFolder places the film directly in the root folder.
+	flat := strings.Replace(templates, `"movieFolder":"{title}",`, "", 1)
+	if resp, flatPreview := call(t, srv, http.MethodPost, "/api/v1/naming-previews", flat); resp.StatusCode != http.StatusOK ||
+		flatPreview["movie"] != "The Matrix.1999.Bluray-1080p-GROUP.mkv" {
+		t.Errorf("preview without movieFolder: status %d, body %v", resp.StatusCode, flatPreview)
 	}
 	if _, read := call(t, srv, http.MethodGet, "/api/v1/settings/import", ""); !reflect.DeepEqual(read, changed) {
 		t.Errorf("GET after a preview = %v, want the settings unchanged", read)

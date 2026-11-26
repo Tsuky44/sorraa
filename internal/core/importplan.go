@@ -138,6 +138,38 @@ var extraFolders = []string{
 	"extras", "extra", "featurettes", "bonus", "behind the scenes", "deleted scenes", "trailers", "interviews", "shorts",
 }
 
+// ignoredDirs lists the system and NAS directories that never hold library
+// media.
+var ignoredDirs = []string{
+	"@eadir",
+	"#recycle",
+	"$recycle.bin",
+	"system volume information",
+	"lost+found",
+}
+
+// IsIgnoredDir reports whether name is a system or NAS directory to skip.
+func IsIgnoredDir(name string) bool {
+	return slices.Contains(ignoredDirs, strings.ToLower(name))
+}
+
+// IsExtraDir reports whether name is a folder used for bonus or trailer
+// videos rather than the main film.
+func IsExtraDir(name string) bool {
+	return slices.Contains(extraFolders, strings.ToLower(name))
+}
+
+// InExtraFolder reports whether any parent directory of the slash-separated
+// path is an extra/bonus folder.
+func InExtraFolder(path string) bool {
+	return inExtraFolder(path)
+}
+
+// IsSampleFile reports whether a file looks like a short sample excerpt.
+func IsSampleFile(path string, size int64) bool {
+	return size < sampleMaxSize && strings.Contains(strings.ToLower(path), "sample")
+}
+
 // IsVideoFile tells a video file by its extension.
 func IsVideoFile(path string) bool {
 	return slices.Contains(videoExtensions, strings.ToLower(extensionOf(path)))
@@ -316,13 +348,13 @@ func inOrder(skipped []SkippedFile, files []CandidateFile) []SkippedFile {
 
 // isSample tells the short excerpt some releases come with.
 func isSample(file CandidateFile) bool {
-	return file.Size < sampleMaxSize && strings.Contains(strings.ToLower(file.Path), "sample")
+	return IsSampleFile(file.Path, file.Size)
 }
 
 func inExtraFolder(path string) bool {
 	folders := strings.Split(strings.ToLower(path), "/")
 	for _, folder := range folders[:len(folders)-1] {
-		if slices.Contains(extraFolders, folder) {
+		if IsExtraDir(folder) {
 			return true
 		}
 	}
@@ -388,7 +420,7 @@ func readEpisode(video CandidateFile, release ReleaseInfo, single bool) episodeR
 // deepest first, or else the one of the release when it names one.
 func seasonAround(video CandidateFile, release ReleaseInfo) (int, bool) {
 	for i := len(video.Folders) - 1; i >= 0; i-- {
-		if season, ok := folderSeason(video.Folders[i]); ok {
+		if season, ok := FolderSeason(video.Folders[i]); ok {
 			return season, true
 		}
 	}
@@ -405,10 +437,10 @@ var specialsFolders = []string{"specials", "special", "speciaux", "spéciaux", "
 // maxSeasonFolder is the highest bare number taken for a season folder.
 const maxSeasonFolder = 50
 
-// folderSeason tells the season a folder of a download or of a media
+// FolderSeason tells the season a folder of a download or of a media
 // stands for: the one it names ("Season 2", "S02"), the specials, or a
 // bare number ("2").
-func folderSeason(folder ReleaseInfo) (int, bool) {
+func FolderSeason(folder ReleaseInfo) (int, bool) {
 	name := strings.ToLower(strings.TrimSpace(folder.Name))
 	switch {
 	case len(folder.Seasons) == 1:

@@ -1271,12 +1271,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the folders of a root folder the library holds nothing of
-         * @description What a root folder held before the library knew of it: each of its
-         *     folders the library holds no file in, by name, with the titles of
-         *     the given kind it may be, the likeliest first. A video file that is
-         *     in no folder is listed under its own name. Each folder costs a
-         *     question to the metadata source: pages are small.
+         * List the unimported items of a root folder
+         * @description What a root folder held before the library knew of it: for `series`,
+         *     each of its folders the library holds no file in, by name; for `movie`,
+         *     each video file under the root folder (including subfolders, skipping
+         *     extras and samples) not yet in the library, by relative path. Each item
+         *     costs a question to the metadata source: pages are small.
          */
         get: operations["listExistingFolders"];
         put?: never;
@@ -2219,7 +2219,8 @@ export interface components {
          *     and `{episode}`.
          */
         NamingTemplates: {
-            movieFolder: string;
+            /** @description The folder of a film in its root folder; empty to place film files directly in the root folder. */
+            movieFolder?: string;
             movieFile: string;
             seriesFolder: string;
             seasonFolder: string;
@@ -3650,7 +3651,7 @@ export interface components {
             mediaId?: number;
         };
         ExistingFolder: {
-            /** @description The name of the folder in its root folder, or of the video file that is in no folder. */
+            /** @description The name of the folder in its root folder (for series), or the relative slash-separated path of the video file (for movies). */
             name: string;
             /** @description The title read in the name; empty when none could be. */
             title: string;
@@ -3673,7 +3674,7 @@ export interface components {
             nextCursor?: string;
         };
         FolderImportRequest: {
-            /** @description The name of the folder, as listed. */
+            /** @description The name of the folder (for series) or the relative video file path (for movies), as listed. */
             folder: string;
             kind: components["schemas"]["MediaKind"];
             /**

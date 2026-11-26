@@ -283,12 +283,14 @@ func toPathMapping(mapping core.PathMapping) apigen.PathMapping {
 
 func toNaming(naming apigen.NamingTemplates) core.NamingTemplates {
 	out := core.NamingTemplates{
-		MovieFolder:    naming.MovieFolder,
 		MovieFile:      naming.MovieFile,
 		SeriesFolder:   naming.SeriesFolder,
 		SeasonFolder:   naming.SeasonFolder,
 		SpecialsFolder: core.DefaultSpecialsFolder,
 		EpisodeFile:    naming.EpisodeFile,
+	}
+	if naming.MovieFolder != nil {
+		out.MovieFolder = *naming.MovieFolder
 	}
 	// A client written before the folder of the specials could be chosen
 	// does not send it.
@@ -320,7 +322,7 @@ func toImportSettings(settings app.ImportSettings) (apigen.ImportSettings, error
 	return apigen.ImportSettings{
 		Mode: apigen.ImportMode(settings.Mode),
 		Naming: apigen.NamingTemplates{
-			MovieFolder:    settings.Naming.MovieFolder,
+			MovieFolder:    &settings.Naming.MovieFolder,
 			MovieFile:      settings.Naming.MovieFile,
 			SeriesFolder:   settings.Naming.SeriesFolder,
 			SeasonFolder:   settings.Naming.SeasonFolder,
