@@ -1,365 +1,297 @@
-import createClient from "openapi-fetch";
+import createClient from 'openapi-fetch'
 
-import type { components, paths } from "./schema";
+import type { components, paths } from './schema'
 
-export type BlockedRelease = components["schemas"]["BlockedRelease"];
-export type Calendar = components["schemas"]["Calendar"];
-export type CalendarEntry = components["schemas"]["CalendarEntry"];
-export type Condition = components["schemas"]["Condition"];
-export type CustomFormat = components["schemas"]["CustomFormat"];
-export type CustomFormatDraft = components["schemas"]["CustomFormatDraft"];
-export type DownloadClient = components["schemas"]["DownloadClient"];
-export type DownloadClientDraft = components["schemas"]["DownloadClientDraft"];
-export type DownloadClientTest = components["schemas"]["DownloadClientTest"];
-export type ApiKey = components["schemas"]["ApiKey"];
-export type ApiKeyCreated = components["schemas"]["ApiKeyCreated"];
-export type RemoteShare = components["schemas"]["RemoteShare"];
-export type RemoteShareDraft = components["schemas"]["RemoteShareDraft"];
-export type RemoteShareTest = components["schemas"]["RemoteShareTest"];
-export type RemoteShareProtocol = components["schemas"]["RemoteShareProtocol"];
-export type Event = components["schemas"]["Event"];
-export type ExistingFolder = components["schemas"]["ExistingFolder"];
-export type ExistingFolderPage = components["schemas"]["ExistingFolderPage"];
-export type FolderCandidate = components["schemas"]["FolderCandidate"];
-export type FolderImportResult = components["schemas"]["FolderImportResult"];
-export type FoundRelease = components["schemas"]["FoundRelease"];
-export type Grab = components["schemas"]["Grab"];
-export type Webhook = components["schemas"]["Webhook"];
-export type WebhookDraft = components["schemas"]["WebhookDraft"];
-export type WebhookEventKind = components["schemas"]["WebhookEventKind"];
-export type WebhookTest = components["schemas"]["WebhookTest"];
-export type CleanupRule = components["schemas"]["CleanupRule"];
-export type CleanupRuleDraft = components["schemas"]["CleanupRuleDraft"];
-export type CleanupPlan = components["schemas"]["CleanupPlan"];
-export type CleanupItem = components["schemas"]["CleanupItem"];
-export type CleanupRun = components["schemas"]["CleanupRun"];
-export type CleanupSkipReason = components["schemas"]["CleanupSkipReason"];
-export type LibraryRescan = components["schemas"]["LibraryRescan"];
-export type TidyCategory = components["schemas"]["TidyCategory"];
-export type LibraryTidyItem = components["schemas"]["LibraryTidyItem"];
-export type LibraryTidyReport = components["schemas"]["LibraryTidyReport"];
-export type LibraryTidyDeleteItem =
-  components["schemas"]["LibraryTidyDeleteItem"];
-export type LibraryTidyDeleteRequest =
-  components["schemas"]["LibraryTidyDeleteRequest"];
-export type LibraryTidyDeleteReport =
-  components["schemas"]["LibraryTidyDeleteReport"];
-export type RenameStatus = components["schemas"]["RenameStatus"];
-export type LibraryRenameItem = components["schemas"]["LibraryRenameItem"];
-export type LibraryRenameReport = components["schemas"]["LibraryRenameReport"];
-export type LibraryRenameRequest =
-  components["schemas"]["LibraryRenameRequest"];
-export type ImportMonitoring = components["schemas"]["ImportMonitoring"];
-export type ImportResult = components["schemas"]["ImportResult"];
-export type ImportSettings = components["schemas"]["ImportSettings"];
-export type MetadataSettings = components["schemas"]["MetadataSettings"];
-export type NamingExamples = components["schemas"]["NamingExamples"];
-export type NamingTemplates = components["schemas"]["NamingTemplates"];
-export type NamingToken = components["schemas"]["NamingToken"];
-export type NamingTarget = components["schemas"]["NamingTarget"];
-export type NamingTokenEntry = components["schemas"]["NamingTokenEntry"];
-export type NamingTokenCatalog = components["schemas"]["NamingTokenCatalog"];
-export type ColonReplacement = components["schemas"]["ColonReplacement"];
-export type MultiEpisodeStyle = components["schemas"]["MultiEpisodeStyle"];
-export type NamingSeparator = NonNullable<
-  NonNullable<
-    paths["/naming-tokens"]["get"]["parameters"]["query"]
-  >["separator"]
->;
-export type NamingCase = NonNullable<
-  NonNullable<paths["/naming-tokens"]["get"]["parameters"]["query"]>["case"]
->;
-export type PathMapping = components["schemas"]["PathMapping"];
-export type TrashContents = components["schemas"]["TrashContents"];
-export type Health = components["schemas"]["Health"];
-export type HealthIssue = components["schemas"]["HealthIssue"];
-export type SystemHealth = components["schemas"]["SystemHealth"];
-export type UnitWhy = components["schemas"]["UnitWhy"];
-export type WantedPage = components["schemas"]["WantedPage"];
-export type WantedUnit = components["schemas"]["WantedUnit"];
-export type Indexer = components["schemas"]["Indexer"];
-export type IndexerAnswer = components["schemas"]["IndexerAnswer"];
-export type IndexerDraft = components["schemas"]["IndexerDraft"];
-export type IndexerTest = components["schemas"]["IndexerTest"];
-export type Media = components["schemas"]["Media"];
-export type MediaKind = components["schemas"]["MediaKind"];
-export type MediaPage = components["schemas"]["MediaPage"];
-export type MediaRefresh = components["schemas"]["MediaRefresh"];
-export type MetadataChange = components["schemas"]["MetadataChange"];
-export type Problem = components["schemas"]["Problem"];
-export type Quality = components["schemas"]["Quality"];
-export type QualityProfile = components["schemas"]["QualityProfile"];
-export type QualityProfileDraft = components["schemas"]["QualityProfileDraft"];
-export type Rejection = components["schemas"]["Rejection"];
-export type Decision = components["schemas"]["Decision"];
-export type DownloadProtocol = components["schemas"]["DownloadProtocol"];
-export type PackForEpisode = components["schemas"]["PackForEpisodeRule"];
-export type EpisodeVerdict = components["schemas"]["EpisodeVerdict"];
-export type ReleaseEvaluation = components["schemas"]["ReleaseEvaluation"];
-export type ReleaseInfo = components["schemas"]["ReleaseInfo"];
-export type ReleaseSearch = components["schemas"]["ReleaseSearch"];
-export type RootFolder = components["schemas"]["RootFolder"];
-export type Title = components["schemas"]["Title"];
-export type Unit = components["schemas"]["Unit"];
-export type Version = components["schemas"]["Version"];
-export type AuthStatus = components["schemas"]["AuthStatus"];
+export type BlockedRelease = components['schemas']['BlockedRelease']
+export type Calendar = components['schemas']['Calendar']
+export type CalendarEntry = components['schemas']['CalendarEntry']
+export type Condition = components['schemas']['Condition']
+export type CustomFormat = components['schemas']['CustomFormat']
+export type CustomFormatDraft = components['schemas']['CustomFormatDraft']
+export type DownloadClient = components['schemas']['DownloadClient']
+export type DownloadClientDraft = components['schemas']['DownloadClientDraft']
+export type DownloadClientTest = components['schemas']['DownloadClientTest']
+export type ApiKey = components['schemas']['ApiKey']
+export type ApiKeyCreated = components['schemas']['ApiKeyCreated']
+export type RemoteShare = components['schemas']['RemoteShare']
+export type RemoteShareDraft = components['schemas']['RemoteShareDraft']
+export type RemoteShareTest = components['schemas']['RemoteShareTest']
+export type RemoteShareProtocol = components['schemas']['RemoteShareProtocol']
+export type Event = components['schemas']['Event']
+export type ExistingFolder = components['schemas']['ExistingFolder']
+export type ExistingFolderPage = components['schemas']['ExistingFolderPage']
+export type FolderCandidate = components['schemas']['FolderCandidate']
+export type FolderImportResult = components['schemas']['FolderImportResult']
+export type FoundRelease = components['schemas']['FoundRelease']
+export type Grab = components['schemas']['Grab']
+export type Webhook = components['schemas']['Webhook']
+export type WebhookDraft = components['schemas']['WebhookDraft']
+export type WebhookEventKind = components['schemas']['WebhookEventKind']
+export type WebhookTest = components['schemas']['WebhookTest']
+export type CleanupRule = components['schemas']['CleanupRule']
+export type CleanupRuleDraft = components['schemas']['CleanupRuleDraft']
+export type CleanupPlan = components['schemas']['CleanupPlan']
+export type CleanupItem = components['schemas']['CleanupItem']
+export type CleanupRun = components['schemas']['CleanupRun']
+export type CleanupSkipReason = components['schemas']['CleanupSkipReason']
+export type LibraryRescan = components['schemas']['LibraryRescan']
+export type TidyCategory = components['schemas']['TidyCategory']
+export type LibraryTidyItem = components['schemas']['LibraryTidyItem']
+export type LibraryTidyReport = components['schemas']['LibraryTidyReport']
+export type LibraryTidyDeleteItem = components['schemas']['LibraryTidyDeleteItem']
+export type LibraryTidyDeleteRequest = components['schemas']['LibraryTidyDeleteRequest']
+export type LibraryTidyDeleteReport = components['schemas']['LibraryTidyDeleteReport']
+export type RenameStatus = components['schemas']['RenameStatus']
+export type LibraryRenameItem = components['schemas']['LibraryRenameItem']
+export type LibraryRenameReport = components['schemas']['LibraryRenameReport']
+export type LibraryRenameRequest = components['schemas']['LibraryRenameRequest']
+export type ImportMonitoring = components['schemas']['ImportMonitoring']
+export type ImportResult = components['schemas']['ImportResult']
+export type ImportSettings = components['schemas']['ImportSettings']
+export type MetadataSettings = components['schemas']['MetadataSettings']
+export type NamingExamples = components['schemas']['NamingExamples']
+export type NamingTemplates = components['schemas']['NamingTemplates']
+export type NamingToken = components['schemas']['NamingToken']
+export type NamingTarget = components['schemas']['NamingTarget']
+export type NamingTokenEntry = components['schemas']['NamingTokenEntry']
+export type NamingTokenCatalog = components['schemas']['NamingTokenCatalog']
+export type ColonReplacement = components['schemas']['ColonReplacement']
+export type MultiEpisodeStyle = components['schemas']['MultiEpisodeStyle']
+export type NamingSeparator = NonNullable<NonNullable<paths['/naming-tokens']['get']['parameters']['query']>['separator']>
+export type NamingCase = NonNullable<NonNullable<paths['/naming-tokens']['get']['parameters']['query']>['case']>
+export type PathMapping = components['schemas']['PathMapping']
+export type TrashContents = components['schemas']['TrashContents']
+export type Health = components['schemas']['Health']
+export type HealthIssue = components['schemas']['HealthIssue']
+export type SystemHealth = components['schemas']['SystemHealth']
+export type UnitWhy = components['schemas']['UnitWhy']
+export type WantedPage = components['schemas']['WantedPage']
+export type WantedUnit = components['schemas']['WantedUnit']
+export type Indexer = components['schemas']['Indexer']
+export type IndexerAnswer = components['schemas']['IndexerAnswer']
+export type IndexerDraft = components['schemas']['IndexerDraft']
+export type IndexerTest = components['schemas']['IndexerTest']
+export type Media = components['schemas']['Media']
+export type MediaKind = components['schemas']['MediaKind']
+export type MediaPage = components['schemas']['MediaPage']
+export type MediaRefresh = components['schemas']['MediaRefresh']
+export type MetadataChange = components['schemas']['MetadataChange']
+export type Problem = components['schemas']['Problem']
+export type Quality = components['schemas']['Quality']
+export type QualityProfile = components['schemas']['QualityProfile']
+export type QualityProfileDraft = components['schemas']['QualityProfileDraft']
+export type Rejection = components['schemas']['Rejection']
+export type Decision = components['schemas']['Decision']
+export type DownloadProtocol = components['schemas']['DownloadProtocol']
+export type PackForEpisode = components['schemas']['PackForEpisodeRule']
+export type EpisodeVerdict = components['schemas']['EpisodeVerdict']
+export type ReleaseEvaluation = components['schemas']['ReleaseEvaluation']
+export type ReleaseInfo = components['schemas']['ReleaseInfo']
+export type ReleaseSearch = components['schemas']['ReleaseSearch']
+export type RootFolder = components['schemas']['RootFolder']
+export type Title = components['schemas']['Title']
+export type Unit = components['schemas']['Unit']
+export type Version = components['schemas']['Version']
+export type AuthStatus = components['schemas']['AuthStatus']
 
 /** The typed client of the sorraa API; its types come from the contract. */
-export const api = createClient<paths>({ baseUrl: "/api/v1" });
+export const api = createClient<paths>({ baseUrl: '/api/v1' })
 
 /** Told when the server refuses a call for want of a session, so the sign-in state is asked for again. */
-export const UNAUTHORIZED_EVENT = "sorraa:unauthorized";
+export const UNAUTHORIZED_EVENT = 'sorraa:unauthorized'
 
 api.use({
   onResponse({ response }) {
     // Signing in itself answers 401 to a wrong password: that is not a lost session.
-    if (response.status === 401 && !response.url.includes("/auth/"))
-      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    if (response.status === 401 && !response.url.includes('/auth/')) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
   },
-});
+})
 
 /** A failed API call, carrying the problem document the server answered. */
 export class ApiError extends Error {
-  readonly problem: Problem;
+  readonly problem: Problem
 
   constructor(problem: Problem) {
-    super(problem.detail ?? problem.title);
-    this.name = "ApiError";
-    this.problem = problem;
+    super(problem.detail ?? problem.title)
+    this.name = 'ApiError'
+    this.problem = problem
   }
 }
 
 export async function getHealth(): Promise<Health> {
-  const { data, error } = await api.GET("/health");
-  if (error) throw new Error("health check failed");
+  const { data, error } = await api.GET('/health')
+  if (error) throw new Error('health check failed')
 
-  return data;
+  return data
 }
 
 /** One page of the library, of one kind and with titles containing q when given, after cursor when given. */
-export async function listMedia(page: {
-  kind?: MediaKind;
-  q?: string;
-  cursor?: string;
-}): Promise<MediaPage> {
-  const { data, error } = await api.GET("/media", { params: { query: page } });
-  if (error) throw new ApiError(error);
+export async function listMedia(page: { kind?: MediaKind; q?: string; cursor?: string }): Promise<MediaPage> {
+  const { data, error } = await api.GET('/media', { params: { query: page } })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 export async function getMedia(mediaId: number): Promise<Media> {
-  const { data, error } = await api.GET("/media/{mediaId}", {
-    params: { path: { mediaId } },
-  });
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/media/{mediaId}', { params: { path: { mediaId } } })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Reads the metadata of a media again; answers it with what changed. */
 export async function refreshMedia(mediaId: number): Promise<MediaRefresh> {
-  const { data, error } = await api.POST("/media/{mediaId}/refresh", {
-    params: { path: { mediaId } },
-  });
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.POST('/media/{mediaId}/refresh', { params: { path: { mediaId } } })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Takes a media out of the library; with `deleteFiles`, its files go to the trash of their root folder. */
-export async function removeMedia(removal: {
-  mediaId: number;
-  deleteFiles: boolean;
-}): Promise<void> {
-  const { error } = await api.DELETE("/media/{mediaId}", {
-    params: {
-      path: { mediaId: removal.mediaId },
-      query: { deleteFiles: removal.deleteFiles },
-    },
-  });
-  if (error) throw new ApiError(error);
+export async function removeMedia(removal: { mediaId: number; deleteFiles: boolean }): Promise<void> {
+  const { error } = await api.DELETE('/media/{mediaId}', {
+    params: { path: { mediaId: removal.mediaId }, query: { deleteFiles: removal.deleteFiles } },
+  })
+  if (error) throw new ApiError(error)
 }
 
 /** Monitors a media or not; its units keep their own monitoring. */
-export async function setMediaMonitored(change: {
-  mediaId: number;
-  monitored: boolean;
-}): Promise<Media> {
-  const { data, error } = await api.PATCH("/media/{mediaId}", {
+export async function setMediaMonitored(change: { mediaId: number; monitored: boolean }): Promise<Media> {
+  const { data, error } = await api.PATCH('/media/{mediaId}', {
     params: { path: { mediaId: change.mediaId } },
     body: { monitored: change.monitored },
-  });
-  if (error) throw new ApiError(error);
+  })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Monitors a unit or not; a season carries its episodes. Answers the whole media. */
-export async function setUnitMonitored(change: {
-  mediaId: number;
-  unitId: number;
-  monitored: boolean;
-}): Promise<Media> {
-  const { data, error } = await api.PATCH("/media/{mediaId}/units/{unitId}", {
+export async function setUnitMonitored(change: { mediaId: number; unitId: number; monitored: boolean }): Promise<Media> {
+  const { data, error } = await api.PATCH('/media/{mediaId}/units/{unitId}', {
     params: { path: { mediaId: change.mediaId, unitId: change.unitId } },
     body: { monitored: change.monitored },
-  });
-  if (error) throw new ApiError(error);
+  })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Adds a title, under the given root folder or the default one of its kind. */
-export async function addMedia(title: {
-  kind: MediaKind;
-  tmdbId: number;
-  rootFolderId?: number;
-  search?: boolean;
-}): Promise<Media> {
-  const { data, error } = await api.POST("/media", { body: title });
-  if (error) throw new ApiError(error);
+export async function addMedia(title: { kind: MediaKind; tmdbId: number; rootFolderId?: number; search?: boolean }): Promise<Media> {
+  const { data, error } = await api.POST('/media', { body: title })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
-export async function searchTitles(search: {
-  kind: MediaKind;
-  query: string;
-}): Promise<Title[]> {
-  const { data, error } = await api.GET("/titles", {
-    params: { query: search },
-  });
-  if (error) throw new ApiError(error);
+export async function searchTitles(search: { kind: MediaKind; query: string }): Promise<Title[]> {
+  const { data, error } = await api.GET('/titles', { params: { query: search } })
+  if (error) throw new ApiError(error)
 
-  return data.items;
+  return data.items
 }
 
 export async function listRootFolders(): Promise<RootFolder[]> {
-  const { data, error } = await api.GET("/root-folders");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/root-folders')
+  if (error) throw new ApiError(error)
 
-  return data.items;
+  return data.items
 }
 
-export async function addRootFolder(folder: {
-  path: string;
-  defaultFor?: MediaKind[];
-}): Promise<RootFolder> {
-  const { data, error } = await api.POST("/root-folders", { body: folder });
-  if (error) throw new ApiError(error);
+export async function addRootFolder(folder: { path: string; defaultFor?: MediaKind[] }): Promise<RootFolder> {
+  const { data, error } = await api.POST('/root-folders', { body: folder })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Makes a root folder the default of exactly these kinds of media. */
-export async function updateRootFolder(change: {
-  rootFolderId: number;
-  defaultFor: MediaKind[];
-}): Promise<RootFolder> {
-  const { data, error } = await api.PATCH("/root-folders/{rootFolderId}", {
+export async function updateRootFolder(change: { rootFolderId: number; defaultFor: MediaKind[] }): Promise<RootFolder> {
+  const { data, error } = await api.PATCH('/root-folders/{rootFolderId}', {
     params: { path: { rootFolderId: change.rootFolderId } },
     body: { defaultFor: change.defaultFor },
-  });
-  if (error) throw new ApiError(error);
+  })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 export async function removeRootFolder(rootFolderId: number): Promise<void> {
-  const { error } = await api.DELETE("/root-folders/{rootFolderId}", {
-    params: { path: { rootFolderId } },
-  });
-  if (error) throw new ApiError(error);
+  const { error } = await api.DELETE('/root-folders/{rootFolderId}', { params: { path: { rootFolderId } } })
+  if (error) throw new ApiError(error)
 }
 
 /** Every quality a profile can accept, the best first. */
 /** One page of the folders of a root folder the library holds nothing of, with the titles each may be. */
 export async function listExistingFolders(page: {
-  rootFolderId: number;
-  kind: MediaKind;
-  cursor?: string | undefined;
-  limit?: number | undefined;
+  rootFolderId: number
+  kind: MediaKind
+  cursor?: string | undefined
+  limit?: number | undefined
 }): Promise<ExistingFolderPage> {
-  const { data, error } = await api.GET(
-    "/root-folders/{rootFolderId}/folders",
-    {
-      params: {
-        path: { rootFolderId: page.rootFolderId },
-        query: { kind: page.kind, cursor: page.cursor, limit: page.limit },
-      },
-    },
-  );
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/root-folders/{rootFolderId}/folders', {
+    params: { path: { rootFolderId: page.rootFolderId }, query: { kind: page.kind, cursor: page.cursor, limit: page.limit } },
+  })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Brings a folder of a root folder into the library as a title; its files stay where they are. */
 export async function importFolder(request: {
-  rootFolderId: number;
-  folder: string;
-  kind: MediaKind;
-  tmdbId: number;
-  monitoring: ImportMonitoring;
+  rootFolderId: number
+  folder: string
+  kind: MediaKind
+  tmdbId: number
+  monitoring: ImportMonitoring
 }): Promise<FolderImportResult> {
-  const { rootFolderId, ...body } = request;
-  const { data, error } = await api.POST(
-    "/root-folders/{rootFolderId}/folder-imports",
-    { params: { path: { rootFolderId } }, body },
-  );
-  if (error) throw new ApiError(error);
+  const { rootFolderId, ...body } = request
+  const { data, error } = await api.POST('/root-folders/{rootFolderId}/folder-imports', { params: { path: { rootFolderId } }, body })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 export async function listQualities(): Promise<Quality[]> {
-  const { data, error } = await api.GET("/qualities");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/qualities')
+  if (error) throw new ApiError(error)
 
-  return data.items;
+  return data.items
 }
 
 export async function listQualityProfiles(): Promise<QualityProfile[]> {
-  const { data, error } = await api.GET("/quality-profiles");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/quality-profiles')
+  if (error) throw new ApiError(error)
 
-  return data.items;
+  return data.items
 }
 
-export async function addQualityProfile(
-  draft: QualityProfileDraft,
-): Promise<QualityProfile> {
-  const { data, error } = await api.POST("/quality-profiles", { body: draft });
-  if (error) throw new ApiError(error);
+export async function addQualityProfile(draft: QualityProfileDraft): Promise<QualityProfile> {
+  const { data, error } = await api.POST('/quality-profiles', { body: draft })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Makes a quality profile say exactly what the draft says. */
 export async function replaceQualityProfile(change: {
-  qualityProfileId: number;
-  draft: QualityProfileDraft;
+  qualityProfileId: number
+  draft: QualityProfileDraft
 }): Promise<QualityProfile> {
-  const { data, error } = await api.PUT(
-    "/quality-profiles/{qualityProfileId}",
-    {
-      params: { path: { qualityProfileId: change.qualityProfileId } },
-      body: change.draft,
-    },
-  );
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.PUT('/quality-profiles/{qualityProfileId}', {
+    params: { path: { qualityProfileId: change.qualityProfileId } },
+    body: change.draft,
+  })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
-export async function removeQualityProfile(
-  qualityProfileId: number,
-): Promise<void> {
-  const { error } = await api.DELETE("/quality-profiles/{qualityProfileId}", {
-    params: { path: { qualityProfileId } },
-  });
-  if (error) throw new ApiError(error);
+export async function removeQualityProfile(qualityProfileId: number): Promise<void> {
+  const { error } = await api.DELETE('/quality-profiles/{qualityProfileId}', { params: { path: { qualityProfileId } } })
+  if (error) throw new ApiError(error)
 }
 
 /**
@@ -367,691 +299,539 @@ export async function removeQualityProfile(
  * lets it follow the default of its kind again. Answers the whole media.
  */
 export async function setVersionQualityProfile(change: {
-  mediaId: number;
-  versionId: number;
-  qualityProfileId?: number;
+  mediaId: number
+  versionId: number
+  qualityProfileId?: number
 }): Promise<Media> {
-  const params = {
-    path: { mediaId: change.mediaId, versionId: change.versionId },
-  };
+  const params = { path: { mediaId: change.mediaId, versionId: change.versionId } }
   const { data, error } =
     change.qualityProfileId === undefined
-      ? await api.DELETE(
-          "/media/{mediaId}/versions/{versionId}/quality-profile",
-          { params },
-        )
-      : await api.PUT("/media/{mediaId}/versions/{versionId}/quality-profile", {
+      ? await api.DELETE('/media/{mediaId}/versions/{versionId}/quality-profile', { params })
+      : await api.PUT('/media/{mediaId}/versions/{versionId}/quality-profile', {
           params,
           body: { qualityProfileId: change.qualityProfileId },
-        });
-  if (error) throw new ApiError(error);
+        })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Keeps a version of a media in a root folder: what is imported for it from now on goes there. */
-export async function setVersionRootFolder(change: {
-  mediaId: number;
-  versionId: number;
-  rootFolderId: number;
-}): Promise<Media> {
-  const { data, error } = await api.PUT(
-    "/media/{mediaId}/versions/{versionId}/root-folder",
-    {
-      params: {
-        path: { mediaId: change.mediaId, versionId: change.versionId },
-      },
-      body: { rootFolderId: change.rootFolderId },
-    },
-  );
-  if (error) throw new ApiError(error);
+export async function setVersionRootFolder(change: { mediaId: number; versionId: number; rootFolderId: number }): Promise<Media> {
+  const { data, error } = await api.PUT('/media/{mediaId}/versions/{versionId}/root-folder', {
+    params: { path: { mediaId: change.mediaId, versionId: change.versionId } },
+    body: { rootFolderId: change.rootFolderId },
+  })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Reads a release name and decides whether a profile would take it; nothing is stored. */
-export async function evaluateRelease(
-  request: components["schemas"]["ReleaseEvaluationRequest"],
-): Promise<ReleaseEvaluation> {
-  const { data, error } = await api.POST("/release-evaluations", {
-    body: request,
-  });
-  if (error) throw new ApiError(error);
+export async function evaluateRelease(request: components['schemas']['ReleaseEvaluationRequest']): Promise<ReleaseEvaluation> {
+  const { data, error } = await api.POST('/release-evaluations', { body: request })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 export async function listCustomFormats(): Promise<CustomFormat[]> {
-  const { data, error } = await api.GET("/custom-formats");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/custom-formats')
+  if (error) throw new ApiError(error)
 
-  return data.items;
+  return data.items
 }
 
-export async function addCustomFormat(
-  draft: CustomFormatDraft,
-): Promise<CustomFormat> {
-  const { data, error } = await api.POST("/custom-formats", { body: draft });
-  if (error) throw new ApiError(error);
+export async function addCustomFormat(draft: CustomFormatDraft): Promise<CustomFormat> {
+  const { data, error } = await api.POST('/custom-formats', { body: draft })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Gives a custom format another name and other conditions; its scores stay. */
-export async function replaceCustomFormat(change: {
-  customFormatId: number;
-  draft: CustomFormatDraft;
-}): Promise<CustomFormat> {
-  const { data, error } = await api.PUT("/custom-formats/{customFormatId}", {
+export async function replaceCustomFormat(change: { customFormatId: number; draft: CustomFormatDraft }): Promise<CustomFormat> {
+  const { data, error } = await api.PUT('/custom-formats/{customFormatId}', {
     params: { path: { customFormatId: change.customFormatId } },
     body: change.draft,
-  });
-  if (error) throw new ApiError(error);
+  })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
-export async function removeCustomFormat(
-  customFormatId: number,
-): Promise<void> {
-  const { error } = await api.DELETE("/custom-formats/{customFormatId}", {
-    params: { path: { customFormatId } },
-  });
-  if (error) throw new ApiError(error);
+export async function removeCustomFormat(customFormatId: number): Promise<void> {
+  const { error } = await api.DELETE('/custom-formats/{customFormatId}', { params: { path: { customFormatId } } })
+  if (error) throw new ApiError(error)
 }
 
 export async function listIndexers(): Promise<Indexer[]> {
-  const { data, error } = await api.GET("/indexers");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/indexers')
+  if (error) throw new ApiError(error)
 
-  return data.items;
+  return data.items
 }
 
 export async function addIndexer(draft: IndexerDraft): Promise<Indexer> {
-  const { data, error } = await api.POST("/indexers", { body: draft });
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.POST('/indexers', { body: draft })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Changes the settings of an indexer; it keeps its API key unless the draft states one. */
-export async function replaceIndexer(change: {
-  indexerId: number;
-  draft: IndexerDraft;
-}): Promise<Indexer> {
-  const { data, error } = await api.PUT("/indexers/{indexerId}", {
+export async function replaceIndexer(change: { indexerId: number; draft: IndexerDraft }): Promise<Indexer> {
+  const { data, error } = await api.PUT('/indexers/{indexerId}', {
     params: { path: { indexerId: change.indexerId } },
     body: change.draft,
-  });
-  if (error) throw new ApiError(error);
+  })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 export async function removeIndexer(indexerId: number): Promise<void> {
-  const { error } = await api.DELETE("/indexers/{indexerId}", {
-    params: { path: { indexerId } },
-  });
-  if (error) throw new ApiError(error);
+  const { error } = await api.DELETE('/indexers/{indexerId}', { params: { path: { indexerId } } })
+  if (error) throw new ApiError(error)
 }
 
 /** Asks an indexer what it is; one that fails the test is an outcome, not an error. */
 export async function testIndexer(indexerId: number): Promise<IndexerTest> {
-  const { data, error } = await api.POST("/indexers/{indexerId}/test", {
-    params: { path: { indexerId } },
-  });
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.POST('/indexers/{indexerId}/test', { params: { path: { indexerId } } })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Asks the indexers for a media, or one of its units, and decides on each release; nothing is grabbed. */
-export async function searchReleases(request: {
-  mediaId: number;
-  unitId?: number | undefined;
-}): Promise<ReleaseSearch> {
-  const { data, error } = await api.POST("/media/{mediaId}/release-searches", {
+export async function searchReleases(request: { mediaId: number; unitId?: number | undefined }): Promise<ReleaseSearch> {
+  const { data, error } = await api.POST('/media/{mediaId}/release-searches', {
     params: { path: { mediaId: request.mediaId } },
     body: request.unitId === undefined ? {} : { unitId: request.unitId },
-  });
-  if (error) throw new ApiError(error);
+  })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 export async function listDownloadClients(): Promise<DownloadClient[]> {
-  const { data, error } = await api.GET("/download-clients");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/download-clients')
+  if (error) throw new ApiError(error)
 
-  return data.items;
+  return data.items
 }
 
-export async function addDownloadClient(
-  draft: DownloadClientDraft,
-): Promise<DownloadClient> {
-  const { data, error } = await api.POST("/download-clients", { body: draft });
-  if (error) throw new ApiError(error);
+export async function addDownloadClient(draft: DownloadClientDraft): Promise<DownloadClient> {
+  const { data, error } = await api.POST('/download-clients', { body: draft })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Changes the settings of a download client; it keeps its password unless the draft states one. */
-export async function replaceDownloadClient(change: {
-  downloadClientId: number;
-  draft: DownloadClientDraft;
-}): Promise<DownloadClient> {
-  const { data, error } = await api.PUT(
-    "/download-clients/{downloadClientId}",
-    {
-      params: { path: { downloadClientId: change.downloadClientId } },
-      body: change.draft,
-    },
-  );
-  if (error) throw new ApiError(error);
+export async function replaceDownloadClient(change: { downloadClientId: number; draft: DownloadClientDraft }): Promise<DownloadClient> {
+  const { data, error } = await api.PUT('/download-clients/{downloadClientId}', {
+    params: { path: { downloadClientId: change.downloadClientId } },
+    body: change.draft,
+  })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
-export async function removeDownloadClient(
-  downloadClientId: number,
-): Promise<void> {
-  const { error } = await api.DELETE("/download-clients/{downloadClientId}", {
-    params: { path: { downloadClientId } },
-  });
-  if (error) throw new ApiError(error);
+export async function removeDownloadClient(downloadClientId: number): Promise<void> {
+  const { error } = await api.DELETE('/download-clients/{downloadClientId}', { params: { path: { downloadClientId } } })
+  if (error) throw new ApiError(error)
 }
 
 /** Logs into a download client; one that fails the test is an outcome, not an error. */
-export async function testDownloadClient(
-  downloadClientId: number,
-): Promise<DownloadClientTest> {
-  const { data, error } = await api.POST(
-    "/download-clients/{downloadClientId}/test",
-    {
-      params: { path: { downloadClientId } },
-    },
-  );
-  if (error) throw new ApiError(error);
+export async function testDownloadClient(downloadClientId: number): Promise<DownloadClientTest> {
+  const { data, error } = await api.POST('/download-clients/{downloadClientId}/test', {
+    params: { path: { downloadClientId } },
+  })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** The webhooks, by name. */
 export async function listWebhooks(): Promise<Webhook[]> {
-  const { data, error } = await api.GET("/webhooks");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/webhooks')
+  if (error) throw new ApiError(error)
 
-  return data.items;
+  return data.items
 }
 
 export async function addWebhook(draft: WebhookDraft): Promise<Webhook> {
-  const { data, error } = await api.POST("/webhooks", { body: draft });
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.POST('/webhooks', { body: draft })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Changes the settings of a webhook; it keeps its secret unless the draft states one. */
-export async function replaceWebhook(change: {
-  webhookId: number;
-  draft: WebhookDraft;
-}): Promise<Webhook> {
-  const { data, error } = await api.PUT("/webhooks/{webhookId}", {
+export async function replaceWebhook(change: { webhookId: number; draft: WebhookDraft }): Promise<Webhook> {
+  const { data, error } = await api.PUT('/webhooks/{webhookId}', {
     params: { path: { webhookId: change.webhookId } },
     body: change.draft,
-  });
-  if (error) throw new ApiError(error);
+  })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 export async function removeWebhook(webhookId: number): Promise<void> {
-  const { error } = await api.DELETE("/webhooks/{webhookId}", {
-    params: { path: { webhookId } },
-  });
-  if (error) throw new ApiError(error);
+  const { error } = await api.DELETE('/webhooks/{webhookId}', { params: { path: { webhookId } } })
+  if (error) throw new ApiError(error)
 }
 
 /** Sends a webhook a test delivery; a receiver that refuses it is an outcome, not an error. */
 export async function testWebhook(webhookId: number): Promise<WebhookTest> {
-  const { data, error } = await api.POST("/webhooks/{webhookId}/test", {
-    params: { path: { webhookId } },
-  });
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.POST('/webhooks/{webhookId}/test', { params: { path: { webhookId } } })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** The cleanup rules, by name. */
 export async function listCleanupRules(): Promise<CleanupRule[]> {
-  const { data, error } = await api.GET("/cleanup-rules");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/cleanup-rules')
+  if (error) throw new ApiError(error)
 
-  return data.items;
+  return data.items
 }
 
-export async function addCleanupRule(
-  draft: CleanupRuleDraft,
-): Promise<CleanupRule> {
-  const { data, error } = await api.POST("/cleanup-rules", { body: draft });
-  if (error) throw new ApiError(error);
+export async function addCleanupRule(draft: CleanupRuleDraft): Promise<CleanupRule> {
+  const { data, error } = await api.POST('/cleanup-rules', { body: draft })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
-export async function replaceCleanupRule(change: {
-  cleanupRuleId: number;
-  draft: CleanupRuleDraft;
-}): Promise<CleanupRule> {
-  const { data, error } = await api.PUT("/cleanup-rules/{cleanupRuleId}", {
+export async function replaceCleanupRule(change: { cleanupRuleId: number; draft: CleanupRuleDraft }): Promise<CleanupRule> {
+  const { data, error } = await api.PUT('/cleanup-rules/{cleanupRuleId}', {
     params: { path: { cleanupRuleId: change.cleanupRuleId } },
     body: change.draft,
-  });
-  if (error) throw new ApiError(error);
+  })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 export async function removeCleanupRule(cleanupRuleId: number): Promise<void> {
-  const { error } = await api.DELETE("/cleanup-rules/{cleanupRuleId}", {
-    params: { path: { cleanupRuleId } },
-  });
-  if (error) throw new ApiError(error);
+  const { error } = await api.DELETE('/cleanup-rules/{cleanupRuleId}', { params: { path: { cleanupRuleId } } })
+  if (error) throw new ApiError(error)
 }
 
 /** What a rule would remove now, whatever its mode: nothing is removed. */
-export async function previewCleanupRule(
-  cleanupRuleId: number,
-): Promise<CleanupPlan> {
-  const { data, error } = await api.POST(
-    "/cleanup-rules/{cleanupRuleId}/preview",
-    { params: { path: { cleanupRuleId } } },
-  );
-  if (error) throw new ApiError(error);
+export async function previewCleanupRule(cleanupRuleId: number): Promise<CleanupPlan> {
+  const { data, error } = await api.POST('/cleanup-rules/{cleanupRuleId}/preview', { params: { path: { cleanupRuleId } } })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Runs a rule now, in its own mode: a rule in dry run removes nothing. */
-export async function runCleanupRule(
-  cleanupRuleId: number,
-): Promise<CleanupRun> {
-  const { data, error } = await api.POST("/cleanup-rules/{cleanupRuleId}/run", {
-    params: { path: { cleanupRuleId } },
-  });
-  if (error) throw new ApiError(error);
+export async function runCleanupRule(cleanupRuleId: number): Promise<CleanupRun> {
+  const { data, error } = await api.POST('/cleanup-rules/{cleanupRuleId}/run', { params: { path: { cleanupRuleId } } })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** The latest runs of a rule, the latest first. */
-export async function listCleanupRuns(
-  cleanupRuleId: number,
-): Promise<CleanupRun[]> {
-  const { data, error } = await api.GET("/cleanup-rules/{cleanupRuleId}/runs", {
-    params: { path: { cleanupRuleId } },
-  });
-  if (error) throw new ApiError(error);
+export async function listCleanupRuns(cleanupRuleId: number): Promise<CleanupRun[]> {
+  const { data, error } = await api.GET('/cleanup-rules/{cleanupRuleId}/runs', { params: { path: { cleanupRuleId } } })
+  if (error) throw new ApiError(error)
 
-  return data.items;
+  return data.items
 }
 
 /** The API keys, by name. */
 export async function listApiKeys(): Promise<ApiKey[]> {
-  const { data, error } = await api.GET("/api-keys");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/api-keys')
+  if (error) throw new ApiError(error)
 
-  return data.items;
+  return data.items
 }
 
 /** Makes a key: the key itself is in the answer and nowhere else. */
 export async function createApiKey(name: string): Promise<ApiKeyCreated> {
-  const { data, error } = await api.POST("/api-keys", { body: { name } });
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.POST('/api-keys', { body: { name } })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 export async function revokeApiKey(apiKeyId: number): Promise<void> {
-  const { error } = await api.DELETE("/api-keys/{apiKeyId}", {
-    params: { path: { apiKeyId } },
-  });
-  if (error) throw new ApiError(error);
+  const { error } = await api.DELETE('/api-keys/{apiKeyId}', { params: { path: { apiKeyId } } })
+  if (error) throw new ApiError(error)
 }
 
 /** Whether calls from other machines need a key. */
 export async function getApiAccess(): Promise<boolean> {
-  const { data, error } = await api.GET("/api-access");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/api-access')
+  if (error) throw new ApiError(error)
 
-  return data.required;
+  return data.required
 }
 
 export async function setApiAccess(required: boolean): Promise<boolean> {
-  const { data, error } = await api.PUT("/api-access", { body: { required } });
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.PUT('/api-access', { body: { required } })
+  if (error) throw new ApiError(error)
 
-  return data.required;
+  return data.required
 }
 
 /** The remote shares downloads are read from, by name. */
 export async function listRemoteShares(): Promise<RemoteShare[]> {
-  const { data, error } = await api.GET("/remote-shares");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/remote-shares')
+  if (error) throw new ApiError(error)
 
-  return data.items;
+  return data.items
 }
 
-export async function addRemoteShare(
-  draft: RemoteShareDraft,
-): Promise<RemoteShare> {
-  const { data, error } = await api.POST("/remote-shares", { body: draft });
-  if (error) throw new ApiError(error);
+export async function addRemoteShare(draft: RemoteShareDraft): Promise<RemoteShare> {
+  const { data, error } = await api.POST('/remote-shares', { body: draft })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
-export async function replaceRemoteShare(change: {
-  remoteShareId: number;
-  draft: RemoteShareDraft;
-}): Promise<RemoteShare> {
-  const { data, error } = await api.PUT("/remote-shares/{remoteShareId}", {
+export async function replaceRemoteShare(change: { remoteShareId: number; draft: RemoteShareDraft }): Promise<RemoteShare> {
+  const { data, error } = await api.PUT('/remote-shares/{remoteShareId}', {
     params: { path: { remoteShareId: change.remoteShareId } },
     body: change.draft,
-  });
-  if (error) throw new ApiError(error);
+  })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 export async function removeRemoteShare(remoteShareId: number): Promise<void> {
-  const { error } = await api.DELETE("/remote-shares/{remoteShareId}", {
-    params: { path: { remoteShareId } },
-  });
-  if (error) throw new ApiError(error);
+  const { error } = await api.DELETE('/remote-shares/{remoteShareId}', { params: { path: { remoteShareId } } })
+  if (error) throw new ApiError(error)
 }
 
 /** Connects to a remote share: a failure is an outcome, not an error. */
-export async function testRemoteShare(
-  remoteShareId: number,
-): Promise<RemoteShareTest> {
-  const { data, error } = await api.POST(
-    "/remote-shares/{remoteShareId}/test",
-    { params: { path: { remoteShareId } } },
-  );
-  if (error) throw new ApiError(error);
+export async function testRemoteShare(remoteShareId: number): Promise<RemoteShareTest> {
+  const { data, error } = await api.POST('/remote-shares/{remoteShareId}/test', { params: { path: { remoteShareId } } })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Hands a release a search found to a download client. */
 export async function grabRelease(releaseId: string): Promise<Grab> {
-  const { data, error } = await api.POST("/grabs", { body: { releaseId } });
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.POST('/grabs', { body: { releaseId } })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** The latest grabs: of one media, or only those still followed in their download client. */
-export async function listGrabs(filter: {
-  mediaId?: number;
-  active?: boolean;
-}): Promise<Grab[]> {
-  const { data, error } = await api.GET("/grabs", {
-    params: { query: { ...filter, limit: 100 } },
-  });
-  if (error) throw new ApiError(error);
+export async function listGrabs(filter: { mediaId?: number; active?: boolean }): Promise<Grab[]> {
+  const { data, error } = await api.GET('/grabs', { params: { query: { ...filter, limit: 100 } } })
+  if (error) throw new ApiError(error)
 
-  return data.items;
+  return data.items
 }
 
 /** Gives up on a grab still under way: its release is blocked and another one is looked for. */
 export async function failGrab(grabId: number): Promise<Grab> {
-  const { data, error } = await api.POST("/grabs/{grabId}/fail", {
-    params: { path: { grabId } },
-  });
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.POST('/grabs/{grabId}/fail', { params: { path: { grabId } } })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** The latest releases put on the blocklist. */
 export async function listBlockedReleases(): Promise<BlockedRelease[]> {
-  const { data, error } = await api.GET("/blocked-releases", {
-    params: { query: { limit: 100 } },
-  });
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/blocked-releases', { params: { query: { limit: 100 } } })
+  if (error) throw new ApiError(error)
 
-  return data.items;
+  return data.items
 }
 
 export async function unblockRelease(blockedReleaseId: number): Promise<void> {
-  const { error } = await api.DELETE("/blocked-releases/{blockedReleaseId}", {
-    params: { path: { blockedReleaseId } },
-  });
-  if (error) throw new ApiError(error);
+  const { error } = await api.DELETE('/blocked-releases/{blockedReleaseId}', { params: { path: { blockedReleaseId } } })
+  if (error) throw new ApiError(error)
 }
 
 /** Brings a completed download into the library; an import that cannot be done is an outcome, said on the grab. */
 export async function importGrab(grabId: number): Promise<ImportResult> {
-  const { data, error } = await api.POST("/grabs/{grabId}/import", {
-    params: { path: { grabId } },
-  });
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.POST('/grabs/{grabId}/import', { params: { path: { grabId } } })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 export async function getImportSettings(): Promise<ImportSettings> {
-  const { data, error } = await api.GET("/settings/import");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/settings/import')
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
-export async function setImportSettings(
-  settings: components["schemas"]["ImportSettingsDraft"],
-): Promise<ImportSettings> {
-  const { data, error } = await api.PUT("/settings/import", { body: settings });
-  if (error) throw new ApiError(error);
+export async function setImportSettings(settings: components['schemas']['ImportSettingsDraft']): Promise<ImportSettings> {
+  const { data, error } = await api.PUT('/settings/import', { body: settings })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 export async function getMetadataSettings(): Promise<MetadataSettings> {
-  const { data, error } = await api.GET("/settings/metadata");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/settings/metadata')
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Changes the language of titles; every title of the library is queued for a refresh. */
-export async function setMetadataSettings(
-  settings: MetadataSettings,
-): Promise<MetadataSettings> {
-  const { data, error } = await api.PUT("/settings/metadata", {
-    body: settings,
-  });
-  if (error) throw new ApiError(error);
+export async function setMetadataSettings(settings: MetadataSettings): Promise<MetadataSettings> {
+  const { data, error } = await api.PUT('/settings/metadata', { body: settings })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** What naming templates give on a film and on episodes; nothing is saved. */
-export async function previewNaming(
-  naming: NamingTemplates,
-): Promise<NamingExamples> {
-  const { data, error } = await api.POST("/naming-previews", { body: naming });
-  if (error) throw new ApiError(error);
+export async function previewNaming(naming: NamingTemplates): Promise<NamingExamples> {
+  const { data, error } = await api.POST('/naming-previews', { body: naming })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** The tokens a template may use, written with a separator and a case, and ready formats, each with what it gives. */
-export async function listNamingTokens(
-  separator: NamingSeparator,
-  casing: NamingCase,
-): Promise<NamingTokenCatalog> {
-  const { data, error } = await api.GET("/naming-tokens", {
-    params: { query: { separator, case: casing } },
-  });
-  if (error) throw new ApiError(error);
+export async function listNamingTokens(separator: NamingSeparator, casing: NamingCase): Promise<NamingTokenCatalog> {
+  const { data, error } = await api.GET('/naming-tokens', { params: { query: { separator, case: casing } } })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 export async function listPathMappings(): Promise<PathMapping[]> {
-  const { data, error } = await api.GET("/path-mappings");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/path-mappings')
+  if (error) throw new ApiError(error)
 
-  return data.items;
+  return data.items
 }
 
-export async function addPathMapping(
-  draft: components["schemas"]["PathMappingDraft"],
-): Promise<PathMapping> {
-  const { data, error } = await api.POST("/path-mappings", { body: draft });
-  if (error) throw new ApiError(error);
+export async function addPathMapping(draft: components['schemas']['PathMappingDraft']): Promise<PathMapping> {
+  const { data, error } = await api.POST('/path-mappings', { body: draft })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** What the trash of the root folders holds. */
 export async function getTrash(): Promise<TrashContents> {
-  const { data, error } = await api.GET("/trash");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/trash')
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Empties the trash of the root folders for good, and says what that freed. */
 export async function emptyTrash(): Promise<TrashContents> {
-  const { data, error } = await api.DELETE("/trash");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.DELETE('/trash')
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 export async function removePathMapping(pathMappingId: number): Promise<void> {
-  const { error } = await api.DELETE("/path-mappings/{pathMappingId}", {
-    params: { path: { pathMappingId } },
-  });
-  if (error) throw new ApiError(error);
+  const { error } = await api.DELETE('/path-mappings/{pathMappingId}', { params: { path: { pathMappingId } } })
+  if (error) throw new ApiError(error)
 }
 
 /** Asks for what a media is missing to be looked for and taken, in the background. */
 export async function searchMedia(mediaId: number): Promise<void> {
-  const { error } = await api.POST("/media/{mediaId}/searches", {
-    params: { path: { mediaId } },
-  });
-  if (error) throw new ApiError(error);
+  const { error } = await api.POST('/media/{mediaId}/searches', { params: { path: { mediaId } } })
+  if (error) throw new ApiError(error)
 }
 
 /** The latest events of the history: of one media, or of the whole library. */
 export async function listEvents(mediaId?: number): Promise<Event[]> {
-  const { data, error } = await api.GET("/events", {
-    params: {
-      query: { ...(mediaId === undefined ? {} : { mediaId }), limit: 100 },
-    },
-  });
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/events', { params: { query: { ...(mediaId === undefined ? {} : { mediaId }), limit: 100 } } })
+  if (error) throw new ApiError(error)
 
-  return data.items;
+  return data.items
 }
 
 /** What comes out from one day to another, both included. */
-export async function getCalendar(span: {
-  from: string;
-  to: string;
-}): Promise<Calendar> {
-  const { data, error } = await api.GET("/calendar", {
-    params: { query: span },
-  });
-  if (error) throw new ApiError(error);
+export async function getCalendar(span: { from: string; to: string }): Promise<Calendar> {
+  const { data, error } = await api.GET('/calendar', { params: { query: span } })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Whether this browser has to sign in, whether there is an account, and whether it is signed in. */
 export async function getAuthStatus(): Promise<AuthStatus> {
-  const { data, error } = await api.GET("/auth/status");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/auth/status')
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Makes the first account and signs it in. */
-export async function setupAccount(credentials: {
-  username: string;
-  password: string;
-}): Promise<void> {
-  const { error } = await api.POST("/auth/setup", { body: credentials });
-  if (error) throw new ApiError(error);
+export async function setupAccount(credentials: { username: string; password: string }): Promise<void> {
+  const { error } = await api.POST('/auth/setup', { body: credentials })
+  if (error) throw new ApiError(error)
 }
 
-export async function login(credentials: {
-  username: string;
-  password: string;
-}): Promise<void> {
-  const { error } = await api.POST("/auth/login", { body: credentials });
-  if (error) throw new ApiError(error);
+export async function login(credentials: { username: string; password: string }): Promise<void> {
+  const { error } = await api.POST('/auth/login', { body: credentials })
+  if (error) throw new ApiError(error)
 }
 
 export async function logout(): Promise<void> {
-  const { error } = await api.POST("/auth/logout");
-  if (error) throw new ApiError(error);
+  const { error } = await api.POST('/auth/logout')
+  if (error) throw new ApiError(error)
 }
 
 /** Why a film, season or episode is as it is: the last conclusion of the engine and the next attempt. */
-export async function getUnitDecision(target: {
-  mediaId: number;
-  unitId: number;
-}): Promise<UnitWhy> {
-  const { data, error } = await api.GET(
-    "/media/{mediaId}/units/{unitId}/decision",
-    { params: { path: target } },
-  );
-  if (error) throw new ApiError(error);
+export async function getUnitDecision(target: { mediaId: number; unitId: number }): Promise<UnitWhy> {
+  const { data, error } = await api.GET('/media/{mediaId}/units/{unitId}/decision', { params: { path: target } })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** What a list of wanted units can be narrowed to, and the page of it to read. */
 export interface WantedQuery {
-  kind?: MediaKind;
-  qualityProfileId?: number;
+  kind?: MediaKind
+  qualityProfileId?: number
   /** Release dates, as `2008-01-20`. */
-  from?: string;
-  to?: string;
-  cursor?: string;
+  from?: string
+  to?: string
+  cursor?: string
 }
 
 /** A page of the monitored films and episodes already out that no file is held of. */
 export async function listMissing(query: WantedQuery): Promise<WantedPage> {
-  const { data, error } = await api.GET("/wanted/missing", {
-    params: { query },
-  });
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/wanted/missing', { params: { query } })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** A page of the monitored films and episodes whose file is below the cutoff of its profile. */
 export async function listCutoffUnmet(query: WantedQuery): Promise<WantedPage> {
-  const { data, error } = await api.GET("/wanted/cutoff-unmet", {
-    params: { query },
-  });
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/wanted/cutoff-unmet', { params: { query } })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** What the last check found wrong with the installation. */
 export async function getSystemHealth(): Promise<SystemHealth> {
-  const { data, error } = await api.GET("/system-health");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/system-health')
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /**
@@ -1059,156 +839,120 @@ export async function getSystemHealth(): Promise<SystemHealth> {
  * change. With addTitles it is a full import: the folders no title holds are
  * brought in too.
  */
-export async function rescanLibrary({
-  apply,
-  addTitles,
-}: {
-  apply: boolean;
-  addTitles: boolean;
-}): Promise<LibraryRescan> {
-  const { data, error } = await api.POST("/library/rescans", {
-    body: { apply, addTitles },
-  });
-  if (error) throw new ApiError(error);
+export async function rescanLibrary({ apply, addTitles }: { apply: boolean; addTitles: boolean }): Promise<LibraryRescan> {
+  const { data, error } = await api.POST('/library/rescans', { body: { apply, addTitles } })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Checks the installation now, and answers with what is found. */
 export async function runHealthCheck(): Promise<SystemHealth> {
-  const { data, error } = await api.POST("/system-health/checks");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.POST('/system-health/checks')
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Scans all root folders and the library for duplicates and unused files. */
 export async function scanLibraryTidy(): Promise<LibraryTidyReport> {
-  const { data, error } = await api.POST("/library/tidy-scans");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.POST('/library/tidy-scans')
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Removes the verified files (to trash or permanently) and video-less folders. */
-export async function deleteLibraryTidyItems(
-  request: LibraryTidyDeleteRequest,
-): Promise<LibraryTidyDeleteReport> {
-  const { data, error } = await api.POST("/library/tidy-deletions", {
-    body: request,
-  });
-  if (error) throw new ApiError(error);
+export async function deleteLibraryTidyItems(request: LibraryTidyDeleteRequest): Promise<LibraryTidyDeleteReport> {
+  const { data, error } = await api.POST('/library/tidy-deletions', { body: request })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Previews or applies configured naming templates across existing library files. */
-export async function renameLibrary(
-  request: LibraryRenameRequest,
-): Promise<LibraryRenameReport> {
-  const { data, error } = await api.POST("/library/renames", { body: request });
-  if (error) throw new ApiError(error);
+export async function renameLibrary(request: LibraryRenameRequest): Promise<LibraryRenameReport> {
+  const { data, error } = await api.POST('/library/renames', { body: request })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
-export type FormatLadder = components["schemas"]["FormatLadder"];
-export type FormatLadderDraft = components["schemas"]["FormatLadderDraft"];
-export type FormatImportPreview = components["schemas"]["FormatImportPreview"];
-export type QualityProfilePreset =
-  components["schemas"]["QualityProfilePreset"];
-export type PresetFormat = components["schemas"]["PresetFormat"];
-export type QualityProfilePresetApplied =
-  components["schemas"]["QualityProfilePresetApplied"];
-export type SimulatedRelease = components["schemas"]["SimulatedRelease"];
-export type SimulatedDecisions = components["schemas"]["SimulatedDecisions"];
+export type FormatLadder = components['schemas']['FormatLadder']
+export type FormatLadderDraft = components['schemas']['FormatLadderDraft']
+export type FormatImportPreview = components['schemas']['FormatImportPreview']
+export type QualityProfilePreset = components['schemas']['QualityProfilePreset']
+export type PresetFormat = components['schemas']['PresetFormat']
+export type QualityProfilePresetApplied = components['schemas']['QualityProfilePresetApplied']
+export type SimulatedRelease = components['schemas']['SimulatedRelease']
+export type SimulatedDecisions = components['schemas']['SimulatedDecisions']
 
 export async function listFormatLadders(): Promise<FormatLadder[]> {
-  const { data, error } = await api.GET("/format-ladders");
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.GET('/format-ladders')
+  if (error) throw new ApiError(error)
 
-  return data.items;
+  return data.items
 }
 
-export async function addFormatLadder(
-  draft: FormatLadderDraft,
-): Promise<FormatLadder> {
-  const { data, error } = await api.POST("/format-ladders", { body: draft });
-  if (error) throw new ApiError(error);
+export async function addFormatLadder(draft: FormatLadderDraft): Promise<FormatLadder> {
+  const { data, error } = await api.POST('/format-ladders', { body: draft })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Replaces a ladder and its tiers; the tiers that give their id keep their scores. */
-export async function replaceFormatLadder(change: {
-  formatLadderId: number;
-  draft: FormatLadderDraft;
-}): Promise<FormatLadder> {
-  const { data, error } = await api.PUT("/format-ladders/{formatLadderId}", {
+export async function replaceFormatLadder(change: { formatLadderId: number; draft: FormatLadderDraft }): Promise<FormatLadder> {
+  const { data, error } = await api.PUT('/format-ladders/{formatLadderId}', {
     params: { path: { formatLadderId: change.formatLadderId } },
     body: change.draft,
-  });
-  if (error) throw new ApiError(error);
+  })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
-export async function removeFormatLadder(
-  formatLadderId: number,
-): Promise<void> {
-  const { error } = await api.DELETE("/format-ladders/{formatLadderId}", {
-    params: { path: { formatLadderId } },
-  });
-  if (error) throw new ApiError(error);
+export async function removeFormatLadder(formatLadderId: number): Promise<void> {
+  const { error } = await api.DELETE('/format-ladders/{formatLadderId}', { params: { path: { formatLadderId } } })
+  if (error) throw new ApiError(error)
 }
 
 /** Reads custom formats exported by Sonarr or Radarr; nothing is stored. */
-export async function previewFormatImport(
-  text: string,
-): Promise<FormatImportPreview> {
-  const { data, error } = await api.POST("/custom-formats/import-preview", {
-    body: { text },
-  });
-  if (error) throw new ApiError(error);
+export async function previewFormatImport(text: string): Promise<FormatImportPreview> {
+  const { data, error } = await api.POST('/custom-formats/import-preview', { body: { text } })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
-export async function listQualityProfilePresets(): Promise<
-  QualityProfilePreset[]
-> {
-  const { data, error } = await api.GET("/quality-profile-presets");
-  if (error) throw new ApiError(error);
+export async function listQualityProfilePresets(): Promise<QualityProfilePreset[]> {
+  const { data, error } = await api.GET('/quality-profile-presets')
+  if (error) throw new ApiError(error)
 
-  return data.items;
+  return data.items
 }
 
 /** Creates a quality profile from a preset, with the ladders and the formats it needs. */
 export async function applyQualityProfilePreset(request: {
-  presetId: string;
-  name: string;
-  defaultFor: MediaKind[];
+  presetId: string
+  name: string
+  defaultFor: MediaKind[]
 }): Promise<QualityProfilePresetApplied> {
-  const { data, error } = await api.POST(
-    "/quality-profile-presets/{presetId}/apply",
-    {
-      params: { path: { presetId: request.presetId } },
-      body: { name: request.name, defaultFor: request.defaultFor },
-    },
-  );
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.POST('/quality-profile-presets/{presetId}/apply', {
+    params: { path: { presetId: request.presetId } },
+    body: { name: request.name, defaultFor: request.defaultFor },
+  })
+  if (error) throw new ApiError(error)
 
-  return data;
+  return data
 }
 
 /** Weighs releases against profiles that are not saved; nothing is stored. */
 export async function simulateQualityProfiles(
-  request: components["schemas"]["QualityProfileSimulationRequest"],
+  request: components['schemas']['QualityProfileSimulationRequest'],
 ): Promise<SimulatedDecisions[]> {
-  const { data, error } = await api.POST("/quality-profile-simulations", {
-    body: request,
-  });
-  if (error) throw new ApiError(error);
+  const { data, error } = await api.POST('/quality-profile-simulations', { body: request })
+  if (error) throw new ApiError(error)
 
-  return data.items;
+  return data.items
 }
