@@ -673,9 +673,11 @@
       "derive": true,
       "titre": "API REST complète, OpenAPI, clé d'API ou session, /api/v1",
       "preuves": [
-        "internal/api/server_test.go"
+        "internal/api/server_test.go",
+        "web/src/apiKeys.test.ts",
+        "web/src/pages/ApiKeysSection.test.tsx"
       ],
-      "notes": "Contrat OpenAPI, /api/v1, erreurs problem+json, pagination par curseur. Reste : authentification (le serveur n'écoute qu'en boucle locale d'ici là)."
+      "notes": "Contrat OpenAPI, /api/v1, erreurs problem+json, pagination par curseur. Reste : authentification (le serveur n'écoute qu'en boucle locale d'ici là). Réglages → Clés d'API alignés sur les autres sections le 2026-11-26 : bouton qui ouvre le formulaire, clé montrée une seule fois dans une carte avec Copier (repli sélection + Ctrl+C hors origine sûre) et « J'ai copié la clé », révocation après confirmation qui prévient quand la dernière clé lève la règle, règle d'accès en sous-partie grisée tant qu'aucune clé n'existe. Constaté sur le serveur lancé en local le 2026-11-26."
     },
     {
       "id": "API-02",

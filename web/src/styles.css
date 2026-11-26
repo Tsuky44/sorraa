@@ -791,6 +791,13 @@ a.button.quiet:hover {
   overflow-wrap: anywhere;
 }
 
+/* An API key, whole or its beginning: read character by character. */
+.key {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
 .nowrap {
   white-space: nowrap;
 }
@@ -1870,6 +1877,19 @@ dialog {
 
 .settings-panel > section > h2 {
   font-size: 1.05rem;
+}
+
+/* A setting of its own below a section's list, set apart by a rule. */
+.settings-part {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 2rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
+section.settings-part > * {
+  margin: 0;
 }
 
 .qualities {
