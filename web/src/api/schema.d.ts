@@ -158,6 +158,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/activity-filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the saved filters of the activity
+         * @description A saved filter is a name given to criteria of one tab of the
+         *     activity (ADR 0044): the queue (`GET /grabs?active=true`), the ended
+         *     grabs (`GET /grabs?ended=true`), the blocklist or the history.
+         */
+        get: operations["listActivityFilters"];
+        put?: never;
+        /** Save criteria of a tab of the activity under a name */
+        post: operations["addActivityFilter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/activity-filters/{activityFilterId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activityFilterId: components["parameters"]["ActivityFilterId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Rename a saved filter of the activity or change its criteria */
+        put: operations["replaceActivityFilter"];
+        post?: never;
+        /** Forget a saved filter of the activity */
+        delete: operations["removeActivityFilter"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/media/{mediaId}": {
         parameters: {
             query?: never;
@@ -855,7 +898,8 @@ export interface paths {
         /**
          * List the history
          * @description What happened to the media of the library: what was searched,
-         *     grabbed, imported, upgraded, and what went wrong.
+         *     grabbed, imported, upgraded, and what went wrong. The criteria add
+         *     up; a list keeps what meets one of its values (ADR 0044).
          */
         get: operations["listEvents"];
         put?: never;
@@ -919,8 +963,10 @@ export interface paths {
         /**
          * List the releases that were grabbed
          * @description With `active`, the queue: the grabs still followed in their download
-         *     client. What a client says of a grab (progress, speed, completion,
-         *     failure) is read every few seconds.
+         *     client; with `ended`, the others. What a client says of a grab
+         *     (progress, speed, completion, failure) is read every few seconds.
+         *     The criteria add up; a list keeps what meets one of its values
+         *     (ADR 0044).
          */
         get: operations["listGrabs"];
         put?: never;
@@ -1286,6 +1332,8 @@ export interface paths {
          * List the blocklist
          * @description The releases that failed for a media and are not taken for it again.
          *     A release gets there when its download fails or is given up on.
+         *     The criteria add up (ADR 0044); `since`, `until` and `withinDays`
+         *     bound when the release was blocked.
          */
         get: operations["listBlockedReleases"];
         put?: never;
@@ -2663,6 +2711,48 @@ export interface components {
         LibraryFilterList: {
             items: components["schemas"]["LibraryFilter"][];
         };
+        /**
+         * @description A tab of the activity: `queue` (the grabs still followed), `ended`
+         *     (the others), `blocklist`, `history`.
+         * @enum {string}
+         */
+        ActivityTab: "queue" | "ended" | "blocklist" | "history";
+        /**
+         * @description The criteria of the listings of the activity, under the names of
+         *     their parameters; an absent one keeps everything. `kind` is for the
+         *     history, `status` for the queue and the ended grabs; the blocklist
+         *     has no `downloadClient`.
+         */
+        ActivityCriteria: {
+            q?: string;
+            kind?: components["schemas"]["EventKind"][];
+            status?: components["schemas"]["GrabStatus"][];
+            mediaKind?: components["schemas"]["MediaKind"];
+            indexer?: string[];
+            downloadClient?: string[];
+            /** Format: date-time */
+            since?: string;
+            /** Format: date-time */
+            until?: string;
+            /** @description Counted from the time the criteria are applied, so that a saved filter keeps meaning the last days. */
+            withinDays?: number;
+        };
+        ActivityFilterDraft: {
+            tab: components["schemas"]["ActivityTab"];
+            /** @description Unique within its tab, whatever the case. */
+            name: string;
+            criteria: components["schemas"]["ActivityCriteria"];
+        };
+        ActivityFilter: {
+            /** Format: int64 */
+            id: number;
+            tab: components["schemas"]["ActivityTab"];
+            name: string;
+            criteria: components["schemas"]["ActivityCriteria"];
+        };
+        ActivityFilterList: {
+            items: components["schemas"]["ActivityFilter"][];
+        };
         MediaAlias: {
             title: string;
         };
@@ -2930,6 +3020,8 @@ export interface components {
             items: components["schemas"]["BlockedRelease"][];
             /** @description Pass it as `cursor` to get the next page; absent on the last one. */
             nextCursor?: string;
+            /** @description On the first page (no cursor), how many blocked releases the criteria keep. */
+            total?: number;
         };
         /** @description The file a version of a media holds for one unit. */
         MediaFile: {
@@ -3247,6 +3339,18 @@ export interface components {
             items: components["schemas"]["Event"][];
             /** @description Pass it as `cursor` to get the next page; absent on the last one. */
             nextCursor?: string;
+            /** @description On the first page (no cursor), how many events the criteria keep. */
+            total?: number;
+            /**
+             * @description On the first page (no cursor), how many events each kind would
+             *     keep with the other criteria as they are, whatever `kind` asks;
+             *     a kind with none is left out.
+             */
+            kinds?: components["schemas"]["EventKindCount"][];
+        };
+        EventKindCount: {
+            kind: components["schemas"]["EventKind"];
+            count: number;
         };
         /**
          * @description What made sorraa take a release: `manual` (taken by hand from a
@@ -3474,6 +3578,19 @@ export interface components {
             items: components["schemas"]["Grab"][];
             /** @description Pass it as `cursor` to get the next page; absent on the last one. */
             nextCursor?: string;
+            /** @description On the first page (no cursor), how many grabs the criteria keep. */
+            total?: number;
+            /**
+             * @description On the first page (no cursor), how many grabs each status would
+             *     keep with the other criteria as they are (`active` and `ended`
+             *     included), whatever `status` asks; a status with none is left
+             *     out.
+             */
+            statuses?: components["schemas"]["GrabStatusCount"][];
+        };
+        GrabStatusCount: {
+            status: components["schemas"]["GrabStatus"];
+            count: number;
         };
         /**
          * @description How far a request is served: `pending` (nothing held, no download
@@ -5435,7 +5552,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "notification_not_found" | "notification_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "notification_not_found" | "notification_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "activity_filter_not_found" | "activity_filter_exists" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
         };
     };
     responses: {
@@ -5454,6 +5571,25 @@ export interface components {
         DownloadClientId: number;
         WebhookId: number;
         LibraryFilterId: number;
+        ActivityFilterId: number;
+        /**
+         * @description Keep the rows whose release, title of the media, message, indexer or
+         *     download client contains this text; ASCII letters match whatever
+         *     their case.
+         */
+        ActivitySearch: string;
+        /** @description Keep the rows of films, or of series. */
+        ActivityMediaKind: components["schemas"]["MediaKind"];
+        /** @description Keep the rows of a release found by one of these indexers, by the name the row kept. */
+        ActivityIndexer: string[];
+        /** @description Keep the rows of a release handed to one of these download clients, by the name the row kept. */
+        ActivityDownloadClient: string[];
+        /** @description Keep the rows of this time or later. */
+        ActivitySince: string;
+        /** @description Keep the rows from before this time. */
+        ActivityUntil: string;
+        /** @description Keep the rows of the last this many days, counted from the time of the call; with `since`, the later bound wins. */
+        ActivityWithinDays: number;
         NotificationId: number;
         CleanupRuleId: number;
         IndexerId: number;
@@ -5810,6 +5946,111 @@ export interface operations {
             header?: never;
             path: {
                 filterId: components["parameters"]["LibraryFilterId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The filter was forgotten. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listActivityFilters: {
+        parameters: {
+            query?: {
+                /** @description Only the filters of this tab. */
+                tab?: components["schemas"]["ActivityTab"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved filters, by tab then by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityFilterList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    addActivityFilter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivityFilterDraft"];
+            };
+        };
+        responses: {
+            /** @description The filter was saved. */
+            201: {
+                headers: {
+                    /** @description The URL of the new filter. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityFilter"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    replaceActivityFilter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activityFilterId: components["parameters"]["ActivityFilterId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivityFilterDraft"];
+            };
+        };
+        responses: {
+            /** @description The filter after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityFilter"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeActivityFilter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activityFilterId: components["parameters"]["ActivityFilterId"];
             };
             cookie?: never;
         };
@@ -6765,6 +7006,26 @@ export interface operations {
             query?: {
                 /** @description Only the history of this media. */
                 mediaId?: number;
+                /**
+                 * @description Keep the rows whose release, title of the media, message, indexer or
+                 *     download client contains this text; ASCII letters match whatever
+                 *     their case.
+                 */
+                q?: components["parameters"]["ActivitySearch"];
+                /** @description Keep the events of one of these kinds. */
+                kind?: components["schemas"]["EventKind"][];
+                /** @description Keep the rows of films, or of series. */
+                mediaKind?: components["parameters"]["ActivityMediaKind"];
+                /** @description Keep the rows of a release found by one of these indexers, by the name the row kept. */
+                indexer?: components["parameters"]["ActivityIndexer"];
+                /** @description Keep the rows of a release handed to one of these download clients, by the name the row kept. */
+                downloadClient?: components["parameters"]["ActivityDownloadClient"];
+                /** @description Keep the rows of this time or later. */
+                since?: components["parameters"]["ActivitySince"];
+                /** @description Keep the rows from before this time. */
+                until?: components["parameters"]["ActivityUntil"];
+                /** @description Keep the rows of the last this many days, counted from the time of the call; with `since`, the later bound wins. */
+                withinDays?: components["parameters"]["ActivityWithinDays"];
                 /** @description The `nextCursor` of the previous page. */
                 cursor?: string;
                 limit?: number;
@@ -6841,8 +7102,30 @@ export interface operations {
             query?: {
                 /** @description Only the grabs still followed in their download client. */
                 active?: boolean;
+                /** @description Only the grabs no longer followed in their download client; not with `active`. */
+                ended?: boolean;
                 /** @description Only the grabs of this media. */
                 mediaId?: number;
+                /**
+                 * @description Keep the rows whose release, title of the media, message, indexer or
+                 *     download client contains this text; ASCII letters match whatever
+                 *     their case.
+                 */
+                q?: components["parameters"]["ActivitySearch"];
+                /** @description Keep the grabs in one of these statuses. */
+                status?: components["schemas"]["GrabStatus"][];
+                /** @description Keep the rows of films, or of series. */
+                mediaKind?: components["parameters"]["ActivityMediaKind"];
+                /** @description Keep the rows of a release found by one of these indexers, by the name the row kept. */
+                indexer?: components["parameters"]["ActivityIndexer"];
+                /** @description Keep the rows of a release handed to one of these download clients, by the name the row kept. */
+                downloadClient?: components["parameters"]["ActivityDownloadClient"];
+                /** @description Keep the rows of this time or later. */
+                since?: components["parameters"]["ActivitySince"];
+                /** @description Keep the rows from before this time. */
+                until?: components["parameters"]["ActivityUntil"];
+                /** @description Keep the rows of the last this many days, counted from the time of the call; with `since`, the later bound wins. */
+                withinDays?: components["parameters"]["ActivityWithinDays"];
                 /** @description The `nextCursor` of the previous page. */
                 cursor?: string;
                 limit?: number;
@@ -7378,6 +7661,22 @@ export interface operations {
             query?: {
                 /** @description Only the blocked releases of this media. */
                 mediaId?: number;
+                /**
+                 * @description Keep the rows whose release, title of the media, message, indexer or
+                 *     download client contains this text; ASCII letters match whatever
+                 *     their case.
+                 */
+                q?: components["parameters"]["ActivitySearch"];
+                /** @description Keep the rows of films, or of series. */
+                mediaKind?: components["parameters"]["ActivityMediaKind"];
+                /** @description Keep the rows of a release found by one of these indexers, by the name the row kept. */
+                indexer?: components["parameters"]["ActivityIndexer"];
+                /** @description Keep the rows of this time or later. */
+                since?: components["parameters"]["ActivitySince"];
+                /** @description Keep the rows from before this time. */
+                until?: components["parameters"]["ActivityUntil"];
+                /** @description Keep the rows of the last this many days, counted from the time of the call; with `since`, the later bound wins. */
+                withinDays?: components["parameters"]["ActivityWithinDays"];
                 /** @description The `nextCursor` of the previous page. */
                 cursor?: string;
                 limit?: number;

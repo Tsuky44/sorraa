@@ -10,6 +10,79 @@ import (
 	"database/sql"
 )
 
+const countGrabStatuses = `-- name: CountGrabStatuses :many
+SELECT grabs.status, COUNT(*) AS grabs
+FROM grabs
+JOIN media ON media.id = grabs.media_id
+WHERE (CAST(?1 AS INTEGER) = 0 OR grabs.media_id = CAST(?1 AS INTEGER))
+  AND (CAST(?2 AS INTEGER) = 0 OR grabs.status IN ('sent', 'queued', 'downloading', 'paused', 'stalled'))
+  AND (CAST(?3 AS INTEGER) = 0 OR grabs.status NOT IN ('sent', 'queued', 'downloading', 'paused', 'stalled'))
+  AND (CAST(?4 AS TEXT) = '' OR media.kind = CAST(?4 AS TEXT))
+  AND (CAST(?5 AS TEXT) = '' OR instr(CAST(?5 AS TEXT), char(31) || grabs.indexer_name || char(31)) > 0)
+  AND (CAST(?6 AS TEXT) = '' OR instr(CAST(?6 AS TEXT), char(31) || grabs.download_client_name || char(31)) > 0)
+  AND (CAST(?7 AS INTEGER) = 0 OR grabs.grabbed_at >= CAST(?7 AS INTEGER))
+  AND (CAST(?8 AS INTEGER) = 0 OR grabs.grabbed_at < CAST(?8 AS INTEGER))
+  AND (CAST(?9 AS TEXT) = ''
+       OR instr(lower(grabs.release_name), CAST(?9 AS TEXT)) > 0
+       OR instr(lower(media.title), CAST(?9 AS TEXT)) > 0
+       OR instr(lower(grabs.message), CAST(?9 AS TEXT)) > 0
+       OR instr(lower(grabs.indexer_name), CAST(?9 AS TEXT)) > 0
+       OR instr(lower(grabs.download_client_name), CAST(?9 AS TEXT)) > 0)
+GROUP BY grabs.status
+`
+
+type CountGrabStatusesParams struct {
+	MediaID    int64
+	ActiveOnly int64
+	EndedOnly  int64
+	MediaKind  string
+	Indexers   string
+	Clients    string
+	Since      int64
+	Until      int64
+	Search     string
+}
+
+type CountGrabStatusesRow struct {
+	Status string
+	Grabs  int64
+}
+
+// How many grabs each status holds under the criteria of ListGrabs, the
+// statuses aside.
+func (q *Queries) CountGrabStatuses(ctx context.Context, arg CountGrabStatusesParams) ([]CountGrabStatusesRow, error) {
+	rows, err := q.db.QueryContext(ctx, countGrabStatuses,
+		arg.MediaID,
+		arg.ActiveOnly,
+		arg.EndedOnly,
+		arg.MediaKind,
+		arg.Indexers,
+		arg.Clients,
+		arg.Since,
+		arg.Until,
+		arg.Search,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountGrabStatusesRow{}
+	for rows.Next() {
+		var i CountGrabStatusesRow
+		if err := rows.Scan(&i.Status, &i.Grabs); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteDownloadClient = `-- name: DeleteDownloadClient :execrows
 DELETE FROM download_clients
 WHERE id = ?
@@ -193,14 +266,35 @@ JOIN media ON media.id = grabs.media_id
 WHERE grabs.id < ?1
   AND (CAST(?2 AS INTEGER) = 0 OR grabs.media_id = CAST(?2 AS INTEGER))
   AND (CAST(?3 AS INTEGER) = 0 OR grabs.status IN ('sent', 'queued', 'downloading', 'paused', 'stalled'))
+  AND (CAST(?4 AS INTEGER) = 0 OR grabs.status NOT IN ('sent', 'queued', 'downloading', 'paused', 'stalled'))
+  AND (CAST(?5 AS TEXT) = '' OR instr(CAST(?5 AS TEXT), char(31) || grabs.status || char(31)) > 0)
+  AND (CAST(?6 AS TEXT) = '' OR media.kind = CAST(?6 AS TEXT))
+  AND (CAST(?7 AS TEXT) = '' OR instr(CAST(?7 AS TEXT), char(31) || grabs.indexer_name || char(31)) > 0)
+  AND (CAST(?8 AS TEXT) = '' OR instr(CAST(?8 AS TEXT), char(31) || grabs.download_client_name || char(31)) > 0)
+  AND (CAST(?9 AS INTEGER) = 0 OR grabs.grabbed_at >= CAST(?9 AS INTEGER))
+  AND (CAST(?10 AS INTEGER) = 0 OR grabs.grabbed_at < CAST(?10 AS INTEGER))
+  AND (CAST(?11 AS TEXT) = ''
+       OR instr(lower(grabs.release_name), CAST(?11 AS TEXT)) > 0
+       OR instr(lower(media.title), CAST(?11 AS TEXT)) > 0
+       OR instr(lower(grabs.message), CAST(?11 AS TEXT)) > 0
+       OR instr(lower(grabs.indexer_name), CAST(?11 AS TEXT)) > 0
+       OR instr(lower(grabs.download_client_name), CAST(?11 AS TEXT)) > 0)
 ORDER BY grabs.id DESC
-LIMIT ?4
+LIMIT ?12
 `
 
 type ListGrabsParams struct {
 	BeforeID   int64
 	MediaID    int64
 	ActiveOnly int64
+	EndedOnly  int64
+	Statuses   string
+	MediaKind  string
+	Indexers   string
+	Clients    string
+	Since      int64
+	Until      int64
+	Search     string
 	PageSize   int64
 }
 
@@ -209,13 +303,25 @@ type ListGrabsRow struct {
 	MediaTitle string
 }
 
+// The criteria of the activity (ADR 0044); an empty one keeps every grab.
 // media_id 0 lists the grabs of every media; active_only 1 keeps those
-// still followed in their download client.
+// still followed in their download client, ended_only 1 the others.
+// statuses, indexers and clients are their values each between two unit
+// separators (char 31); since and until are Unix seconds, 0 for no bound;
+// search is in lower case.
 func (q *Queries) ListGrabs(ctx context.Context, arg ListGrabsParams) ([]ListGrabsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listGrabs,
 		arg.BeforeID,
 		arg.MediaID,
 		arg.ActiveOnly,
+		arg.EndedOnly,
+		arg.Statuses,
+		arg.MediaKind,
+		arg.Indexers,
+		arg.Clients,
+		arg.Since,
+		arg.Until,
+		arg.Search,
 		arg.PageSize,
 	)
 	if err != nil {

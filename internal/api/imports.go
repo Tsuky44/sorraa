@@ -23,38 +23,47 @@ type Importer interface {
 
 // History is the port to the history use case.
 type History interface {
-	List(ctx context.Context, mediaID, beforeID int64, limit int) (app.EventPage, error)
+	List(ctx context.Context, query app.EventQuery) (app.EventPage, error)
 	Delete(ctx context.Context, ids []int64) (int, error)
 }
 
 func (s *server) ListEvents(ctx context.Context, request apigen.ListEventsRequestObject) (apigen.ListEventsResponseObject, error) {
-	beforeID, err := decodeCursor(request.Params.Cursor)
+	params := request.Params
+	beforeID, err := decodeCursor(params.Cursor)
 	if err != nil {
 		return nil, err
 	}
-	var (
-		mediaID int64
-		limit   int
-	)
-	if request.Params.MediaId != nil {
-		mediaID = *request.Params.MediaId
-		if mediaID <= 0 {
+	criteria, err := toActivityCriteria(apigen.ActivityCriteria{
+		Q: params.Q, Kind: params.Kind, MediaKind: params.MediaKind, Indexer: params.Indexer, DownloadClient: params.DownloadClient,
+		Since: params.Since, Until: params.Until, WithinDays: params.WithinDays,
+	})
+	if err != nil {
+		return nil, err
+	}
+	query := app.EventQuery{BeforeID: beforeID, Criteria: criteria}
+	if params.MediaId != nil {
+		query.MediaID = *params.MediaId
+		if query.MediaID <= 0 {
 			return nil, fmt.Errorf("%w: mediaId must be at least 1", core.ErrInvalid)
 		}
 	}
-	if request.Params.Limit != nil {
-		limit = *request.Params.Limit
-		if limit == 0 {
+	if params.Limit != nil {
+		query.Limit = *params.Limit
+		if query.Limit == 0 {
 			return nil, fmt.Errorf("%w: limit must be at least 1", core.ErrInvalid)
 		}
 	}
 
-	page, err := s.History.List(ctx, mediaID, beforeID, limit)
+	page, err := s.History.List(ctx, query)
 	if err != nil {
 		return nil, err
 	}
 
 	response := apigen.ListEvents200JSONResponse{Items: make([]apigen.Event, 0, len(page.Items))}
+	if page.Counted {
+		total := page.Total
+		response.Total, response.Kinds = &total, kindCounts(page.Kinds)
+	}
 	for _, event := range page.Items {
 		out := apigen.Event{
 			Id:             event.ID,

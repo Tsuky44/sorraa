@@ -191,14 +191,29 @@ func (s *Store) CreateGrab(ctx context.Context, grab core.Grab) (core.Grab, erro
 // beforeID (0: from the latest). mediaID 0 means of every media; activeOnly
 // keeps those still followed in their download client.
 func (s *Store) Grabs(ctx context.Context, mediaID, beforeID int64, activeOnly bool, limit int) ([]core.Grab, error) {
+	return s.FindGrabs(ctx, core.ActivitySelection{MediaID: mediaID, Active: activeOnly}, beforeID, limit)
+}
+
+// FindGrabs returns at most limit grabs the selection keeps, the latest
+// first, older than the grab beforeID (0: from the latest). Its criteria
+// are read as they are: WithinDays is for core.ActivityCriteria.At.
+func (s *Store) FindGrabs(ctx context.Context, selection core.ActivitySelection, beforeID int64, limit int) ([]core.Grab, error) {
 	if beforeID <= 0 {
 		beforeID = math.MaxInt64
 	}
-
+	c := selection.Criteria
 	rows, err := s.reader().ListGrabs(ctx, sqlcgen.ListGrabsParams{
 		BeforeID:   beforeID,
-		MediaID:    mediaID,
-		ActiveOnly: boolToInt(activeOnly),
+		MediaID:    selection.MediaID,
+		ActiveOnly: boolToInt(selection.Active),
+		EndedOnly:  boolToInt(selection.Ended),
+		Statuses:   joinValues(c.GrabStatuses),
+		MediaKind:  string(c.MediaKind),
+		Indexers:   joinValues(c.Indexers),
+		Clients:    joinValues(c.DownloadClients),
+		Since:      unixOrZero(c.Since),
+		Until:      unixOrZero(c.Until),
+		Search:     searchText(c.Search),
 		PageSize:   int64(limit),
 	})
 	if err != nil {
@@ -211,6 +226,33 @@ func (s *Store) Grabs(ctx context.Context, mediaID, beforeID int64, activeOnly b
 	}
 
 	return grabs, nil
+}
+
+// CountGrabStatuses returns how many grabs each status holds under the
+// selection, whatever statuses its criteria ask for; a status with none is
+// left out.
+func (s *Store) CountGrabStatuses(ctx context.Context, selection core.ActivitySelection) (map[core.GrabStatus]int, error) {
+	c := selection.Criteria
+	rows, err := s.reader().CountGrabStatuses(ctx, sqlcgen.CountGrabStatusesParams{
+		MediaID:    selection.MediaID,
+		ActiveOnly: boolToInt(selection.Active),
+		EndedOnly:  boolToInt(selection.Ended),
+		MediaKind:  string(c.MediaKind),
+		Indexers:   joinValues(c.Indexers),
+		Clients:    joinValues(c.DownloadClients),
+		Since:      unixOrZero(c.Since),
+		Until:      unixOrZero(c.Until),
+		Search:     searchText(c.Search),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("count grabs: %w", err)
+	}
+	counts := make(map[core.GrabStatus]int, len(rows))
+	for _, row := range rows {
+		counts[core.GrabStatus(row.Status)] = int(row.Grabs)
+	}
+
+	return counts, nil
 }
 
 func toGrab(grab sqlcgen.Grab, mediaTitle string) core.Grab {

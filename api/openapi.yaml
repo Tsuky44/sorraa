@@ -459,6 +459,97 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /activity-filters:
+    get:
+      operationId: listActivityFilters
+      summary: List the saved filters of the activity
+      description: |
+        A saved filter is a name given to criteria of one tab of the
+        activity (ADR 0044): the queue (`GET /grabs?active=true`), the ended
+        grabs (`GET /grabs?ended=true`), the blocklist or the history.
+      tags: [releases]
+      parameters:
+        - name: tab
+          in: query
+          description: Only the filters of this tab.
+          schema:
+            $ref: "#/components/schemas/ActivityTab"
+      responses:
+        "200":
+          description: The saved filters, by tab then by name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivityFilterList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: addActivityFilter
+      summary: Save criteria of a tab of the activity under a name
+      tags: [releases]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ActivityFilterDraft"
+      responses:
+        "201":
+          description: The filter was saved.
+          headers:
+            Location:
+              description: The URL of the new filter.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivityFilter"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /activity-filters/{activityFilterId}:
+    parameters:
+      - $ref: "#/components/parameters/ActivityFilterId"
+    put:
+      operationId: replaceActivityFilter
+      summary: Rename a saved filter of the activity or change its criteria
+      tags: [releases]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ActivityFilterDraft"
+      responses:
+        "200":
+          description: The filter after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivityFilter"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: removeActivityFilter
+      summary: Forget a saved filter of the activity
+      tags: [releases]
+      responses:
+        "204":
+          description: The filter was forgotten.
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /media/{mediaId}:
     get:
       operationId: getMedia
@@ -1391,7 +1482,8 @@ paths:
       summary: List the history
       description: |
         What happened to the media of the library: what was searched,
-        grabbed, imported, upgraded, and what went wrong.
+        grabbed, imported, upgraded, and what went wrong. The criteria add
+        up; a list keeps what meets one of its values (ADR 0044).
       tags: [media]
       parameters:
         - name: mediaId
@@ -1401,6 +1493,21 @@ paths:
             type: integer
             format: int64
             minimum: 1
+        - $ref: "#/components/parameters/ActivitySearch"
+        - name: kind
+          in: query
+          description: Keep the events of one of these kinds.
+          schema:
+            type: array
+            maxItems: 8
+            items:
+              $ref: "#/components/schemas/EventKind"
+        - $ref: "#/components/parameters/ActivityMediaKind"
+        - $ref: "#/components/parameters/ActivityIndexer"
+        - $ref: "#/components/parameters/ActivityDownloadClient"
+        - $ref: "#/components/parameters/ActivitySince"
+        - $ref: "#/components/parameters/ActivityUntil"
+        - $ref: "#/components/parameters/ActivityWithinDays"
         - name: cursor
           in: query
           description: The `nextCursor` of the previous page.
@@ -1475,13 +1582,20 @@ paths:
       summary: List the releases that were grabbed
       description: |
         With `active`, the queue: the grabs still followed in their download
-        client. What a client says of a grab (progress, speed, completion,
-        failure) is read every few seconds.
+        client; with `ended`, the others. What a client says of a grab
+        (progress, speed, completion, failure) is read every few seconds.
+        The criteria add up; a list keeps what meets one of its values
+        (ADR 0044).
       tags: [releases]
       parameters:
         - name: active
           in: query
           description: Only the grabs still followed in their download client.
+          schema:
+            type: boolean
+        - name: ended
+          in: query
+          description: Only the grabs no longer followed in their download client; not with `active`.
           schema:
             type: boolean
         - name: mediaId
@@ -1491,6 +1605,21 @@ paths:
             type: integer
             format: int64
             minimum: 1
+        - $ref: "#/components/parameters/ActivitySearch"
+        - name: status
+          in: query
+          description: Keep the grabs in one of these statuses.
+          schema:
+            type: array
+            maxItems: 10
+            items:
+              $ref: "#/components/schemas/GrabStatus"
+        - $ref: "#/components/parameters/ActivityMediaKind"
+        - $ref: "#/components/parameters/ActivityIndexer"
+        - $ref: "#/components/parameters/ActivityDownloadClient"
+        - $ref: "#/components/parameters/ActivitySince"
+        - $ref: "#/components/parameters/ActivityUntil"
+        - $ref: "#/components/parameters/ActivityWithinDays"
         - name: cursor
           in: query
           description: The `nextCursor` of the previous page.
@@ -2037,6 +2166,8 @@ paths:
       description: |
         The releases that failed for a media and are not taken for it again.
         A release gets there when its download fails or is given up on.
+        The criteria add up (ADR 0044); `since`, `until` and `withinDays`
+        bound when the release was blocked.
       tags: [releases]
       parameters:
         - name: mediaId
@@ -2046,6 +2177,12 @@ paths:
             type: integer
             format: int64
             minimum: 1
+        - $ref: "#/components/parameters/ActivitySearch"
+        - $ref: "#/components/parameters/ActivityMediaKind"
+        - $ref: "#/components/parameters/ActivityIndexer"
+        - $ref: "#/components/parameters/ActivitySince"
+        - $ref: "#/components/parameters/ActivityUntil"
+        - $ref: "#/components/parameters/ActivityWithinDays"
         - name: cursor
           in: query
           description: The `nextCursor` of the previous page.
@@ -3820,6 +3957,74 @@ components:
         type: integer
         format: int64
         minimum: 1
+    ActivityFilterId:
+      name: activityFilterId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    ActivitySearch:
+      name: q
+      in: query
+      description: |
+        Keep the rows whose release, title of the media, message, indexer or
+        download client contains this text; ASCII letters match whatever
+        their case.
+      schema:
+        type: string
+        maxLength: 200
+    ActivityMediaKind:
+      name: mediaKind
+      in: query
+      description: Keep the rows of films, or of series.
+      schema:
+        $ref: "#/components/schemas/MediaKind"
+    ActivityIndexer:
+      name: indexer
+      in: query
+      description: Keep the rows of a release found by one of these indexers, by the name the row kept.
+      schema:
+        type: array
+        maxItems: 50
+        items:
+          type: string
+          minLength: 1
+          maxLength: 200
+    ActivityDownloadClient:
+      name: downloadClient
+      in: query
+      description: Keep the rows of a release handed to one of these download clients, by the name the row kept.
+      schema:
+        type: array
+        maxItems: 50
+        items:
+          type: string
+          minLength: 1
+          maxLength: 200
+    ActivitySince:
+      name: since
+      in: query
+      description: Keep the rows of this time or later.
+      schema:
+        type: string
+        format: date-time
+    ActivityUntil:
+      name: until
+      in: query
+      description: Keep the rows from before this time.
+      schema:
+        type: string
+        format: date-time
+    ActivityWithinDays:
+      name: withinDays
+      in: query
+      description: Keep the rows of the last this many days, counted from the time of the call; with `since`, the later bound wins.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 36500
     NotificationId:
       name: notificationId
       in: path
@@ -4324,6 +4529,95 @@ components:
           maxItems: 200
           items:
             $ref: "#/components/schemas/LibraryFilter"
+    ActivityTab:
+      type: string
+      description: |
+        A tab of the activity: `queue` (the grabs still followed), `ended`
+        (the others), `blocklist`, `history`.
+      enum: [queue, ended, blocklist, history]
+    ActivityCriteria:
+      type: object
+      description: |
+        The criteria of the listings of the activity, under the names of
+        their parameters; an absent one keeps everything. `kind` is for the
+        history, `status` for the queue and the ended grabs; the blocklist
+        has no `downloadClient`.
+      properties:
+        q:
+          type: string
+          maxLength: 200
+        kind:
+          type: array
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/EventKind"
+        status:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/GrabStatus"
+        mediaKind:
+          $ref: "#/components/schemas/MediaKind"
+        indexer:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+        downloadClient:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+        since:
+          type: string
+          format: date-time
+        until:
+          type: string
+          format: date-time
+        withinDays:
+          type: integer
+          minimum: 1
+          maximum: 36500
+          description: Counted from the time the criteria are applied, so that a saved filter keeps meaning the last days.
+    ActivityFilterDraft:
+      type: object
+      required: [tab, name, criteria]
+      properties:
+        tab:
+          $ref: "#/components/schemas/ActivityTab"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Unique within its tab, whatever the case.
+        criteria:
+          $ref: "#/components/schemas/ActivityCriteria"
+    ActivityFilter:
+      type: object
+      required: [id, tab, name, criteria]
+      properties:
+        id:
+          type: integer
+          format: int64
+        tab:
+          $ref: "#/components/schemas/ActivityTab"
+        name:
+          type: string
+        criteria:
+          $ref: "#/components/schemas/ActivityCriteria"
+    ActivityFilterList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/ActivityFilter"
     MediaAlias:
       type: object
       required: [title]
@@ -4768,6 +5062,9 @@ components:
         nextCursor:
           type: string
           description: Pass it as `cursor` to get the next page; absent on the last one.
+        total:
+          type: integer
+          description: On the first page (no cursor), how many blocked releases the criteria keep.
     MediaFile:
       type: object
       required: [unitId, versionId, path, size, quality, releaseName, importedAt]
@@ -5269,6 +5566,26 @@ components:
         nextCursor:
           type: string
           description: Pass it as `cursor` to get the next page; absent on the last one.
+        total:
+          type: integer
+          description: On the first page (no cursor), how many events the criteria keep.
+        kinds:
+          type: array
+          maxItems: 10
+          description: |
+            On the first page (no cursor), how many events each kind would
+            keep with the other criteria as they are, whatever `kind` asks;
+            a kind with none is left out.
+          items:
+            $ref: "#/components/schemas/EventKindCount"
+    EventKindCount:
+      type: object
+      required: [kind, count]
+      properties:
+        kind:
+          $ref: "#/components/schemas/EventKind"
+        count:
+          type: integer
     GrabTrigger:
       type: string
       description: |
@@ -5643,6 +5960,27 @@ components:
         nextCursor:
           type: string
           description: Pass it as `cursor` to get the next page; absent on the last one.
+        total:
+          type: integer
+          description: On the first page (no cursor), how many grabs the criteria keep.
+        statuses:
+          type: array
+          maxItems: 10
+          description: |
+            On the first page (no cursor), how many grabs each status would
+            keep with the other criteria as they are (`active` and `ended`
+            included), whatever `status` asks; a status with none is left
+            out.
+          items:
+            $ref: "#/components/schemas/GrabStatusCount"
+    GrabStatusCount:
+      type: object
+      required: [status, count]
+      properties:
+        status:
+          $ref: "#/components/schemas/GrabStatus"
+        count:
+          type: integer
     RequestState:
       type: string
       description: |
@@ -8951,6 +9289,8 @@ components:
             - cleanup_rule_exists
             - library_filter_not_found
             - library_filter_exists
+            - activity_filter_not_found
+            - activity_filter_exists
             - api_key_not_found
             - api_key_exists
             - api_key_required

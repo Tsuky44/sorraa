@@ -56,6 +56,12 @@ type GrabStore interface {
 	// beforeID (0: from the latest), of one media or, for 0, of all;
 	// activeOnly keeps those still followed in their download client.
 	Grabs(ctx context.Context, mediaID, beforeID int64, activeOnly bool, limit int) ([]core.Grab, error)
+	// FindGrabs returns at most limit grabs the selection keeps, the
+	// latest first, older than beforeID (0: from the latest).
+	FindGrabs(ctx context.Context, selection core.ActivitySelection, beforeID int64, limit int) ([]core.Grab, error)
+	// CountGrabStatuses returns how many grabs each status holds under the
+	// selection, whatever statuses its criteria ask for.
+	CountGrabStatuses(ctx context.Context, selection core.ActivitySelection) (map[core.GrabStatus]int, error)
 	UpdateGrabState(ctx context.Context, grab core.Grab) error
 	// Grab returns core.ErrGrabNotFound for an unknown grab.
 	Grab(ctx context.Context, id int64) (core.Grab, error)
@@ -105,8 +111,11 @@ type GrabQuery struct {
 	// MediaID keeps the grabs of one media; 0 means of all.
 	MediaID int64
 	// ActiveOnly keeps the grabs still followed in their download client:
-	// the queue.
+	// the queue. EndedOnly keeps the others; not both.
 	ActiveOnly bool
+	EndedOnly  bool
+	// Criteria narrow the grabs further (ADR 0044).
+	Criteria core.ActivityCriteria
 	// BeforeID is the NextBeforeID of the previous page; 0 for the first.
 	BeforeID int64
 	// Limit 0 means DefaultGrabPageSize.
@@ -119,6 +128,14 @@ type GrabPage struct {
 	// NextBeforeID is what to pass to get the next page; 0 when this is
 	// the last one.
 	NextBeforeID int64
+	// Counted is true on the first page, the only one that carries Total
+	// and Statuses.
+	Counted bool
+	// Total is how many grabs the query keeps.
+	Total int
+	// Statuses is how many grabs each status would keep with the other
+	// criteria as they are; a status with none is absent.
+	Statuses map[core.GrabStatus]int
 }
 
 // Grabs is the use cases around taking releases (ADR 0015).
@@ -283,7 +300,8 @@ func (g *Grabs) record(ctx context.Context, event core.Event) {
 	}
 }
 
-// List returns a page of grabs, the latest first.
+// List returns a page of grabs, the latest first, with its counts on the
+// first page.
 func (g *Grabs) List(ctx context.Context, query GrabQuery) (GrabPage, error) {
 	limit := query.Limit
 	if limit == 0 {
@@ -292,9 +310,22 @@ func (g *Grabs) List(ctx context.Context, query GrabQuery) (GrabPage, error) {
 	if limit < 1 || limit > MaxGrabPageSize || query.MediaID < 0 || query.BeforeID < 0 {
 		return GrabPage{}, fmt.Errorf("%w: a page of grabs holds 1 to %d of them", core.ErrInvalid, MaxGrabPageSize)
 	}
+	if query.ActiveOnly && query.EndedOnly {
+		return GrabPage{}, fmt.Errorf("%w: a grab is either still followed or ended", core.ErrInvalid)
+	}
+	tab := core.ActivityQueue
+	if query.EndedOnly {
+		tab = core.ActivityEnded
+	}
+	if err := query.Criteria.ValidateFor(tab); err != nil {
+		return GrabPage{}, err
+	}
+	selection := core.ActivitySelection{
+		MediaID: query.MediaID, Active: query.ActiveOnly, Ended: query.EndedOnly, Criteria: query.Criteria.At(g.now()),
+	}
 
 	// One more than asked tells whether another page follows.
-	grabs, err := g.store.Grabs(ctx, query.MediaID, query.BeforeID, query.ActiveOnly, limit+1)
+	grabs, err := g.store.FindGrabs(ctx, selection, query.BeforeID, limit+1)
 	if err != nil {
 		return GrabPage{}, fmt.Errorf("list grabs: %w", err)
 	}
@@ -302,6 +333,13 @@ func (g *Grabs) List(ctx context.Context, query GrabQuery) (GrabPage, error) {
 	if len(grabs) > limit {
 		page.Items = grabs[:limit]
 		page.NextBeforeID = page.Items[limit-1].ID
+	}
+	if query.BeforeID == 0 {
+		statuses, err := g.store.CountGrabStatuses(ctx, selection)
+		if err != nil {
+			return GrabPage{}, fmt.Errorf("count grabs: %w", err)
+		}
+		page.Counted, page.Statuses, page.Total = true, statuses, countOf(statuses, selection.Criteria.GrabStatuses)
 	}
 
 	return page, nil

@@ -5014,3 +5014,110 @@ button.provider-tile[data-recommended='true'] {
 .error-text {
   color: var(--danger);
 }
+
+/* ───────────── Filtering the activity (ADR 0044). ───────────── */
+
+/* The release or the detail of a row keeps room beside a long message. */
+.activity-table tbody th.path {
+  min-width: 16rem;
+}
+
+/* The bar of a tab: its search, segments, panel button and count. */
+.activity-bar {
+  margin-bottom: 0.75rem;
+}
+
+.activity-total {
+  margin-left: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.segmented .segment-count {
+  color: var(--faint);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.segmented [aria-checked='true'] .segment-count {
+  color: var(--muted);
+}
+
+/* What is searched for, where it is found. */
+mark.found {
+  padding: 0 1px;
+  border-radius: 3px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* A value of a row that narrows the list to it. */
+button.value,
+td button.value,
+th button.value {
+  display: inline;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px dotted var(--faint);
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+button.value:hover {
+  border-color: var(--text);
+  background: none;
+  color: var(--text);
+}
+
+button.status.value-status {
+  height: 1.375rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 1rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  box-shadow: none;
+}
+
+button.status.value-status:hover {
+  box-shadow: 0 0 0 1px currentcolor;
+}
+
+button.status.value-status:not([data-verdict], [data-state]):hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* Events of a kind in the same minute, folded in one row. */
+tbody tr.burst:not([data-selected]) > td,
+tbody tr.burst:not([data-selected]) > th {
+  background: var(--sunken);
+}
+
+.burst-count {
+  margin-left: 0.4rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+th button.burst-toggle {
+  height: 1.6rem;
+  margin-top: 0.25rem;
+  padding: 0 0.4rem;
+}
+
+tbody tr.burst-inner > td,
+tbody tr.burst-inner > th {
+  padding-block: 0.35rem;
+}
+
+tbody tr.burst-inner > th {
+  padding-left: 1.75rem;
+  font-weight: 400;
+}
