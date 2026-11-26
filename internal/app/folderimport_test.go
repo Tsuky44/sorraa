@@ -73,15 +73,15 @@ func (c catalogue) Search(_ context.Context, kind core.MediaKind, query string) 
 }
 
 var existingTitles = catalogue{
-	{Kind: core.MediaKindMovie, TMDBID: 603, Title: "The Matrix", OriginalLanguage: "en", ReleaseDate: time.Date(1999, 3, 31, 0, 0, 0, 0, time.UTC)},
+	{Kind: core.MediaKindMovie, TMDBID: 603, IMDBID: "tt0133093", Title: "The Matrix", OriginalLanguage: "en", ReleaseDate: time.Date(1999, 3, 31, 0, 0, 0, 0, time.UTC)},
 	{Kind: core.MediaKindMovie, TMDBID: 604, Title: "The Matrix Reloaded", ReleaseDate: time.Date(2003, 5, 15, 0, 0, 0, 0, time.UTC)},
 	{Kind: core.MediaKindMovie, TMDBID: 841, Title: "Dune", ReleaseDate: time.Date(1984, 12, 14, 0, 0, 0, 0, time.UTC)},
 	{Kind: core.MediaKindMovie, TMDBID: 438631, Title: "Dune", ReleaseDate: time.Date(2021, 9, 15, 0, 0, 0, 0, time.UTC)},
 	{Kind: core.MediaKindMovie, TMDBID: 78, Title: "Blade Runner", ReleaseDate: time.Date(1982, 6, 25, 0, 0, 0, 0, time.UTC)},
 	{Kind: core.MediaKindMovie, TMDBID: 335984, Title: "Blade Runner 2049", ReleaseDate: time.Date(2017, 10, 4, 0, 0, 0, 0, time.UTC)},
-	{Kind: core.MediaKindMovie, TMDBID: 348, Title: "Alien", ReleaseDate: time.Date(1979, 5, 25, 0, 0, 0, 0, time.UTC)},
+	{Kind: core.MediaKindMovie, TMDBID: 348, IMDBID: "tt0078748", Title: "Alien", ReleaseDate: time.Date(1979, 5, 25, 0, 0, 0, 0, time.UTC)},
 	{
-		Kind: core.MediaKindSeries, TMDBID: 1396, Title: "Breaking Bad", ReleaseDate: time.Date(2008, 1, 20, 0, 0, 0, 0, time.UTC),
+		Kind: core.MediaKindSeries, TMDBID: 1396, TVDBID: 81189, Title: "Breaking Bad", ReleaseDate: time.Date(2008, 1, 20, 0, 0, 0, 0, time.UTC),
 		Seasons: []core.SeasonMetadata{
 			{Number: 0, Episodes: []core.EpisodeMetadata{{Number: 1, Title: "Good Cop / Bad Cop", ReleaseDate: time.Date(2009, 2, 17, 0, 0, 0, 0, time.UTC)}}},
 			{Number: 1, Episodes: []core.EpisodeMetadata{
@@ -90,6 +90,23 @@ var existingTitles = catalogue{
 				{Number: 3, Title: "...And the Bag's in the River", ReleaseDate: time.Date(2008, 2, 10, 0, 0, 0, 0, time.UTC)},
 			}},
 		},
+	},
+	{
+		Kind: core.MediaKindSeries, TMDBID: 131041, Title: "Blue Lock", ReleaseDate: time.Date(2022, 10, 9, 0, 0, 0, 0, time.UTC),
+		Seasons: []core.SeasonMetadata{
+			{Number: 1, Episodes: []core.EpisodeMetadata{
+				{Number: 1, Title: "Dream", ReleaseDate: time.Date(2022, 10, 9, 0, 0, 0, 0, time.UTC)},
+				{Number: 2, Title: "Monster", ReleaseDate: time.Date(2022, 10, 16, 0, 0, 0, 0, time.UTC)},
+			}},
+		},
+		EpisodeGroups: []core.EpisodeGroup{{
+			ID:   "seasons",
+			Name: "Seasons",
+			Entries: []core.EpisodeMapping{
+				{GroupSeason: 1, GroupEpisode: 1, Season: 1, Episode: 1},
+				{GroupSeason: 2, GroupEpisode: 1, Season: 1, Episode: 2},
+			},
+		}},
 	},
 }
 
@@ -217,11 +234,87 @@ func TestFoldersOfARootFolderAreToldWhichTitlesTheyAre(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Folders() error = %v", err)
 	}
-	if len(page.Items) != 2 || page.Items[0].Name != "Dune" || page.Items[1].Name != "Home videos" || page.NextAfter != "Home videos" {
-		t.Fatalf("Folders(after the first, two at a time) = %+v, next %q", page.Items, page.NextAfter)
+	if len(page.Items) != 2 || page.Items[0].Name != "Dune" || page.Items[1].Name != "Home videos" || page.NextAfter != "Home videos" || page.Total != 6 {
+		t.Fatalf("Folders(after the first, two at a time) = %+v, next %q, total %d", page.Items, page.NextAfter, page.Total)
 	}
 	if candidates := page.Items[0].Candidates; len(candidates) != 2 || candidates[0].MediaID != 0 || candidates[1].MediaID == 0 {
 		t.Errorf("candidates of Dune = %+v, want the film of 2021 said to be in the library", candidates)
+	}
+}
+
+func TestFoldersRecognisesExternalIDsTagsInvertedArticlesAndIgnoresSystemFolders(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFolderImporter(t)
+	f.file(t, "Something Else [imdb-tt0078748]/film.mkv", 10)
+	f.file(t, "Alien [1080p] [VOSTFR]/film.mkv", 10)
+	f.file(t, "Matrix, The (1999)/film.mkv", 10)
+	f.file(t, "@eaDir/thumb.mkv", 10)
+	f.file(t, "#recycle/old.mkv", 10)
+
+	page, err := f.importer.Folders(ctx, f.root.ID, core.MediaKindMovie, "", 0)
+	if err != nil {
+		t.Fatalf("Folders() error = %v", err)
+	}
+	if page.Total != 3 || len(page.Items) != 3 {
+		t.Fatalf("Folders() = %d items, total %d; want 3 (system folders ignored)", len(page.Items), page.Total)
+	}
+	got := map[string]int64{}
+	for _, item := range page.Items {
+		if !item.Exact || len(item.Candidates) == 0 {
+			t.Errorf("folder %q = %+v; want exact match", item.Name, item)
+			continue
+		}
+		got[item.Name] = item.Candidates[0].Title.TMDBID
+	}
+	want := map[string]int64{
+		"Alien [1080p] [VOSTFR]":          348,
+		"Matrix, The (1999)":              603,
+		"Something Else [imdb-tt0078748]": 348,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("matched = %v, want %v", got, want)
+	}
+
+	// Series folder carrying a TVDB identifier is resolved as well.
+	seriesRoot, err := f.db.CreateRootFolder(ctx, func() core.RootFolder {
+		rf, _ := core.NewRootFolder(t.TempDir(), []core.MediaKind{core.MediaKindSeries})
+		return rf
+	}())
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(seriesRoot.Path, "Unknown Name {tvdb-81189}", "S01E01.mkv")
+	if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	seriesPage, err := f.importer.Folders(ctx, seriesRoot.ID, core.MediaKindSeries, "", 0)
+	if err != nil || len(seriesPage.Items) != 1 || !seriesPage.Items[0].Exact || seriesPage.Items[0].Candidates[0].Title.TMDBID != 1396 {
+		t.Fatalf("Folders(tvdb tag) = %+v, %v; want Breaking Bad exact", seriesPage.Items, err)
+	}
+}
+
+func TestImportNewSeriesChoosesMatchingEpisodeGroup(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFolderImporter(t)
+	f.file(t, "Blue Lock/Season 1/Blue.Lock.S01E01.mkv", 1000)
+	f.file(t, "Blue Lock/Season 2/Blue.Lock.S02E01.mkv", 1000)
+
+	result, err := f.importer.Import(ctx, app.FolderImport{
+		RootFolderID: f.root.ID, Folder: "Blue Lock", Kind: core.MediaKindSeries, TMDBID: 131041,
+	})
+	if err != nil {
+		t.Fatalf("Import() error = %v", err)
+	}
+	if result.Media.EpisodeGroupID != "seasons" {
+		t.Errorf("EpisodeGroupID = %q, want %q", result.Media.EpisodeGroupID, "seasons")
+	}
+	if len(result.Registered) != 2 || len(result.Skipped) != 0 {
+		t.Errorf("Import() registered %+v, skipped %+v; want both seasons registered", result.Registered, result.Skipped)
 	}
 }
 

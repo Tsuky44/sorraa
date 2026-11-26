@@ -41,7 +41,11 @@ func (s *server) ListExistingFolders(
 		return nil, err
 	}
 
-	response := apigen.ListExistingFolders200JSONResponse{Items: make([]apigen.ExistingFolder, 0, len(page.Items))}
+	total := page.Total
+	response := apigen.ListExistingFolders200JSONResponse{
+		Items: make([]apigen.ExistingFolder, 0, len(page.Items)),
+		Total: &total,
+	}
 	for _, folder := range page.Items {
 		out := apigen.ExistingFolder{
 			Name: folder.Name, Title: folder.Title, Exact: folder.Exact, Candidates: make([]apigen.FolderCandidate, 0, len(folder.Candidates)),

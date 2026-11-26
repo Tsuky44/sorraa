@@ -438,6 +438,18 @@ Star.Wars.Episode.1.The.Phantom.Menace.1999.1080p.BluRay.x264-GRP
 12
     title="12" lead=12
 
+E01.mkv
+    title="E01" lead=1
+
+Episode 02 - Cat's in the Bag.mkv
+    title="Episode 02 - Cat's in the Bag" lead=2
+
+Épisode 3.webm
+    title="Épisode 3" lead=3
+
+The.Matrix.1999.1080p.BluRay.x264-GRP.webm
+    title="The Matrix" year=1999 source=bluray res=1080 video=h264 group=GRP
+
 300.2006.1080p.BluRay.x264-GRP.mkv
     title="300" year=2006 source=bluray res=1080 video=h264 group=GRP
 

@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, useId, useState } from 'react'
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 
 import {
@@ -12,8 +12,17 @@ import {
   listRootFolders,
   searchTitles,
 } from '../api/client'
-import { type FolderChoice, candidatesOf, chosenTitle, sureOf } from '../folders'
-import { plural, t } from '../i18n'
+import { fill } from '../decision'
+import {
+  type FolderChoice,
+  type FolderFilter,
+  candidatesOf,
+  chosenTitle,
+  countFolders,
+  matchesFolderFilter,
+  sureOf,
+} from '../folders'
+import { lookup, plural, t } from '../i18n'
 import { Page } from '../layout/Layout'
 import { LIBRARY } from '../library'
 import { problemText } from './problem'
@@ -21,6 +30,8 @@ import { ROOT_FOLDERS } from './SettingsPage'
 
 const KINDS = ['movie', 'series'] as const satisfies readonly MediaKind[]
 const MONITORINGS = ['none', 'existing', 'all'] as const satisfies readonly ImportMonitoring[]
+const FILTERS = ['all', 'review', 'ready', 'done'] as const satisfies readonly FolderFilter[]
+const SCAN_BATCH_SIZE = 50
 
 /** What became of the import of one folder. */
 type Outcome = { state: 'pending' } | { state: 'done'; result: FolderImportResult } | { state: 'failed'; error: unknown }
@@ -37,14 +48,20 @@ export function ExistingFoldersPage() {
   const [choices, setChoices] = useState<Record<string, FolderChoice>>({})
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({})
   const [monitoring, setMonitoring] = useState<ImportMonitoring>('none')
+  const [filter, setFilter] = useState<FolderFilter>('all')
+  const [folderFilter, setFolderFilter] = useState('')
+  const [scanPaused, setScanPaused] = useState(false)
   const [running, setRunning] = useState(false)
+  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | undefined>()
+  const stopBatchRef = useRef(false)
   const kindId = useId()
   const monitoringId = useId()
+  const filterId = useId()
   const queryClient = useQueryClient()
 
   const listing = useInfiniteQuery({
     queryKey: ['existing-folders', rootFolderId, kind],
-    queryFn: ({ pageParam }) => listExistingFolders({ rootFolderId, kind, cursor: pageParam }),
+    queryFn: ({ pageParam }) => listExistingFolders({ rootFolderId, kind, cursor: pageParam, limit: SCAN_BATCH_SIZE }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: last => last.nextCursor,
     enabled: root !== undefined,
@@ -53,7 +70,26 @@ export function ExistingFoldersPage() {
     staleTime: Infinity,
     refetchOnWindowFocus: false,
   })
+
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = listing
+  useEffect(() => {
+    if (scanPaused || !hasNextPage || isFetchingNextPage || isFetchNextPageError) return
+    void fetchNextPage()
+  }, [scanPaused, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage])
+
   const folders = listing.data?.pages.flatMap(page => page.items) ?? []
+  const serverTotal = listing.data?.pages[0]?.total
+  const totalCount = serverTotal !== undefined ? Math.max(folders.length, serverTotal) : folders.length
+
+  const doneNames = new Set(
+    Object.entries(outcomes)
+      .filter(([, outcome]) => outcome.state === 'done')
+      .map(([name]) => name),
+  )
+  const counts = countFolders(folders, choices, doneNames)
+  const visible = folders.filter(folder =>
+    matchesFolderFilter(folder, choices[folder.name], doneNames.has(folder.name), filter, folderFilter),
+  )
 
   function choose(name: string, change: FolderChoice) {
     setChoices(current => ({ ...current, [name]: { ...current[name], ...change } }))
@@ -81,11 +117,22 @@ export function ExistingFoldersPage() {
 
   const sure = folders.filter(folder => outcomes[folder.name]?.state !== 'done' && sureOf(folder, choices[folder.name]))
 
-  // One folder after the other: each import reads the metadata source.
+  // One folder after the other: each import reads the metadata source and writes safely.
   async function bringInAll() {
+    const queue = sure
+    if (queue.length === 0) return
+    stopBatchRef.current = false
     setRunning(true)
-    for (const folder of sure) await bringIn(folder)
+    setBatchProgress({ done: 0, total: queue.length })
+    let done = 0
+    for (const folder of queue) {
+      if (stopBatchRef.current) break
+      await bringIn(folder)
+      done++
+      setBatchProgress({ done, total: queue.length })
+    }
     setRunning(false)
+    setBatchProgress(undefined)
     await queryClient.invalidateQueries({ queryKey: LIBRARY })
   }
 
@@ -93,6 +140,20 @@ export function ExistingFoldersPage() {
     await bringIn(folder)
     await queryClient.invalidateQueries({ queryKey: LIBRARY })
   }
+
+  async function rescanAll() {
+    setChoices({})
+    setOutcomes({})
+    setFilter('all')
+    setFolderFilter('')
+    setScanPaused(false)
+    await queryClient.resetQueries({ queryKey: ['existing-folders', rootFolderId, kind] })
+  }
+
+  const scanProgressText =
+    serverTotal !== undefined
+      ? fill(t('existing.scan.progress'), { loaded: String(folders.length), total: String(totalCount) })
+      : fill(t('existing.scan.progress.unknown'), { loaded: String(folders.length) })
 
   return (
     <Page title={t('existing.title')} back={{ to: '/settings/folders', label: t('settings.folders.title') }}>
@@ -117,6 +178,9 @@ export function ExistingFoldersPage() {
               onChange={event => {
                 setChoices({})
                 setOutcomes({})
+                setFilter('all')
+                setFolderFilter('')
+                setScanPaused(false)
                 setParams({ kind: event.target.value }, { replace: true })
               }}
             >
@@ -135,50 +199,133 @@ export function ExistingFoldersPage() {
               ))}
             </select>
             <button type="button" disabled={running || sure.length === 0} onClick={() => void bringInAll()}>
-              {running ? t('existing.importing') : `${t('existing.import.all')} (${sure.length})`}
+              {running && batchProgress !== undefined
+                ? fill(t('existing.importing.progress'), {
+                    done: String(batchProgress.done),
+                    total: String(batchProgress.total),
+                  })
+                : `${t('existing.import.all')} (${sure.length})`}
             </button>
+            {running && (
+              <button type="button" className="quiet" onClick={() => { stopBatchRef.current = true }}>
+                {t('existing.import.stop')}
+              </button>
+            )}
           </div>
           <p className="meta">{t(`existing.monitoring.${monitoring}.hint`)}</p>
+
+          {(listing.hasNextPage || listing.isFetchingNextPage || (listing.isSuccess && folders.length > 0)) && (
+            <div className="scan-status" aria-live="polite">
+              <div className="scan-status-head">
+                <span className="meta">
+                  {listing.hasNextPage || listing.isFetchingNextPage
+                    ? scanProgressText
+                    : fill(t('existing.scan.done'), {
+                        total: String(folders.length),
+                        ready: String(counts.ready + counts.done),
+                        review: String(counts.review),
+                      })}
+                </span>
+                <span className="actions">
+                  {listing.isFetchNextPageError ? (
+                    <button type="button" className="quiet" onClick={() => void listing.fetchNextPage()}>
+                      {t('existing.scan.retry')}
+                    </button>
+                  ) : listing.hasNextPage ? (
+                    <button type="button" className="quiet" onClick={() => setScanPaused(paused => !paused)}>
+                      {scanPaused ? t('existing.scan.resume') : t('existing.scan.pause')}
+                    </button>
+                  ) : (
+                    <button type="button" className="quiet" disabled={running || listing.isFetching} onClick={() => void rescanAll()}>
+                      {t('existing.scan.refresh')}
+                    </button>
+                  )}
+                </span>
+              </div>
+              {(listing.hasNextPage || listing.isFetchingNextPage) && totalCount > 0 && (
+                <span className="bar" aria-hidden="true">
+                  <span style={{ width: `${Math.min(100, (folders.length / totalCount) * 100)}%` }} />
+                </span>
+              )}
+            </div>
+          )}
+
           <p role="alert" className="error">
             {listing.isError ? problemText(listing.error) : ''}
           </p>
           <div aria-live="polite">
             {listing.isPending && <p className="empty">{t('existing.loading')}</p>}
-            {listing.isSuccess && folders.length === 0 && <p className="empty">{t('existing.none')}</p>}
+            {listing.isSuccess && !listing.hasNextPage && folders.length === 0 && <p className="empty">{t('existing.none')}</p>}
           </div>
+
           {folders.length > 0 && (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">{t('existing.column.folder')}</th>
-                    <th scope="col">{t('existing.column.title')}</th>
-                    <th scope="col">{t('existing.column.monitoring')}</th>
-                    <th scope="col">{t('existing.column.import')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {folders.map(folder => (
-                    <FolderRow
-                      key={folder.name}
-                      folder={folder}
-                      kind={kind}
-                      choice={choices[folder.name]}
-                      monitoring={monitoring}
-                      outcome={outcomes[folder.name]}
-                      busy={running}
-                      onChoose={change => choose(folder.name, change)}
-                      onImport={() => void bringInOne(folder)}
-                    />
+            <>
+              <div className="search filter">
+                <div className="segmented" role="group" aria-label={t('existing.filter.all')}>
+                  {FILTERS.map(option => (
+                    <button
+                      key={option}
+                      type="button"
+                      aria-pressed={filter === option}
+                      onClick={() => setFilter(option)}
+                    >
+                      {t(`existing.filter.${option}`)} ({counts[option]})
+                    </button>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </div>
+                <label htmlFor={filterId} className="visually-hidden">
+                  {t('existing.filter.placeholder')}
+                </label>
+                <input
+                  id={filterId}
+                  type="search"
+                  value={folderFilter}
+                  spellCheck={false}
+                  autoComplete="off"
+                  placeholder={t('existing.filter.placeholder')}
+                  onChange={event => setFolderFilter(event.target.value)}
+                />
+              </div>
+              {visible.length === 0 ? (
+                <p className="empty">{t('existing.filter.empty')}</p>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">{t('existing.column.folder')}</th>
+                        <th scope="col">{t('existing.column.title')}</th>
+                        <th scope="col">{t('existing.column.monitoring')}</th>
+                        <th scope="col">{t('existing.column.import')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visible.map(folder => (
+                        <FolderRow
+                          key={folder.name}
+                          folder={folder}
+                          kind={kind}
+                          choice={choices[folder.name]}
+                          monitoring={monitoring}
+                          outcome={outcomes[folder.name]}
+                          busy={running}
+                          onChoose={change => choose(folder.name, change)}
+                          onImport={() => void bringInOne(folder)}
+                        />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
           )}
-          {listing.hasNextPage && (
-            <button type="button" disabled={listing.isFetchingNextPage} onClick={() => void listing.fetchNextPage()}>
-              {listing.isFetchingNextPage ? t('library.more.loading') : t('library.more')}
-            </button>
+
+          {scanPaused && listing.hasNextPage && (
+            <p className="more">
+              <button type="button" className="quiet" disabled={listing.isFetchingNextPage} onClick={() => void listing.fetchNextPage()}>
+                {listing.isFetchingNextPage ? t('library.more.loading') : t('library.more')}
+              </button>
+            </p>
           )}
         </section>
       )}
@@ -210,6 +357,7 @@ function FolderRow({
   const [searchError, setSearchError] = useState<unknown>(null)
   const candidates = candidatesOf(folder, choice)
   const tmdbId = chosenTitle(folder, choice)
+  const selected = candidates.find(candidate => candidate.title.tmdbId === tmdbId)
   const done = outcome?.state === 'done'
   const locked = busy || done || outcome?.state === 'pending'
 
@@ -246,6 +394,12 @@ function FolderRow({
           ))}
         </select>{' '}
         {!done && tmdbId !== undefined && !sureOf(folder, choice) && <span className="meta">{t('existing.check')}</span>}
+        {!done && selected?.mediaId !== undefined && (
+          <Link to={`/media/${selected.mediaId}`} className="meta">
+            {' '}
+            · {t('existing.candidate.inLibrary')}
+          </Link>
+        )}
         {!done && (
           <form className="search" onSubmit={event => void search(event)}>
             <input
@@ -289,6 +443,18 @@ function FolderRow({
               {outcome.result.skipped.length > 0 &&
                 ` · ${outcome.result.skipped.length} ${plural(outcome.result.skipped.length, 'existing.skipped')}`}
             </p>
+            {outcome.result.skipped.length > 0 && (
+              <details className="meta">
+                <summary>{t('existing.skipped.details')}</summary>
+                <ul>
+                  {outcome.result.skipped.map(file => (
+                    <li key={`${file.path}-${file.reason}`} className="path">
+                      {file.path} · {lookup(`existing.skip.${file.reason}`) ?? file.reason}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
           </>
         ) : (
           <button

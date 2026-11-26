@@ -3667,6 +3667,8 @@ export interface components {
         };
         ExistingFolderPage: {
             items: components["schemas"]["ExistingFolder"][];
+            /** @description Total number of unimported folders in this root folder. */
+            total?: number;
             /** @description Pass as `cursor` to get the next page; absent on the last page. */
             nextCursor?: string;
         };

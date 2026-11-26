@@ -208,9 +208,14 @@ export async function removeRootFolder(rootFolderId: number): Promise<void> {
 
 /** Every quality a profile can accept, the best first. */
 /** One page of the folders of a root folder the library holds nothing of, with the titles each may be. */
-export async function listExistingFolders(page: { rootFolderId: number; kind: MediaKind; cursor?: string | undefined }): Promise<ExistingFolderPage> {
+export async function listExistingFolders(page: {
+  rootFolderId: number
+  kind: MediaKind
+  cursor?: string | undefined
+  limit?: number | undefined
+}): Promise<ExistingFolderPage> {
   const { data, error } = await api.GET('/root-folders/{rootFolderId}/folders', {
-    params: { path: { rootFolderId: page.rootFolderId }, query: { kind: page.kind, cursor: page.cursor } },
+    params: { path: { rootFolderId: page.rootFolderId }, query: { kind: page.kind, cursor: page.cursor, limit: page.limit } },
   })
   if (error) throw new ApiError(error)
 

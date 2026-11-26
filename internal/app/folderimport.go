@@ -43,6 +43,7 @@ type FolderImportStore interface {
 	// MediaIDByTMDB returns 0 for a title the library does not have.
 	MediaIDByTMDB(ctx context.Context, kind core.MediaKind, tmdbID int64) (int64, error)
 	CreateMedia(ctx context.Context, media core.Media) (core.Media, error)
+	SetEpisodeOrder(ctx context.Context, mediaID int64, groupID string) error
 	SaveMediaFile(ctx context.Context, file core.MediaFile) (core.MediaFile, error)
 	RecordEvent(ctx context.Context, event core.Event) error
 }
@@ -85,6 +86,8 @@ type ExistingFolder struct {
 // ExistingFolderPage is one page of the folders of a root folder.
 type ExistingFolderPage struct {
 	Items []ExistingFolder
+	// Total is the number of unimported folders in the root folder.
+	Total int
 	// NextAfter is the cursor of the following page, or empty on the last
 	// one.
 	NextAfter string
@@ -192,8 +195,13 @@ func (f *FolderImporter) Folders(ctx context.Context, rootFolderID int64, kind c
 
 	var names []string
 	dirs := map[string]bool{}
+	total := 0
 	for _, entry := range entries {
-		if !importable(entry) || slices.Contains(known, entry.Name) || entry.Name <= after && after != "" {
+		if !importable(entry) || slices.Contains(known, entry.Name) {
+			continue
+		}
+		total++
+		if after != "" && entry.Name <= after {
 			continue
 		}
 		names = append(names, entry.Name)
@@ -201,7 +209,7 @@ func (f *FolderImporter) Folders(ctx context.Context, rootFolderID int64, kind c
 	}
 	slices.Sort(names)
 
-	var page ExistingFolderPage
+	page := ExistingFolderPage{Total: total}
 	if len(names) > limit {
 		names = names[:limit]
 		page.NextAfter = names[limit-1]
@@ -232,10 +240,25 @@ func (f *FolderImporter) Folders(ctx context.Context, rootFolderID int64, kind c
 	return page, nil
 }
 
+var ignoredDirs = []string{
+	"@eadir",
+	"#recycle",
+	"$recycle.bin",
+	"system volume information",
+	"lost+found",
+}
+
 // importable tells what of a root folder may be a title: a folder, or a
-// video file, that is not hidden.
+// video file, that is not hidden or a known system/NAS directory.
 func importable(entry core.FolderEntry) bool {
-	return !strings.HasPrefix(entry.Name, ".") && (entry.Dir || core.IsVideoFile(entry.Name))
+	if strings.HasPrefix(entry.Name, ".") {
+		return false
+	}
+	if entry.Dir {
+		return !slices.Contains(ignoredDirs, strings.ToLower(entry.Name))
+	}
+
+	return core.IsVideoFile(entry.Name)
 }
 
 // propose returns a folder with the titles it may be.
@@ -262,26 +285,39 @@ func (f *FolderImporter) propose(ctx context.Context, kind core.MediaKind, name 
 				folder.Title, folder.Year = dated, 0
 			}
 		}
-	}
-	// An identifier written in the name says which title it is.
-	if read.tmdbID != 0 {
-		at := slices.IndexFunc(ranked, func(title core.TitleMetadata) bool { return title.TMDBID == read.tmdbID })
-		switch {
-		case at >= 0:
-			title := ranked[at]
-			ranked = slices.Insert(slices.Delete(ranked, at, at+1), 0, title)
-			folder.Exact = true
-		default:
-			title, err := f.metadata.Title(ctx, kind, read.tmdbID)
-			if err != nil && !errors.Is(err, core.ErrTitleNotFound) {
-				return ExistingFolder{}, fmt.Errorf("folder %q: %w", name, err)
-			}
-			if err == nil {
-				title.Seasons = nil
-				ranked = slices.Insert(ranked, 0, title)
-				folder.Exact = true
+		// "Matrix, The": move trailing article back to the front.
+		if !folder.Exact {
+			if uninverted, ok := uninvertArticle(read.title); ok {
+				found, err := f.metadata.Search(ctx, kind, uninverted)
+				if err != nil {
+					return ExistingFolder{}, fmt.Errorf("folder %q: %w", name, err)
+				}
+				if again, exact := core.RankTitles(found, uninverted, read.year); exact || (len(ranked) == 0 && len(again) > 0) {
+					ranked, folder.Exact = again, exact
+					folder.Title = uninverted
+				}
 			}
 		}
+	}
+	// An identifier written in the name says which title it is.
+	tmdbID := read.tmdbID
+	if tmdbID == 0 && (read.imdbID != "" || (kind == core.MediaKindSeries && read.tvdbID != 0)) {
+		resolved, err := f.metadata.Resolve(ctx, kind, core.TitleRef{IMDBID: read.imdbID, TVDBID: read.tvdbID})
+		if err != nil && !errors.Is(err, core.ErrTitleNotFound) {
+			return ExistingFolder{}, fmt.Errorf("folder %q: %w", name, err)
+		}
+		if err == nil {
+			tmdbID = resolved
+		}
+	}
+	if tmdbID != 0 {
+		var pinned bool
+		var err error
+		ranked, pinned, err = f.pinTMDBID(ctx, kind, ranked, tmdbID)
+		if err != nil {
+			return ExistingFolder{}, fmt.Errorf("folder %q: %w", name, err)
+		}
+		folder.Exact = folder.Exact || pinned
 	}
 
 	if len(ranked) > maxFolderCandidates {
@@ -298,21 +334,43 @@ func (f *FolderImporter) propose(ctx context.Context, kind core.MediaKind, name 
 	return folder, nil
 }
 
+func (f *FolderImporter) pinTMDBID(ctx context.Context, kind core.MediaKind, ranked []core.TitleMetadata, tmdbID int64) ([]core.TitleMetadata, bool, error) {
+	if at := slices.IndexFunc(ranked, func(title core.TitleMetadata) bool { return title.TMDBID == tmdbID }); at >= 0 {
+		title := ranked[at]
+
+		return slices.Insert(slices.Delete(ranked, at, at+1), 0, title), true, nil
+	}
+	title, err := f.metadata.Title(ctx, kind, tmdbID)
+	if errors.Is(err, core.ErrTitleNotFound) {
+		return ranked, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	title.Seasons = nil
+
+	return slices.Insert(ranked, 0, title), true, nil
+}
+
 // folderName is what the name of a folder says of the title it holds.
 type folderName struct {
 	title string
 	year  int
-	// tmdbID is the identifier written in the name, as in
-	// "Alien (1979) [tmdb-348]"; 0 when there is none.
+	// tmdbID, imdbID and tvdbID are identifiers written in the name, as in
+	// "Alien (1979) [tmdb-348]" or "Breaking Bad {tvdb-81189}".
 	tmdbID int64
+	imdbID string
+	tvdbID int64
 }
 
 var (
-	// tmdbTag is how media servers have the identifier of a title written
-	// in the name of its folder.
-	tmdbTag = regexp.MustCompile(`(?i)[\[{(]\s*tmdb(?:id)?\s*[-=: ]\s*(\d+)\s*[\]})]`)
-	// braceTag is any other tag between braces.
-	braceTag = regexp.MustCompile(`\{[^{}]*\}`)
+	// tmdbTag, imdbTag and tvdbTag are how media servers have external
+	// identifiers written in the name of a folder.
+	tmdbTag    = regexp.MustCompile(`(?i)[\[{(]\s*tmdb(?:id)?\s*[-=: ]\s*(\d+)\s*[\]})]`)
+	imdbTag    = regexp.MustCompile(`(?i)[\[{(]\s*imdb(?:id)?\s*[-=: ]\s*(tt\d+)\s*[\]})]`)
+	tvdbTag    = regexp.MustCompile(`(?i)[\[{(]\s*tvdb(?:id)?\s*[-=: ]\s*(\d+)\s*[\]})]`)
+	braceTag   = regexp.MustCompile(`\{[^{}]*\}`)
+	bracketTag = regexp.MustCompile(`\[[^\[\]]*\]`)
 )
 
 // readFolderName reads the name of a folder, or of a video file when dir
@@ -324,16 +382,43 @@ func readFolderName(name string, dir bool) folderName {
 
 	var read folderName
 	if tag := tmdbTag.FindStringSubmatch(name); tag != nil {
-		// More digits than an identifier has is no identifier.
 		read.tmdbID, _ = strconv.ParseInt(tag[1], 10, 64)
 		name = tmdbTag.ReplaceAllString(name, " ")
 	}
+	if tag := imdbTag.FindStringSubmatch(name); tag != nil {
+		read.imdbID = strings.ToLower(tag[1])
+		name = imdbTag.ReplaceAllString(name, " ")
+	}
+	if tag := tvdbTag.FindStringSubmatch(name); tag != nil {
+		read.tvdbID, _ = strconv.ParseInt(tag[1], 10, 64)
+		name = tvdbTag.ReplaceAllString(name, " ")
+	}
 	name = strings.TrimSpace(braceTag.ReplaceAllString(name, " "))
+	if stripped := strings.TrimSpace(bracketTag.ReplaceAllString(name, " ")); stripped != "" {
+		name = stripped
+	}
 
 	info := ReadReleaseName(name)
 	read.title, read.year = info.Title, info.Year
 
 	return read
+}
+
+var invertedArticles = []string{"the", "a", "an", "le", "la", "les"}
+
+// uninvertArticle turns "Matrix, The" into "The Matrix".
+func uninvertArticle(title string) (string, bool) {
+	comma := strings.LastIndex(title, ",")
+	if comma <= 0 {
+		return "", false
+	}
+	article := strings.TrimSpace(title[comma+1:])
+	rest := strings.TrimSpace(title[:comma])
+	if rest == "" || !slices.Contains(invertedArticles, strings.ToLower(article)) {
+		return "", false
+	}
+
+	return article + " " + rest, true
 }
 
 // Import brings a folder of a root folder into the library as the title
@@ -375,7 +460,11 @@ func (f *FolderImporter) Import(ctx context.Context, request FolderImport) (Fold
 	candidates := candidateFiles(listed)
 	// A film in no folder: the entry of the root folder is the file.
 	loose := len(listed) == 1 && listed[0].Source == location
-	named := ReadReleaseName(request.Folder)
+	rawName := request.Folder
+	if loose {
+		rawName = strings.TrimSuffix(rawName, path.Ext(rawName))
+	}
+	named := ReadReleaseName(rawName)
 
 	result := FolderImportResult{}
 	mediaID, err := f.store.MediaIDByTMDB(ctx, request.Kind, request.TMDBID)
@@ -399,6 +488,11 @@ func (f *FolderImporter) Import(ctx context.Context, request FolderImport) (Fold
 		for i := range media.Versions {
 			media.Versions[i].RootFolderID = root.ID
 		}
+		if request.EpisodeGroupID != "" {
+			media.EpisodeGroupID = request.EpisodeGroupID
+		} else if best := bestFolderEpisodeGroup(media, named, candidates); best != "" {
+			media.EpisodeGroupID = best
+		}
 		// What is monitored depends on what the folder holds: the media
 		// is stored as it will stay, so that nothing is looked for in
 		// between.
@@ -410,6 +504,11 @@ func (f *FolderImporter) Import(ctx context.Context, request FolderImport) (Fold
 		created, err := f.store.CreateMedia(ctx, media.MonitoredAs(request.Monitoring, held))
 		if err != nil {
 			return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
+		}
+		if media.EpisodeGroupID != "" {
+			if err := f.store.SetEpisodeOrder(ctx, created.ID, media.EpisodeGroupID); err != nil {
+				return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
+			}
 		}
 		mediaID, result.Created = created.ID, true
 	}
@@ -487,6 +586,28 @@ func (f *FolderImporter) Import(ctx context.Context, request FolderImport) (Fold
 // as the import screen proposes them; dir is false for a film in no folder.
 func (f *FolderImporter) Identify(ctx context.Context, kind core.MediaKind, name string, dir bool) (ExistingFolder, error) {
 	return f.propose(ctx, kind, name, dir)
+}
+
+// bestFolderEpisodeGroup picks an alternate episode group of a new series when
+// it recognises strictly more files of the folder than the aired order.
+func bestFolderEpisodeGroup(media core.Media, named core.ReleaseInfo, candidates []core.CandidateFile) string {
+	if media.Kind != core.MediaKindSeries || len(media.EpisodeGroups) == 0 {
+		return ""
+	}
+	airedMatches, _ := core.MatchFiles(media, 0, named, candidates)
+	bestCount := len(airedMatches)
+	bestID := ""
+	for _, group := range media.EpisodeGroups {
+		probe := media
+		probe.EpisodeGroupID = group.ID
+		matches, _ := core.MatchFiles(probe, 0, named, candidates)
+		if len(matches) > bestCount {
+			bestCount = len(matches)
+			bestID = group.ID
+		}
+	}
+
+	return bestID
 }
 
 // heldIn returns the files a version holds in a folder of a root folder,

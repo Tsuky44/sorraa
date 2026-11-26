@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { ExistingFolder, Title } from './api/client'
-import { candidatesOf, chosenTitle, sureOf } from './folders'
+import { candidatesOf, chosenTitle, countFolders, folderBucket, matchesFolderFilter, sureOf } from './folders'
 
 const title = (tmdbId: number, name: string): Title => ({
   kind: 'movie',
@@ -53,5 +53,28 @@ describe('sureOf', () => {
     expect(sureOf(folder(false), undefined)).toBe(false)
     expect(sureOf(folder(true, 438631), { tmdbId: null })).toBe(false)
     expect(sureOf(folder(true, 438631), { searched: [title(693134, 'Dune: Part Two')] })).toBe(false)
+  })
+})
+
+describe('folder filtering and counts', () => {
+  const ready = folder(true, 438631)
+  const review: ExistingFolder = { ...folder(false, 841, 438631), name: 'Dune', title: 'Dune' }
+  const imported: ExistingFolder = { ...folder(true, 603), name: 'The Matrix (1999)', title: 'The Matrix' }
+
+  it('places each folder in ready, review or done and counts them', () => {
+    const done = new Set(['The Matrix (1999)'])
+    expect(folderBucket(ready, undefined, false)).toBe('ready')
+    expect(folderBucket(review, undefined, false)).toBe('review')
+    expect(folderBucket(review, { tmdbId: 438631 }, false)).toBe('ready')
+    expect(folderBucket(imported, undefined, true)).toBe('done')
+
+    expect(countFolders([ready, review, imported], {}, done)).toEqual({ all: 3, ready: 1, review: 1, done: 1 })
+  })
+
+  it('filters by status bucket and text across folder name and candidates', () => {
+    expect(matchesFolderFilter(review, undefined, false, 'review', 'dune')).toBe(true)
+    expect(matchesFolderFilter(review, undefined, false, 'ready', 'dune')).toBe(false)
+    expect(matchesFolderFilter(imported, undefined, true, 'done', 'matrix')).toBe(true)
+    expect(matchesFolderFilter(ready, undefined, false, 'all', 'alien')).toBe(false)
   })
 })

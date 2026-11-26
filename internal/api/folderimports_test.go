@@ -35,8 +35,8 @@ func TestTheFoldersARootFolderHadAreListedThenImported(t *testing.T) {
 	// One folder at a time, to follow the cursor.
 	resp, page := call(t, srv, http.MethodGet, folders+"?kind=movie&limit=1", "")
 	items, _ := page["items"].([]any)
-	if resp.StatusCode != http.StatusOK || len(items) != 1 {
-		t.Fatalf("GET folders = %d %v", resp.StatusCode, page)
+	if resp.StatusCode != http.StatusOK || len(items) != 1 || page["total"] != float64(3) {
+		t.Fatalf("GET folders = %d %v (want total 3)", resp.StatusCode, page)
 	}
 	first, _ := items[0].(map[string]any)
 	candidates, _ := first["candidates"].([]any)

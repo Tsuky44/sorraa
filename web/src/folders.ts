@@ -32,3 +32,47 @@ export function sureOf(folder: ExistingFolder, choice: FolderChoice | undefined)
 
   return typeof choice?.tmdbId === 'number' || (folder.exact && choice?.searched === undefined)
 }
+
+export type FolderFilter = 'all' | 'review' | 'ready' | 'done'
+
+export type FolderCounts = Record<FolderFilter, number>
+
+/** Which status bucket a scanned folder belongs to. */
+export function folderBucket(folder: ExistingFolder, choice: FolderChoice | undefined, done: boolean): Exclude<FolderFilter, 'all'> {
+  if (done) return 'done'
+  if (sureOf(folder, choice)) return 'ready'
+
+  return 'review'
+}
+
+/** Counts scanned folders across every status bucket. */
+export function countFolders(
+  folders: readonly ExistingFolder[],
+  choices: Record<string, FolderChoice | undefined>,
+  doneNames: ReadonlySet<string>,
+): FolderCounts {
+  const counts: FolderCounts = { all: folders.length, review: 0, ready: 0, done: 0 }
+  for (const folder of folders) {
+    counts[folderBucket(folder, choices[folder.name], doneNames.has(folder.name))]++
+  }
+
+  return counts
+}
+
+/** Whether a scanned folder matches the active status tab and text filter. */
+export function matchesFolderFilter(
+  folder: ExistingFolder,
+  choice: FolderChoice | undefined,
+  done: boolean,
+  filter: FolderFilter,
+  query: string,
+): boolean {
+  if (filter !== 'all' && folderBucket(folder, choice, done) !== filter) return false
+  const needle = query.trim().toLowerCase()
+  if (needle === '') return true
+  if (folder.name.toLowerCase().includes(needle) || folder.title.toLowerCase().includes(needle)) return true
+
+  return candidatesOf(folder, choice).some(
+    candidate => candidate.title.title.toLowerCase().includes(needle) || candidate.title.originalTitle.toLowerCase().includes(needle),
+  )
+}

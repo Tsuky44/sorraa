@@ -19,7 +19,7 @@ import (
 //     part of a technical word.
 
 var (
-	extension = regexp.MustCompile(`(?i)\.(?:mkv|mp4|m4v|avi|wmv|mov|ts|m2ts|nzb|torrent)$`)
+	extension = regexp.MustCompile(`(?i)\.(?:mkv|mp4|m4v|avi|wmv|mov|ts|m2ts|mpg|mpeg|webm|flv|ogm|divx|nzb|torrent)$`)
 	// trailingTag is a bracketed tag at the very end of a name.
 	trailingTag = regexp.MustCompile(`\s*\[([^\[\]]*)\]$`)
 	hyphenGroup = regexp.MustCompile(`-([A-Za-z0-9]+)$`)
@@ -43,6 +43,9 @@ var (
 	bareNumber = regexp.MustCompile(`[. ](\d{3,4})(?:v\d)?(?:[. ]|$)`)
 	// leadingNumber is a number opening a name: "01 - Pilot", "12".
 	leadingNumber = regexp.MustCompile(`^(\d{1,3})(?:$|\s*[-–]\s*[^\d\s])`)
+	// leadingEpisode is an episode marker opening a name inside a season
+	// folder: "E01", "Episode 02 - Pilot", "Épisode 3".
+	leadingEpisode = regexp.MustCompile(`(?i)^` + episodeWord + `[. ]?(\d{1,3})(?:$|[. -–])`)
 
 	// absoluteMarker reads the numbering anime releases use, an episode
 	// counted from the first of the series: "[Group] Title - 123 (1080p)".
@@ -237,6 +240,8 @@ func Parse(name string) Release {
 			}
 		}
 		if found := leadingNumber.FindStringSubmatch(name); found != nil {
+			release.Leading = atoi(found[1])
+		} else if found := leadingEpisode.FindStringSubmatch(name); found != nil {
 			release.Leading = atoi(found[1])
 		}
 	}

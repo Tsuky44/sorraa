@@ -5915,6 +5915,9 @@ components:
           maxItems: 50
           items:
             $ref: "#/components/schemas/ExistingFolder"
+        total:
+          type: integer
+          description: Total number of unimported folders in this root folder.
         nextCursor:
           type: string
           description: Pass as `cursor` to get the next page; absent on the last page.
