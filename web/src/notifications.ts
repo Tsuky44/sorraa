@@ -20,6 +20,13 @@ export const EVENT_GROUPS: readonly { label: MessageKey; events: readonly Webhoo
   { label: 'notifications.events.companion', events: ['searched', 'request_changed'] },
 ]
 
+/** Events in the order of the form, the way a list of them is read. */
+export function orderedEvents(kinds: readonly WebhookEventKind[]): WebhookEventKind[] {
+  const order: readonly WebhookEventKind[] = EVENT_GROUPS.flatMap(group => group.events)
+
+  return [...kinds].sort((a, b) => order.indexOf(a) - order.indexOf(b))
+}
+
 /** The services offered first, in their category. */
 export const RECOMMENDED = ['discord', 'ntfy'] as const
 

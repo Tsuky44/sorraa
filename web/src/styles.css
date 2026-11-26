@@ -2779,6 +2779,15 @@ fieldset.plain legend {
 
 /* ───────────── Notifications (EF-42): the choice of a service, the form of a connection. ───────────── */
 
+/* The connections come under the block of MediaHub, as a section of a page does. */
+.settings-panel > section.connections {
+  margin-top: 2.25rem;
+}
+
+.connections-table td.narrow .actions {
+  flex-wrap: nowrap;
+}
+
 .section-head {
   align-items: flex-end;
   justify-content: space-between;

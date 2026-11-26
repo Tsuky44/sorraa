@@ -8,6 +8,7 @@ import {
   notificationDraftOf,
   notificationFormOf,
   notificationToggled,
+  orderedEvents,
   servicesOf,
 } from './notifications'
 
@@ -162,5 +163,17 @@ describe('servicesOf', () => {
 
   it('keeps the services a search names', () => {
     expect(servicesOf([gotify, ntfy], 'push', 'GOT').map(provider => provider.provider)).toEqual(['gotify'])
+  })
+})
+
+describe('orderedEvents', () => {
+  it('lists events in the order of the form, not of their names', () => {
+    expect(orderedEvents(['download_failed', 'grabbed', 'health_degraded', 'imported', 'deleted'])).toEqual([
+      'grabbed',
+      'imported',
+      'download_failed',
+      'deleted',
+      'health_degraded',
+    ])
   })
 })

@@ -25,6 +25,7 @@ import {
   notificationDraftOf,
   notificationFormOf,
   notificationToggled,
+  orderedEvents,
   servicesOf,
 } from '../notifications'
 import { problemText } from './problem'
@@ -70,7 +71,9 @@ function testText(name: string, test: NotificationTest): string {
 function eventsText(notification: Notification): string {
   if (notification.events.length === 0) return t('notifications.events.all')
 
-  return notification.events.map(kind => t(`event.${kind}`)).join(', ')
+  return orderedEvents(notification.events)
+    .map(kind => t(`event.${kind}`))
+    .join(', ')
 }
 
 function ConnectionsSection() {
@@ -105,7 +108,7 @@ function ConnectionsSection() {
   const providerOf = (notification: Notification) => providers.data?.find(provider => provider.provider === notification.provider)
 
   return (
-    <section aria-labelledby="notifications-title">
+    <section aria-labelledby="notifications-title" className="connections">
       <div className="toolbar section-head">
         <div className="grow">
           <h2 id="notifications-title">{t('notifications.title')}</h2>
@@ -121,7 +124,7 @@ function ConnectionsSection() {
       {notifications.data?.length === 0 && <p className="empty">{t('notifications.none')}</p>}
       {notifications.data !== undefined && notifications.data.length > 0 && (
         <div className="table-wrap">
-          <table>
+          <table className="connections-table">
             <thead>
               <tr>
                 <th scope="col">{t('notifications.name')}</th>
