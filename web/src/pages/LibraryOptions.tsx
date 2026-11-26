@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 
 import { fill } from '../decision'
 import { t } from '../i18n'
 import { Icon } from '../layout/Icon'
+import { useModal } from '../layout/modal'
 import {
   DEFAULT_DISPLAY,
   FACTS,
@@ -45,9 +46,7 @@ export function LibraryOptions({
   const titleId = useId()
   const [tab, setTab] = useState(initial)
 
-  useEffect(() => {
-    if (dialog.current?.open === false) dialog.current.showModal()
-  }, [])
+  useModal(dialog)
 
   const set = (next: Partial<LibraryDisplay>) => onChange({ ...display, ...next })
 

@@ -179,6 +179,7 @@ function ClientEditor({ client, kind, onClose }: { client: DownloadClient | null
     <EditorDialog
       title={client === null ? t('settings.clients.new') : fill(t('settings.clients.edit'), { name: client.name })}
       kind={t(`client.kind.${form.kind}`)}
+      draft={form}
       complete={form.name.trim() !== '' && form.url.trim() !== ''}
       saving={save.isPending}
       saveError={save.error}

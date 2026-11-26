@@ -158,6 +158,7 @@ function ShareEditor({ share, protocol, onClose }: { share: RemoteShare | null; 
     <EditorDialog
       title={share === null ? t('settings.shares.new') : fill(t('settings.shares.edit'), { name: share.name })}
       kind={t(`share.protocol.${form.protocol}`)}
+      draft={form}
       complete={shareFormComplete(form)}
       saving={save.isPending}
       saveError={save.error}

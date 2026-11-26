@@ -189,6 +189,7 @@ function IndexerEditor({ indexer, protocol, onClose }: { indexer: Indexer | null
     <EditorDialog
       title={indexer === null ? t('settings.indexers.new') : fill(t('settings.indexers.edit'), { name: indexer.name })}
       kind={t(`indexer.protocol.${form.protocol}`)}
+      draft={form}
       complete={form.name.trim() !== '' && form.url.trim() !== ''}
       saving={save.isPending}
       saveError={save.error}

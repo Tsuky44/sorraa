@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
+import { type FormEvent, useId, useRef, useState } from 'react'
 
 import {
   type Notification,
@@ -16,6 +16,7 @@ import {
   testNotificationDraft,
 } from '../api/client'
 import { lookup, t } from '../i18n'
+import { useModal } from '../layout/modal'
 import {
   EVENT_GROUPS,
   type NotificationForm,
@@ -273,9 +274,7 @@ function ProviderPicker({
   const searchId = useId()
   const [query, setQuery] = useState('')
 
-  useEffect(() => {
-    if (dialog.current?.open === false) dialog.current.showModal()
-  }, [])
+  useModal(dialog)
 
   const groups = CATEGORIES.map(category => ({ category, services: servicesOf(providers, category, query) })).filter(
     group => group.services.length > 0,

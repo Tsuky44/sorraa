@@ -9,6 +9,7 @@ import { LIBRARY } from '../library'
 import { ADMIN, MAIN, SETTINGS_SECTIONS, matches } from '../navigation'
 import { Icon, type IconName } from './Icon'
 import { Poster } from './Poster'
+import { useModal } from './modal'
 
 /** How long the palette waits for the next keystroke before asking the library. */
 const SEARCH_DELAY_MS = 150
@@ -47,9 +48,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const [active, setActive] = useState(0)
   const typed = text.trim()
 
-  useEffect(() => {
-    if (dialog.current?.open === false) dialog.current.showModal()
-  }, [])
+  useModal(dialog)
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(typed), SEARCH_DELAY_MS)
