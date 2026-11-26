@@ -82,6 +82,11 @@ func unknownWords(words, group string) []string {
 			mask(found[0], found[1])
 		}
 	}
+	for _, found := range bracketTag.FindAllStringSubmatchIndex(words, -1) {
+		if _, listed := readBracketLanguages(words[found[2]:found[3]]); listed {
+			mask(found[0], found[1])
+		}
+	}
 
 	var unknown []string
 	fields := strings.FieldsFunc(string(masked[first:]), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
