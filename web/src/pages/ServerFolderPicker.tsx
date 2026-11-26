@@ -1,10 +1,11 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
+import { type FormEvent, useId, useRef, useState } from 'react'
 
 import { type ServerFolder, listServerFolders } from '../api/client'
 import { fill } from '../decision'
 import { plural, t } from '../i18n'
 import { Icon } from '../layout/Icon'
+import { useModal } from '../layout/modal'
 import { crumbsOf, separatorOf } from '../rootFolders'
 import { formatSize } from '../search'
 import { problemText } from './problem'
@@ -36,9 +37,7 @@ export function ServerFolderPicker({ start, onPick, onClose }: { start: string; 
     retry: false,
   })
 
-  useEffect(() => {
-    if (dialog.current?.open === false) dialog.current.showModal()
-  }, [])
+  useModal(dialog)
 
   function open(path: string) {
     setAsked(path)

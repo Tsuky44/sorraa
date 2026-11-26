@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useId, useRef } from 'react'
+import { useId, useRef } from 'react'
 
 import { type Media, type Unit, searchReleases } from '../api/client'
 import { t } from '../i18n'
+import { useModal } from '../layout/modal'
 import { unitCode } from '../search'
 import { problemText } from './problem'
 import { ReleaseResults } from './ReleaseSearchPanel'
@@ -26,9 +27,7 @@ export function InteractiveSearch({ media, unit, onClose }: { media: Media; unit
     refetchOnReconnect: false,
   })
 
-  useEffect(() => {
-    if (dialog.current?.open === false) dialog.current.showModal()
-  }, [])
+  useModal(dialog)
 
   const what = unit === undefined || unit.kind === 'movie' ? '' : ` · ${unitCode(unit)}${unit.kind === 'episode' ? ` · ${unit.title}` : ''}`
 

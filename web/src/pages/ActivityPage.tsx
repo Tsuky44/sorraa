@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import {
@@ -17,6 +17,7 @@ import type { NameOf } from '../choice'
 import { fill } from '../decision'
 import { formatDateTime, plural, t } from '../i18n'
 import { Page, QUEUE } from '../layout/Layout'
+import { useModal } from '../layout/modal'
 import { formatDuration, formatSize, percent } from '../search'
 import { ChoiceDetail, ChoiceLine, SelectAllBox, SelectBar, SelectBox, useQualityNames, useSelection } from './ChoiceView'
 import { HistorySection } from './HistorySection'
@@ -403,9 +404,7 @@ function GiveUpDialog({
   const [searchAgain, setSearchAgain] = useState(true)
   const title = fill(plural(count, 'activity.giveup.title'), { count: String(count) })
 
-  useEffect(() => {
-    if (dialog.current?.open === false) dialog.current.showModal()
-  }, [])
+  useModal(dialog)
 
   return (
     <dialog ref={dialog} className="confirm-dialog" aria-labelledby={titleId} onClose={onCancel}>

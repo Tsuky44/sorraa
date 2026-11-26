@@ -749,8 +749,10 @@
       "prio": "M",
       "statut": "en_cours",
       "titre": "Application web responsive, thèmes clair et sombre",
-      "preuves": [],
-      "notes": "Refonte de l'interface (2026-10-27) : jetons de couleur clair et sombre, menu latéral groupé avec compteur des téléchargements et pastille de santé, en-tête de page collant avec fil d'Ariane, onglets (fiche, activité), réglages découpés en pages (/settings/:section). Tiroir sous 48rem, fermé par Échap ; thème système, clair ou sombre mémorisé par navigateur ; routes par React Router (ADR 0011). Constaté à la main sur ordinateur et en 375 px, pas de test automatisé du rendu."
+      "preuves": [
+        "web/src/layout/modal.test.ts"
+      ],
+      "notes": "Refonte de l'interface (2026-10-27) : jetons de couleur clair et sombre, menu latéral groupé avec compteur des téléchargements et pastille de santé, en-tête de page collant avec fil d'Ariane, onglets (fiche, activité), réglages découpés en pages (/settings/:section). Tiroir sous 48rem, fermé par Échap ; thème système, clair ou sombre mémorisé par navigateur ; routes par React Router (ADR 0011). Constaté à la main sur ordinateur et en 375 px, pas de test automatisé du rendu. Fenêtres (2026-11-26) : toutes passent par useModal (layout/modal.ts) et se ferment par Échap ou un clic à côté (appui et relâche sur le fond) ; les éditeurs d'indexeur, de client et de partage modifiés secouent au lieu de se fermer, Annuler et ✕ ferment toujours."
     },
     {
       "id": "UI-02",

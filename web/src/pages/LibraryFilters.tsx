@@ -16,6 +16,7 @@ import { fill } from '../decision'
 import { t } from '../i18n'
 import { LANGUAGES, languageName } from '../languages'
 import { Icon } from '../layout/Icon'
+import { useModal } from '../layout/modal'
 import { LIBRARY_STATES, normalizeCriteria, sameCriteria, toggleValue, withoutCriterion } from '../library'
 
 /** The query of the saved filters of the library. */
@@ -309,9 +310,7 @@ export function LibraryFiltersPanel({
   })
   const [addedRange, setAddedRange] = useState(criteria.addedFrom !== undefined || criteria.addedTo !== undefined)
 
-  useEffect(() => {
-    if (dialog.current?.open === false) dialog.current.showModal()
-  }, [])
+  useModal(dialog)
 
   const set = (next: Partial<LibraryCriteria>) => onChange({ ...criteria, ...next })
   const added: 'any' | 'week' | 'month' | 'range' = addedRange
