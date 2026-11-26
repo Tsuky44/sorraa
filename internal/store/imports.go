@@ -80,7 +80,11 @@ func (s *Store) PlannedFileOperations(ctx context.Context) ([]core.FileOperation
 // the unit or the version is gone.
 func (s *Store) SaveMediaFile(ctx context.Context, file core.MediaFile) (core.MediaFile, error) {
 	file.ImportedAt = time.Unix(file.ImportedAt.Unix(), 0).UTC()
-	err := s.inTx(ctx, func(tx *sql.Tx) error {
+	mediaInfo, err := encodeMediaInfo(file.MediaInfo)
+	if err != nil {
+		return core.MediaFile{}, err
+	}
+	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		id, err := sqlcgen.New(tx).UpsertMediaFile(ctx, sqlcgen.UpsertMediaFileParams{
 			MediaID:      file.MediaID,
 			UnitID:       file.UnitID,
@@ -98,6 +102,7 @@ func (s *Store) SaveMediaFile(ctx context.Context, file core.MediaFile) (core.Me
 
 			SubtitleLanguages: strings.Join(file.SubtitleLanguages, ","),
 			TracksProbed:      boolToInt(file.TracksProbed),
+			MediaInfo:         mediaInfo,
 		})
 		if isForeignKeyViolation(err) {
 			return core.ErrMediaNotFound
@@ -155,14 +160,19 @@ func (s *Store) MediaFilesAfter(ctx context.Context, afterID int64) ([]core.Medi
 }
 
 // SaveMediaFileTracks records the audio and subtitle languages read in a
-// file, in place of those it held. It returns core.ErrMediaNotFound when
-// the file is gone.
+// file, and everything else its probe read, in place of what it held. It
+// returns core.ErrMediaNotFound when the file is gone.
 func (s *Store) SaveMediaFileTracks(ctx context.Context, file core.MediaFile) error {
-	err := s.inTx(ctx, func(tx *sql.Tx) error {
+	mediaInfo, err := encodeMediaInfo(file.MediaInfo)
+	if err != nil {
+		return err
+	}
+	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		changed, err := sqlcgen.New(tx).UpdateMediaFileTracks(ctx, sqlcgen.UpdateMediaFileTracksParams{
 			Languages:         strings.Join(file.Languages, ","),
 			SubtitleLanguages: strings.Join(file.SubtitleLanguages, ","),
 			TracksProbed:      boolToInt(file.TracksProbed),
+			MediaInfo:         mediaInfo,
 			ID:                file.ID,
 		})
 		if err != nil {
@@ -217,6 +227,7 @@ func toMediaFile(row sqlcgen.MediaFile) core.MediaFile {
 		ReleaseName:       row.ReleaseName,
 		GrabID:            row.GrabID,
 		ImportedAt:        time.Unix(row.ImportedAt, 0).UTC(),
+		MediaInfo:         decodeMediaInfo(row.MediaInfo),
 	}
 }
 

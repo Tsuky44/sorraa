@@ -276,6 +276,7 @@ type MediaFile struct {
 	ImportedAt        int64
 	SubtitleLanguages string
 	TracksProbed      int64
+	MediaInfo         string
 }
 
 type Notification struct {

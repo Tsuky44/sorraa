@@ -12,6 +12,9 @@ type EventStore interface {
 	// Events returns at most limit events, the latest first, older than
 	// beforeID (0: from the latest), of one media or, for 0, of all.
 	Events(ctx context.Context, mediaID, beforeID int64, limit int) ([]core.Event, error)
+	// UnitEvents is Events for one unit of a media; for an episode, with
+	// the events of its season.
+	UnitEvents(ctx context.Context, mediaID, unitID, beforeID int64, limit int) ([]core.Event, error)
 	// DeleteEvents removes events for good and returns how many there were.
 	DeleteEvents(ctx context.Context, ids []int64) (int, error)
 }
@@ -38,15 +41,22 @@ func NewHistory(store EventStore) *History {
 // List returns a page of the history: of one media or, for mediaID 0, of
 // all. limit 0 means DefaultGrabPageSize.
 func (h *History) List(ctx context.Context, mediaID, beforeID int64, limit int) (EventPage, error) {
+	return h.ListUnit(ctx, mediaID, 0, beforeID, limit)
+}
+
+// ListUnit is List for one film, season or episode of a media; for an
+// episode, with what happened to its season (ADR 0044). unitID 0 means of
+// every unit.
+func (h *History) ListUnit(ctx context.Context, mediaID, unitID, beforeID int64, limit int) (EventPage, error) {
 	if limit == 0 {
 		limit = DefaultGrabPageSize
 	}
-	if limit < 1 || limit > MaxGrabPageSize || mediaID < 0 || beforeID < 0 {
+	if limit < 1 || limit > MaxGrabPageSize || mediaID < 0 || unitID < 0 || beforeID < 0 {
 		return EventPage{}, fmt.Errorf("%w: a page of history holds 1 to %d events", core.ErrInvalid, MaxGrabPageSize)
 	}
 
 	// One more than asked tells whether another page follows.
-	events, err := h.store.Events(ctx, mediaID, beforeID, limit+1)
+	events, err := h.store.UnitEvents(ctx, mediaID, unitID, beforeID, limit+1)
 	if err != nil {
 		return EventPage{}, fmt.Errorf("list events: %w", err)
 	}

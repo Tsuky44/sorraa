@@ -19,7 +19,8 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags="-s -w" -o /out/sorraa ./cmd/sorraa
 
 FROM alpine:3
-RUN apk add --no-cache ca-certificates tzdata su-exec \
+# ffmpeg carries ffprobe, which reads the streams of the files (ADR 0044).
+RUN apk add --no-cache ca-certificates tzdata su-exec ffmpeg \
  && adduser -D -u 1000 sorraa
 COPY --from=build /out/sorraa /usr/local/bin/sorraa
 COPY --chmod=755 deploy/entrypoint.sh /entrypoint.sh

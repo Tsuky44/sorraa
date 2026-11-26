@@ -923,7 +923,7 @@ func (i *Importer) place(
 	imported.Marginal = imported.Marginal && imported.Upgraded
 	for _, unit := range match.Units {
 		_, err := i.store.SaveMediaFile(ctx, core.MediaFile{
-			SubtitleLanguages: info.SubtitleLanguages, TracksProbed: probed,
+			SubtitleLanguages: info.SubtitleLanguages, TracksProbed: probed, MediaInfo: tracks.Media,
 			MediaID: media.ID, UnitID: unit.ID, VersionID: version.ID, RootFolderID: root.ID, Path: destination, Size: match.File.Size,
 			Quality: info.Quality(), Revision: info.Revision, Languages: info.Languages, FormatScore: score,
 			ReleaseName: grab.ReleaseName, GrabID: grab.ID, ImportedAt: i.now(),

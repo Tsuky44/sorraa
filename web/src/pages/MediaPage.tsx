@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useId, useState } from 'react'
+import { type ReactNode, useId, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import {
@@ -9,6 +9,8 @@ import {
   type Unit,
   type Version,
   getMedia,
+  listGrabs,
+  listMediaFiles,
   listQualityProfiles,
   listRootFolders,
   refreshMedia,
@@ -20,14 +22,18 @@ import {
   setVersionRootFolder,
 } from '../api/client'
 import { fill } from '../decision'
+import { filesByUnit, termsOf } from '../files'
 import { formatDate, plural, t } from '../i18n'
 import { languageName } from '../languages'
 import { Icon } from '../layout/Icon'
 import { Page } from '../layout/Layout'
 import { MonitorToggle } from '../layout/Monitored'
 import { Poster } from '../layout/Poster'
-import { LIBRARY, type Season, availability, countChanges, seasonsOf } from '../library'
+import { LIBRARY, availability, countChanges, seasonsOf } from '../library'
 import { formatSize, unitCode } from '../search'
+import { useQualityNames } from './ChoiceView'
+import { type FileContext, Seasons } from './EpisodeSeasons'
+import { FileCard } from './FileFacts'
 import { HistorySection } from './HistorySection'
 import { ImportProgressSection } from './ImportProgressSection'
 import { InteractiveSearch } from './InteractiveSearch'
@@ -35,6 +41,8 @@ import { problemText } from './problem'
 import { QUALITY_PROFILES } from './QualityProfilesSection'
 import { ReleaseSearchPanel } from './ReleaseSearchPanel'
 import { ROOT_FOLDERS } from './SettingsPage'
+import { type HistoryTarget, UnitHistoryDialog } from './UnitHistoryDialog'
+import { SearchButton, Status, WhyButton } from './UnitParts'
 import { WhyDialog, type WhyTarget } from './WhyDialog'
 
 /** Asks for a version to use a quality profile of its own, or the default one. */
@@ -52,6 +60,9 @@ type SearchUnit = (unit: Unit) => void
 /** Opens the reason a unit of the media on screen is as it is. */
 type WhyUnit = (unit: Unit) => void
 
+/** Opens the history of a unit of the media on screen. */
+type HistoryUnit = (unit: Unit) => void
+
 /** The parts of the page of a media below its summary; a film has no episodes. */
 const TABS = ['episodes', 'releases', 'history'] as const
 type Tab = (typeof TABS)[number]
@@ -61,11 +72,18 @@ export function MediaPage() {
   const queryClient = useQueryClient()
   const detail = [...LIBRARY, 'detail', mediaId]
   const media = useQuery({ queryKey: detail, queryFn: () => getMedia(mediaId), retry: false })
+  // What the files hold (ADR 0044), and the grabs on their way.
+  const fileDetails = useQuery({ queryKey: [...LIBRARY, 'files', mediaId], queryFn: () => listMediaFiles(mediaId), retry: false })
+  const grabs = useQuery({ queryKey: ['grabs', 'media', mediaId], queryFn: () => listGrabs({ mediaId }) })
+  const nameOf = useQualityNames()
   // Either change answers the whole media: it replaces the one on screen.
   const onSuccess = (changed: Media) => {
     queryClient.setQueryData(detail, changed)
 
-    return queryClient.invalidateQueries({ queryKey: [...LIBRARY, 'list'] })
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: [...LIBRARY, 'list'] }),
+      queryClient.invalidateQueries({ queryKey: [...LIBRARY, 'files', mediaId] }),
+    ])
   }
   const monitorMedia = useMutation({ mutationFn: setMediaMonitored, onSuccess })
   const monitorUnit = useMutation({ mutationFn: setUnitMonitored, onSuccess })
@@ -89,6 +107,8 @@ export function MediaPage() {
   const [searched, setSearched] = useState<Unit>()
   // The unit whose reason is open, if any.
   const [why, setWhy] = useState<WhyTarget>()
+  // The unit whose history is open, if any.
+  const [history, setHistory] = useState<HistoryTarget>()
   const [params, setParams] = useSearchParams()
   const failure = monitorMedia.error ?? monitorUnit.error ?? refresh.error ?? setProfile.error ?? setFolder.error ?? remove.error ?? automatic.error
 
@@ -133,6 +153,16 @@ export function MediaPage() {
 
   const onMonitorUnit: MonitorUnit = (unit, monitored) => monitorUnit.mutate({ mediaId, unitId: unit.id, monitored })
   const onWhy: WhyUnit = unit => setWhy({ mediaId, unitId: unit.id, label: whyLabel(media.data.title, unit) })
+  const onHistory: HistoryUnit = unit =>
+    setHistory({ mediaId, unitId: unit.id, episode: unit.kind === 'episode', label: whyLabel(media.data.title, unit) })
+  const versions = media.data.versions
+  const fileContext: FileContext = {
+    files: fileDetails.data === undefined ? undefined : filesByUnit(fileDetails.data.items),
+    terms: termsOf(fileDetails.data),
+    grabs: grabs.data,
+    nameOf,
+    versionName: versionId => versions.find(version => version.id === versionId)?.name ?? '',
+  }
   const tabs = TABS.filter(name => name !== 'episodes' || media.data.kind === 'series')
   const asked = params.get('tab')
   const tab: Tab = tabs.find(name => name === asked) ?? tabs[0] ?? 'releases'
@@ -172,6 +202,8 @@ export function MediaPage() {
         onMonitorUnit={onMonitorUnit}
         onSearch={setSearched}
         onWhy={onWhy}
+        onHistory={onHistory}
+        fileContext={fileContext}
         onProfile={(version, qualityProfileId) => setProfile.mutate({ mediaId, versionId: version.id, qualityProfileId })}
         onFolder={(version, rootFolderId) => setFolder.mutate({ mediaId, versionId: version.id, rootFolderId })}
       />
@@ -192,7 +224,11 @@ export function MediaPage() {
       {/* Every part stays mounted: a search or a scroll survives a look at another. */}
       {media.data.kind === 'series' && (
         <div className="tab-panel" hidden={tab !== 'episodes'}>
-          <Seasons seasons={seasonsOf(media.data.units)} onMonitorUnit={onMonitorUnit} onSearch={setSearched} onWhy={onWhy} />
+          <Seasons
+            seasons={seasonsOf(media.data.units)}
+            context={fileContext}
+            actions={{ onMonitorUnit, onSearch: setSearched, onWhy, onHistory }}
+          />
         </div>
       )}
       <div className="tab-panel" hidden={tab !== 'releases'}>
@@ -209,6 +245,14 @@ export function MediaPage() {
           onClose={() => setWhy(undefined)}
         />
       )}
+      {history !== undefined && (
+        <UnitHistoryDialog
+          key={history.unitId}
+          target={history}
+          onAll={() => setParams({ tab: 'history' }, { replace: true })}
+          onClose={() => setHistory(undefined)}
+        />
+      )}
       {searched !== undefined && (
         <InteractiveSearch key={searched.id} media={media.data} unit={searched} onClose={() => setSearched(undefined)} />
       )}
@@ -222,6 +266,8 @@ function Summary({
   onMonitorUnit,
   onSearch,
   onWhy,
+  onHistory,
+  fileContext,
   onProfile,
   onFolder,
 }: {
@@ -230,10 +276,14 @@ function Summary({
   onMonitorUnit: MonitorUnit
   onSearch: SearchUnit
   onWhy: WhyUnit
+  onHistory: HistoryUnit
+  fileContext: FileContext
   onProfile: SetProfile
   onFolder: SetFolder
 }) {
   const film = media.units.find(unit => unit.kind === 'movie')
+  // The film in detail once its files are read; their bare line until then.
+  const filmFiles = film === undefined ? [] : (fileContext.files?.get(film.id) ?? [])
   const folders = useQuery({ queryKey: ROOT_FOLDERS, queryFn: listRootFolders })
   const facts = [t(`library.kind.${media.kind}`), String(media.year ?? t('library.year.unknown'))]
   if (media.originalTitle !== '' && media.originalTitle !== media.title) facts.push(media.originalTitle)
@@ -272,11 +322,20 @@ function Summary({
               </dd>
               <dt>{t('media.release')}</dt>
               <dd>{film.releaseDate === undefined ? t('media.date.unknown') : formatDate(film.releaseDate)}</dd>
-              {media.files
-                ?.filter(file => file.unitId === film.id)
-                .map(file => (
-                  <FileLine key={`${file.unitId}-${file.versionId}`} path={file.path} size={file.size} />
-                ))}
+              {filmFiles.map(file => (
+                <FileDetailLine key={file.versionId}>
+                  <FileCard
+                    file={file}
+                    terms={fileContext.terms(file.versionId)}
+                    nameOf={fileContext.nameOf}
+                    history={{ label: t('files.history.movie'), onOpen: () => onHistory(film) }}
+                  />
+                </FileDetailLine>
+              ))}
+              {fileContext.files === undefined &&
+                media.files
+                  ?.filter(file => file.unitId === film.id)
+                  .map(file => <FileLine key={`${file.unitId}-${file.versionId}`} path={file.path} size={file.size} />)}
             </>
           )}
           <dt>{t('media.versions')}</dt>
@@ -369,6 +428,16 @@ function FileLine({ path, size }: { path: string; size: number }) {
   )
 }
 
+/** The file a version holds, in detail, as a line of the summary. */
+function FileDetailLine({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <dt>{t('media.file')}</dt>
+      <dd className="file-line">{children}</dd>
+    </>
+  )
+}
+
 /** What a refresh found, in one sentence. */
 function changesText(changes: readonly MetadataChange[]): string {
   const counts = countChanges(changes)
@@ -382,185 +451,9 @@ function changesText(changes: readonly MetadataChange[]): string {
   return found.length === 0 ? t('refresh.none') : `${t('refresh.found')} ${found.join(', ')}.`
 }
 
-function Status({ unit }: { unit: Unit }) {
-  if (unit.status === undefined) return null
-
-  return (
-    <span className="status" data-status={unit.status}>
-      {t(`status.${unit.status}`)}
-    </span>
-  )
-}
-
-/** Opens the interactive search of what name names: an icon in a list, a button with its label elsewhere. */
-function SearchButton({ name, onSearch, labelled = false }: { name: string; onSearch: () => void; labelled?: boolean }) {
-  return (
-    <button
-      type="button"
-      className={labelled ? 'quiet' : 'icon-button'}
-      aria-label={`${t('search.interactive')} : ${name}`}
-      title={t('search.interactive')}
-      onClick={onSearch}
-    >
-      <Icon name="search" size={16} />
-      {labelled && t('search.interactive')}
-    </button>
-  )
-}
-
-/** Opens the reason a unit is as it is: an icon in a list, a button with its label elsewhere. */
-function WhyButton({ name, onWhy, labelled = false }: { name: string; onWhy: () => void; labelled?: boolean }) {
-  return (
-    <button
-      type="button"
-      className={labelled ? 'quiet' : 'icon-button'}
-      aria-label={`${t('why.open')} : ${name}`}
-      title={t('why.open')}
-      onClick={onWhy}
-    >
-      <Icon name="help" size={16} />
-      {labelled && t('why.open')}
-    </button>
-  )
-}
-
 /** What the reason of a unit is titled with: the media, and the season or episode. */
 function whyLabel(title: string, unit: Unit): string {
   if (unit.kind === 'movie') return title
 
   return `${title} · ${unitCode(unit)}${unit.kind === 'episode' ? ` · ${unit.title}` : ''}`
-}
-
-function Seasons({
-  seasons,
-  onMonitorUnit,
-  onSearch,
-  onWhy,
-}: {
-  seasons: Season[]
-  onMonitorUnit: MonitorUnit
-  onSearch: SearchUnit
-  onWhy: WhyUnit
-}) {
-  // The latest season first, the specials last: what is being watched now
-  // sits on top.
-  const ordered = [...seasons].sort((a, b) => order(b.unit) - order(a.unit))
-
-  return (
-    <section aria-labelledby="seasons-title">
-      <h2 id="seasons-title" className="visually-hidden">
-        {t('media.seasons')}
-      </h2>
-      {ordered.length === 0 && <p className="empty">{t('media.seasons.none')}</p>}
-      <div className="season-list">
-        {ordered.map((season, index) => (
-          <SeasonBlock
-            key={season.unit.id}
-            season={season}
-            open={index === 0}
-            onMonitorUnit={onMonitorUnit}
-            onSearch={onSearch}
-            onWhy={onWhy}
-          />
-        ))}
-      </div>
-    </section>
-  )
-}
-
-function SeasonBlock({
-  season,
-  open,
-  onMonitorUnit,
-  onSearch,
-  onWhy,
-}: {
-  season: Season
-  open: boolean
-  onMonitorUnit: MonitorUnit
-  onSearch: SearchUnit
-  onWhy: WhyUnit
-}) {
-  const { held, aired } = availability(season.episodes)
-  const count = season.episodes.length
-
-  return (
-    <details className="season" open={open}>
-      <summary>
-        <MonitorToggle
-          monitored={season.unit.monitored}
-          name={season.unit.title}
-          onToggle={monitored => onMonitorUnit(season.unit, monitored)}
-        />
-        <span className="title">{season.unit.title}</span>
-        <span className="season-progress">
-          {aired > 0 && (
-            <span className="bar" data-complete={held === aired} aria-hidden="true">
-              <span style={{ width: `${(held / aired) * 100}%` }} />
-            </span>
-          )}
-          <span className="ratio">
-            {held}/{count} {plural(held, 'library.available')}
-          </span>
-        </span>
-        <span className="actions">
-          <SearchButton name={season.unit.title} onSearch={() => onSearch(season.unit)} />
-          <WhyButton name={season.unit.title} onWhy={() => onWhy(season.unit)} />
-        </span>
-      </summary>
-      {count === 0 ? (
-        <p className="empty">{t('media.episodes.none')}</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th scope="col" className="narrow">
-                <span className="visually-hidden">{t('monitored.yes')}</span>
-              </th>
-              <th scope="col" className="narrow">
-                {t('media.column.number')}
-              </th>
-              <th scope="col">{t('media.column.title')}</th>
-              <th scope="col" className="wide-only">
-                {t('media.column.date')}
-              </th>
-              <th scope="col">{t('media.column.status')}</th>
-              <th scope="col" className="narrow">
-                <span className="visually-hidden">{`${t('search.interactive')}, ${t('why.open')}`}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {season.episodes.map(episode => {
-              const name = `${season.unit.title}, ${episode.episodeNumber}. ${episode.title}`
-
-              return (
-                <tr key={episode.id}>
-                  <td className="narrow">
-                    <MonitorToggle monitored={episode.monitored} name={name} onToggle={monitored => onMonitorUnit(episode, monitored)} />
-                  </td>
-                  <td className="narrow episode-number">{episode.episodeNumber}</td>
-                  <th scope="row">{episode.title}</th>
-                  <td className="wide-only nowrap">
-                    {episode.releaseDate === undefined ? t('media.date.unknown') : formatDate(episode.releaseDate)}
-                  </td>
-                  <td>
-                    <Status unit={episode} />
-                  </td>
-                  <td className="narrow">
-                    <SearchButton name={name} onSearch={() => onSearch(episode)} />
-                    <WhyButton name={name} onWhy={() => onWhy(episode)} />
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      )}
-    </details>
-  )
-}
-
-function order(season: Unit): number {
-  return season.seasonNumber === 0 ? -1 : (season.seasonNumber ?? 0)
 }

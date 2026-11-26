@@ -24,6 +24,7 @@ type Importer interface {
 // History is the port to the history use case.
 type History interface {
 	List(ctx context.Context, mediaID, beforeID int64, limit int) (app.EventPage, error)
+	ListUnit(ctx context.Context, mediaID, unitID, beforeID int64, limit int) (app.EventPage, error)
 	Delete(ctx context.Context, ids []int64) (int, error)
 }
 
@@ -49,7 +50,14 @@ func (s *server) ListEvents(ctx context.Context, request apigen.ListEventsReques
 		}
 	}
 
-	page, err := s.History.List(ctx, mediaID, beforeID, limit)
+	var unitID int64
+	if request.Params.UnitId != nil {
+		if unitID = *request.Params.UnitId; unitID <= 0 {
+			return nil, fmt.Errorf("%w: unitId must be at least 1", core.ErrInvalid)
+		}
+	}
+
+	page, err := s.History.ListUnit(ctx, mediaID, unitID, beforeID, limit)
 	if err != nil {
 		return nil, err
 	}

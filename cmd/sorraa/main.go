@@ -191,6 +191,9 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	runner.Handle(app.JobImportGrab, importer.ImportJob)
 	// Imports are long and do not touch what the others decide: two at once.
 	runner.Lane("imports", 2, app.JobImportGrab)
+	// The files are probed in a lane of their own (ADR 0044): a first pass
+	// over a large library is long.
+	runner.Every(app.JobProbeLibrary, app.ProbeInterval, importer.ProbeJob)
 	requests := app.NewRequests(db, library, grabs, time.Now, logger)
 	webhooks := app.NewWebhooks(db, webhook.New(nil), requests, secrets, time.Now, logger)
 	runner.Every(app.JobDeliverWebhooks, app.WebhookInterval, webhooks.DeliverJob)
@@ -269,6 +272,8 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Wanted:          app.NewWanted(db, app.NewQualityProfiles(db), time.Now),
 		Health:          health,
 		Accounts:        accounts,
+
+		Files: app.NewFileDetails(library, db, db, db),
 	}
 
 	mux := http.NewServeMux()

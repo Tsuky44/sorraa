@@ -159,6 +159,38 @@ func TestACompletedDownloadIsImported(t *testing.T) {
 		t.Errorf("GET events, too many: status %d, body %v; want 400", resp.StatusCode, problem)
 	}
 
+	// The history of the film alone, and the file in detail (ADR 0044).
+	var aboutFilm []any
+	for _, item := range events {
+		if event, _ := item.(map[string]any); event["unitId"] == 1.0 {
+			aboutFilm = append(aboutFilm, item)
+		}
+	}
+	if _, ofFilm := call(t, srv, http.MethodGet, "/api/v1/events?mediaId=1&unitId=1", ""); len(aboutFilm) == 0 || !reflect.DeepEqual(ofFilm["items"], aboutFilm) {
+		t.Errorf("GET events of the film = %v; want those about its unit, %v", ofFilm["items"], aboutFilm)
+	}
+	if resp, problem := call(t, srv, http.MethodGet, "/api/v1/events?unitId=0", ""); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("GET events of unit 0: status %d, body %v; want 400", resp.StatusCode, problem)
+	}
+	resp, detailed := call(t, srv, http.MethodGet, "/api/v1/media/1/files", "")
+	items, _ := detailed["items"].([]any)
+	if resp.StatusCode != http.StatusOK || len(items) != 1 {
+		t.Fatalf("GET files: status %d, body %v; want the one file", resp.StatusCode, detailed)
+	}
+	detail, _ := items[0].(map[string]any)
+	release, _ := detail["name"].(map[string]any)
+	if detail["path"] != name || detail["nameFrom"] != "release" || release["group"] != "FILE" || release["videoCodec"] != "h264" ||
+		detail["upgraded"] != false || detail["mediaInfo"] != nil || detail["revision"] != 1.0 {
+		t.Errorf("GET files: item %v; want the file, what its release says, never probed", detail)
+	}
+	versions, _ := detailed["versions"].([]any)
+	if terms, _ := versions[0].(map[string]any); len(versions) != 1 || terms["versionId"] != 1.0 || terms["profile"] == nil {
+		t.Errorf("GET files: versions %v; want the terms of the profile of the version", versions)
+	}
+	if resp, problem := call(t, srv, http.MethodGet, "/api/v1/media/99/files", ""); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("GET files of an unknown media: status %d, body %v; want 404", resp.StatusCode, problem)
+	}
+
 	tests := []struct {
 		name       string
 		method     string

@@ -304,6 +304,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/media/{mediaId}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The files a media holds, in detail
+         * @description Every file the versions of the media hold, with what is known of
+         *     it (ADR 0044): what its name says, what ffprobe read in it when it
+         *     was probed, the custom formats it matches with the profile of its
+         *     version as it is now, and whether its quality is under the cutoff.
+         *     Bounded by the units of the media, as `Media.files` is.
+         */
+        get: operations["listMediaFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/wanted/missing": {
         parameters: {
             query?: never;
@@ -2953,6 +2977,112 @@ export interface components {
             releaseName: string;
             /** Format: date-time */
             importedAt: string;
+        };
+        /** @description The files a media holds, in detail (ADR 0044). */
+        MediaFileDetails: {
+            items: components["schemas"]["MediaFileDetail"][];
+            /** @description The terms of the profile each version of the media follows. */
+            versions: components["schemas"]["VersionTerms"][];
+        };
+        VersionTerms: {
+            /** Format: int64 */
+            versionId: number;
+            /** @description The profile that applies to the version; absent when it has none. */
+            profile?: components["schemas"]["ProfileTerms"];
+        };
+        /**
+         * @description A file a version of a media holds for one unit, with what is known
+         *     of it. A file holding several episodes appears once per episode.
+         */
+        MediaFileDetail: {
+            /** Format: int64 */
+            unitId: number;
+            /** Format: int64 */
+            versionId: number;
+            /** @description From the root folder of the version, with slashes. */
+            path: string;
+            /** @description `path` under its root folder, as sorraa sees it; absent when the root folder is gone. */
+            absolutePath?: string;
+            /** Format: int64 */
+            size: number;
+            /** @description The id of the quality of the file. */
+            quality: string;
+            /** @description 1 for a first release, more for a proper or a repack. */
+            revision: number;
+            /**
+             * @description The audio languages the engine weighs the file with, as ISO
+             *     639-1 codes and `multi`: read in the file when `tracksProbed`,
+             *     else what its name stated.
+             */
+            languages: string[];
+            /** @description The subtitle languages, as ISO 639-1 codes. */
+            subtitleLanguages: string[];
+            /** @description Whether the languages were read in the file itself. */
+            tracksProbed: boolean;
+            /** @description The score of its custom formats worked out at its import, the one upgrades are weighed against. */
+            formatScore: number;
+            /** @description The release the file came from; empty for a file that came another way. */
+            releaseName: string;
+            /**
+             * Format: date-time
+             * @description When the file was placed, by an import or an upgrade.
+             */
+            importedAt: string;
+            /** @description Whether the latest import of the unit replaced a file the version held. */
+            upgraded: boolean;
+            name: components["schemas"]["ReleaseInfo"];
+            /**
+             * @description What `name` was read from: `release` (the release name) or `file` (the name of the file).
+             * @enum {string}
+             */
+            nameFrom: "release" | "file";
+            mediaInfo?: components["schemas"]["MediaInfo"];
+            /** @description The custom formats the file matches with the profile of its version as it is now. */
+            formats: components["schemas"]["FormatMatch"][];
+            /** @description The sum of `formats`; differs from `formatScore` when the profile changed since the import. */
+            currentFormatScore: number;
+            /** @description The quality of the file is under the cutoff of the profile of its version. */
+            belowCutoff: boolean;
+        };
+        /** @description What ffprobe read in a file. Absent from a file never probed. */
+        MediaInfo: {
+            /** @description Absent when the container does not tell it. */
+            durationSeconds?: number;
+            /**
+             * Format: int64
+             * @description The overall bit rate, in bits per second; absent when not told.
+             */
+            bitRate?: number;
+            video?: components["schemas"]["VideoStream"];
+            audio: components["schemas"]["AudioStream"][];
+            subtitles: components["schemas"]["SubtitleStream"][];
+        };
+        VideoStream: {
+            /** @description The codec as ffprobe names it (hevc, h264, av1…). */
+            codec: string;
+            width: number;
+            height: number;
+            /** @description Bits per colour; absent when not told. */
+            bitDepth?: number;
+            /** @description `dv`, `hdr10`, `hlg`, as the stream header says; empty for SDR. HDR10+ is not told by a probe. */
+            hdr: string[];
+        };
+        AudioStream: {
+            /** @description The codec as ffprobe names it (eac3, ac3, aac, truehd, dts…). */
+            codec: string;
+            channels: number;
+            /** @description The channel layout (5.1(side), stereo…); absent when not told. */
+            layout?: string;
+            /** @description The ISO 639-1 code of the track; absent when the track does not tell it. */
+            language?: string;
+            default?: boolean;
+        };
+        SubtitleStream: {
+            /** @description The codec as ffprobe names it (subrip, ass, hdmv_pgs_subtitle…). */
+            codec: string;
+            /** @description The ISO 639-1 code of the track; absent when the track does not tell it. */
+            language?: string;
+            forced: boolean;
         };
         /**
          * @description `hardlink`: a hard link, or a copy when the download and the library
@@ -6034,6 +6164,30 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    listMediaFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The files and the terms of the profiles of the versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaFileDetails"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
     listMissing: {
         parameters: {
             query?: {
@@ -6765,6 +6919,12 @@ export interface operations {
             query?: {
                 /** @description Only the history of this media. */
                 mediaId?: number;
+                /**
+                 * @description Only the history of this film, season or episode; for an
+                 *     episode, with that of its season, which a season pack is
+                 *     grabbed for. Give `mediaId` with it.
+                 */
+                unitId?: number;
                 /** @description The `nextCursor` of the previous page. */
                 cursor?: string;
                 limit?: number;

@@ -63,10 +63,17 @@ func insertEvent(ctx context.Context, q *sqlcgen.Queries, event core.Event) erro
 // Events returns at most limit events, the latest first, older than
 // beforeID (0: from the latest); mediaID 0 means of every media.
 func (s *Store) Events(ctx context.Context, mediaID, beforeID int64, limit int) ([]core.Event, error) {
+	return s.UnitEvents(ctx, mediaID, 0, beforeID, limit)
+}
+
+// UnitEvents is Events for one film, season or episode of a media: for an
+// episode, with the events of its season (ADR 0044). unitID 0 means of
+// every unit.
+func (s *Store) UnitEvents(ctx context.Context, mediaID, unitID, beforeID int64, limit int) ([]core.Event, error) {
 	if beforeID <= 0 {
 		beforeID = math.MaxInt64
 	}
-	rows, err := s.reader().ListEvents(ctx, sqlcgen.ListEventsParams{BeforeID: beforeID, MediaID: mediaID, PageSize: int64(limit)})
+	rows, err := s.reader().ListEvents(ctx, sqlcgen.ListEventsParams{BeforeID: beforeID, MediaID: mediaID, UnitID: unitID, PageSize: int64(limit)})
 	if err != nil {
 		return nil, fmt.Errorf("select events: %w", err)
 	}
@@ -112,4 +119,29 @@ func (s *Store) DeleteEvents(ctx context.Context, ids []int64) (int, error) {
 	})
 
 	return deleted, err
+}
+
+// maxArrivals bounds the imports read to tell how the files of a media
+// came: far more than the units of the largest series.
+const maxArrivals = 5000
+
+// UnitArrivals tells, for each unit of a media that was imported, whether
+// its latest import replaced a file (core.EventUpgraded) or filled an
+// empty place (core.EventImported).
+func (s *Store) UnitArrivals(ctx context.Context, mediaID int64) (map[int64]core.EventKind, error) {
+	rows, err := s.reader().ListArrivalEvents(ctx, sqlcgen.ListArrivalEventsParams{
+		MediaID: sql.NullInt64{Int64: mediaID, Valid: true}, PageSize: maxArrivals,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("select arrivals of media %d: %w", mediaID, err)
+	}
+
+	arrivals := map[int64]core.EventKind{}
+	for _, row := range rows {
+		if _, seen := arrivals[row.UnitID]; !seen {
+			arrivals[row.UnitID] = core.EventKind(row.Kind)
+		}
+	}
+
+	return arrivals, nil
 }

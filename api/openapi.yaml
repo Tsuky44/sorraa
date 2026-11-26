@@ -668,6 +668,30 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /media/{mediaId}/files:
+    get:
+      operationId: listMediaFiles
+      summary: The files a media holds, in detail
+      description: |
+        Every file the versions of the media hold, with what is known of
+        it (ADR 0044): what its name says, what ffprobe read in it when it
+        was probed, the custom formats it matches with the profile of its
+        version as it is now, and whether its quality is under the cutoff.
+        Bounded by the units of the media, as `Media.files` is.
+      tags: [media]
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+      responses:
+        "200":
+          description: The files and the terms of the profiles of the versions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaFileDetails"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /wanted/missing:
     get:
       operationId: listMissing
@@ -1397,6 +1421,16 @@ paths:
         - name: mediaId
           in: query
           description: Only the history of this media.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: unitId
+          in: query
+          description: |
+            Only the history of this film, season or episode; for an
+            episode, with that of its season, which a season pack is
+            grabbed for. Give `mediaId` with it.
           schema:
             type: integer
             format: int64
@@ -4800,6 +4834,179 @@ components:
         importedAt:
           type: string
           format: date-time
+    MediaFileDetails:
+      type: object
+      description: The files a media holds, in detail (ADR 0044).
+      required: [items, versions]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MediaFileDetail"
+        versions:
+          type: array
+          description: The terms of the profile each version of the media follows.
+          items:
+            $ref: "#/components/schemas/VersionTerms"
+    VersionTerms:
+      type: object
+      required: [versionId]
+      properties:
+        versionId:
+          type: integer
+          format: int64
+        profile:
+          allOf:
+            - $ref: "#/components/schemas/ProfileTerms"
+          description: The profile that applies to the version; absent when it has none.
+    MediaFileDetail:
+      type: object
+      description: |
+        A file a version of a media holds for one unit, with what is known
+        of it. A file holding several episodes appears once per episode.
+      required:
+        [unitId, versionId, path, size, quality, revision, languages, subtitleLanguages, tracksProbed, formatScore, releaseName,
+         importedAt, upgraded, name, nameFrom, formats, currentFormatScore, belowCutoff]
+      properties:
+        unitId:
+          type: integer
+          format: int64
+        versionId:
+          type: integer
+          format: int64
+        path:
+          type: string
+          description: From the root folder of the version, with slashes.
+        absolutePath:
+          type: string
+          description: "`path` under its root folder, as sorraa sees it; absent when the root folder is gone."
+        size:
+          type: integer
+          format: int64
+        quality:
+          type: string
+          description: The id of the quality of the file.
+        revision:
+          type: integer
+          description: 1 for a first release, more for a proper or a repack.
+        languages:
+          type: array
+          description: |
+            The audio languages the engine weighs the file with, as ISO
+            639-1 codes and `multi`: read in the file when `tracksProbed`,
+            else what its name stated.
+          items:
+            type: string
+        subtitleLanguages:
+          type: array
+          description: The subtitle languages, as ISO 639-1 codes.
+          items:
+            type: string
+        tracksProbed:
+          type: boolean
+          description: Whether the languages were read in the file itself.
+        formatScore:
+          type: integer
+          description: The score of its custom formats worked out at its import, the one upgrades are weighed against.
+        releaseName:
+          type: string
+          description: The release the file came from; empty for a file that came another way.
+        importedAt:
+          type: string
+          format: date-time
+          description: When the file was placed, by an import or an upgrade.
+        upgraded:
+          type: boolean
+          description: Whether the latest import of the unit replaced a file the version held.
+        name:
+          $ref: "#/components/schemas/ReleaseInfo"
+        nameFrom:
+          type: string
+          description: "What `name` was read from: `release` (the release name) or `file` (the name of the file)."
+          enum: [release, file]
+        mediaInfo:
+          $ref: "#/components/schemas/MediaInfo"
+        formats:
+          type: array
+          description: The custom formats the file matches with the profile of its version as it is now.
+          items:
+            $ref: "#/components/schemas/FormatMatch"
+        currentFormatScore:
+          type: integer
+          description: The sum of `formats`; differs from `formatScore` when the profile changed since the import.
+        belowCutoff:
+          type: boolean
+          description: The quality of the file is under the cutoff of the profile of its version.
+    MediaInfo:
+      type: object
+      description: What ffprobe read in a file. Absent from a file never probed.
+      required: [audio, subtitles]
+      properties:
+        durationSeconds:
+          type: integer
+          description: Absent when the container does not tell it.
+        bitRate:
+          type: integer
+          format: int64
+          description: The overall bit rate, in bits per second; absent when not told.
+        video:
+          $ref: "#/components/schemas/VideoStream"
+        audio:
+          type: array
+          items:
+            $ref: "#/components/schemas/AudioStream"
+        subtitles:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubtitleStream"
+    VideoStream:
+      type: object
+      required: [codec, width, height, hdr]
+      properties:
+        codec:
+          type: string
+          description: The codec as ffprobe names it (hevc, h264, av1…).
+        width:
+          type: integer
+        height:
+          type: integer
+        bitDepth:
+          type: integer
+          description: Bits per colour; absent when not told.
+        hdr:
+          type: array
+          description: "`dv`, `hdr10`, `hlg`, as the stream header says; empty for SDR. HDR10+ is not told by a probe."
+          items:
+            type: string
+    AudioStream:
+      type: object
+      required: [codec, channels]
+      properties:
+        codec:
+          type: string
+          description: The codec as ffprobe names it (eac3, ac3, aac, truehd, dts…).
+        channels:
+          type: integer
+        layout:
+          type: string
+          description: The channel layout (5.1(side), stereo…); absent when not told.
+        language:
+          type: string
+          description: The ISO 639-1 code of the track; absent when the track does not tell it.
+        default:
+          type: boolean
+    SubtitleStream:
+      type: object
+      required: [codec, forced]
+      properties:
+        codec:
+          type: string
+          description: The codec as ffprobe names it (subrip, ass, hdmv_pgs_subtitle…).
+        language:
+          type: string
+          description: The ISO 639-1 code of the track; absent when the track does not tell it.
+        forced:
+          type: boolean
     ImportMode:
       type: string
       description: |
