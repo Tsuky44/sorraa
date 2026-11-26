@@ -18,9 +18,9 @@ LIMIT sqlc.arg(page_size);
 -- name: UpsertMediaFile :one
 INSERT INTO media_files (
     media_id, unit_id, version_id, root_folder_id, path, size, quality, revision, languages, format_score,
-    release_name, grab_id, imported_at, subtitle_languages, tracks_probed
+    release_name, grab_id, imported_at, subtitle_languages, tracks_probed, media_info
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (unit_id, version_id) DO UPDATE SET
     root_folder_id = excluded.root_folder_id,
     path = excluded.path,
@@ -33,7 +33,8 @@ ON CONFLICT (unit_id, version_id) DO UPDATE SET
     grab_id = excluded.grab_id,
     imported_at = excluded.imported_at,
     subtitle_languages = excluded.subtitle_languages,
-    tracks_probed = excluded.tracks_probed
+    tracks_probed = excluded.tracks_probed,
+    media_info = excluded.media_info
 RETURNING id;
 
 -- name: ListMediaFilesByMedia :many
@@ -51,7 +52,7 @@ LIMIT sqlc.arg(page_size);
 
 -- name: UpdateMediaFileTracks :execrows
 UPDATE media_files
-SET languages = ?, subtitle_languages = ?, tracks_probed = ?
+SET languages = ?, subtitle_languages = ?, tracks_probed = ?, media_info = ?
 WHERE id = ?;
 
 -- name: MoveMediaFiles :execrows

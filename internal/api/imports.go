@@ -54,6 +54,13 @@ func (s *server) ListEvents(ctx context.Context, request apigen.ListEventsReques
 		}
 	}
 
+	if params.UnitId != nil {
+		query.UnitID = *params.UnitId
+		if query.UnitID <= 0 {
+			return nil, fmt.Errorf("%w: unitId must be at least 1", core.ErrInvalid)
+		}
+	}
+
 	page, err := s.History.List(ctx, query)
 	if err != nil {
 		return nil, err

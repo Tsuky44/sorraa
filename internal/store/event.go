@@ -66,6 +66,13 @@ func (s *Store) Events(ctx context.Context, mediaID, beforeID int64, limit int) 
 	return s.FindEvents(ctx, core.ActivitySelection{MediaID: mediaID}, beforeID, limit)
 }
 
+// UnitEvents returns at most limit events of one film, season or episode
+// of a media: for an episode, with the events of its season (ADR 0046).
+// unitID 0 means of every unit.
+func (s *Store) UnitEvents(ctx context.Context, mediaID, unitID, beforeID int64, limit int) ([]core.Event, error) {
+	return s.FindEvents(ctx, core.ActivitySelection{MediaID: mediaID, UnitID: unitID}, beforeID, limit)
+}
+
 // FindEvents returns at most limit events the selection keeps, the latest
 // first, older than beforeID (0: from the latest). Its criteria are read
 // as they are: WithinDays is for core.ActivityCriteria.At to turn into a
@@ -78,6 +85,7 @@ func (s *Store) FindEvents(ctx context.Context, selection core.ActivitySelection
 	rows, err := s.reader().ListEvents(ctx, sqlcgen.ListEventsParams{
 		BeforeID:  beforeID,
 		MediaID:   selection.MediaID,
+		UnitID:    selection.UnitID,
 		Kinds:     joinValues(c.EventKinds),
 		MediaKind: string(c.MediaKind),
 		Indexers:  joinValues(c.Indexers),
@@ -120,6 +128,7 @@ func (s *Store) CountEventKinds(ctx context.Context, selection core.ActivitySele
 	c := selection.Criteria
 	rows, err := s.reader().CountEventKinds(ctx, sqlcgen.CountEventKindsParams{
 		MediaID:   selection.MediaID,
+		UnitID:    selection.UnitID,
 		MediaKind: string(c.MediaKind),
 		Indexers:  joinValues(c.Indexers),
 		Clients:   joinValues(c.DownloadClients),
@@ -157,4 +166,29 @@ func (s *Store) DeleteEvents(ctx context.Context, ids []int64) (int, error) {
 	})
 
 	return deleted, err
+}
+
+// maxArrivals bounds the imports read to tell how the files of a media
+// came: far more than the units of the largest series.
+const maxArrivals = 5000
+
+// UnitArrivals tells, for each unit of a media that was imported, whether
+// its latest import replaced a file (core.EventUpgraded) or filled an
+// empty place (core.EventImported).
+func (s *Store) UnitArrivals(ctx context.Context, mediaID int64) (map[int64]core.EventKind, error) {
+	rows, err := s.reader().ListArrivalEvents(ctx, sqlcgen.ListArrivalEventsParams{
+		MediaID: sql.NullInt64{Int64: mediaID, Valid: true}, PageSize: maxArrivals,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("select arrivals of media %d: %w", mediaID, err)
+	}
+
+	arrivals := map[int64]core.EventKind{}
+	for _, row := range rows {
+		if _, seen := arrivals[row.UnitID]; !seen {
+			arrivals[row.UnitID] = core.EventKind(row.Kind)
+		}
+	}
+
+	return arrivals, nil
 }

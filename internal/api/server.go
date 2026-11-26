@@ -110,6 +110,9 @@ type Services struct {
 	Wanted    WantedUnits
 	Health    SystemHealth
 	Accounts  SignIn
+
+	// Files is the files of a media in detail (ADR 0046).
+	Files MediaFiles
 }
 
 type server struct {

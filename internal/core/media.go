@@ -139,6 +139,9 @@ type MediaFile struct {
 	// GrabID is the grab the file came from; 0 when it came another way.
 	GrabID     int64
 	ImportedAt time.Time
+	// MediaInfo is what a probe read in the file; its zero value for a
+	// file never probed (ADR 0046).
+	MediaInfo MediaInfo
 }
 
 // AbsolutePath is Path put under the root folder, written as the root folder

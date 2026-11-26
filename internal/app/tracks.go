@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
 )
@@ -52,20 +53,30 @@ func (i *Importer) readTracks(ctx context.Context, root, relative string) (core.
 	return tracks, tracks.Known()
 }
 
+// JobProbeLibrary probes the files of the library that were never probed
+// (ADR 0046); ProbeInterval is how long it waits between two passes.
+const (
+	JobProbeLibrary = "library.probe"
+	ProbeInterval   = 6 * time.Hour
+)
+
 // ProbeReport tells what ProbeLibrary did.
 type ProbeReport struct {
-	// Probed counts the files whose tracks were read.
+	// Probed counts the files the probe read. Those whose tracks tell a
+	// language take them; the others keep what their name says.
 	Probed int
-	// Unknown counts the files whose tracks could not be read or tell no
-	// language; they keep what their release name says.
+	// Unknown counts the files that could not be read; they stay as they
+	// are and are tried again on the next pass.
 	Unknown int
 	// Skipped counts the files already probed.
 	Skipped int
 }
 
-// ProbeLibrary reads again the tracks of the files the library holds that
-// were never probed, without importing anything again. A file whose tracks
-// cannot be read is left as it is.
+// ProbeLibrary reads the files the library holds that were never probed
+// with the current MediaInfoVersion, without importing anything again: their
+// streams, and their tracks where these tell a language. A file that cannot
+// be read is left as it is. It stops at once, with core.ErrProbeUnavailable,
+// when the probe cannot run at all.
 func (i *Importer) ProbeLibrary(ctx context.Context) (ProbeReport, error) {
 	var report ProbeReport
 	if i.prober == nil || i.tracks == nil {
@@ -88,7 +99,7 @@ func (i *Importer) ProbeLibrary(ctx context.Context) (ProbeReport, error) {
 		}
 		for _, file := range page {
 			after = file.ID
-			if file.TracksProbed {
+			if file.MediaInfo.Probed() {
 				report.Skipped++
 
 				continue
@@ -109,11 +120,15 @@ func (i *Importer) ProbeLibrary(ctx context.Context) (ProbeReport, error) {
 			key := fmt.Sprintf("%d/%s", file.RootFolderID, file.Path)
 			tracks, done := read[key]
 			if !done && !unread[key] {
-				var ok bool
-				if tracks, ok = i.readTracks(ctx, root.Path, file.Path); ok {
-					read[key] = tracks
-				} else {
+				probed, err := i.prober.Probe(ctx, root.Path, file.Path)
+				switch {
+				case errors.Is(err, core.ErrProbeUnavailable):
+					return report, fmt.Errorf("probe library: %w", err)
+				case err != nil:
+					i.logger.DebugContext(ctx, "file not probed", "path", file.Path, "error", err)
 					unread[key] = true
+				default:
+					tracks, read[key] = probed, probed
 				}
 			}
 			if unread[key] {
@@ -121,7 +136,10 @@ func (i *Importer) ProbeLibrary(ctx context.Context) (ProbeReport, error) {
 
 				continue
 			}
-			file.Languages, file.SubtitleLanguages, file.TracksProbed = tracks.Audio, tracks.Subtitles, true
+			file.MediaInfo = tracks.Media
+			if tracks.Known() {
+				file.Languages, file.SubtitleLanguages, file.TracksProbed = tracks.Audio, tracks.Subtitles, true
+			}
 			if err := i.tracks.SaveMediaFileTracks(ctx, file); err != nil {
 				if errors.Is(err, core.ErrMediaNotFound) {
 					continue
@@ -135,4 +153,20 @@ func (i *Importer) ProbeLibrary(ctx context.Context) (ProbeReport, error) {
 			return report, err
 		}
 	}
+}
+
+// ProbeJob runs ProbeLibrary as a task of the queue. Without a probe there
+// is nothing to do: the pass says so and waits for the next one.
+func (i *Importer) ProbeJob(ctx context.Context, _ string) error {
+	report, err := i.ProbeLibrary(ctx)
+	if errors.Is(err, ErrNoTrackProber) || errors.Is(err, core.ErrProbeUnavailable) {
+		i.logger.InfoContext(ctx, "files not probed: the probe cannot run", "error", err)
+
+		return nil
+	}
+	if report.Probed > 0 || report.Unknown > 0 {
+		i.logger.InfoContext(ctx, "library probed", "probed", report.Probed, "unknown", report.Unknown, "skipped", report.Skipped)
+	}
+
+	return err
 }

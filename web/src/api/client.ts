@@ -1295,3 +1295,24 @@ export async function simulateQualityProfiles(
 
   return data.items
 }
+
+export type MediaFileDetail = components['schemas']['MediaFileDetail']
+export type MediaFileDetails = components['schemas']['MediaFileDetails']
+export type MediaInfo = components['schemas']['MediaInfo']
+export type ProfileTerms = components['schemas']['ProfileTerms']
+
+/** Every file a media holds, in detail, with the terms of the profiles of its versions (ADR 0046). */
+export async function listMediaFiles(mediaId: number): Promise<MediaFileDetails> {
+  const { data, error } = await api.GET('/media/{mediaId}/files', { params: { path: { mediaId } } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** What happened to a film, season or episode of a media; for an episode, with its season. */
+export async function listUnitEvents(target: { mediaId: number; unitId: number }): Promise<Event[]> {
+  const { data, error } = await api.GET('/events', { params: { query: { ...target, limit: BATCH } } })
+  if (error) throw new ApiError(error)
+
+  return data.items
+}

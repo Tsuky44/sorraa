@@ -8,6 +8,8 @@ import "strings"
 type Tracks struct {
 	Audio     []string
 	Subtitles []string
+	// Media is everything the probe read in the file (ADR 0046).
+	Media MediaInfo
 }
 
 // Known tells that the file says the language of at least one audio track:

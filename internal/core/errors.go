@@ -169,4 +169,8 @@ var (
 	// ErrMetadataUnavailable reports a metadata source that cannot answer
 	// now: unreachable, rate limited, misconfigured or failing.
 	ErrMetadataUnavailable = errors.New("metadata source unavailable")
+	// ErrProbeUnavailable reports that the files cannot be probed at all:
+	// the program that reads them is missing. A probe of one file that
+	// fails is not this.
+	ErrProbeUnavailable = errors.New("file probe unavailable")
 )

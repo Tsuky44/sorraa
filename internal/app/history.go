@@ -24,7 +24,10 @@ type EventStore interface {
 // EventQuery says which events to list: of one media or, for MediaID 0, of
 // all, that meet the criteria (ADR 0045).
 type EventQuery struct {
-	MediaID  int64
+	MediaID int64
+	// UnitID keeps one film, season or episode of MediaID; for an episode,
+	// with its season (ADR 0046). 0: every unit.
+	UnitID   int64
 	Criteria core.ActivityCriteria
 	// BeforeID is the NextBeforeID of the previous page; 0 for the first.
 	BeforeID int64
@@ -68,13 +71,13 @@ func (h *History) List(ctx context.Context, query EventQuery) (EventPage, error)
 	if limit == 0 {
 		limit = DefaultGrabPageSize
 	}
-	if limit < 1 || limit > MaxGrabPageSize || query.MediaID < 0 || query.BeforeID < 0 {
+	if limit < 1 || limit > MaxGrabPageSize || query.MediaID < 0 || query.UnitID < 0 || query.BeforeID < 0 {
 		return EventPage{}, fmt.Errorf("%w: a page of history holds 1 to %d events", core.ErrInvalid, MaxGrabPageSize)
 	}
 	if err := query.Criteria.ValidateFor(core.ActivityHistory); err != nil {
 		return EventPage{}, err
 	}
-	selection := core.ActivitySelection{MediaID: query.MediaID, Criteria: query.Criteria.At(h.now())}
+	selection := core.ActivitySelection{MediaID: query.MediaID, UnitID: query.UnitID, Criteria: query.Criteria.At(h.now())}
 
 	// One more than asked tells whether another page follows.
 	events, err := h.store.FindEvents(ctx, selection, query.BeforeID, limit+1)

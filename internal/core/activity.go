@@ -179,7 +179,11 @@ func (c ActivityCriteria) At(now time.Time) ActivityCriteria {
 // (ActivityCriteria.At). Active keeps the grabs still followed in their
 // download client, Ended the others.
 type ActivitySelection struct {
-	MediaID  int64
+	MediaID int64
+	// UnitID, with MediaID, keeps the history of one film, season or
+	// episode; for an episode, with that of its season (ADR 0046). 0: every
+	// unit.
+	UnitID   int64
 	Active   bool
 	Ended    bool
 	Criteria ActivityCriteria
