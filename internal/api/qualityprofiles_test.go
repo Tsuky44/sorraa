@@ -37,7 +37,7 @@ func TestQualityProfilesLifeCycle(t *testing.T) {
 		`{"name":"Mine","qualities":["webdl-1080p","hdtv-720p"],"defaultFor":["movie"]}`)
 	want := map[string]any{
 		"id": float64(4), "name": "Mine", "qualities": []any{"webdl-1080p", "hdtv-720p"},
-		"cutoff": "webdl-1080p", "upgradesAllowed": true, "languages": []any{}, "subtitleLanguages": []any{}, "languageRequired": false, "formatScores": []any{}, "minFormatScore": 0.0, "delayHours": 0.0, "defaultFor": []any{"movie"},
+		"cutoff": "webdl-1080p", "upgradesAllowed": true, "languages": []any{}, "subtitleLanguages": []any{}, "languageRequired": false, "formatScores": []any{}, "minFormatScore": 0.0, "formatScoreCutoff": 0.0, "minFormatScoreGain": 1.0, "delayHours": 0.0, "defaultFor": []any{"movie"},
 		"rules": map[string]any{"sizeLimits": []any{}, "minSeeders": 0.0, "rejectUndersized": false, "packUpgradeMinEpisodes": 2.0, "upgradePauseHours": 24.0, "packForEpisode": "after_episodes"},
 	}
 	if resp.StatusCode != http.StatusCreated || !reflect.DeepEqual(created, want) {
@@ -52,7 +52,7 @@ func TestQualityProfilesLifeCycle(t *testing.T) {
 		"rules":{"sizeLimits":[{"quality":"webdl-1080p","minPerMinute":4.5,"maxPerMinute":40,"preferredPerMinute":30}],"minSeeders":3,"rejectUndersized":true,"packUpgradeMinEpisodes":4,"upgradePauseHours":6,"preferredProtocol":"usenet","packForEpisode":"reject"}}`)
 	want = map[string]any{
 		"id": float64(4), "name": "Mine", "qualities": []any{"bluray-1080p", "webdl-1080p", "dvd"},
-		"cutoff": "webdl-1080p", "upgradesAllowed": false, "languages": []any{"fr"}, "subtitleLanguages": []any{}, "languageRequired": true, "formatScores": []any{}, "minFormatScore": 0.0, "delayHours": 36.0, "defaultFor": []any{},
+		"cutoff": "webdl-1080p", "upgradesAllowed": false, "languages": []any{"fr"}, "subtitleLanguages": []any{}, "languageRequired": true, "formatScores": []any{}, "minFormatScore": 0.0, "formatScoreCutoff": 0.0, "minFormatScoreGain": 1.0, "delayHours": 36.0, "defaultFor": []any{},
 		"rules": map[string]any{
 			"sizeLimits": []any{map[string]any{"quality": "webdl-1080p", "minPerMinute": 4.5, "maxPerMinute": 40.0, "preferredPerMinute": 30.0}},
 			"minSeeders": 3.0, "rejectUndersized": true, "packUpgradeMinEpisodes": 4.0, "upgradePauseHours": 6.0,

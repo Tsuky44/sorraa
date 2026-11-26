@@ -761,6 +761,211 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /custom-formats/import-preview:
+    post:
+      operationId: previewCustomFormatImport
+      summary: Read custom formats exported by Sonarr or Radarr, without storing them
+      description: |
+        Reads one or several custom formats, as those tools export them in
+        JSON, into drafts sorraa can create, and proposes ladders for the
+        formats that go together. Every doubt is reported. Nothing is
+        stored: the drafts are created through `/custom-formats` and
+        `/format-ladders` once reviewed.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FormatImportRequest"
+      responses:
+        "200":
+          description: What the text would create.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormatImportPreview"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /format-ladders:
+    get:
+      operationId: listFormatLadders
+      summary: List the format ladders
+      description: |
+        A ladder is an ordered list of custom formats, its tiers, of which a
+        release has at most one: the first that matches. A quality profile
+        scores or forbids each tier like any custom format.
+      tags: [settings]
+      responses:
+        "200":
+          description: The format ladders, by name, each with its tiers in order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormatLadderList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: addFormatLadder
+      summary: Create a format ladder
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FormatLadderDraft"
+      responses:
+        "201":
+          description: The format ladder was created.
+          headers:
+            Location:
+              description: The URL of the new format ladder.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormatLadder"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /format-ladders/{formatLadderId}:
+    parameters:
+      - name: formatLadderId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    put:
+      operationId: replaceFormatLadder
+      summary: Replace a format ladder and its tiers
+      description: |
+        A tier that gives the `id` of one the ladder has keeps it, and the
+        scores quality profiles give it. A tier without an `id` is created.
+        The tiers left out are removed, with their scores.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FormatLadderDraft"
+      responses:
+        "200":
+          description: The format ladder after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormatLadder"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: removeFormatLadder
+      summary: Forget a format ladder
+      description: Its tiers and the scores quality profiles gave them go with it.
+      tags: [settings]
+      responses:
+        "204":
+          description: The format ladder was forgotten.
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /quality-profile-presets:
+    get:
+      operationId: listQualityProfilePresets
+      summary: List the quality profiles shipped with sorraa
+      description: |
+        A preset is a whole quality profile, with the ladders and the custom
+        formats it scores, ready to be applied.
+      tags: [settings]
+      responses:
+        "200":
+          description: The presets.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QualityProfilePresetList"
+        default:
+          $ref: "#/components/responses/Problem"
+  /quality-profile-presets/{presetId}/apply:
+    parameters:
+      - name: presetId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+    post:
+      operationId: applyQualityProfilePreset
+      summary: Create a quality profile from a preset
+      description: |
+        Copies the preset: a ladder or a custom format of the same name and
+        the same definition is reused, one of the same name and another
+        definition is created under a new name. Nothing links the profile to
+        its preset afterwards.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QualityProfilePresetApplication"
+      responses:
+        "201":
+          description: The quality profile was created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QualityProfilePresetApplied"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /quality-profile-simulations:
+    post:
+      operationId: simulateQualityProfiles
+      summary: Weigh releases against quality profiles that are not saved
+      description: |
+        Decides what each of the given profiles, as written in the request,
+        would make of each release. Nothing is searched, grabbed or stored.
+      tags: [releases]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QualityProfileSimulationRequest"
+      responses:
+        "200":
+          description: A decision per release and per profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QualityProfileSimulation"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /download-clients:
     get:
       operationId: listDownloadClients
@@ -3348,7 +3553,8 @@ components:
         max…). `bit_depth`: the bits per colour (10). `release_type`:
         `pack` for a season pack, `episode` for one or a few episodes.
         `french_variant`: the French dub, `vff` (France), `vfq` (Quebec),
-        `vfi` (international) or `vf2` (France and Quebec).
+        `vfi` (international) or `vf2` (France and Quebec). `indexer_flag`:
+        what the indexer says of the release beyond its name, `freeleech`.
       enum:
         - source
         - resolution
@@ -3365,6 +3571,7 @@ components:
         - bit_depth
         - release_type
         - french_variant
+        - indexer_flag
     RemoteShareProtocol:
       type: string
       description: |
@@ -5132,6 +5339,336 @@ components:
         negate:
           type: boolean
           description: The release must not have the value. False when absent.
+        required:
+          type: boolean
+          description: |
+            The condition has to hold itself: another condition of its kind
+            that holds does not make up for it. False when absent.
+    FormatLadderTierDraft:
+      type: object
+      required: [name, conditions]
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The tier of the ladder to keep, with its scores; absent for a new tier.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        conditions:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/Condition"
+        inFilename:
+          type: boolean
+          description: Write the name of the tier in the name of the files that have it. False when absent.
+    FormatLadderDraft:
+      type: object
+      required: [name, tiers]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        perEpisode:
+          type: boolean
+          description: |
+            Weigh a season pack by the size of one episode: its size divided
+            by the episodes it holds, when that count is known. False when
+            absent.
+        tiers:
+          type: array
+          description: |
+            The tiers, in order: a release has the first that matches. When
+            every tier is one bound of size, the bounds have to follow each
+            other with no gap and no overlap, the last one open; a bound
+            then belongs to the tier it opens.
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/FormatLadderTierDraft"
+    FormatLadder:
+      type: object
+      required: [id, name, perEpisode, tiers]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        perEpisode:
+          type: boolean
+        tiers:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomFormat"
+    FormatLadderList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/FormatLadder"
+    FormatImportRequest:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 500000
+          description: One JSON document per custom format, one after the other, or an array of them.
+    FormatImportWarning:
+      type: object
+      required: [format, code, detail]
+      properties:
+        format:
+          type: string
+          description: The name of the format the warning is about, as read.
+        code:
+          type: string
+          description: |
+            `pattern_rewritten`: a pattern used a look-ahead the engine does
+            not read and was split into two conditions. `pattern_unreadable`:
+            a pattern could not be read and its condition was left out.
+            `condition_unknown`: a kind of condition has no equivalent and
+            was left out. `may_overlap`: formats grouped in a ladder can hold
+            together on one release, so the ladder counts one where their sum
+            counted before. `duplicate`: the format was read twice and kept
+            once. `empty`: no condition of the format could be read, it was
+            left out.
+          enum: [pattern_rewritten, pattern_unreadable, condition_unknown, may_overlap, duplicate, empty]
+        detail:
+          type: string
+    FormatImportPreview:
+      type: object
+      required: [formats, ladders, warnings]
+      properties:
+        formats:
+          type: array
+          description: The custom formats to create on their own.
+          items:
+            $ref: "#/components/schemas/CustomFormatDraft"
+        ladders:
+          type: array
+          description: The ladders proposed for the formats that go together.
+          items:
+            $ref: "#/components/schemas/FormatLadderDraft"
+        warnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/FormatImportWarning"
+    PresetFormat:
+      type: object
+      description: A custom format, or a tier, of a preset, with what the preset makes of it.
+      required: [name, conditions, inFilename, forbidden]
+      properties:
+        name:
+          type: string
+        conditions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Condition"
+        inFilename:
+          type: boolean
+        score:
+          type: integer
+          description: The score the preset gives it; absent when it is forbidden or not counted.
+        forbidden:
+          type: boolean
+    PresetLadder:
+      type: object
+      required: [name, perEpisode, tiers]
+      properties:
+        name:
+          type: string
+        perEpisode:
+          type: boolean
+        tiers:
+          type: array
+          items:
+            $ref: "#/components/schemas/PresetFormat"
+    QualityProfilePreset:
+      type: object
+      required:
+        [id, name, description, qualities, cutoff, languages, languageRequired, minFormatScore, formatScoreCutoff, minFormatScoreGain, defaultFor, ladders, formats]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        qualities:
+          type: array
+          items:
+            type: string
+        cutoff:
+          type: string
+        languages:
+          type: array
+          items:
+            type: string
+        languageRequired:
+          type: boolean
+        minFormatScore:
+          type: integer
+        formatScoreCutoff:
+          type: integer
+        minFormatScoreGain:
+          type: integer
+        defaultFor:
+          type: array
+          items:
+            $ref: "#/components/schemas/MediaKind"
+        ladders:
+          type: array
+          items:
+            $ref: "#/components/schemas/PresetLadder"
+        formats:
+          type: array
+          items:
+            $ref: "#/components/schemas/PresetFormat"
+    QualityProfilePresetList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/QualityProfilePreset"
+    QualityProfilePresetApplication:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The name of the profile to create; the name of the preset when absent.
+        defaultFor:
+          type: array
+          description: The kinds of media the profile becomes the default for; those of the preset when absent.
+          items:
+            $ref: "#/components/schemas/MediaKind"
+    PresetOutcome:
+      type: object
+      description: What applying a preset did with one of its ladders or custom formats.
+      required: [name, outcome]
+      properties:
+        name:
+          type: string
+          description: The name in the preset.
+        outcome:
+          type: string
+          description: |
+            `created`, `reused` (one of the same name and definition
+            existed) or `renamed` (the name was taken by another
+            definition: created under `as`).
+          enum: [created, reused, renamed]
+        as:
+          type: string
+          description: The name it was created under, for `renamed`.
+    QualityProfilePresetApplied:
+      type: object
+      required: [profile, outcomes]
+      properties:
+        profile:
+          $ref: "#/components/schemas/QualityProfile"
+        outcomes:
+          type: array
+          items:
+            $ref: "#/components/schemas/PresetOutcome"
+    SimulatedRelease:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 500
+        size:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The size of the release in bytes; unknown when absent.
+        flags:
+          type: array
+          description: What an indexer would say of the release beyond its name.
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/IndexerFlag"
+        packEpisodes:
+          type: integer
+          minimum: 0
+          maximum: 2000
+          description: How many episodes a season pack holds; unknown when absent.
+    QualityProfileSimulationRequest:
+      type: object
+      required: [profiles, releases]
+      properties:
+        profiles:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/QualityProfileDraft"
+        releases:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/SimulatedRelease"
+        heldQuality:
+          type: string
+          description: The identifier of the quality already held; absent when nothing is.
+        heldFormatScore:
+          type: integer
+          description: The score the custom formats of what is held add up to; 0 when absent.
+        originalLanguage:
+          type: string
+          description: The ISO 639-1 code of the language the title was made in.
+        multiLanguages:
+          type: array
+          description: |
+            The audio languages a release that says MULTi is taken to hold,
+            as an indexer states them, as ISO 639-1 codes. Without them,
+            MULTi alone guarantees no language.
+          maxItems: 10
+          items:
+            type: string
+    SimulatedDecisions:
+      type: object
+      required: [release, decisions]
+      properties:
+        release:
+          $ref: "#/components/schemas/ReleaseInfo"
+        decisions:
+          type: array
+          description: One decision per profile of the request, in their order.
+          items:
+            $ref: "#/components/schemas/Decision"
+    QualityProfileSimulation:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: One entry per release of the request, in their order.
+          items:
+            $ref: "#/components/schemas/SimulatedDecisions"
+    IndexerFlag:
+      type: string
+      description: |
+        What an indexer says of a release beyond its name. `freeleech`: the
+        torrent costs no ratio.
+      enum: [freeleech]
     CustomFormatDraft:
       type: object
       required: [name, conditions]
@@ -5145,14 +5682,17 @@ components:
           description: |
             A release has the format when, for each kind of condition, one
             of the plain conditions holds, if there is any, and none of the
-            negated ones does.
+            negated ones does. A required condition has to hold itself.
           minItems: 1
           maxItems: 50
           items:
             $ref: "#/components/schemas/Condition"
+        inFilename:
+          type: boolean
+          description: Write the name of the format in the name of the files that have it (the naming token `formats`). False when absent.
     CustomFormat:
       type: object
-      required: [id, name, conditions]
+      required: [id, name, conditions, inFilename]
       properties:
         id:
           type: integer
@@ -5163,6 +5703,17 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Condition"
+        inFilename:
+          type: boolean
+        ladderId:
+          type: integer
+          format: int64
+          description: The ladder the format is a tier of; absent for a format on its own. A tier is changed through its ladder.
+        ladderName:
+          type: string
+        position:
+          type: integer
+          description: The place of the tier in its ladder, the first at 0.
     CustomFormatList:
       type: object
       required: [items]
@@ -5184,6 +5735,11 @@ components:
           type: integer
           minimum: -1000000
           maximum: 1000000
+        forbidden:
+          type: boolean
+          description: |
+            A release that has the format is not taken, whatever its score;
+            `score` is then not looked at. False when absent.
     FormatMatch:
       type: object
       description: A custom format a release has, with the score the profile gives it.
@@ -5196,6 +5752,12 @@ components:
           type: string
         score:
           type: integer
+        ladder:
+          type: string
+          description: The name of the ladder the format is a tier of; absent for a format on its own.
+        forbidden:
+          type: boolean
+          description: Whether the profile forbids the format, in which case the release is not taken. Absent when it does not.
     QualityProfileDraft:
       type: object
       required: [name, qualities]
@@ -5259,6 +5821,22 @@ components:
           minimum: -1000000
           maximum: 1000000
           description: The least the custom formats of a release must add up to for it to be taken; 0 when absent.
+        formatScoreCutoff:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          description: |
+            The score at which a held file is good enough: once it reaches
+            it, a better score no longer replaces it at the same quality. 0,
+            or absent, for none.
+        minFormatScoreGain:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          description: |
+            By how much the score of a release has to pass the one of the
+            held file to replace it at the same quality. 0 or absent reads
+            as 1: any better score.
         delayHours:
           type: integer
           minimum: 0
@@ -5282,7 +5860,7 @@ components:
     QualityProfile:
       type: object
       required:
-        [id, name, qualities, cutoff, upgradesAllowed, languages, subtitleLanguages, languageRequired, formatScores, minFormatScore, delayHours, rules, defaultFor]
+        [id, name, qualities, cutoff, upgradesAllowed, languages, subtitleLanguages, languageRequired, formatScores, minFormatScore, formatScoreCutoff, minFormatScoreGain, delayHours, rules, defaultFor]
       properties:
         id:
           type: integer
@@ -5318,6 +5896,12 @@ components:
             $ref: "#/components/schemas/FormatScore"
         minFormatScore:
           type: integer
+        formatScoreCutoff:
+          type: integer
+          description: The score at which the profile stops replacing at the same quality; 0 for none.
+        minFormatScoreGain:
+          type: integer
+          description: The least a better score has to bring to replace at the same quality; 1 for any.
         rules:
           $ref: "#/components/schemas/ReleaseRules"
         delayHours:
@@ -5699,6 +6283,11 @@ components:
             the release is.
           items:
             type: string
+        flags:
+          type: array
+          description: What the indexer says of the release beyond its name; absent when it says nothing.
+          items:
+            $ref: "#/components/schemas/IndexerFlag"
     RejectionReason:
       type: string
       description: |
@@ -5730,7 +6319,12 @@ components:
         `upgrade_paused`: an upgrade of this unit went wrong (`pause`) and it
         is left alone until `until`. `pack_for_episode`: the release is a
         season pack, one episode is wanted, and the profile takes only the
-        episode.
+        episode. `format_forbidden`: the release has a custom format
+        (`format`) the profile forbids. `format_score_cutoff_reached`: what
+        is held (`quality`) scores `score`, which reaches the cutoff of the
+        profile (`minimum`). `format_score_gain_too_low`: the release
+        scores `score`, better than what is held (`quality`) but under the
+        `minimum` that replaces it.
       enum:
         - quality_not_accepted
         - upgrades_not_allowed
@@ -5752,6 +6346,9 @@ components:
         - pack_not_enough_upgrades
         - upgrade_paused
         - pack_for_episode
+        - format_forbidden
+        - format_score_cutoff_reached
+        - format_score_gain_too_low
     LanguageMatch:
       type: string
       description: |
@@ -5771,6 +6368,9 @@ components:
         cutoff:
           type: string
           description: The identifier of the cutoff quality of the profile, for `cutoff_met`.
+        format:
+          type: string
+          description: The name of the custom format, for `format_forbidden`.
         score:
           type: integer
           description: The score of the release, for `format_score_too_low`, or the episodes the pack improves, for `pack_not_enough_upgrades`.
@@ -6736,6 +7336,9 @@ components:
             - quality_profile_in_use
             - custom_format_not_found
             - custom_format_exists
+            - format_ladder_not_found
+            - format_ladder_exists
+            - quality_profile_preset_not_found
             - indexer_not_found
             - indexer_exists
             - indexer_unavailable

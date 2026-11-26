@@ -101,6 +101,17 @@ type LibraryRenamer struct {
 	files      BulkFileRenamer
 	afterwards func()
 	logger     *slog.Logger
+	// formats, when set, gives the custom formats a file name may carry
+	// (the naming token "formats").
+	formats FormatLister
+}
+
+// WithFormats makes the renamer write the custom formats that ask for it in
+// the names it works out, as an import does.
+func (r *LibraryRenamer) WithFormats(formats FormatLister) *LibraryRenamer {
+	r.formats = formats
+
+	return r
 }
 
 // NewLibraryRenamer wires the bulk renamer to its ports.
@@ -160,9 +171,15 @@ func (r *LibraryRenamer) Run(ctx context.Context, req RenameRequest) (RenameRepo
 	}
 
 	var items []RenameItem
+	var formats []core.CustomFormat
+	if r.formats != nil {
+		if formats, err = r.formats.CustomFormats(ctx); err != nil {
+			return RenameReport{}, fmt.Errorf("rename library: custom formats: %w", err)
+		}
+	}
 	for _, media := range mediaList {
 		report.MediaScanned++
-		planned, err := r.planMedia(ctx, media, naming, roots, skippedRoots, &report)
+		planned, err := r.planMedia(ctx, media, naming, formats, roots, skippedRoots, &report)
 		if err != nil {
 			return RenameReport{}, err
 		}
@@ -192,7 +209,7 @@ func (r *LibraryRenamer) Run(ctx context.Context, req RenameRequest) (RenameRepo
 }
 
 func (r *LibraryRenamer) planMedia(
-	ctx context.Context, media core.Media, naming core.NamingTemplates,
+	ctx context.Context, media core.Media, naming core.NamingTemplates, formats []core.CustomFormat,
 	roots map[int64]core.RootFolder, skipped map[int64]bool, report *RenameReport,
 ) ([]RenameItem, error) {
 	if len(media.Files) == 0 {
@@ -257,6 +274,7 @@ func (r *LibraryRenamer) planMedia(
 		})
 
 		facts := factsForExistingFile(primary)
+		facts.Formats = filenameFormats(formats, primary)
 		var target string
 		if media.Kind == core.MediaKindMovie {
 			target = naming.MoviePath(media, facts)
@@ -294,6 +312,19 @@ func (r *LibraryRenamer) planMedia(
 	}
 
 	return items, nil
+}
+
+// filenameFormats names the custom formats the release of a file has that
+// ask to be written in its name. A file whose release is not known keeps
+// none.
+func filenameFormats(formats []core.CustomFormat, file core.MediaFile) []string {
+	if len(formats) == 0 || file.ReleaseName == "" {
+		return nil
+	}
+	release := ReadReleaseName(file.ReleaseName)
+	release.Size = file.Size
+
+	return core.FilenameFormats(formats, release)
 }
 
 func factsForExistingFile(file core.MediaFile) core.FileFacts {

@@ -49,18 +49,31 @@ const (
 	// "vff" (France), "vfq" (Quebec), "vfi" (international), "vf2" (both
 	// France and Quebec).
 	ConditionFrenchVariant ConditionKind = "french_variant"
+	// ConditionIndexerFlag compares what the indexer says of the release
+	// beyond its name: "freeleech" for a torrent that costs no ratio.
+	ConditionIndexerFlag ConditionKind = "indexer_flag"
 )
+
+// FlagFreeleech marks a release its indexer gives free of ratio.
+const FlagFreeleech = "freeleech"
+
+// IndexerFlags returns every flag an indexer may give a release.
+func IndexerFlags() []string {
+	return slices.Clone(indexerFlags)
+}
 
 var conditionKinds = []ConditionKind{
 	ConditionSource, ConditionResolution, ConditionVideoCodec, ConditionAudioCodec, ConditionHDR,
 	ConditionLanguage, ConditionGroup, ConditionEdition, ConditionName,
 	ConditionSize, ConditionIndexer, ConditionStreamingService, ConditionBitDepth, ConditionReleaseType, ConditionFrenchVariant,
+	ConditionIndexerFlag,
 }
 
 // The values of the kinds of condition that take one of a few.
 var (
 	releaseTypes   = []string{releaseTypePack, releaseTypeEpisode}
 	frenchVariants = []string{"vff", "vfq", "vfi", "vf2"}
+	indexerFlags   = []string{FlagFreeleech}
 )
 
 // Limits of a custom format.
@@ -81,6 +94,10 @@ type Condition struct {
 	Value string
 	// Negate turns the test around: the release must not have the value.
 	Negate bool
+	// Required makes a plain condition hold by itself: another condition
+	// of its kind that holds does not make up for it (ADR 0038). It says
+	// nothing more of a negated condition, which already has to hold.
+	Required bool
 
 	// compiled is what the value says, worked out once when the format is
 	// built or restored: the pattern of a name, the bounds of a size.
@@ -101,6 +118,76 @@ type CustomFormat struct {
 	ID         int64
 	Name       string
 	Conditions []Condition
+	// LadderID is the ladder the format is a tier of, 0 for a format on its
+	// own, and Position its place in that ladder, the first at 0 (ADR 0038).
+	LadderID int64
+	Position int
+	// LadderName and PerEpisode repeat, for a tier, the name and the option
+	// of its ladder, so that weighing a release needs the formats alone.
+	LadderName string
+	PerEpisode bool
+	// InFilename tells to write the name of the format in the name of the
+	// files of the releases that have it (the naming token "formats").
+	InFilename bool
+}
+
+// FormatLadder is an ordered list of custom formats, its tiers, of which a
+// release has at most one: the first that matches (ADR 0038). The tiers are
+// the formats that name the ladder, in the order of their positions.
+type FormatLadder struct {
+	ID   int64
+	Name string
+	// PerEpisode tells to weigh a season pack by the size of one episode:
+	// its size divided by the episodes it holds, when that count is known.
+	PerEpisode bool
+}
+
+// maxLadderTiers bounds the tiers of a ladder.
+const maxLadderTiers = 50
+
+// NewFormatLadder checks a ladder and its tiers, in order. A ladder whose
+// tiers are all one bound of size is a scale: the bounds have to follow each
+// other with no gap and no overlap, and the last one stays open.
+func NewFormatLadder(name string, perEpisode bool, tiers []CustomFormat) (FormatLadder, error) {
+	name = strings.TrimSpace(name)
+	if length := utf8.RuneCountInString(name); length == 0 || length > maxFormatNameRunes {
+		return FormatLadder{}, fmt.Errorf("%w: a ladder name is 1 to %d characters long", ErrInvalid, maxFormatNameRunes)
+	}
+	if len(tiers) == 0 || len(tiers) > maxLadderTiers {
+		return FormatLadder{}, fmt.Errorf("%w: ladder %q needs 1 to %d tiers", ErrInvalid, name, maxLadderTiers)
+	}
+
+	sized := 0
+	for _, tier := range tiers {
+		if _, _, ok := tier.sizeBoundsOf(); ok {
+			sized++
+		}
+	}
+	if sized == len(tiers) {
+		var previous int64
+		for i, tier := range tiers {
+			least, most, _ := tier.sizeBoundsOf()
+			if i > 0 && least != previous {
+				return FormatLadder{}, fmt.Errorf("%w: tier %q of ladder %q does not start where the one before it ends", ErrInvalid, tier.Name, name)
+			}
+			if last := i == len(tiers)-1; last != (most == 0) {
+				return FormatLadder{}, fmt.Errorf("%w: in ladder %q only the last tier has no upper bound, see %q", ErrInvalid, name, tier.Name)
+			}
+			previous = most
+		}
+	}
+
+	return FormatLadder{Name: name, PerEpisode: perEpisode}, nil
+}
+
+// sizeBoundsOf returns the bounds of a tier that is one plain size condition
+// and nothing else, in bytes; ok is false for any other format.
+func (f CustomFormat) sizeBoundsOf() (least, most int64, ok bool) {
+	if len(f.Conditions) != 1 || f.Conditions[0].Kind != ConditionSize || f.Conditions[0].Negate {
+		return 0, 0, false
+	}
+
+	return sizeBounds(f.Conditions[0].Value)
 }
 
 // NewCustomFormat builds a custom format. Values are compared in lower case,
@@ -172,6 +259,10 @@ func (c Condition) check() error {
 		if !slices.Contains(frenchVariants, c.Value) {
 			return fmt.Errorf("%w: a French variant is one of %v, not %q", ErrInvalid, frenchVariants, c.Value)
 		}
+	case ConditionIndexerFlag:
+		if !slices.Contains(indexerFlags, c.Value) {
+			return fmt.Errorf("%w: an indexer flag is one of %v, not %q", ErrInvalid, indexerFlags, c.Value)
+		}
 	default:
 	}
 
@@ -236,25 +327,36 @@ func sizeBounds(value string) (least, most int64, ok bool) {
 
 // Matches reports whether a release has the format. For each kind of
 // condition, one of the plain conditions must hold when there is any, and
-// none of the negated ones may; every kind must agree.
+// none of the negated ones may; every kind must agree. A required condition
+// has to hold whatever the others of its kind do.
 func (f CustomFormat) Matches(release ReleaseInfo) bool {
+	return f.matches(release, false)
+}
+
+// matches is Matches; openAbove leaves the upper bound of a size out, as the
+// tiers of a ladder read it: a bound belongs to the tier it opens.
+func (f CustomFormat) matches(release ReleaseInfo, openAbove bool) bool {
 	// wanted lists the kinds a plain condition exists for, found those for
 	// which one holds: a few kinds at most, no map needed.
 	var wanted, found []ConditionKind
 	for _, condition := range f.Conditions {
-		holds := condition.holds(release)
-		if condition.Negate {
+		holds := condition.holds(release, openAbove)
+		switch {
+		case condition.Negate:
 			if holds {
 				return false
 			}
-
-			continue
-		}
-		if !slices.Contains(wanted, condition.Kind) {
-			wanted = append(wanted, condition.Kind)
-		}
-		if holds && !slices.Contains(found, condition.Kind) {
-			found = append(found, condition.Kind)
+		case condition.Required:
+			if !holds {
+				return false
+			}
+		default:
+			if !slices.Contains(wanted, condition.Kind) {
+				wanted = append(wanted, condition.Kind)
+			}
+			if holds && !slices.Contains(found, condition.Kind) {
+				found = append(found, condition.Kind)
+			}
 		}
 	}
 
@@ -263,7 +365,7 @@ func (f CustomFormat) Matches(release ReleaseInfo) bool {
 
 // holds reports whether the release has the value of the condition,
 // whatever Negate says.
-func (c Condition) holds(release ReleaseInfo) bool {
+func (c Condition) holds(release ReleaseInfo, openAbove bool) bool {
 	compiled := c.compiled
 	if compiled == nil && (c.Kind == ConditionName || c.Kind == ConditionSize) {
 		// A condition built by hand rather than by NewCustomFormat.
@@ -297,8 +399,14 @@ func (c Condition) holds(release ReleaseInfo) bool {
 	case ConditionName:
 		return compiled.pattern != nil && compiled.pattern.MatchString(release.Name)
 	case ConditionSize:
-		return release.Size > 0 && compiled.least >= 0 && release.Size >= compiled.least &&
-			(compiled.most == 0 || release.Size <= compiled.most)
+		if release.Size <= 0 || compiled.least < 0 || release.Size < compiled.least {
+			return false
+		}
+		if openAbove {
+			return compiled.most == 0 || release.Size < compiled.most
+		}
+
+		return compiled.most == 0 || release.Size <= compiled.most
 	case ConditionIndexer:
 		return release.Indexer != "" && strings.EqualFold(release.Indexer, c.Value)
 	case ConditionStreamingService:
@@ -313,6 +421,8 @@ func (c Condition) holds(release ReleaseInfo) bool {
 		return len(release.Episodes) > 0 || len(release.Absolute) > 0
 	case ConditionFrenchVariant:
 		return release.FrenchVariant != "" && strings.EqualFold(release.FrenchVariant, c.Value)
+	case ConditionIndexerFlag:
+		return slices.Contains(release.Flags, c.Value)
 	default:
 		return false
 	}

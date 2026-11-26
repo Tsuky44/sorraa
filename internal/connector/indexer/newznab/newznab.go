@@ -342,6 +342,11 @@ func (item rssItem) release(indexer core.Indexer) (core.Release, bool) {
 		} else {
 			release.Leechers = max(count(attrs["peers"])-release.Seeders, 0)
 		}
+		// Torznab gives the share of the download that counts against the
+		// ratio: none of it for a freeleech torrent.
+		if factor, err := strconv.ParseFloat(attrs["downloadvolumefactor"], 64); err == nil && factor == 0 {
+			release.Flags = []string{core.FlagFreeleech}
+		}
 	}
 	if release.GUID == "" {
 		release.GUID = release.DownloadURL

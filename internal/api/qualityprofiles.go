@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -128,8 +129,19 @@ func toProfileDraft(body apigen.QualityProfileDraft) app.QualityProfileDraft {
 	if body.FormatScores != nil {
 		draft.FormatScores = make(map[int64]int, len(*body.FormatScores))
 		for _, score := range *body.FormatScores {
+			if score.Forbidden != nil && *score.Forbidden {
+				draft.ForbiddenFormats = append(draft.ForbiddenFormats, score.FormatId)
+
+				continue
+			}
 			draft.FormatScores[score.FormatId] = score.Score
 		}
+	}
+	if body.FormatScoreCutoff != nil {
+		draft.FormatScoreCutoff = *body.FormatScoreCutoff
+	}
+	if body.MinFormatScoreGain != nil {
+		draft.MinFormatScoreGain = *body.MinFormatScoreGain
 	}
 	if body.MinFormatScore != nil {
 		draft.MinFormatScore = *body.MinFormatScore
@@ -156,12 +168,14 @@ func toQualityProfile(profile core.QualityProfile) apigen.QualityProfile {
 
 		SubtitleLanguages: profile.SubtitleLanguages,
 
-		LanguageRequired: profile.LanguageRequired,
-		FormatScores:     make([]apigen.FormatScore, 0, len(profile.FormatScores)),
-		MinFormatScore:   profile.MinFormatScore,
-		Rules:            fromReleaseRules(profile.Rules),
-		DelayHours:       profile.DelayHours,
-		DefaultFor:       make([]apigen.MediaKind, 0, len(profile.DefaultFor)),
+		LanguageRequired:   profile.LanguageRequired,
+		FormatScores:       make([]apigen.FormatScore, 0, len(profile.FormatScores)),
+		MinFormatScore:     profile.MinFormatScore,
+		FormatScoreCutoff:  profile.FormatScoreCutoff,
+		MinFormatScoreGain: max(profile.MinFormatScoreGain, 1),
+		Rules:              fromReleaseRules(profile.Rules),
+		DelayHours:         profile.DelayHours,
+		DefaultFor:         make([]apigen.MediaKind, 0, len(profile.DefaultFor)),
 	}
 	for _, quality := range profile.Qualities {
 		out.Qualities = append(out.Qualities, string(quality))
@@ -173,6 +187,11 @@ func toQualityProfile(profile core.QualityProfile) apigen.QualityProfile {
 	for _, formatID := range slices.Sorted(maps.Keys(profile.FormatScores)) {
 		out.FormatScores = append(out.FormatScores, apigen.FormatScore{FormatId: formatID, Score: profile.FormatScores[formatID]})
 	}
+	forbidden := true
+	for _, formatID := range profile.ForbiddenFormats {
+		out.FormatScores = append(out.FormatScores, apigen.FormatScore{FormatId: formatID, Forbidden: &forbidden})
+	}
+	slices.SortFunc(out.FormatScores, func(a, b apigen.FormatScore) int { return cmp.Compare(a.FormatId, b.FormatId) })
 
 	return out
 }

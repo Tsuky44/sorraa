@@ -76,6 +76,9 @@ type Services struct {
 	QualityProfiles QualityProfiles
 	Releases        Releases
 	CustomFormats   CustomFormats
+	FormatLadders   FormatLadders
+	FormatImporter  FormatImporter
+	Presets         Presets
 	Indexers        Indexers
 	DownloadClients DownloadClients
 	Grabs           Grabs

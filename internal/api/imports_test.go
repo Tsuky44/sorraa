@@ -228,7 +228,7 @@ func TestImportSettings(t *testing.T) {
 		"multiEpisode": "Breaking Bad (2008)/Season 02/Breaking Bad - S02E12-E13 - Phoenix + ABQ WEB-DL-1080p.mkv",
 		"special":      "Breaking Bad (2008)/Specials/Breaking Bad - S00E01 - Good Cop - Bad Cop WEB-DL-1080p.mkv",
 	}
-	if tokens, _ := defaults["tokens"].([]any); len(tokens) != 19 || tokens[0] != "title" || tokens[18] != "release" {
+	if tokens, _ := defaults["tokens"].([]any); len(tokens) != 20 || tokens[0] != "title" || tokens[19] != "release" {
 		t.Errorf("GET: tokens = %v, want the tokens a template may use", defaults["tokens"])
 	}
 	if defaults["mode"] != "hardlink" || !reflect.DeepEqual(defaults["naming"], wantNaming) || !reflect.DeepEqual(defaults["examples"], wantExamples) {

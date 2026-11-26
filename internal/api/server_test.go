@@ -16,6 +16,7 @@ import (
 
 	"github.com/Tsuky44/sorraa/internal/api"
 	"github.com/Tsuky44/sorraa/internal/app"
+	"github.com/Tsuky44/sorraa/internal/arrimport"
 	"github.com/Tsuky44/sorraa/internal/connector/downloader/qbittorrent"
 	"github.com/Tsuky44/sorraa/internal/connector/indexer/newznab"
 	"github.com/Tsuky44/sorraa/internal/connector/notify/webhook"
@@ -159,6 +160,10 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 	if err != nil {
 		t.Fatal(err)
 	}
+	presets, err := app.LoadPresets()
+	if err != nil {
+		t.Fatal(err)
+	}
 	services := api.Services{
 		Library:     library,
 		Refresher:   app.NewRefresher(source, db, db, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
@@ -168,6 +173,9 @@ func newAPIWithServices(t *testing.T) (*httptest.Server, metadata, api.Services)
 		QualityProfiles: app.NewQualityProfiles(db),
 		Releases:        releases,
 		CustomFormats:   app.NewCustomFormats(db),
+		FormatLadders:   app.NewFormatLadders(db),
+		FormatImporter:  arrimport.FormatImporter{},
+		Presets:         app.NewPresets(db, presets),
 		Indexers:        indexers,
 		DownloadClients: downloadClients,
 		Grabs:           grabs,

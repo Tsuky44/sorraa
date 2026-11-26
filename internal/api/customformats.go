@@ -6,14 +6,15 @@ import (
 	"strconv"
 
 	"github.com/Tsuky44/sorraa/internal/api/apigen"
+	"github.com/Tsuky44/sorraa/internal/app"
 	"github.com/Tsuky44/sorraa/internal/core"
 )
 
 // CustomFormats is the port to the custom format use cases.
 type CustomFormats interface {
 	List(ctx context.Context) ([]core.CustomFormat, error)
-	Add(ctx context.Context, name string, conditions []core.Condition) (core.CustomFormat, error)
-	Replace(ctx context.Context, id int64, name string, conditions []core.Condition) (core.CustomFormat, error)
+	Add(ctx context.Context, draft app.CustomFormatDraft) (core.CustomFormat, error)
+	Replace(ctx context.Context, id int64, draft app.CustomFormatDraft) (core.CustomFormat, error)
 	Remove(ctx context.Context, id int64) error
 }
 
@@ -36,7 +37,7 @@ func (s *server) AddCustomFormat(ctx context.Context, request apigen.AddCustomFo
 		return nil, fmt.Errorf("%w: no body", core.ErrInvalid)
 	}
 
-	format, err := s.CustomFormats.Add(ctx, request.Body.Name, toConditions(request.Body.Conditions))
+	format, err := s.CustomFormats.Add(ctx, toFormatDraft(*request.Body))
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +54,7 @@ func (s *server) ReplaceCustomFormat(ctx context.Context, request apigen.Replace
 		return nil, fmt.Errorf("%w: no body", core.ErrInvalid)
 	}
 
-	format, err := s.CustomFormats.Replace(ctx, request.CustomFormatId, request.Body.Name, toConditions(request.Body.Conditions))
+	format, err := s.CustomFormats.Replace(ctx, request.CustomFormatId, toFormatDraft(*request.Body))
 	if err != nil {
 		return nil, err
 	}
@@ -69,13 +70,20 @@ func (s *server) RemoveCustomFormat(ctx context.Context, request apigen.RemoveCu
 	return apigen.RemoveCustomFormat204Response{}, nil
 }
 
+func toFormatDraft(body apigen.CustomFormatDraft) app.CustomFormatDraft {
+	return app.CustomFormatDraft{
+		Name: body.Name, Conditions: toConditions(body.Conditions), InFilename: body.InFilename != nil && *body.InFilename,
+	}
+}
+
 func toConditions(conditions []apigen.Condition) []core.Condition {
 	out := make([]core.Condition, 0, len(conditions))
 	for _, condition := range conditions {
 		out = append(out, core.Condition{
-			Kind:   core.ConditionKind(condition.Kind),
-			Value:  condition.Value,
-			Negate: condition.Negate != nil && *condition.Negate,
+			Kind:     core.ConditionKind(condition.Kind),
+			Value:    condition.Value,
+			Negate:   condition.Negate != nil && *condition.Negate,
+			Required: condition.Required != nil && *condition.Required,
 		})
 	}
 
@@ -83,13 +91,11 @@ func toConditions(conditions []apigen.Condition) []core.Condition {
 }
 
 func toCustomFormat(format core.CustomFormat) apigen.CustomFormat {
-	out := apigen.CustomFormat{Id: format.ID, Name: format.Name, Conditions: make([]apigen.Condition, 0, len(format.Conditions))}
-	for _, condition := range format.Conditions {
-		out.Conditions = append(out.Conditions, apigen.Condition{
-			Kind:   apigen.ConditionKind(condition.Kind),
-			Value:  condition.Value,
-			Negate: &condition.Negate,
-		})
+	out := apigen.CustomFormat{
+		Id: format.ID, Name: format.Name, Conditions: fromConditions(format.Conditions), InFilename: format.InFilename,
+	}
+	if format.LadderID != 0 {
+		out.LadderId, out.LadderName, out.Position = &format.LadderID, &format.LadderName, &format.Position
 	}
 
 	return out

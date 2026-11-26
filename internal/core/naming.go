@@ -57,6 +57,9 @@ type FileFacts struct {
 	AudioChannels string
 	HDR           []string
 	Languages     []string
+	// Formats names the custom formats of the file that ask to be written
+	// in its name (ADR 0038).
+	Formats []string
 	// ReleaseName is the name of the release the file came from.
 	ReleaseName string
 	// Extension is the extension of the file, with or without its dot.
@@ -116,7 +119,7 @@ const (
 var namingTokens = []string{
 	"title", "original_title", "year", "tmdb_id",
 	"season", "episode", "episode_title", "air_date",
-	"quality", "source", "resolution", "hdr", "video_codec", "audio_codec", "audio_channels", "languages",
+	"quality", "source", "resolution", "hdr", "video_codec", "audio_codec", "audio_channels", "languages", "formats",
 	"group", "edition", "release",
 }
 
@@ -302,6 +305,7 @@ func (f FileFacts) values(media Media) namingValues {
 			"audio_channels": f.AudioChannels,
 			"hdr":            strings.ToUpper(strings.Join(f.HDR, " ")),
 			"languages":      strings.ToUpper(strings.Join(f.Languages, "+")),
+			"formats":        strings.Join(f.Formats, " "),
 		},
 		numbers: map[string][]int{},
 	}

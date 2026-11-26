@@ -12,6 +12,7 @@ import (
 // Releases is the port to the release use cases.
 type Releases interface {
 	Evaluate(ctx context.Context, request app.EvaluationRequest) (app.ReleaseEvaluation, error)
+	Simulate(ctx context.Context, request app.SimulationRequest) ([]app.SimulatedDecisions, error)
 	Search(ctx context.Context, request app.ReleaseSearchRequest) (app.ReleaseSearch, error)
 }
 
@@ -152,6 +153,13 @@ func toReleaseInfo(release core.ReleaseInfo) apigen.ReleaseInfo {
 		out.UnknownWords = &release.UnknownWords
 	}
 	out.StreamingService = optional(release.StreamingService)
+	if len(release.Flags) > 0 {
+		flags := make([]apigen.IndexerFlag, 0, len(release.Flags))
+		for _, flag := range release.Flags {
+			flags = append(flags, apigen.IndexerFlag(flag))
+		}
+		out.Flags = &flags
+	}
 	out.FrenchVariant = optional(release.FrenchVariant)
 	if release.BitDepth != 0 {
 		out.BitDepth = &release.BitDepth
@@ -172,7 +180,11 @@ func toDecision(decision core.Decision) apigen.Decision {
 		Rejections:   make([]apigen.Rejection, 0, len(decision.Rejections)),
 	}
 	for _, format := range decision.Formats {
-		out.Formats = append(out.Formats, apigen.FormatMatch{Id: format.ID, Name: format.Name, Score: format.Score})
+		match := apigen.FormatMatch{Id: format.ID, Name: format.Name, Score: format.Score, Ladder: optional(format.Ladder)}
+		if format.Forbidden {
+			match.Forbidden = &format.Forbidden
+		}
+		out.Formats = append(out.Formats, match)
 	}
 	if decision.QualityRank != 0 {
 		out.QualityRank = &decision.QualityRank
@@ -190,7 +202,10 @@ func toDecision(decision core.Decision) apigen.Decision {
 			Cutoff:  optional(string(rejection.Cutoff)),
 		}
 		switch rejection.Reason {
-		case core.RejectFormatScoreTooLow, core.RejectPackNotEnoughUpgrades:
+		case core.RejectFormatForbidden:
+			reason.Format = optional(rejection.Format)
+		case core.RejectFormatScoreTooLow, core.RejectPackNotEnoughUpgrades,
+			core.RejectFormatScoreCutoffReached, core.RejectFormatScoreGainTooLow:
 			reason.Score, reason.Minimum = &rejection.Score, &rejection.Minimum
 		case core.RejectSizeTooSmall, core.RejectSizeTooLarge, core.RejectUndersizedForQuality, core.RejectSeedersTooLow:
 			reason.Actual, reason.Limit = &rejection.Actual, &rejection.Limit

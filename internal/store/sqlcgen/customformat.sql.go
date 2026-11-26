@@ -7,11 +7,12 @@ package sqlcgen
 
 import (
 	"context"
+	"database/sql"
 )
 
 const deleteCustomFormat = `-- name: DeleteCustomFormat :execrows
 DELETE FROM custom_formats
-WHERE id = ?
+WHERE id = ? AND ladder_id IS NULL
 `
 
 func (q *Queries) DeleteCustomFormat(ctx context.Context, id int64) (int64, error) {
@@ -32,6 +33,34 @@ func (q *Queries) DeleteCustomFormatConditions(ctx context.Context, formatID int
 	return err
 }
 
+const deleteFormatLadder = `-- name: DeleteFormatLadder :execrows
+DELETE FROM format_ladders
+WHERE id = ?
+`
+
+func (q *Queries) DeleteFormatLadder(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteFormatLadder, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteLadderTier = `-- name: DeleteLadderTier :exec
+DELETE FROM custom_formats
+WHERE id = ? AND ladder_id = ?
+`
+
+type DeleteLadderTierParams struct {
+	ID       int64
+	LadderID sql.NullInt64
+}
+
+func (q *Queries) DeleteLadderTier(ctx context.Context, arg DeleteLadderTierParams) error {
+	_, err := q.db.ExecContext(ctx, deleteLadderTier, arg.ID, arg.LadderID)
+	return err
+}
+
 const deleteQualityProfileFormatScores = `-- name: DeleteQualityProfileFormatScores :exec
 DELETE FROM quality_profile_format_scores
 WHERE profile_id = ?
@@ -43,7 +72,7 @@ func (q *Queries) DeleteQualityProfileFormatScores(ctx context.Context, profileI
 }
 
 const getCustomFormat = `-- name: GetCustomFormat :one
-SELECT id, name
+SELECT id, name, ladder_id, position, in_filename
 FROM custom_formats
 WHERE id = ?
 `
@@ -51,26 +80,44 @@ WHERE id = ?
 func (q *Queries) GetCustomFormat(ctx context.Context, id int64) (CustomFormat, error) {
 	row := q.db.QueryRowContext(ctx, getCustomFormat, id)
 	var i CustomFormat
-	err := row.Scan(&i.ID, &i.Name)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.LadderID,
+		&i.Position,
+		&i.InFilename,
+	)
 	return i, err
 }
 
 const insertCustomFormat = `-- name: InsertCustomFormat :one
-INSERT INTO custom_formats (name)
-VALUES (?)
+INSERT INTO custom_formats (name, ladder_id, position, in_filename)
+VALUES (?, ?, ?, ?)
 RETURNING id
 `
 
-func (q *Queries) InsertCustomFormat(ctx context.Context, name string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, insertCustomFormat, name)
+type InsertCustomFormatParams struct {
+	Name       string
+	LadderID   sql.NullInt64
+	Position   int64
+	InFilename int64
+}
+
+func (q *Queries) InsertCustomFormat(ctx context.Context, arg InsertCustomFormatParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, insertCustomFormat,
+		arg.Name,
+		arg.LadderID,
+		arg.Position,
+		arg.InFilename,
+	)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
 }
 
 const insertCustomFormatCondition = `-- name: InsertCustomFormatCondition :exec
-INSERT INTO custom_format_conditions (format_id, position, kind, value, negate)
-VALUES (?, ?, ?, ?, ?)
+INSERT INTO custom_format_conditions (format_id, position, kind, value, negate, required)
+VALUES (?, ?, ?, ?, ?, ?)
 `
 
 type InsertCustomFormatConditionParams struct {
@@ -79,6 +126,7 @@ type InsertCustomFormatConditionParams struct {
 	Kind     string
 	Value    string
 	Negate   int64
+	Required int64
 }
 
 func (q *Queries) InsertCustomFormatCondition(ctx context.Context, arg InsertCustomFormatConditionParams) error {
@@ -88,28 +136,53 @@ func (q *Queries) InsertCustomFormatCondition(ctx context.Context, arg InsertCus
 		arg.Kind,
 		arg.Value,
 		arg.Negate,
+		arg.Required,
 	)
 	return err
 }
 
+const insertFormatLadder = `-- name: InsertFormatLadder :one
+INSERT INTO format_ladders (name, per_episode)
+VALUES (?, ?)
+RETURNING id
+`
+
+type InsertFormatLadderParams struct {
+	Name       string
+	PerEpisode int64
+}
+
+func (q *Queries) InsertFormatLadder(ctx context.Context, arg InsertFormatLadderParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, insertFormatLadder, arg.Name, arg.PerEpisode)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertQualityProfileFormatScore = `-- name: InsertQualityProfileFormatScore :exec
-INSERT INTO quality_profile_format_scores (profile_id, format_id, score)
-VALUES (?, ?, ?)
+INSERT INTO quality_profile_format_scores (profile_id, format_id, score, forbidden)
+VALUES (?, ?, ?, ?)
 `
 
 type InsertQualityProfileFormatScoreParams struct {
 	ProfileID int64
 	FormatID  int64
 	Score     int64
+	Forbidden int64
 }
 
 func (q *Queries) InsertQualityProfileFormatScore(ctx context.Context, arg InsertQualityProfileFormatScoreParams) error {
-	_, err := q.db.ExecContext(ctx, insertQualityProfileFormatScore, arg.ProfileID, arg.FormatID, arg.Score)
+	_, err := q.db.ExecContext(ctx, insertQualityProfileFormatScore,
+		arg.ProfileID,
+		arg.FormatID,
+		arg.Score,
+		arg.Forbidden,
+	)
 	return err
 }
 
 const listCustomFormatConditions = `-- name: ListCustomFormatConditions :many
-SELECT format_id, position, kind, value, negate
+SELECT format_id, position, kind, value, negate, required
 FROM custom_format_conditions
 ORDER BY format_id, position
 `
@@ -129,6 +202,7 @@ func (q *Queries) ListCustomFormatConditions(ctx context.Context) ([]CustomForma
 			&i.Kind,
 			&i.Value,
 			&i.Negate,
+			&i.Required,
 		); err != nil {
 			return nil, err
 		}
@@ -144,7 +218,7 @@ func (q *Queries) ListCustomFormatConditions(ctx context.Context) ([]CustomForma
 }
 
 const listCustomFormats = `-- name: ListCustomFormats :many
-SELECT id, name
+SELECT id, name, ladder_id, position, in_filename
 FROM custom_formats
 ORDER BY name, id
 LIMIT ?1
@@ -159,7 +233,13 @@ func (q *Queries) ListCustomFormats(ctx context.Context, pageSize int64) ([]Cust
 	items := []CustomFormat{}
 	for rows.Next() {
 		var i CustomFormat
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.LadderID,
+			&i.Position,
+			&i.InFilename,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -173,8 +253,68 @@ func (q *Queries) ListCustomFormats(ctx context.Context, pageSize int64) ([]Cust
 	return items, nil
 }
 
+const listFormatLadders = `-- name: ListFormatLadders :many
+SELECT id, name, per_episode
+FROM format_ladders
+ORDER BY name, id
+LIMIT ?1
+`
+
+func (q *Queries) ListFormatLadders(ctx context.Context, pageSize int64) ([]FormatLadder, error) {
+	rows, err := q.db.QueryContext(ctx, listFormatLadders, pageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FormatLadder{}
+	for rows.Next() {
+		var i FormatLadder
+		if err := rows.Scan(&i.ID, &i.Name, &i.PerEpisode); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLadderTierIDs = `-- name: ListLadderTierIDs :many
+SELECT id
+FROM custom_formats
+WHERE ladder_id = ?
+ORDER BY position, id
+`
+
+func (q *Queries) ListLadderTierIDs(ctx context.Context, ladderID sql.NullInt64) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listLadderTierIDs, ladderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listQualityProfileFormatScores = `-- name: ListQualityProfileFormatScores :many
-SELECT profile_id, format_id, score
+SELECT profile_id, format_id, score, forbidden
 FROM quality_profile_format_scores
 ORDER BY profile_id, format_id
 `
@@ -188,7 +328,12 @@ func (q *Queries) ListQualityProfileFormatScores(ctx context.Context) ([]Quality
 	items := []QualityProfileFormatScore{}
 	for rows.Next() {
 		var i QualityProfileFormatScore
-		if err := rows.Scan(&i.ProfileID, &i.FormatID, &i.Score); err != nil {
+		if err := rows.Scan(
+			&i.ProfileID,
+			&i.FormatID,
+			&i.Score,
+			&i.Forbidden,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -204,17 +349,66 @@ func (q *Queries) ListQualityProfileFormatScores(ctx context.Context) ([]Quality
 
 const updateCustomFormat = `-- name: UpdateCustomFormat :execrows
 UPDATE custom_formats
-SET name = ?
-WHERE id = ?
+SET name = ?, in_filename = ?
+WHERE id = ? AND ladder_id IS NULL
 `
 
 type UpdateCustomFormatParams struct {
-	Name string
-	ID   int64
+	Name       string
+	InFilename int64
+	ID         int64
 }
 
 func (q *Queries) UpdateCustomFormat(ctx context.Context, arg UpdateCustomFormatParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, updateCustomFormat, arg.Name, arg.ID)
+	result, err := q.db.ExecContext(ctx, updateCustomFormat, arg.Name, arg.InFilename, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updateFormatLadder = `-- name: UpdateFormatLadder :execrows
+UPDATE format_ladders
+SET name = ?, per_episode = ?
+WHERE id = ?
+`
+
+type UpdateFormatLadderParams struct {
+	Name       string
+	PerEpisode int64
+	ID         int64
+}
+
+func (q *Queries) UpdateFormatLadder(ctx context.Context, arg UpdateFormatLadderParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateFormatLadder, arg.Name, arg.PerEpisode, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updateLadderTier = `-- name: UpdateLadderTier :execrows
+UPDATE custom_formats
+SET name = ?, position = ?, in_filename = ?
+WHERE id = ? AND ladder_id = ?
+`
+
+type UpdateLadderTierParams struct {
+	Name       string
+	Position   int64
+	InFilename int64
+	ID         int64
+	LadderID   sql.NullInt64
+}
+
+func (q *Queries) UpdateLadderTier(ctx context.Context, arg UpdateLadderTierParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateLadderTier,
+		arg.Name,
+		arg.Position,
+		arg.InFilename,
+		arg.ID,
+		arg.LadderID,
+	)
 	if err != nil {
 		return 0, err
 	}

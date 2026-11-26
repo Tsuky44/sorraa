@@ -68,8 +68,11 @@ type CleanupRun struct {
 }
 
 type CustomFormat struct {
-	ID   int64
-	Name string
+	ID         int64
+	Name       string
+	LadderID   sql.NullInt64
+	Position   int64
+	InFilename int64
 }
 
 type CustomFormatCondition struct {
@@ -78,6 +81,7 @@ type CustomFormatCondition struct {
 	Kind     string
 	Value    string
 	Negate   int64
+	Required int64
 }
 
 type DownloadClient struct {
@@ -136,6 +140,12 @@ type FileOperation struct {
 	Error       string
 	PlannedAt   int64
 	EndedAt     int64
+}
+
+type FormatLadder struct {
+	ID         int64
+	Name       string
+	PerEpisode int64
 }
 
 type Grab struct {
@@ -262,16 +272,18 @@ type PathMapping struct {
 }
 
 type QualityProfile struct {
-	ID                int64
-	Name              string
-	Cutoff            string
-	UpgradesAllowed   int64
-	Languages         string
-	LanguageRequired  int64
-	MinFormatScore    int64
-	SubtitleLanguages string
-	DelayHours        int64
-	ReleaseRules      string
+	ID                 int64
+	Name               string
+	Cutoff             string
+	UpgradesAllowed    int64
+	Languages          string
+	LanguageRequired   int64
+	MinFormatScore     int64
+	SubtitleLanguages  string
+	DelayHours         int64
+	ReleaseRules       string
+	FormatScoreCutoff  int64
+	MinFormatScoreGain int64
 }
 
 type QualityProfileDefault struct {
@@ -283,6 +295,7 @@ type QualityProfileFormatScore struct {
 	ProfileID int64
 	FormatID  int64
 	Score     int64
+	Forbidden int64
 }
 
 type QualityProfileQuality struct {

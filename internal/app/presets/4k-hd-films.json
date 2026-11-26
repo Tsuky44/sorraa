@@ -1,0 +1,304 @@
+{
+  "id": "4k-hd-films",
+  "name": "4K & HD Films",
+  "description": "French audio required, 2160p with several audio tracks preferred, the lightest film first. Nothing over 60 GB.",
+  "qualities": [
+    "remux-2160p",
+    "bluray-2160p",
+    "webdl-2160p",
+    "webrip-2160p",
+    "hdtv-2160p",
+    "remux-1080p",
+    "bluray-1080p",
+    "webdl-1080p",
+    "webrip-1080p",
+    "bluray-720p",
+    "webdl-720p",
+    "webrip-720p",
+    "hdtv-1080p",
+    "hdtv-720p"
+  ],
+  "cutoff": "bluray-2160p",
+  "languages": [
+    "fr"
+  ],
+  "languageRequired": true,
+  "minFormatScore": 200,
+  "formatScoreCutoff": 2800,
+  "minFormatScoreGain": 50,
+  "defaultFor": [
+    "movie"
+  ],
+  "ladders": [
+    {
+      "name": "Resolution",
+      "perEpisode": false,
+      "tiers": [
+        {
+          "name": "2160p",
+          "conditions": [
+            {
+              "kind": "resolution",
+              "value": "2160"
+            }
+          ],
+          "inFilename": false,
+          "forbidden": false,
+          "score": 1000
+        },
+        {
+          "name": "1080p",
+          "conditions": [
+            {
+              "kind": "resolution",
+              "value": "1080"
+            }
+          ],
+          "inFilename": false,
+          "forbidden": false,
+          "score": 500
+        }
+      ]
+    },
+    {
+      "name": "French audio",
+      "perEpisode": false,
+      "tiers": [
+        {
+          "name": "MULTi",
+          "conditions": [
+            {
+              "kind": "name",
+              "value": "\\bmulti(\\b|\\d)",
+              "required": true
+            },
+            {
+              "kind": "name",
+              "value": "\\bmulti[ ._-]?subs?\\b",
+              "negate": true
+            }
+          ],
+          "inFilename": true,
+          "forbidden": false,
+          "score": 1000
+        },
+        {
+          "name": "VFF",
+          "conditions": [
+            {
+              "kind": "name",
+              "value": "\\b(truefrench|vff|french)\\b",
+              "required": true
+            },
+            {
+              "kind": "name",
+              "value": "\\b(vf2|vf[fq][ .]vf[fq])\\b",
+              "negate": true
+            }
+          ],
+          "inFilename": true,
+          "forbidden": false,
+          "score": 200
+        }
+      ]
+    },
+    {
+      "name": "Film size",
+      "perEpisode": false,
+      "tiers": [
+        {
+          "name": "Film 0-5 GB",
+          "conditions": [
+            {
+              "kind": "size",
+              "value": "0-5"
+            }
+          ],
+          "inFilename": false,
+          "forbidden": false,
+          "score": 800
+        },
+        {
+          "name": "Film 5-10 GB",
+          "conditions": [
+            {
+              "kind": "size",
+              "value": "5-10"
+            }
+          ],
+          "inFilename": false,
+          "forbidden": false,
+          "score": 700
+        },
+        {
+          "name": "Film 10-15 GB",
+          "conditions": [
+            {
+              "kind": "size",
+              "value": "10-15"
+            }
+          ],
+          "inFilename": false,
+          "forbidden": false,
+          "score": 600
+        },
+        {
+          "name": "Film 15-20 GB",
+          "conditions": [
+            {
+              "kind": "size",
+              "value": "15-20"
+            }
+          ],
+          "inFilename": false,
+          "forbidden": false,
+          "score": 500
+        },
+        {
+          "name": "Film 20-25 GB",
+          "conditions": [
+            {
+              "kind": "size",
+              "value": "20-25"
+            }
+          ],
+          "inFilename": false,
+          "forbidden": false,
+          "score": 400
+        },
+        {
+          "name": "Film 25-30 GB",
+          "conditions": [
+            {
+              "kind": "size",
+              "value": "25-30"
+            }
+          ],
+          "inFilename": false,
+          "forbidden": false,
+          "score": 300
+        },
+        {
+          "name": "Film 30-35 GB",
+          "conditions": [
+            {
+              "kind": "size",
+              "value": "30-35"
+            }
+          ],
+          "inFilename": false,
+          "forbidden": false,
+          "score": 200
+        },
+        {
+          "name": "Film 35-40 GB",
+          "conditions": [
+            {
+              "kind": "size",
+              "value": "35-40"
+            }
+          ],
+          "inFilename": false,
+          "forbidden": false,
+          "score": 150
+        },
+        {
+          "name": "Film 40-45 GB",
+          "conditions": [
+            {
+              "kind": "size",
+              "value": "40-45"
+            }
+          ],
+          "inFilename": false,
+          "forbidden": false,
+          "score": 100
+        },
+        {
+          "name": "Film 45-50 GB",
+          "conditions": [
+            {
+              "kind": "size",
+              "value": "45-50"
+            }
+          ],
+          "inFilename": false,
+          "forbidden": false,
+          "score": 50
+        },
+        {
+          "name": "Film 50-60 GB",
+          "conditions": [
+            {
+              "kind": "size",
+              "value": "50-60"
+            }
+          ],
+          "inFilename": false,
+          "forbidden": false,
+          "score": 0
+        },
+        {
+          "name": "Film over 60 GB",
+          "conditions": [
+            {
+              "kind": "size",
+              "value": "60-"
+            }
+          ],
+          "inFilename": false,
+          "forbidden": true
+        }
+      ]
+    }
+  ],
+  "formats": [
+    {
+      "name": "x265 / HEVC",
+      "conditions": [
+        {
+          "kind": "name",
+          "value": "[xh][ ._-]?265|\\bhevc(\\b|\\d)"
+        }
+      ],
+      "inFilename": false,
+      "forbidden": false,
+      "score": 200
+    },
+    {
+      "name": "FreeLeech",
+      "conditions": [
+        {
+          "kind": "indexer_flag",
+          "value": "freeleech"
+        }
+      ],
+      "inFilename": false,
+      "forbidden": false,
+      "score": 40
+    },
+    {
+      "name": "HDR",
+      "conditions": [
+        {
+          "kind": "name",
+          "value": "\\bhdr(10)?\\b|\\bh\\.d\\.r\\b"
+        }
+      ],
+      "inFilename": false,
+      "forbidden": false,
+      "score": 20
+    },
+    {
+      "name": "Raw disc",
+      "conditions": [
+        {
+          "kind": "name",
+          "value": "\\b(iso|bdmv|br-?disk)\\b"
+        }
+      ],
+      "inFilename": false,
+      "forbidden": true
+    }
+  ]
+}

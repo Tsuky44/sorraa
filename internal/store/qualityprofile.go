@@ -26,15 +26,17 @@ func (s *Store) CreateQualityProfile(ctx context.Context, profile core.QualityPr
 		q := sqlcgen.New(tx)
 
 		id, err := q.InsertQualityProfile(ctx, sqlcgen.InsertQualityProfileParams{
-			Name:              profile.Name,
-			Cutoff:            string(profile.Cutoff),
-			UpgradesAllowed:   boolToInt(profile.UpgradesAllowed),
-			Languages:         strings.Join(profile.Languages, ","),
-			LanguageRequired:  boolToInt(profile.LanguageRequired),
-			MinFormatScore:    int64(profile.MinFormatScore),
-			SubtitleLanguages: strings.Join(profile.SubtitleLanguages, ","),
-			DelayHours:        int64(profile.DelayHours),
-			ReleaseRules:      rules,
+			Name:               profile.Name,
+			Cutoff:             string(profile.Cutoff),
+			UpgradesAllowed:    boolToInt(profile.UpgradesAllowed),
+			Languages:          strings.Join(profile.Languages, ","),
+			LanguageRequired:   boolToInt(profile.LanguageRequired),
+			MinFormatScore:     int64(profile.MinFormatScore),
+			SubtitleLanguages:  strings.Join(profile.SubtitleLanguages, ","),
+			DelayHours:         int64(profile.DelayHours),
+			ReleaseRules:       rules,
+			FormatScoreCutoff:  int64(profile.FormatScoreCutoff),
+			MinFormatScoreGain: int64(profile.MinFormatScoreGain),
 		})
 		if isUniqueViolation(err) {
 			return core.ErrQualityProfileExists
@@ -64,16 +66,18 @@ func (s *Store) UpdateQualityProfile(ctx context.Context, profile core.QualityPr
 		q := sqlcgen.New(tx)
 
 		changed, err := q.UpdateQualityProfile(ctx, sqlcgen.UpdateQualityProfileParams{
-			Name:              profile.Name,
-			Cutoff:            string(profile.Cutoff),
-			UpgradesAllowed:   boolToInt(profile.UpgradesAllowed),
-			Languages:         strings.Join(profile.Languages, ","),
-			LanguageRequired:  boolToInt(profile.LanguageRequired),
-			MinFormatScore:    int64(profile.MinFormatScore),
-			SubtitleLanguages: strings.Join(profile.SubtitleLanguages, ","),
-			DelayHours:        int64(profile.DelayHours),
-			ReleaseRules:      rules,
-			ID:                profile.ID,
+			Name:               profile.Name,
+			Cutoff:             string(profile.Cutoff),
+			UpgradesAllowed:    boolToInt(profile.UpgradesAllowed),
+			Languages:          strings.Join(profile.Languages, ","),
+			LanguageRequired:   boolToInt(profile.LanguageRequired),
+			MinFormatScore:     int64(profile.MinFormatScore),
+			SubtitleLanguages:  strings.Join(profile.SubtitleLanguages, ","),
+			DelayHours:         int64(profile.DelayHours),
+			ReleaseRules:       rules,
+			FormatScoreCutoff:  int64(profile.FormatScoreCutoff),
+			MinFormatScoreGain: int64(profile.MinFormatScoreGain),
+			ID:                 profile.ID,
 		})
 		if isUniqueViolation(err) {
 			return core.ErrQualityProfileExists
@@ -175,6 +179,18 @@ func setProfileContent(ctx context.Context, q *sqlcgen.Queries, profile core.Qua
 		}
 	}
 
+	for _, formatID := range profile.ForbiddenFormats {
+		err := q.InsertQualityProfileFormatScore(ctx, sqlcgen.InsertQualityProfileFormatScoreParams{
+			ProfileID: profile.ID, FormatID: formatID, Forbidden: 1,
+		})
+		if isForeignKeyViolation(err) {
+			return fmt.Errorf("%w: custom format %d", core.ErrCustomFormatNotFound, formatID)
+		}
+		if err != nil {
+			return fmt.Errorf("forbid format %d in profile %d: %w", formatID, profile.ID, err)
+		}
+	}
+
 	if err := q.DeleteQualityProfileDefaults(ctx, profile.ID); err != nil {
 		return fmt.Errorf("clear defaults of quality profile %d: %w", profile.ID, err)
 	}
@@ -212,19 +228,21 @@ func withProfileContent(ctx context.Context, q *sqlcgen.Queries, rows []sqlcgen.
 			return nil, fmt.Errorf("quality profile %d: %w", row.ID, err)
 		}
 		profile := core.QualityProfile{
-			ID:                row.ID,
-			Name:              row.Name,
-			Qualities:         []core.Quality{},
-			Cutoff:            core.Quality(row.Cutoff),
-			UpgradesAllowed:   row.UpgradesAllowed != 0,
-			Languages:         []string{},
-			LanguageRequired:  row.LanguageRequired != 0,
-			SubtitleLanguages: []string{},
-			FormatScores:      map[int64]int{},
-			MinFormatScore:    int(row.MinFormatScore),
-			DelayHours:        int(row.DelayHours),
-			Rules:             rules,
-			DefaultFor:        []core.MediaKind{},
+			ID:                 row.ID,
+			Name:               row.Name,
+			Qualities:          []core.Quality{},
+			Cutoff:             core.Quality(row.Cutoff),
+			UpgradesAllowed:    row.UpgradesAllowed != 0,
+			Languages:          []string{},
+			LanguageRequired:   row.LanguageRequired != 0,
+			SubtitleLanguages:  []string{},
+			FormatScores:       map[int64]int{},
+			MinFormatScore:     int(row.MinFormatScore),
+			FormatScoreCutoff:  int(row.FormatScoreCutoff),
+			MinFormatScoreGain: int(row.MinFormatScoreGain),
+			DelayHours:         int(row.DelayHours),
+			Rules:              rules,
+			DefaultFor:         []core.MediaKind{},
 		}
 		if row.Languages != "" {
 			profile.Languages = strings.Split(row.Languages, ",")
@@ -238,7 +256,11 @@ func withProfileContent(ctx context.Context, q *sqlcgen.Queries, rows []sqlcgen.
 			}
 		}
 		for _, score := range scores {
-			if score.ProfileID == row.ID {
+			switch {
+			case score.ProfileID != row.ID:
+			case score.Forbidden != 0:
+				profile.ForbiddenFormats = append(profile.ForbiddenFormats, score.FormatID)
+			default:
 				profile.FormatScores[score.FormatID] = int(score.Score)
 			}
 		}

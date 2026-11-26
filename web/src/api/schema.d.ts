@@ -517,6 +517,148 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/custom-formats/import-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read custom formats exported by Sonarr or Radarr, without storing them
+         * @description Reads one or several custom formats, as those tools export them in
+         *     JSON, into drafts sorraa can create, and proposes ladders for the
+         *     formats that go together. Every doubt is reported. Nothing is
+         *     stored: the drafts are created through `/custom-formats` and
+         *     `/format-ladders` once reviewed.
+         */
+        post: operations["previewCustomFormatImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/format-ladders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the format ladders
+         * @description A ladder is an ordered list of custom formats, its tiers, of which a
+         *     release has at most one: the first that matches. A quality profile
+         *     scores or forbids each tier like any custom format.
+         */
+        get: operations["listFormatLadders"];
+        put?: never;
+        /** Create a format ladder */
+        post: operations["addFormatLadder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/format-ladders/{formatLadderId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formatLadderId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace a format ladder and its tiers
+         * @description A tier that gives the `id` of one the ladder has keeps it, and the
+         *     scores quality profiles give it. A tier without an `id` is created.
+         *     The tiers left out are removed, with their scores.
+         */
+        put: operations["replaceFormatLadder"];
+        post?: never;
+        /**
+         * Forget a format ladder
+         * @description Its tiers and the scores quality profiles gave them go with it.
+         */
+        delete: operations["removeFormatLadder"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality-profile-presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the quality profiles shipped with sorraa
+         * @description A preset is a whole quality profile, with the ladders and the custom
+         *     formats it scores, ready to be applied.
+         */
+        get: operations["listQualityProfilePresets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality-profile-presets/{presetId}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                presetId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a quality profile from a preset
+         * @description Copies the preset: a ladder or a custom format of the same name and
+         *     the same definition is reused, one of the same name and another
+         *     definition is created under a new name. Nothing links the profile to
+         *     its preset afterwards.
+         */
+        post: operations["applyQualityProfilePreset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality-profile-simulations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Weigh releases against quality profiles that are not saved
+         * @description Decides what each of the given profiles, as written in the request,
+         *     would make of each release. Nothing is searched, grabbed or stored.
+         */
+        post: operations["simulateQualityProfiles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/download-clients": {
         parameters: {
             query?: never;
@@ -2099,10 +2241,11 @@ export interface components {
          *     max…). `bit_depth`: the bits per colour (10). `release_type`:
          *     `pack` for a season pack, `episode` for one or a few episodes.
          *     `french_variant`: the French dub, `vff` (France), `vfq` (Quebec),
-         *     `vfi` (international) or `vf2` (France and Quebec).
+         *     `vfi` (international) or `vf2` (France and Quebec). `indexer_flag`:
+         *     what the indexer says of the release beyond its name, `freeleech`.
          * @enum {string}
          */
-        ConditionKind: "source" | "resolution" | "video_codec" | "audio_codec" | "hdr" | "language" | "group" | "edition" | "name" | "size" | "indexer" | "streaming_service" | "bit_depth" | "release_type" | "french_variant";
+        ConditionKind: "source" | "resolution" | "video_codec" | "audio_codec" | "hdr" | "language" | "group" | "edition" | "name" | "size" | "indexer" | "streaming_service" | "bit_depth" | "release_type" | "french_variant" | "indexer_flag";
         /**
          * @description `sftp` (SSH), `ftp`, `ftps` (FTP with an explicit TLS upgrade) or
          *     `smb` (a Windows or Samba network share).
@@ -3188,21 +3331,202 @@ export interface components {
             value: string;
             /** @description The release must not have the value. False when absent. */
             negate?: boolean;
+            /**
+             * @description The condition has to hold itself: another condition of its kind
+             *     that holds does not make up for it. False when absent.
+             */
+            required?: boolean;
         };
+        FormatLadderTierDraft: {
+            /**
+             * Format: int64
+             * @description The tier of the ladder to keep, with its scores; absent for a new tier.
+             */
+            id?: number;
+            name: string;
+            conditions: components["schemas"]["Condition"][];
+            /** @description Write the name of the tier in the name of the files that have it. False when absent. */
+            inFilename?: boolean;
+        };
+        FormatLadderDraft: {
+            name: string;
+            /**
+             * @description Weigh a season pack by the size of one episode: its size divided
+             *     by the episodes it holds, when that count is known. False when
+             *     absent.
+             */
+            perEpisode?: boolean;
+            /**
+             * @description The tiers, in order: a release has the first that matches. When
+             *     every tier is one bound of size, the bounds have to follow each
+             *     other with no gap and no overlap, the last one open; a bound
+             *     then belongs to the tier it opens.
+             */
+            tiers: components["schemas"]["FormatLadderTierDraft"][];
+        };
+        FormatLadder: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            perEpisode: boolean;
+            tiers: components["schemas"]["CustomFormat"][];
+        };
+        FormatLadderList: {
+            items: components["schemas"]["FormatLadder"][];
+        };
+        FormatImportRequest: {
+            /** @description One JSON document per custom format, one after the other, or an array of them. */
+            text: string;
+        };
+        FormatImportWarning: {
+            /** @description The name of the format the warning is about, as read. */
+            format: string;
+            /**
+             * @description `pattern_rewritten`: a pattern used a look-ahead the engine does
+             *     not read and was split into two conditions. `pattern_unreadable`:
+             *     a pattern could not be read and its condition was left out.
+             *     `condition_unknown`: a kind of condition has no equivalent and
+             *     was left out. `may_overlap`: formats grouped in a ladder can hold
+             *     together on one release, so the ladder counts one where their sum
+             *     counted before. `duplicate`: the format was read twice and kept
+             *     once. `empty`: no condition of the format could be read, it was
+             *     left out.
+             * @enum {string}
+             */
+            code: "pattern_rewritten" | "pattern_unreadable" | "condition_unknown" | "may_overlap" | "duplicate" | "empty";
+            detail: string;
+        };
+        FormatImportPreview: {
+            /** @description The custom formats to create on their own. */
+            formats: components["schemas"]["CustomFormatDraft"][];
+            /** @description The ladders proposed for the formats that go together. */
+            ladders: components["schemas"]["FormatLadderDraft"][];
+            warnings: components["schemas"]["FormatImportWarning"][];
+        };
+        /** @description A custom format, or a tier, of a preset, with what the preset makes of it. */
+        PresetFormat: {
+            name: string;
+            conditions: components["schemas"]["Condition"][];
+            inFilename: boolean;
+            /** @description The score the preset gives it; absent when it is forbidden or not counted. */
+            score?: number;
+            forbidden: boolean;
+        };
+        PresetLadder: {
+            name: string;
+            perEpisode: boolean;
+            tiers: components["schemas"]["PresetFormat"][];
+        };
+        QualityProfilePreset: {
+            id: string;
+            name: string;
+            description: string;
+            qualities: string[];
+            cutoff: string;
+            languages: string[];
+            languageRequired: boolean;
+            minFormatScore: number;
+            formatScoreCutoff: number;
+            minFormatScoreGain: number;
+            defaultFor: components["schemas"]["MediaKind"][];
+            ladders: components["schemas"]["PresetLadder"][];
+            formats: components["schemas"]["PresetFormat"][];
+        };
+        QualityProfilePresetList: {
+            items: components["schemas"]["QualityProfilePreset"][];
+        };
+        QualityProfilePresetApplication: {
+            /** @description The name of the profile to create; the name of the preset when absent. */
+            name?: string;
+            /** @description The kinds of media the profile becomes the default for; those of the preset when absent. */
+            defaultFor?: components["schemas"]["MediaKind"][];
+        };
+        /** @description What applying a preset did with one of its ladders or custom formats. */
+        PresetOutcome: {
+            /** @description The name in the preset. */
+            name: string;
+            /**
+             * @description `created`, `reused` (one of the same name and definition
+             *     existed) or `renamed` (the name was taken by another
+             *     definition: created under `as`).
+             * @enum {string}
+             */
+            outcome: "created" | "reused" | "renamed";
+            /** @description The name it was created under, for `renamed`. */
+            as?: string;
+        };
+        QualityProfilePresetApplied: {
+            profile: components["schemas"]["QualityProfile"];
+            outcomes: components["schemas"]["PresetOutcome"][];
+        };
+        SimulatedRelease: {
+            name: string;
+            /**
+             * Format: int64
+             * @description The size of the release in bytes; unknown when absent.
+             */
+            size?: number;
+            /** @description What an indexer would say of the release beyond its name. */
+            flags?: components["schemas"]["IndexerFlag"][];
+            /** @description How many episodes a season pack holds; unknown when absent. */
+            packEpisodes?: number;
+        };
+        QualityProfileSimulationRequest: {
+            profiles: components["schemas"]["QualityProfileDraft"][];
+            releases: components["schemas"]["SimulatedRelease"][];
+            /** @description The identifier of the quality already held; absent when nothing is. */
+            heldQuality?: string;
+            /** @description The score the custom formats of what is held add up to; 0 when absent. */
+            heldFormatScore?: number;
+            /** @description The ISO 639-1 code of the language the title was made in. */
+            originalLanguage?: string;
+            /**
+             * @description The audio languages a release that says MULTi is taken to hold,
+             *     as an indexer states them, as ISO 639-1 codes. Without them,
+             *     MULTi alone guarantees no language.
+             */
+            multiLanguages?: string[];
+        };
+        SimulatedDecisions: {
+            release: components["schemas"]["ReleaseInfo"];
+            /** @description One decision per profile of the request, in their order. */
+            decisions: components["schemas"]["Decision"][];
+        };
+        QualityProfileSimulation: {
+            /** @description One entry per release of the request, in their order. */
+            items: components["schemas"]["SimulatedDecisions"][];
+        };
+        /**
+         * @description What an indexer says of a release beyond its name. `freeleech`: the
+         *     torrent costs no ratio.
+         * @enum {string}
+         */
+        IndexerFlag: "freeleech";
         CustomFormatDraft: {
             name: string;
             /**
              * @description A release has the format when, for each kind of condition, one
              *     of the plain conditions holds, if there is any, and none of the
-             *     negated ones does.
+             *     negated ones does. A required condition has to hold itself.
              */
             conditions: components["schemas"]["Condition"][];
+            /** @description Write the name of the format in the name of the files that have it (the naming token `formats`). False when absent. */
+            inFilename?: boolean;
         };
         CustomFormat: {
             /** Format: int64 */
             id: number;
             name: string;
             conditions: components["schemas"]["Condition"][];
+            inFilename: boolean;
+            /**
+             * Format: int64
+             * @description The ladder the format is a tier of; absent for a format on its own. A tier is changed through its ladder.
+             */
+            ladderId?: number;
+            ladderName?: string;
+            /** @description The place of the tier in its ladder, the first at 0. */
+            position?: number;
         };
         CustomFormatList: {
             items: components["schemas"]["CustomFormat"][];
@@ -3211,6 +3535,11 @@ export interface components {
             /** Format: int64 */
             formatId: number;
             score: number;
+            /**
+             * @description A release that has the format is not taken, whatever its score;
+             *     `score` is then not looked at. False when absent.
+             */
+            forbidden?: boolean;
         };
         /** @description A custom format a release has, with the score the profile gives it. */
         FormatMatch: {
@@ -3218,6 +3547,10 @@ export interface components {
             id: number;
             name: string;
             score: number;
+            /** @description The name of the ladder the format is a tier of; absent for a format on its own. */
+            ladder?: string;
+            /** @description Whether the profile forbids the format, in which case the release is not taken. Absent when it does not. */
+            forbidden?: boolean;
         };
         QualityProfileDraft: {
             name: string;
@@ -3262,6 +3595,18 @@ export interface components {
             /** @description The least the custom formats of a release must add up to for it to be taken; 0 when absent. */
             minFormatScore?: number;
             /**
+             * @description The score at which a held file is good enough: once it reaches
+             *     it, a better score no longer replaces it at the same quality. 0,
+             *     or absent, for none.
+             */
+            formatScoreCutoff?: number;
+            /**
+             * @description By how much the score of a release has to pass the one of the
+             *     held file to replace it at the same quality. 0 or absent reads
+             *     as 1: any better score.
+             */
+            minFormatScoreGain?: number;
+            /**
              * @description Hours to wait, counted from the first time a release was accepted
              *     for a film, season or episode (kept until a release is grabbed for
              *     it, even when that release leaves the feed), for a wanted language
@@ -3292,6 +3637,10 @@ export interface components {
             /** @description The score of each custom format the profile counts, by format. */
             formatScores: components["schemas"]["FormatScore"][];
             minFormatScore: number;
+            /** @description The score at which the profile stops replacing at the same quality; 0 for none. */
+            formatScoreCutoff: number;
+            /** @description The least a better score has to bring to replace at the same quality; 1 for any. */
+            minFormatScoreGain: number;
             rules: components["schemas"]["ReleaseRules"];
             /** @description Hours the profile waits for a wanted language or a better quality before taking a release; 0 takes at once. */
             delayHours: number;
@@ -3536,6 +3885,8 @@ export interface components {
              *     the release is.
              */
             unknownWords?: string[];
+            /** @description What the indexer says of the release beyond its name; absent when it says nothing. */
+            flags?: components["schemas"]["IndexerFlag"][];
         };
         /**
          * @description `quality_not_accepted`: the profile does not list the quality of the
@@ -3566,10 +3917,15 @@ export interface components {
          *     `upgrade_paused`: an upgrade of this unit went wrong (`pause`) and it
          *     is left alone until `until`. `pack_for_episode`: the release is a
          *     season pack, one episode is wanted, and the profile takes only the
-         *     episode.
+         *     episode. `format_forbidden`: the release has a custom format
+         *     (`format`) the profile forbids. `format_score_cutoff_reached`: what
+         *     is held (`quality`) scores `score`, which reaches the cutoff of the
+         *     profile (`minimum`). `format_score_gain_too_low`: the release
+         *     scores `score`, better than what is held (`quality`) but under the
+         *     `minimum` that replaces it.
          * @enum {string}
          */
-        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "multilingual_lost" | "language_required" | "format_score_too_low" | "wrong_title" | "wrong_year" | "year_unknown" | "wrong_unit" | "blocklisted" | "size_too_small" | "size_too_large" | "undersized_for_quality" | "seeders_too_low" | "pack_not_enough_upgrades" | "upgrade_paused" | "pack_for_episode";
+        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "multilingual_lost" | "language_required" | "format_score_too_low" | "wrong_title" | "wrong_year" | "year_unknown" | "wrong_unit" | "blocklisted" | "size_too_small" | "size_too_large" | "undersized_for_quality" | "seeders_too_low" | "pack_not_enough_upgrades" | "upgrade_paused" | "pack_for_episode" | "format_forbidden" | "format_score_cutoff_reached" | "format_score_gain_too_low";
         /**
          * @description `wanted`: the release is in a language the profile wants, or has
          *     several audio tracks. `other`: it is in another language, or states
@@ -3583,6 +3939,8 @@ export interface components {
             quality?: string;
             /** @description The identifier of the cutoff quality of the profile, for `cutoff_met`. */
             cutoff?: string;
+            /** @description The name of the custom format, for `format_forbidden`. */
+            format?: string;
             /** @description The score of the release, for `format_score_too_low`, or the episodes the pack improves, for `pack_not_enough_upgrades`. */
             score?: number;
             /** @description The least score the profile takes, for `format_score_too_low`, or the episodes a pack had to improve, for `pack_not_enough_upgrades`. */
@@ -4155,7 +4513,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
         };
     };
     responses: {
@@ -4919,6 +5277,211 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    previewCustomFormatImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormatImportRequest"];
+            };
+        };
+        responses: {
+            /** @description What the text would create. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormatImportPreview"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listFormatLadders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The format ladders, by name, each with its tiers in order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormatLadderList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    addFormatLadder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormatLadderDraft"];
+            };
+        };
+        responses: {
+            /** @description The format ladder was created. */
+            201: {
+                headers: {
+                    /** @description The URL of the new format ladder. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormatLadder"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    replaceFormatLadder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formatLadderId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormatLadderDraft"];
+            };
+        };
+        responses: {
+            /** @description The format ladder after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormatLadder"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeFormatLadder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                formatLadderId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The format ladder was forgotten. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listQualityProfilePresets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The presets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityProfilePresetList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    applyQualityProfilePreset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                presetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QualityProfilePresetApplication"];
+            };
+        };
+        responses: {
+            /** @description The quality profile was created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityProfilePresetApplied"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    simulateQualityProfiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QualityProfileSimulationRequest"];
+            };
+        };
+        responses: {
+            /** @description A decision per release and per profile. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityProfileSimulation"];
+                };
+            };
+            400: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

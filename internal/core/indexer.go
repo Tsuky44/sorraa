@@ -282,6 +282,9 @@ type Release struct {
 	// the release, stamped when its answer is read.
 	IndexerName     string
 	IndexerPriority int
+	// Flags lists what the indexer says of the release beyond its name:
+	// FlagFreeleech. Empty when it says nothing.
+	Flags []string
 }
 
 // IndexerFailure is why an indexer could not be asked, or did not answer.

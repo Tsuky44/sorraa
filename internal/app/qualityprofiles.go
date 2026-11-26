@@ -40,6 +40,13 @@ type QualityProfileDraft struct {
 	FormatScores map[int64]int
 	// MinFormatScore is the least the formats of a release must add up to.
 	MinFormatScore int
+	// FormatScoreCutoff is the score at which a held file is good enough;
+	// 0 for none. MinFormatScoreGain is the least a better score has to
+	// bring to replace at the same quality; 0 for any.
+	FormatScoreCutoff  int
+	MinFormatScoreGain int
+	// ForbiddenFormats lists the custom formats a release may not have.
+	ForbiddenFormats []int64
 	// Rules are the rules about the size and the health of releases and
 	// about upgrades; nil for the defaults.
 	Rules *core.ReleaseRules
@@ -65,6 +72,9 @@ func (d QualityProfileDraft) profile() (core.QualityProfile, error) {
 	}
 
 	if profile, err = profile.WithFormatScores(d.FormatScores, d.MinFormatScore); err != nil {
+		return core.QualityProfile{}, err
+	}
+	if profile, err = profile.WithFormatThresholds(d.FormatScoreCutoff, d.MinFormatScoreGain, d.ForbiddenFormats); err != nil {
 		return core.QualityProfile{}, err
 	}
 	if d.Rules != nil {

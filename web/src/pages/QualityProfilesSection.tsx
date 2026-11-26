@@ -178,7 +178,7 @@ function ProfileEditor({
   const [languageRequired, setLanguageRequired] = useState(profile?.languageRequired ?? false)
   // Scores as typed, by format; an empty one means the format is not counted.
   const [scores, setScores] = useState<Record<number, string>>(
-    Object.fromEntries((profile?.formatScores ?? []).map(score => [score.formatId, String(score.score)])),
+    Object.fromEntries((profile?.formatScores ?? []).filter(score => score.forbidden !== true).map(score => [score.formatId, String(score.score)])),
   )
   const [minScore, setMinScore] = useState(String(profile?.minFormatScore ?? 0))
   const minScoreId = useId()
@@ -231,10 +231,16 @@ function ProfileEditor({
       languageRequired: languageRequired && languages.length > 0,
       formatScores: (formats.data ?? []).flatMap(format => {
         const score = Number(scores[format.id])
+        // What the scores screen forbids stays forbidden unless a score is typed here.
+        const forbidden = profile?.formatScores.find(entry => entry.formatId === format.id && entry.forbidden === true)
+        if ((scores[format.id] ?? '').trim() === '' || !Number.isInteger(score)) return forbidden === undefined ? [] : [forbidden]
 
-        return (scores[format.id] ?? '').trim() === '' || !Number.isInteger(score) ? [] : [{ formatId: format.id, score }]
+        return [{ formatId: format.id, score }]
       }),
       minFormatScore: Number.isInteger(Number(minScore)) ? Number(minScore) : 0,
+      // The cutoff and the gain are set on the scores screen: they are kept as they are.
+      formatScoreCutoff: profile?.formatScoreCutoff ?? 0,
+      minFormatScoreGain: profile?.minFormatScoreGain ?? 1,
       rules: {
         sizeLimits: limitsFromRows(limits, accepted),
         minSeeders: wholeNumber(minSeeders, 0, 100000, 0),

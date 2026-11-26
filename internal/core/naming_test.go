@@ -172,7 +172,7 @@ func TestNamingTokensOfWhatAFileIs(t *testing.T) {
 
 	naming := core.DefaultNaming()
 	naming.MovieFolder = "{title} ({year}) [tmdb-{tmdb_id}]"
-	naming.MovieFile = "{title} - {original_title} [{source} {resolution}][{hdr}][{video_codec} {audio_codec} {audio_channels}][{languages}]-{group}"
+	naming.MovieFile = "{title} - {original_title} [{source} {resolution}][{hdr}][{video_codec} {audio_codec} {audio_channels}][{languages}][{formats}]-{group}"
 	naming.SpecialsFolder = "Season {season:00} (specials)"
 	naming.EpisodeFile = "{title} S{season:00}E{episode:00} {air_date} {resolution} {video_codec}"
 	if err := naming.Validate(); err != nil {
@@ -190,8 +190,9 @@ func TestNamingTokensOfWhatAFileIs(t *testing.T) {
 	facts := core.FileFacts{
 		Quality: core.QualityBluray2160p, Source: core.SourceBluray, Resolution: 2160, HDR: []string{"dv", "hdr10"},
 		VideoCodec: "h265", AudioCodec: "truehd", AudioChannels: "7.1", Languages: []string{"fr", "en"}, Group: "GRP", Extension: ".mkv",
+		Formats: []string{"MULTi", "x265"},
 	}
-	want := "Amélie (2001) [tmdb-194]/Amélie - Le Fabuleux Destin d'Amélie Poulain [Bluray 2160p][DV HDR10][H265 TrueHD 7.1][FR+EN]-GRP.mkv"
+	want := "Amélie (2001) [tmdb-194]/Amélie - Le Fabuleux Destin d'Amélie Poulain [Bluray 2160p][DV HDR10][H265 TrueHD 7.1][FR+EN][MULTi x265]-GRP.mkv"
 	if got := naming.MoviePath(film, facts); got != want {
 		t.Errorf("MoviePath() = %q, want %q", got, want)
 	}

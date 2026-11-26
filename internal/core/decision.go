@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"slices"
 	"time"
 )
@@ -82,6 +83,9 @@ type ReleaseInfo struct {
 	// IndexerPriority its priority, 1 asked first; 0 when unknown.
 	Indexer         string
 	IndexerPriority int
+	// Flags lists what the indexer says of the release beyond its name:
+	// FlagFreeleech. Empty when it says nothing.
+	Flags []string
 	// Protocol is how the release is downloaded; empty when unknown.
 	Protocol DownloadProtocol
 	// InfoHash and GUID identify the release, for the blocklist: the info
@@ -152,6 +156,9 @@ type Target struct {
 	// Minutes is the length of the content the release holds, in minutes,
 	// or 0 when the metadata do not say: the size rules are then ignored.
 	Minutes int
+	// PackEpisodes is how many episodes a season pack holds, or 0 when it
+	// is not known: a ladder that counts per episode divides by it.
+	PackEpisodes int
 	// Pause is the pause the unit is under after an upgrade went wrong, or
 	// nil. It keeps a held unit from being replaced meanwhile.
 	Pause *PauseNotice
@@ -173,6 +180,85 @@ type FormatMatch struct {
 	ID    int64
 	Name  string
 	Score int
+	// Ladder is the name of the ladder the format is a tier of; empty for
+	// a format on its own.
+	Ladder string
+	// Forbidden tells a format the profile forbids: the release is not
+	// taken and Score is 0.
+	Forbidden bool
+}
+
+// formatsOf returns the custom formats a release has and the profile scores
+// or forbids, and the sum of their scores. The formats on their own come
+// first, in their order, then one tier at most per ladder: the first of its
+// tiers that matches, whether the profile counts it or not (ADR 0038).
+func formatsOf(target Target, release ReleaseInfo) ([]FormatMatch, int) {
+	profile := target.Profile
+	var matches []FormatMatch
+	score := 0
+	for _, format := range matchedFormats(target.Formats, release, target.PackEpisodes) {
+		match := FormatMatch{ID: format.ID, Name: format.Name, Ladder: format.LadderName}
+		if slices.Contains(profile.ForbiddenFormats, format.ID) {
+			match.Forbidden = true
+		} else if points, scored := profile.FormatScores[format.ID]; scored {
+			match.Score = points
+		} else {
+			continue
+		}
+		matches = append(matches, match)
+		score += match.Score
+	}
+
+	return matches, score
+}
+
+// FilenameFormats names the custom formats a release has that ask to be
+// written in the name of its file, in the order they are weighed.
+func FilenameFormats(formats []CustomFormat, release ReleaseInfo) []string {
+	var names []string
+	for _, format := range matchedFormats(formats, release, 0) {
+		if format.InFilename {
+			names = append(names, format.Name)
+		}
+	}
+
+	return names
+}
+
+// matchedFormats returns the custom formats a release has: those on their
+// own first, in their order, then one tier at most per ladder, the first of
+// its tiers that matches.
+func matchedFormats(formats []CustomFormat, release ReleaseInfo, packEpisodes int) []CustomFormat {
+	var matched, tiers []CustomFormat
+	for _, format := range formats {
+		if format.LadderID != 0 {
+			tiers = append(tiers, format)
+
+			continue
+		}
+		if format.Matches(release) {
+			matched = append(matched, format)
+		}
+	}
+	slices.SortStableFunc(tiers, func(a, b CustomFormat) int {
+		return cmp.Or(cmp.Compare(a.LadderName, b.LadderName), cmp.Compare(a.LadderID, b.LadderID), a.Position-b.Position)
+	})
+	var settled int64
+	for _, tier := range tiers {
+		if tier.LadderID == settled {
+			continue
+		}
+		weighed := release
+		if tier.PerEpisode && packEpisodes > 1 && isSeasonPack(release) {
+			weighed.Size /= int64(packEpisodes)
+		}
+		if tier.matches(weighed, true) {
+			settled = tier.LadderID
+			matched = append(matched, tier)
+		}
+	}
+
+	return matched
 }
 
 // LanguageMatch says how the audio of a release stands against the languages
@@ -271,6 +357,17 @@ const (
 	// RejectPackForEpisode: the release is a season pack, one episode is
 	// wanted, and the profile takes only the episode.
 	RejectPackForEpisode RejectionReason = "pack_for_episode"
+	// RejectFormatForbidden: the release has a custom format the profile
+	// forbids. Rejection.Format names it.
+	RejectFormatForbidden RejectionReason = "format_forbidden"
+	// RejectFormatScoreCutoffReached: what is held, of the same quality,
+	// already reaches the score the profile stops at. Rejection.Score is
+	// the score held and Minimum that cutoff.
+	RejectFormatScoreCutoffReached RejectionReason = "format_score_cutoff_reached"
+	// RejectFormatScoreGainTooLow: the release scores better than what is
+	// held, of the same quality, by less than the profile asks for.
+	// Rejection.Score is its score and Minimum the least that replaces.
+	RejectFormatScoreGainTooLow RejectionReason = "format_score_gain_too_low"
 )
 
 // Rejection is one reason a release is not taken, with the facts behind it.
@@ -284,6 +381,8 @@ type Rejection struct {
 	// profile takes, for RejectFormatScoreTooLow.
 	Score   int
 	Minimum int
+	// Format names the custom format, for RejectFormatForbidden.
+	Format string
 	// Actual and Limit are what was measured and the bound it crossed, for
 	// the size and the seeders reasons.
 	Actual float64
@@ -424,10 +523,10 @@ func Decide(target Target, release ReleaseInfo) Decision {
 		reject(Rejection{Reason: RejectQualityNotAccepted, Quality: quality})
 	}
 
-	for _, format := range target.Formats {
-		if score, scored := profile.FormatScores[format.ID]; scored && format.Matches(release) {
-			decision.Formats = append(decision.Formats, FormatMatch{ID: format.ID, Name: format.Name, Score: score})
-			decision.FormatScore += score
+	decision.Formats, decision.FormatScore = formatsOf(target, release)
+	for _, match := range decision.Formats {
+		if match.Forbidden {
+			reject(Rejection{Reason: RejectFormatForbidden, Format: match.Name})
 		}
 	}
 	if decision.FormatScore < profile.MinFormatScore {
@@ -464,8 +563,26 @@ func Decide(target Target, release ReleaseInfo) Decision {
 	againstHeld := func(held HeldFile) (Rejection, bool) {
 		// Of the quality held, a better score replaces the file; at the
 		// same score, a proper or a repack does.
-		revised := quality == held.Quality && (decision.FormatScore > held.FormatScore ||
-			decision.FormatScore == held.FormatScore && release.Revision > held.Revision)
+		// A better score has to be worth it: the held one under the
+		// cutoff of the profile, and passed by the gain it asks for.
+		revised := quality == held.Quality && decision.FormatScore == held.FormatScore && release.Revision > held.Revision
+		var unworthy *Rejection
+		if quality == held.Quality && decision.FormatScore > held.FormatScore {
+			switch {
+			case profile.FormatScoreCutoff > 0 && held.FormatScore >= profile.FormatScoreCutoff:
+				unworthy = &Rejection{
+					Reason: RejectFormatScoreCutoffReached, Quality: held.Quality,
+					Score: held.FormatScore, Minimum: profile.FormatScoreCutoff,
+				}
+			case decision.FormatScore-held.FormatScore < profile.formatGain():
+				unworthy = &Rejection{
+					Reason: RejectFormatScoreGainTooLow, Quality: held.Quality,
+					Score: decision.FormatScore, Minimum: held.FormatScore + profile.formatGain(),
+				}
+			default:
+				revised = true
+			}
+		}
 		heldTier := profile.languageTier(spoken(held.Languages), held.SubtitleLanguages)
 		// Several tracks replace one wanted language at a quality that is not
 		// lower, past the cutoff too.
@@ -485,6 +602,8 @@ func Decide(target Target, release ReleaseInfo) Decision {
 		case moreTracks:
 			return Rejection{Reason: RejectNotAnUpgrade, Quality: held.Quality}, true
 		case revised:
+		case unworthy != nil:
+			return *unworthy, true
 		case profile.CutoffMet(held.Quality):
 			return Rejection{Reason: RejectCutoffMet, Quality: held.Quality, Cutoff: profile.Cutoff}, true
 		case accepted && profile.rank(quality) >= profile.rank(held.Quality):

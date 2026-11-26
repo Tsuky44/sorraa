@@ -13,7 +13,7 @@ func TestCustomFormatsLifeCycle(t *testing.T) {
 	resp, created := call(t, srv, http.MethodPost, "/api/v1/custom-formats",
 		`{"name":"x265","conditions":[{"kind":"video_codec","value":"H265"},{"kind":"group","value":"EVO","negate":true}]}`)
 	want := map[string]any{
-		"id": 1.0, "name": "x265",
+		"id": 1.0, "name": "x265", "inFilename": false,
 		"conditions": []any{
 			map[string]any{"kind": "video_codec", "value": "h265", "negate": false},
 			map[string]any{"kind": "group", "value": "evo", "negate": true},
@@ -24,7 +24,7 @@ func TestCustomFormatsLifeCycle(t *testing.T) {
 	}
 
 	resp, replaced := call(t, srv, http.MethodPut, "/api/v1/custom-formats/1", `{"name":"HEVC","conditions":[{"kind":"name","value":"\\bhevc\\b"}]}`)
-	want = map[string]any{"id": 1.0, "name": "HEVC", "conditions": []any{map[string]any{"kind": "name", "value": `\bhevc\b`, "negate": false}}}
+	want = map[string]any{"id": 1.0, "name": "HEVC", "inFilename": false, "conditions": []any{map[string]any{"kind": "name", "value": `\bhevc\b`, "negate": false}}}
 	if resp.StatusCode != http.StatusOK || !reflect.DeepEqual(replaced, want) {
 		t.Errorf("PUT: status %d, body %v\nwant %v", resp.StatusCode, replaced, want)
 	}

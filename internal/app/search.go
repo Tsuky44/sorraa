@@ -156,7 +156,7 @@ func (r *Releases) Search(ctx context.Context, request ReleaseSearchRequest) (Re
 		for _, release := range answer.Releases {
 			info := withOffer(ReadReleaseName(release.Name).FromIndexer(answer.Indexer), release)
 			weighed := target
-			weighed.Minutes = contentMinutes(media, info)
+			weighed.Minutes, weighed.PackEpisodes = contentMinutes(media, info), packEpisodes(media, info)
 			search.Releases = append(search.Releases, FoundRelease{
 				ID:        rand.Text(),
 				MediaID:   media.ID,
@@ -520,7 +520,7 @@ func (m *feedMedia) weigh(release core.Release, indexer string, info core.Releas
 			Profile: version.profile, Formats: formats, OriginalLanguage: m.media.OriginalLanguage, Wanted: &wanted, Blocked: m.blocked,
 			Held: heldFor(m.media, unit.ID, version.version.ID), HeldEpisodes: heldEpisodesFor(m.media, unit.ID, version.version.ID),
 			Pause:   core.ActivePause(m.pauses, version.profile.Rules, m.media.ID, unit.ID, version.version.ID, now),
-			Minutes: contentMinutes(m.media, info),
+			Minutes: contentMinutes(m.media, info), PackEpisodes: packEpisodes(m.media, info),
 		}
 		decision := core.Decide(target, info)
 		if !decision.Accepted {

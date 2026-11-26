@@ -27,6 +27,13 @@ var (
 	ErrCustomFormatNotFound = errors.New("custom format not found")
 	// ErrCustomFormatExists reports a name another custom format has.
 	ErrCustomFormatExists = errors.New("custom format name already used")
+	// ErrFormatLadderNotFound reports a format ladder that does not exist.
+	ErrFormatLadderNotFound = errors.New("format ladder not found")
+	// ErrFormatLadderExists reports a name another format ladder has.
+	ErrFormatLadderExists = errors.New("format ladder name already used")
+	// ErrQualityProfilePresetNotFound reports a quality profile preset that
+	// does not exist.
+	ErrQualityProfilePresetNotFound = errors.New("quality profile preset not found")
 	// ErrIndexerNotFound reports an indexer that is not declared.
 	ErrIndexerNotFound = errors.New("indexer not found")
 	// ErrIndexerExists reports a name another indexer has.

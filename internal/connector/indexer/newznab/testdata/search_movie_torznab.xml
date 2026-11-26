@@ -25,6 +25,7 @@
       <torznab:attr name="seeders" value="3"/>
       <torznab:attr name="leechers" value="1"/>
       <torznab:attr name="peers" value="9"/>
+      <torznab:attr name="downloadvolumefactor" value="0"/>
       <torznab:attr name="magneturl" value="magnet:?xt=urn:btih:89abcdef0123456789abcdef0123456789abcdef&amp;dn=The.Matrix"/>
     </item>
   </channel>

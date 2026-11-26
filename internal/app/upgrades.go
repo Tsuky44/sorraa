@@ -13,6 +13,7 @@ func withOffer(info core.ReleaseInfo, release core.Release) core.ReleaseInfo {
 	info.IMDBID, info.TMDBID, info.TVDBID = release.IMDBID, release.TMDBID, release.TVDBID
 	info.Indexer, info.IndexerPriority = release.IndexerName, release.IndexerPriority
 	info.Protocol, info.InfoHash, info.GUID = release.Protocol, release.InfoHash, release.GUID
+	info.Flags = release.Flags
 	if release.Protocol == core.DownloadTorrent {
 		info.Seeders, info.SeedersKnown = release.Seeders, true
 	}
@@ -41,6 +42,24 @@ func contentMinutes(media core.Media, info core.ReleaseInfo) int {
 	}
 
 	return episodes * media.RuntimeMinutes
+}
+
+// packEpisodes returns how many episodes a season pack holds, going by the
+// seasons its name gives; 0 for anything else, or when the library does not
+// know those seasons. A ladder that counts per episode divides by it.
+func packEpisodes(media core.Media, info core.ReleaseInfo) int {
+	if media.Kind == core.MediaKindMovie || len(info.Episodes) > 0 || len(info.Seasons) == 0 {
+		return 0
+	}
+
+	episodes := 0
+	for _, unit := range media.Units {
+		if unit.Kind == core.UnitKindEpisode && slices.Contains(info.Seasons, unit.SeasonNumber) {
+			episodes++
+		}
+	}
+
+	return episodes
 }
 
 // heldEpisodesFor returns the episodes of a season a version holds, when

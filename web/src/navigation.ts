@@ -29,6 +29,7 @@ export const SETTINGS_SECTIONS = [
   { slug: 'folders', label: 'settings.folders.title' },
   { slug: 'profiles', label: 'settings.profiles.title' },
   { slug: 'formats', label: 'settings.formats.title' },
+  { slug: 'scores', label: 'scoring.title' },
   { slug: 'indexers', label: 'settings.indexers.title' },
   { slug: 'clients', label: 'settings.clients.title' },
   { slug: 'shares', label: 'settings.shares.title' },

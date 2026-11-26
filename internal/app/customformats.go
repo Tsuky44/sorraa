@@ -19,6 +19,26 @@ type CustomFormatStore interface {
 	DeleteCustomFormat(ctx context.Context, id int64) error
 }
 
+// CustomFormatDraft is what a user says of a custom format.
+type CustomFormatDraft struct {
+	Name       string
+	Conditions []core.Condition
+	// InFilename tells to write the name of the format in the name of the
+	// files of the releases that have it.
+	InFilename bool
+}
+
+// format checks a draft and builds the custom format it describes.
+func (d CustomFormatDraft) format() (core.CustomFormat, error) {
+	format, err := core.NewCustomFormat(d.Name, d.Conditions)
+	if err != nil {
+		return core.CustomFormat{}, err
+	}
+	format.InFilename = d.InFilename
+
+	return format, nil
+}
+
 // CustomFormats is the use cases around custom formats (EF-12): one set of
 // formats, shared by every media (EA-01); each profile scores them.
 type CustomFormats struct {
@@ -41,8 +61,8 @@ func (c *CustomFormats) List(ctx context.Context) ([]core.CustomFormat, error) {
 }
 
 // Add creates a custom format.
-func (c *CustomFormats) Add(ctx context.Context, name string, conditions []core.Condition) (core.CustomFormat, error) {
-	format, err := core.NewCustomFormat(name, conditions)
+func (c *CustomFormats) Add(ctx context.Context, draft CustomFormatDraft) (core.CustomFormat, error) {
+	format, err := draft.format()
 	if err != nil {
 		return core.CustomFormat{}, fmt.Errorf("add custom format: %w", err)
 	}
@@ -55,9 +75,10 @@ func (c *CustomFormats) Add(ctx context.Context, name string, conditions []core.
 }
 
 // Replace gives a custom format another name and other conditions; the
-// scores profiles give it stay.
-func (c *CustomFormats) Replace(ctx context.Context, id int64, name string, conditions []core.Condition) (core.CustomFormat, error) {
-	format, err := core.NewCustomFormat(name, conditions)
+// scores profiles give it stay. A tier of a ladder is changed through its
+// ladder: it is not found here.
+func (c *CustomFormats) Replace(ctx context.Context, id int64, draft CustomFormatDraft) (core.CustomFormat, error) {
+	format, err := draft.format()
 	if err != nil {
 		return core.CustomFormat{}, fmt.Errorf("replace custom format %d: %w", id, err)
 	}

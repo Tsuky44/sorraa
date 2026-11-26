@@ -102,6 +102,7 @@ export function rejectionValues(
     cutoff: nameOf(rejection.cutoff),
     score: String(rejection.score ?? ''),
     minimum: String(rejection.minimum ?? ''),
+    format: rejection.format ?? '',
     actual: measure(rejection.actual),
     limit: measure(rejection.limit),
     until: rejection.until === undefined ? '' : date(rejection.until),

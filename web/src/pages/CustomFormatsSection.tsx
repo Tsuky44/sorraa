@@ -5,12 +5,19 @@ import {
   type Condition,
   type CustomFormat,
   type CustomFormatDraft,
+  type FormatLadder,
+  type FormatLadderDraft,
   addCustomFormat,
+  addFormatLadder,
   listCustomFormats,
+  listFormatLadders,
   removeCustomFormat,
+  removeFormatLadder,
   replaceCustomFormat,
+  replaceFormatLadder,
 } from '../api/client'
 import { t } from '../i18n'
+import { FORMAT_LADDERS, type SizeTier, isSizeLadder, sizeBounds, sizeConditions, standalone } from '../scoring'
 import { problemText } from './problem'
 import { CUSTOM_FORMATS, QUALITY_PROFILES } from './QualityProfilesSection'
 
@@ -26,6 +33,7 @@ const KINDS = [
   'edition',
   'size',
   'indexer',
+  'indexer_flag',
   'streaming_service',
   'bit_depth',
   'release_type',
@@ -36,10 +44,11 @@ const KINDS = [
 type Editing = { format: CustomFormat | null } | null
 
 /** One condition as a sentence: "Codec vidéo : h265", "pas Groupe : evo". */
-function conditionText(condition: Condition): string {
+export function conditionText(condition: Condition): string {
   const text = `${t(`condition.${condition.kind}`)} : ${condition.value}`
+  if (condition.negate === true) return `${t('settings.formats.not')} ${text}`
 
-  return condition.negate === true ? `${t('settings.formats.not')} ${text}` : text
+  return condition.required === true ? `${text} (${t('settings.formats.required')})` : text
 }
 
 export function CustomFormatsSection() {
@@ -56,39 +65,257 @@ export function CustomFormatsSection() {
       ]),
   })
   const failure = formats.error ?? remove.error
+  // The tiers of the ladders are edited with their ladder, below.
+  const alone = formats.data === undefined ? undefined : standalone(formats.data)
 
   return (
-    <section aria-labelledby="custom-formats-title">
-      <h2 id="custom-formats-title">{t('settings.formats.title')}</h2>
-      <p className="meta">{t('settings.formats.hint')}</p>
+    <>
+      <section aria-labelledby="custom-formats-title">
+        <h2 id="custom-formats-title">{t('settings.formats.title')}</h2>
+        <p className="meta">{t('settings.formats.hint')}</p>
+        <p role="alert" className="error">
+          {failure === null ? '' : problemText(failure)}
+        </p>
+        {alone?.length === 0 && <p className="empty">{t('settings.formats.none')}</p>}
+        {alone !== undefined && alone.length > 0 && (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{t('settings.profiles.name')}</th>
+                  <th scope="col">{t('settings.formats.conditions')}</th>
+                  <th scope="col" className="narrow">
+                    <span className="visually-hidden">{t('settings.profiles.edit')}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {alone.map(format => (
+                  <tr key={format.id}>
+                    <th scope="row">{format.name}</th>
+                    <td className="meta">
+                      {format.conditions.map(conditionText).join(' ; ')}
+                      {format.inFilename && ` · ${t('settings.formats.in_filename.short')}`}
+                    </td>
+                    <td className="narrow">
+                      <span className="actions">
+                        <button
+                          type="button"
+                          className="quiet"
+                          aria-label={`${t('settings.profiles.edit')} : ${format.name}`}
+                          onClick={() => setEditing({ format })}
+                        >
+                          {t('settings.profiles.edit')}
+                        </button>
+                        <button
+                          type="button"
+                          className="quiet"
+                          disabled={remove.isPending}
+                          aria-label={`${t('settings.folders.remove')} : ${format.name}`}
+                          onClick={() => remove.mutate(format.id)}
+                        >
+                          {t('settings.folders.remove')}
+                        </button>
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {editing === null ? (
+          <p>
+            <button type="button" onClick={() => setEditing({ format: null })}>
+              {t('settings.formats.add')}
+            </button>
+          </p>
+        ) : (
+          <FormatEditor key={editing.format?.id ?? 'new'} format={editing.format} onClose={() => setEditing(null)} />
+        )}
+      </section>
+      <FormatLaddersSection />
+    </>
+  )
+}
+
+const EMPTY: Condition = { kind: 'name', value: '', negate: false }
+
+/** The conditions of a format or of a tier: what each looks at, its value, and how it counts. */
+function ConditionList({ conditions, onChange, label }: { conditions: Condition[]; onChange: (conditions: Condition[]) => void; label: string }) {
+  const change = (index: number, patch: Partial<Condition>) =>
+    onChange(conditions.map((condition, i) => (i === index ? { ...condition, ...patch } : condition)))
+
+  return (
+    <>
+      <ul className="conditions">
+        {conditions.map((condition, index) => (
+          // Conditions have no identity of their own: their place is their key.
+          <li key={index}>
+            <select
+              value={condition.kind}
+              aria-label={`${label} ${t('settings.formats.kind')} ${index + 1}`}
+              onChange={event => change(index, { kind: event.target.value as Condition['kind'] })}
+            >
+              {KINDS.map(kind => (
+                <option key={kind} value={kind}>
+                  {t(`condition.${kind}`)}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              required
+              maxLength={200}
+              spellCheck={false}
+              autoComplete="off"
+              aria-label={`${label} ${t('settings.formats.value')} ${index + 1}`}
+              placeholder={t(`condition.${condition.kind}.example`)}
+              value={condition.value}
+              onChange={event => change(index, { value: event.target.value })}
+            />
+            <label>
+              <input
+                type="checkbox"
+                checked={condition.negate === true}
+                onChange={event => change(index, { negate: event.target.checked, required: false })}
+              />
+              {t('settings.formats.negate')}
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={condition.required === true}
+                disabled={condition.negate === true}
+                onChange={event => change(index, { required: event.target.checked })}
+              />
+              {t('settings.formats.required')}
+            </label>
+            <button
+              type="button"
+              className="quiet"
+              disabled={conditions.length === 1}
+              aria-label={`${t('settings.folders.remove')} : ${label} ${t('settings.formats.kind')} ${index + 1}`}
+              onClick={() => onChange(conditions.filter((_, i) => i !== index))}
+            >
+              {t('settings.folders.remove')}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p>
+        <button type="button" className="quiet" onClick={() => onChange([...conditions, EMPTY])}>
+          {t('settings.formats.condition.add')}
+        </button>
+      </p>
+    </>
+  )
+}
+
+function FormatEditor({ format, onClose }: { format: CustomFormat | null; onClose: () => void }) {
+  const [name, setName] = useState(format?.name ?? '')
+  const [conditions, setConditions] = useState<Condition[]>(format?.conditions ?? [EMPTY])
+  const [inFilename, setInFilename] = useState(format?.inFilename ?? false)
+  const nameId = useId()
+  const queryClient = useQueryClient()
+  const save = useMutation({
+    mutationFn: (draft: CustomFormatDraft) =>
+      format === null ? addCustomFormat(draft) : replaceCustomFormat({ customFormatId: format.id, draft }),
+    onSuccess: () => {
+      onClose()
+
+      return queryClient.invalidateQueries({ queryKey: CUSTOM_FORMATS })
+    },
+  })
+  const complete = name.trim() !== '' && conditions.length > 0 && conditions.every(condition => condition.value.trim() !== '')
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    save.mutate({ name: name.trim(), conditions, inFilename })
+  }
+
+  return (
+    <form className="editor" onSubmit={submit} aria-label={t('settings.formats.editing')}>
+      <div className="field">
+        <label htmlFor={nameId}>{t('settings.profiles.name')}</label>
+        <input id={nameId} type="text" required maxLength={100} autoComplete="off" value={name} onChange={event => setName(event.target.value)} />
+      </div>
+      <fieldset>
+        <legend>{t('settings.formats.conditions')}</legend>
+        <p className="meta">{t('settings.formats.conditions.hint')}</p>
+        <ConditionList conditions={conditions} onChange={setConditions} label="" />
+      </fieldset>
+      <label>
+        <input type="checkbox" checked={inFilename} onChange={event => setInFilename(event.target.checked)} />
+        {t('settings.formats.in_filename')}
+      </label>
+      <p role="alert" className="error">
+        {save.isError ? problemText(save.error) : ''}
+      </p>
+      <div className="actions">
+        <button type="submit" disabled={!complete || save.isPending}>
+          {t('settings.profiles.save')}
+        </button>
+        <button type="button" className="quiet" onClick={onClose}>
+          {t('settings.profiles.cancel')}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+/** What the ladder editor is open on: a new ladder of a kind, an existing one, or nothing. */
+type EditingLadder = { ladder: FormatLadder | null; sizes: boolean } | null
+
+/** The format ladders: ordered tiers of which a release has the first that matches (ADR 0038). */
+function FormatLaddersSection() {
+  const queryClient = useQueryClient()
+  const ladders = useQuery({ queryKey: FORMAT_LADDERS, queryFn: listFormatLadders })
+  const [editing, setEditing] = useState<EditingLadder>(null)
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: FORMAT_LADDERS }),
+      queryClient.invalidateQueries({ queryKey: CUSTOM_FORMATS }),
+      queryClient.invalidateQueries({ queryKey: QUALITY_PROFILES }),
+    ])
+  const remove = useMutation({ mutationFn: removeFormatLadder, onSuccess: refresh })
+  const failure = ladders.error ?? remove.error
+
+  return (
+    <section aria-labelledby="format-ladders-title">
+      <h2 id="format-ladders-title">{t('settings.ladders.title')}</h2>
+      <p className="meta">{t('settings.ladders.hint')}</p>
       <p role="alert" className="error">
         {failure === null ? '' : problemText(failure)}
       </p>
-      {formats.data?.length === 0 && <p className="empty">{t('settings.formats.none')}</p>}
-      {formats.data !== undefined && formats.data.length > 0 && (
+      {ladders.data?.length === 0 && <p className="empty">{t('settings.ladders.none')}</p>}
+      {ladders.data !== undefined && ladders.data.length > 0 && (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
                 <th scope="col">{t('settings.profiles.name')}</th>
-                <th scope="col">{t('settings.formats.conditions')}</th>
+                <th scope="col">{t('settings.ladders.tiers')}</th>
                 <th scope="col" className="narrow">
                   <span className="visually-hidden">{t('settings.profiles.edit')}</span>
                 </th>
               </tr>
             </thead>
             <tbody>
-              {formats.data.map(format => (
-                <tr key={format.id}>
-                  <th scope="row">{format.name}</th>
-                  <td className="meta">{format.conditions.map(conditionText).join(' ; ')}</td>
+              {ladders.data.map(ladder => (
+                <tr key={ladder.id}>
+                  <th scope="row">{ladder.name}</th>
+                  <td className="meta">
+                    {ladder.tiers.map(tier => tier.name).join(' → ')}
+                    {ladder.perEpisode && ` · ${t('settings.ladders.per_episode.short')}`}
+                  </td>
                   <td className="narrow">
                     <span className="actions">
                       <button
                         type="button"
                         className="quiet"
-                        aria-label={`${t('settings.profiles.edit')} : ${format.name}`}
-                        onClick={() => setEditing({ format })}
+                        aria-label={`${t('settings.profiles.edit')} : ${ladder.name}`}
+                        onClick={() => setEditing({ ladder, sizes: isSizeLadder(ladder.tiers) })}
                       >
                         {t('settings.profiles.edit')}
                       </button>
@@ -96,8 +323,8 @@ export function CustomFormatsSection() {
                         type="button"
                         className="quiet"
                         disabled={remove.isPending}
-                        aria-label={`${t('settings.folders.remove')} : ${format.name}`}
-                        onClick={() => remove.mutate(format.id)}
+                        aria-label={`${t('settings.folders.remove')} : ${ladder.name}`}
+                        onClick={() => remove.mutate(ladder.id)}
                       >
                         {t('settings.folders.remove')}
                       </button>
@@ -110,113 +337,221 @@ export function CustomFormatsSection() {
         </div>
       )}
       {editing === null ? (
-        <p>
-          <button type="button" onClick={() => setEditing({ format: null })}>
-            {t('settings.formats.add')}
+        <p className="actions">
+          <button type="button" onClick={() => setEditing({ ladder: null, sizes: true })}>
+            {t('settings.ladders.add.sizes')}
+          </button>
+          <button type="button" className="quiet" onClick={() => setEditing({ ladder: null, sizes: false })}>
+            {t('settings.ladders.add.other')}
           </button>
         </p>
       ) : (
-        <FormatEditor key={editing.format?.id ?? 'new'} format={editing.format} onClose={() => setEditing(null)} />
+        <LadderEditor
+          key={`${editing.ladder?.id ?? 'new'}-${editing.sizes}`}
+          ladder={editing.ladder}
+          sizes={editing.sizes}
+          onSaved={refresh}
+          onClose={() => setEditing(null)}
+        />
       )}
     </section>
   )
 }
 
-const EMPTY: Condition = { kind: 'name', value: '', negate: false }
+/** A tier of a ladder that is not a scale of sizes, as edited. */
+interface Tier {
+  id?: number
+  name: string
+  conditions: Condition[]
+  inFilename: boolean
+}
 
-function FormatEditor({ format, onClose }: { format: CustomFormat | null; onClose: () => void }) {
-  const [name, setName] = useState(format?.name ?? '')
-  const [conditions, setConditions] = useState<Condition[]>(format?.conditions ?? [EMPTY])
+function LadderEditor({
+  ladder,
+  sizes,
+  onSaved,
+  onClose,
+}: {
+  ladder: FormatLadder | null
+  sizes: boolean
+  onSaved: () => Promise<unknown>
+  onClose: () => void
+}) {
+  const [name, setName] = useState(ladder?.name ?? '')
+  const [perEpisode, setPerEpisode] = useState(ladder?.perEpisode ?? false)
+  const [from, setFrom] = useState(() => sizeBounds(ladder?.tiers[0]?.conditions[0]?.value ?? '0-')[0])
+  const [steps, setSteps] = useState<SizeTier[]>(
+    () =>
+      ladder?.tiers.map(tier => ({ id: tier.id, name: tier.name, upTo: sizeBounds(tier.conditions[0]?.value ?? '')[1], inFilename: tier.inFilename })) ?? [
+        { name: '', upTo: '', inFilename: false },
+        { name: '', upTo: '', inFilename: false },
+      ],
+  )
+  const [tiers, setTiers] = useState<Tier[]>(
+    () =>
+      ladder?.tiers.map(tier => ({ id: tier.id, name: tier.name, conditions: tier.conditions, inFilename: tier.inFilename })) ?? [
+        { name: '', conditions: [EMPTY], inFilename: false },
+      ],
+  )
   const nameId = useId()
-  const queryClient = useQueryClient()
+  const fromId = useId()
   const save = useMutation({
-    mutationFn: (draft: CustomFormatDraft) =>
-      format === null ? addCustomFormat(draft) : replaceCustomFormat({ customFormatId: format.id, draft }),
+    mutationFn: (draft: FormatLadderDraft) =>
+      ladder === null ? addFormatLadder(draft) : replaceFormatLadder({ formatLadderId: ladder.id, draft }),
     onSuccess: () => {
       onClose()
 
-      return queryClient.invalidateQueries({ queryKey: CUSTOM_FORMATS })
+      return onSaved()
     },
   })
 
-  const change = (index: number, patch: Partial<Condition>) =>
-    setConditions(conditions.map((condition, i) => (i === index ? { ...condition, ...patch } : condition)))
-  const complete = name.trim() !== '' && conditions.length > 0 && conditions.every(condition => condition.value.trim() !== '')
+  const bounds = sizeConditions(steps, from)
+  const drafted: FormatLadderDraft['tiers'] = sizes
+    ? steps.map((step, index) => ({
+        ...(step.id === undefined ? {} : { id: step.id }),
+        name: step.name.trim(),
+        inFilename: step.inFilename,
+        conditions: [{ kind: 'size', value: bounds[index] ?? '' }],
+      }))
+    : tiers.map(tier => ({
+        ...(tier.id === undefined ? {} : { id: tier.id }),
+        name: tier.name.trim(),
+        inFilename: tier.inFilename,
+        conditions: tier.conditions,
+      }))
+  const complete =
+    name.trim() !== '' &&
+    drafted.length > 0 &&
+    drafted.every(tier => tier.name !== '' && tier.conditions.every(condition => condition.value.trim() !== '')) &&
+    (!sizes || steps.slice(0, -1).every(step => step.upTo.trim() !== ''))
+
+  const changeStep = (index: number, patch: Partial<SizeTier>) => setSteps(steps.map((step, i) => (i === index ? { ...step, ...patch } : step)))
+  const changeTier = (index: number, patch: Partial<Tier>) => setTiers(tiers.map((tier, i) => (i === index ? { ...tier, ...patch } : tier)))
+  const moveTier = (index: number, delta: -1 | 1) => {
+    const moved = [...tiers]
+    const [tier] = moved.splice(index, 1)
+    if (tier !== undefined) moved.splice(index + delta, 0, tier)
+    setTiers(moved)
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    save.mutate({ name: name.trim(), conditions })
+    save.mutate({ name: name.trim(), perEpisode, tiers: drafted })
   }
 
   return (
-    <form className="editor" onSubmit={submit} aria-label={t('settings.formats.editing')}>
+    <form className="editor" onSubmit={submit} aria-label={t('settings.ladders.editing')}>
       <div className="field">
         <label htmlFor={nameId}>{t('settings.profiles.name')}</label>
-        <input
-          id={nameId}
-          type="text"
-          required
-          maxLength={100}
-          autoComplete="off"
-          value={name}
-          onChange={event => setName(event.target.value)}
-        />
+        <input id={nameId} type="text" required maxLength={100} autoComplete="off" value={name} onChange={event => setName(event.target.value)} />
       </div>
-      <fieldset>
-        <legend>{t('settings.formats.conditions')}</legend>
-        <p className="meta">{t('settings.formats.conditions.hint')}</p>
-        <ul className="conditions">
-          {conditions.map((condition, index) => (
-            // Conditions have no identity of their own: their place is their key.
-            <li key={index}>
-              <select
-                value={condition.kind}
-                aria-label={`${t('settings.formats.kind')} ${index + 1}`}
-                onChange={event => change(index, { kind: event.target.value as Condition['kind'] })}
-              >
-                {KINDS.map(kind => (
-                  <option key={kind} value={kind}>
-                    {t(`condition.${kind}`)}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                required
-                maxLength={200}
-                spellCheck={false}
-                autoComplete="off"
-                aria-label={`${t('settings.formats.value')} ${index + 1}`}
-                placeholder={t(`condition.${condition.kind}.example`)}
-                value={condition.value}
-                onChange={event => change(index, { value: event.target.value })}
-              />
-              <label>
+      {sizes ? (
+        <fieldset>
+          <legend>{t('settings.ladders.sizes')}</legend>
+          <p className="meta">{t('settings.ladders.sizes.hint')}</p>
+          <div className="field">
+            <label htmlFor={fromId}>{t('settings.ladders.from')}</label>
+            <input id={fromId} type="text" inputMode="decimal" className="sim-size" value={from} onChange={event => setFrom(event.target.value)} />
+          </div>
+          <ul className="conditions">
+            {steps.map((step, index) => {
+              const last = index === steps.length - 1
+
+              return (
+                // Steps have no identity of their own: their place is their key.
+                <li key={index}>
+                  <input
+                    type="text"
+                    required
+                    maxLength={100}
+                    aria-label={`${t('settings.ladders.tier')} ${index + 1}`}
+                    placeholder={t('settings.ladders.tier')}
+                    value={step.name}
+                    onChange={event => changeStep(index, { name: event.target.value })}
+                  />
+                  <span className="meta">{bounds[index]?.split('-')[0]} →</span>
+                  {last ? (
+                    <span className="meta">{t('settings.ladders.open')}</span>
+                  ) : (
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      required
+                      className="sim-size"
+                      aria-label={`${t('settings.ladders.up_to')} ${index + 1}`}
+                      placeholder={t('settings.ladders.up_to')}
+                      value={step.upTo}
+                      onChange={event => changeStep(index, { upTo: event.target.value })}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    className="quiet"
+                    disabled={steps.length <= 1}
+                    aria-label={`${t('settings.folders.remove')} : ${t('settings.ladders.tier')} ${index + 1}`}
+                    onClick={() => setSteps(steps.filter((_, i) => i !== index))}
+                  >
+                    {t('settings.folders.remove')}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+          <p>
+            <button type="button" className="quiet" onClick={() => setSteps([...steps, { name: '', upTo: '', inFilename: false }])}>
+              {t('settings.ladders.tier.add')}
+            </button>
+          </p>
+          <label>
+            <input type="checkbox" checked={perEpisode} onChange={event => setPerEpisode(event.target.checked)} />
+            {t('settings.ladders.per_episode')}
+          </label>
+        </fieldset>
+      ) : (
+        <fieldset>
+          <legend>{t('settings.ladders.tiers')}</legend>
+          <p className="meta">{t('settings.ladders.tiers.hint')}</p>
+          {tiers.map((tier, index) => (
+            // Tiers have no identity of their own: their place is their key.
+            <div key={index} className="ladder-tier">
+              <div className="search">
                 <input
-                  type="checkbox"
-                  checked={condition.negate === true}
-                  onChange={event => change(index, { negate: event.target.checked })}
+                  type="text"
+                  required
+                  maxLength={100}
+                  aria-label={`${t('settings.ladders.tier')} ${index + 1}`}
+                  placeholder={`${t('settings.ladders.tier')} ${index + 1}`}
+                  value={tier.name}
+                  onChange={event => changeTier(index, { name: event.target.value })}
                 />
-                {t('settings.formats.negate')}
-              </label>
-              <button
-                type="button"
-                className="quiet"
-                disabled={conditions.length === 1}
-                aria-label={`${t('settings.folders.remove')} : ${t('settings.formats.kind')} ${index + 1}`}
-                onClick={() => setConditions(conditions.filter((_, i) => i !== index))}
-              >
-                {t('settings.folders.remove')}
-              </button>
-            </li>
+                <label>
+                  <input type="checkbox" checked={tier.inFilename} onChange={event => changeTier(index, { inFilename: event.target.checked })} />
+                  {t('settings.formats.in_filename.short')}
+                </label>
+                <button type="button" className="quiet" disabled={index === 0} onClick={() => moveTier(index, -1)}>
+                  {t('settings.ladders.tier.up')}
+                </button>
+                <button type="button" className="quiet" disabled={index === tiers.length - 1} onClick={() => moveTier(index, 1)}>
+                  {t('settings.ladders.tier.down')}
+                </button>
+                <button type="button" className="quiet" disabled={tiers.length <= 1} onClick={() => setTiers(tiers.filter((_, i) => i !== index))}>
+                  {t('settings.folders.remove')}
+                </button>
+              </div>
+              <ConditionList
+                conditions={tier.conditions}
+                onChange={conditions => changeTier(index, { conditions })}
+                label={`${t('settings.ladders.tier')} ${index + 1}`}
+              />
+            </div>
           ))}
-        </ul>
-        <p>
-          <button type="button" className="quiet" onClick={() => setConditions([...conditions, EMPTY])}>
-            {t('settings.formats.condition.add')}
-          </button>
-        </p>
-      </fieldset>
+          <p>
+            <button type="button" className="quiet" onClick={() => setTiers([...tiers, { name: '', conditions: [EMPTY], inFilename: false }])}>
+              {t('settings.ladders.tier.add')}
+            </button>
+          </p>
+        </fieldset>
+      )}
       <p role="alert" className="error">
         {save.isError ? problemText(save.error) : ''}
       </p>

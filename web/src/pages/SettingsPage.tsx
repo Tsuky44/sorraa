@@ -24,6 +24,7 @@ import { problemText } from './problem'
 import { QualityProfilesSection } from './QualityProfilesSection'
 import { ReleaseTester } from './ReleaseTester'
 import { RemoteSharesSection } from './RemoteSharesSection'
+import { ScoringSection } from './ScoringSection'
 import { WebhooksSection } from './WebhooksSection'
 
 /** The query key of the root folders, shared by every screen that lists them. */
@@ -36,6 +37,7 @@ const SECTIONS: Record<SettingsSlug, () => ReactNode> = {
   folders: () => <RootFolders />,
   profiles: () => <QualityProfilesSection />,
   formats: () => <CustomFormatsSection />,
+  scores: () => <ScoringSection />,
   indexers: () => <IndexersSection />,
   clients: () => <DownloadClientsSection />,
   shares: () => <RemoteSharesSection />,

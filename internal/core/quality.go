@@ -242,6 +242,17 @@ type QualityProfile struct {
 	// MinFormatScore is the least the custom formats of a release must
 	// add up to for it to be taken.
 	MinFormatScore int
+	// FormatScoreCutoff is the score at which a held file is good enough:
+	// once it reaches it, a better score no longer replaces it at the same
+	// quality. 0 means none (ADR 0038).
+	FormatScoreCutoff int
+	// MinFormatScoreGain is by how much the score of a release has to pass
+	// the one of the held file to replace it at the same quality; 0 reads
+	// as 1, any better score.
+	MinFormatScoreGain int
+	// ForbiddenFormats lists, sorted, the custom formats a release may not
+	// have: one that has any of them is not taken, whatever its score.
+	ForbiddenFormats []int64
 	// Rules are the rules about the size and the health of releases, and
 	// about how an upgrade is handled.
 	Rules ReleaseRules
@@ -369,6 +380,47 @@ func (p QualityProfile) WithFormatScores(scores map[int64]int, minimum int) (Qua
 	p.MinFormatScore = minimum
 
 	return p, nil
+}
+
+// WithFormatThresholds returns the profile with a score at which it stops
+// replacing (0 for none), the least gain a replacement has to bring (0 for
+// any) and the custom formats it forbids. A format is scored or forbidden,
+// not both: forbidding it drops its score.
+func (p QualityProfile) WithFormatThresholds(cutoff, gain int, forbidden []int64) (QualityProfile, error) {
+	if cutoff < 0 || cutoff > MaxFormatScore {
+		return QualityProfile{}, fmt.Errorf("%w: a format score cutoff is between 0 and %d", ErrInvalid, MaxFormatScore)
+	}
+	if gain < 0 || gain > MaxFormatScore {
+		return QualityProfile{}, fmt.Errorf("%w: a minimum format score gain is between 0 and %d", ErrInvalid, MaxFormatScore)
+	}
+	kept := make([]int64, 0, len(forbidden))
+	for _, id := range forbidden {
+		if id <= 0 {
+			return QualityProfile{}, fmt.Errorf("%w: forbidden custom format %d", ErrInvalid, id)
+		}
+		if !slices.Contains(kept, id) {
+			kept = append(kept, id)
+		}
+	}
+	slices.Sort(kept)
+
+	scores := make(map[int64]int, len(p.FormatScores))
+	for id, score := range p.FormatScores {
+		if !slices.Contains(kept, id) {
+			scores[id] = score
+		}
+	}
+	p.FormatScores = scores
+	p.FormatScoreCutoff = cutoff
+	p.MinFormatScoreGain = gain
+	p.ForbiddenFormats = kept
+
+	return p, nil
+}
+
+// formatGain is the least a score has to pass the held one by.
+func (p QualityProfile) formatGain() int {
+	return max(p.MinFormatScoreGain, 1)
 }
 
 // wantsSubtitles reports whether subtitles in the given languages are what

@@ -173,6 +173,8 @@ func TestSearchAFilmOnATorrentIndexer(t *testing.T) {
 			Size:        8589934592,
 			Seeders:     3,
 			Leechers:    1,
+			// It counts nothing against the ratio: a freeleech torrent.
+			Flags: []string{core.FlagFreeleech},
 		},
 	}
 	if !reflect.DeepEqual(got, want) {

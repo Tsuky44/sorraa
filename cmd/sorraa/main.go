@@ -17,6 +17,7 @@ import (
 
 	"github.com/Tsuky44/sorraa/internal/api"
 	"github.com/Tsuky44/sorraa/internal/app"
+	"github.com/Tsuky44/sorraa/internal/arrimport"
 	"github.com/Tsuky44/sorraa/internal/connector/downloader/qbittorrent"
 	"github.com/Tsuky44/sorraa/internal/connector/indexer/newznab"
 	"github.com/Tsuky44/sorraa/internal/connector/metadata/tmdb"
@@ -209,6 +210,10 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	presets, err := app.LoadPresets()
+	if err != nil {
+		return err
+	}
 	services := api.Services{
 		Library:     library,
 		Refresher:   refresher,
@@ -218,6 +223,9 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		QualityProfiles: app.NewQualityProfiles(db),
 		Releases:        releases,
 		CustomFormats:   app.NewCustomFormats(db),
+		FormatLadders:   app.NewFormatLadders(db),
+		FormatImporter:  arrimport.FormatImporter{},
+		Presets:         app.NewPresets(db, presets),
 		Indexers:        indexers,
 		DownloadClients: downloadClients,
 		Grabs:           grabs,
@@ -236,7 +244,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Trash:           trash,
 		Rescan:          app.NewLibraryRescan(db, rootFolders, fileops.Dirs{}, folderImporter, library, filesCheck.Invalidate),
 		Tidy:            app.NewLibraryTidy(db, db, fileops.Dirs{}, files, filesCheck.Invalidate),
-		Renamer:         app.NewLibraryRenamer(db, fileops.Dirs{}, files, filesCheck.Invalidate, logger),
+		Renamer:         app.NewLibraryRenamer(db, fileops.Dirs{}, files, filesCheck.Invalidate, logger).WithFormats(db),
 		APIKeys:         app.NewAPIKeys(db, time.Now),
 		Decisions:       decisions,
 		Wanted:          app.NewWanted(db, app.NewQualityProfiles(db), time.Now),

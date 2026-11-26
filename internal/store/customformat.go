@@ -18,7 +18,7 @@ func (s *Store) CreateCustomFormat(ctx context.Context, format core.CustomFormat
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
 		q := sqlcgen.New(tx)
 
-		id, err := q.InsertCustomFormat(ctx, format.Name)
+		id, err := q.InsertCustomFormat(ctx, sqlcgen.InsertCustomFormatParams{Name: format.Name, InFilename: boolToInt(format.InFilename)})
 		if isUniqueViolation(err) {
 			return core.ErrCustomFormatExists
 		}
@@ -42,7 +42,7 @@ func (s *Store) UpdateCustomFormat(ctx context.Context, format core.CustomFormat
 	return s.inTx(ctx, func(tx *sql.Tx) error {
 		q := sqlcgen.New(tx)
 
-		changed, err := q.UpdateCustomFormat(ctx, sqlcgen.UpdateCustomFormatParams{Name: format.Name, ID: format.ID})
+		changed, err := q.UpdateCustomFormat(ctx, sqlcgen.UpdateCustomFormatParams{Name: format.Name, InFilename: boolToInt(format.InFilename), ID: format.ID})
 		if isUniqueViolation(err) {
 			return core.ErrCustomFormatExists
 		}
@@ -79,7 +79,8 @@ func (s *Store) CustomFormat(ctx context.Context, id int64) (core.CustomFormat, 
 	return formats[0], nil
 }
 
-// CustomFormats returns the custom formats, by name.
+// CustomFormats returns the custom formats, by name: those on their own and
+// the tiers of the ladders, each with what its ladder says.
 func (s *Store) CustomFormats(ctx context.Context) ([]core.CustomFormat, error) {
 	q := s.reader()
 
@@ -115,6 +116,7 @@ func insertConditions(ctx context.Context, q *sqlcgen.Queries, format core.Custo
 			Kind:     string(condition.Kind),
 			Value:    condition.Value,
 			Negate:   boolToInt(condition.Negate),
+			Required: boolToInt(condition.Required),
 		})
 		if err != nil {
 			return fmt.Errorf("insert condition %d of custom format %d: %w", position, format.ID, err)
@@ -130,6 +132,11 @@ func withConditions(ctx context.Context, q *sqlcgen.Queries, rows []sqlcgen.Cust
 		return nil, fmt.Errorf("select conditions of custom formats: %w", err)
 	}
 
+	ladders, err := q.ListFormatLadders(ctx, maxFormatLadders)
+	if err != nil {
+		return nil, fmt.Errorf("select format ladders: %w", err)
+	}
+
 	formats := make([]core.CustomFormat, 0, len(rows))
 	for _, row := range rows {
 		read := []core.Condition{}
@@ -138,12 +145,22 @@ func withConditions(ctx context.Context, q *sqlcgen.Queries, rows []sqlcgen.Cust
 				read = append(read, core.Condition{
 					Kind:   core.ConditionKind(condition.Kind),
 					Value:  condition.Value,
-					Negate: condition.Negate != 0,
+					Negate: condition.Negate != 0, Required: condition.Required != 0,
 				})
 			}
 		}
 		// Compiled once here, not at each release weighed.
-		formats = append(formats, core.RestoreCustomFormat(row.ID, row.Name, read))
+		format := core.RestoreCustomFormat(row.ID, row.Name, read)
+		format.InFilename = row.InFilename != 0
+		if row.LadderID.Valid {
+			format.LadderID, format.Position = row.LadderID.Int64, int(row.Position)
+			for _, ladder := range ladders {
+				if ladder.ID == format.LadderID {
+					format.LadderName, format.PerEpisode = ladder.Name, ladder.PerEpisode != 0
+				}
+			}
+		}
+		formats = append(formats, format)
 	}
 
 	return formats, nil

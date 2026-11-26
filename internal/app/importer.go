@@ -674,6 +674,7 @@ func (i *Importer) place(
 	info.Name = grab.ReleaseName
 
 	facts := factsOf(info, path.Ext(match.File.Path))
+	facts.Formats = core.FilenameFormats(target.Formats, info)
 	destination := settings.Naming.MoviePath(media, facts)
 	if media.Kind == core.MediaKindSeries {
 		destination = settings.Naming.EpisodePath(media, match.Units, facts)

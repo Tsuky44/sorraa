@@ -1,0 +1,30 @@
+{
+  "id": "plain",
+  "name": "Plain",
+  "description": "The quality alone decides: nothing else is scored.",
+  "qualities": [
+    "remux-2160p",
+    "bluray-2160p",
+    "webdl-2160p",
+    "webrip-2160p",
+    "hdtv-2160p",
+    "remux-1080p",
+    "bluray-1080p",
+    "webdl-1080p",
+    "webrip-1080p",
+    "bluray-720p",
+    "webdl-720p",
+    "webrip-720p",
+    "hdtv-1080p",
+    "hdtv-720p"
+  ],
+  "cutoff": "bluray-1080p",
+  "languages": [],
+  "languageRequired": false,
+  "minFormatScore": 0,
+  "formatScoreCutoff": 0,
+  "minFormatScoreGain": 0,
+  "defaultFor": [],
+  "ladders": [],
+  "formats": []
+}

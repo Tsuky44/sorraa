@@ -862,3 +862,82 @@ export async function renameLibrary(request: LibraryRenameRequest): Promise<Libr
 
   return data
 }
+
+export type FormatLadder = components['schemas']['FormatLadder']
+export type FormatLadderDraft = components['schemas']['FormatLadderDraft']
+export type FormatImportPreview = components['schemas']['FormatImportPreview']
+export type QualityProfilePreset = components['schemas']['QualityProfilePreset']
+export type PresetFormat = components['schemas']['PresetFormat']
+export type QualityProfilePresetApplied = components['schemas']['QualityProfilePresetApplied']
+export type SimulatedRelease = components['schemas']['SimulatedRelease']
+export type SimulatedDecisions = components['schemas']['SimulatedDecisions']
+
+export async function listFormatLadders(): Promise<FormatLadder[]> {
+  const { data, error } = await api.GET('/format-ladders')
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+export async function addFormatLadder(draft: FormatLadderDraft): Promise<FormatLadder> {
+  const { data, error } = await api.POST('/format-ladders', { body: draft })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Replaces a ladder and its tiers; the tiers that give their id keep their scores. */
+export async function replaceFormatLadder(change: { formatLadderId: number; draft: FormatLadderDraft }): Promise<FormatLadder> {
+  const { data, error } = await api.PUT('/format-ladders/{formatLadderId}', {
+    params: { path: { formatLadderId: change.formatLadderId } },
+    body: change.draft,
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function removeFormatLadder(formatLadderId: number): Promise<void> {
+  const { error } = await api.DELETE('/format-ladders/{formatLadderId}', { params: { path: { formatLadderId } } })
+  if (error) throw new ApiError(error)
+}
+
+/** Reads custom formats exported by Sonarr or Radarr; nothing is stored. */
+export async function previewFormatImport(text: string): Promise<FormatImportPreview> {
+  const { data, error } = await api.POST('/custom-formats/import-preview', { body: { text } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function listQualityProfilePresets(): Promise<QualityProfilePreset[]> {
+  const { data, error } = await api.GET('/quality-profile-presets')
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+/** Creates a quality profile from a preset, with the ladders and the formats it needs. */
+export async function applyQualityProfilePreset(request: {
+  presetId: string
+  name: string
+  defaultFor: MediaKind[]
+}): Promise<QualityProfilePresetApplied> {
+  const { data, error } = await api.POST('/quality-profile-presets/{presetId}/apply', {
+    params: { path: { presetId: request.presetId } },
+    body: { name: request.name, defaultFor: request.defaultFor },
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Weighs releases against profiles that are not saved; nothing is stored. */
+export async function simulateQualityProfiles(
+  request: components['schemas']['QualityProfileSimulationRequest'],
+): Promise<SimulatedDecisions[]> {
+  const { data, error } = await api.POST('/quality-profile-simulations', { body: request })
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
