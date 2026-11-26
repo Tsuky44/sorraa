@@ -119,21 +119,24 @@ func (f *fakeStore) ListMedia(_ context.Context, kind core.MediaKind, _ string, 
 	return page, nil
 }
 
-func (f *fakeStore) ListMediaFiltered(ctx context.Context, filter core.MediaFilter, afterID int64, limit int) ([]core.Media, error) {
-	var page []core.Media
+// MediaSummaries summarises what the fake keeps of each media: its own
+// fields and versions, nothing held.
+func (f *fakeStore) MediaSummaries(context.Context, time.Time) ([]core.MediaSummary, error) {
+	summaries := make([]core.MediaSummary, 0, len(f.media))
 	for _, media := range f.media {
-		switch {
-		case media.ID <= afterID || len(page) >= limit:
-		case filter.Kind != "" && media.Kind != filter.Kind:
-		case filter.TMDBID != 0 && media.TMDBID != filter.TMDBID:
-		case filter.TVDBID != 0 && media.TVDBID != filter.TVDBID:
-		case filter.IMDBID != "" && media.IMDBID != filter.IMDBID:
-		default:
-			page = append(page, media)
+		summary := core.MediaSummary{
+			MediaID: media.ID, Kind: media.Kind, Title: media.Title, OriginalTitle: media.OriginalTitle, Year: media.Year,
+			Monitored: media.Monitored, AddedAt: media.AddedAt, TMDBID: media.TMDBID, TVDBID: media.TVDBID, IMDBID: media.IMDBID,
 		}
+		for _, version := range media.Versions {
+			summary.Versions = append(summary.Versions, core.VersionSummary{
+				ID: version.ID, RootFolderID: version.RootFolderID, QualityProfileID: version.QualityProfileID,
+			})
+		}
+		summaries = append(summaries, summary)
 	}
 
-	return page, nil
+	return summaries, nil
 }
 
 func (f *fakeStore) MediaIDByRef(_ context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error) {

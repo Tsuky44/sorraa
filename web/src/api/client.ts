@@ -65,6 +65,15 @@ export type IndexerAnswer = components['schemas']['IndexerAnswer']
 export type IndexerDraft = components['schemas']['IndexerDraft']
 export type IndexerTest = components['schemas']['IndexerTest']
 export type Media = components['schemas']['Media']
+export type MediaSummary = components['schemas']['MediaSummary']
+export type LibraryCriteria = components['schemas']['LibraryCriteria']
+export type LibraryFilter = components['schemas']['LibraryFilter']
+export type LibraryFilterDraft = components['schemas']['LibraryFilterDraft']
+export type LibrarySort = components['schemas']['LibrarySort']
+export type LibraryState = components['schemas']['LibraryState']
+export type SortOrder = components['schemas']['SortOrder']
+/** What a page of the library is asked with: criteria, sort, size and cursor. */
+export type LibraryQuery = NonNullable<paths['/media']['get']['parameters']['query']>
 export type MediaKind = components['schemas']['MediaKind']
 export type MediaPage = components['schemas']['MediaPage']
 export type MediaRefresh = components['schemas']['MediaRefresh']
@@ -118,12 +127,39 @@ export async function getHealth(): Promise<Health> {
   return data
 }
 
-/** One page of the library, of one kind and with titles containing q when given, after cursor when given. */
-export async function listMedia(page: { kind?: MediaKind; q?: string; cursor?: string }): Promise<MediaPage> {
-  const { data, error } = await api.GET('/media', { params: { query: page } })
+/** One page of the library: the media the criteria keep, sorted, after cursor when given. */
+export async function listMedia(query: LibraryQuery): Promise<MediaPage> {
+  const { data, error } = await api.GET('/media', { params: { query } })
   if (error) throw new ApiError(error)
 
   return data
+}
+
+/** The saved filters of the library, by name. */
+export async function listLibraryFilters(): Promise<LibraryFilter[]> {
+  const { data, error } = await api.GET('/library-filters')
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+export async function addLibraryFilter(draft: LibraryFilterDraft): Promise<LibraryFilter> {
+  const { data, error } = await api.POST('/library-filters', { body: draft })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function replaceLibraryFilter(filterId: number, draft: LibraryFilterDraft): Promise<LibraryFilter> {
+  const { data, error } = await api.PUT('/library-filters/{filterId}', { params: { path: { filterId } }, body: draft })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function removeLibraryFilter(filterId: number): Promise<void> {
+  const { error } = await api.DELETE('/library-filters/{filterId}', { params: { path: { filterId } } })
+  if (error) throw new ApiError(error)
 }
 
 export async function getMedia(mediaId: number): Promise<Media> {

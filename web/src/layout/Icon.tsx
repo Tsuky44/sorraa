@@ -27,6 +27,14 @@ const PATHS = {
   bookmark: 'M7 4h10v16l-5-4-5 4z',
   tidy: 'M14 4l6 6M9 9l6 6M4 20l5-5M15 3l6 6-9 9-6-6z',
   rename: 'M4 20h4l10.5-10.5a2.1 2.1 0 0 0-4-4L4 16v4z',
+  filter: 'M3 5h18l-7 8v6l-4 2v-8z',
+  options: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4',
+  table: 'M3 4h18v16H3zM3 9h18M3 14h18M9 9v11',
+  compact: 'M3 4h5v6H3zM3 14h5v6H3zM11 6h10M11 9h6M11 16h10M11 19h6',
+  chevronUp: 'M6 15l6-6 6 6',
+  chevronDown: 'M6 9l6 6 6-6',
+  arrowUp: 'M12 19V5M6 11l6-6 6 6',
+  arrowDown: 'M12 5v14M6 13l6 6 6-6',
 } as const
 
 export type IconName = keyof typeof PATHS

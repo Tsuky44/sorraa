@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -53,8 +54,10 @@ type MediaStore interface {
 	// ListMedia returns up to limit media whose id is above afterID, by id.
 	// An empty kind lists every kind.
 	ListMedia(ctx context.Context, kind core.MediaKind, search string, afterID int64, limit int) ([]core.Media, error)
-	// ListMediaFiltered is ListMedia with every way of narrowing the list.
-	ListMediaFiltered(ctx context.Context, filter core.MediaFilter, afterID int64, limit int) ([]core.Media, error)
+	// MediaSummaries returns a summary of every media, by id, its units
+	// counted as out when released on the day of now or before; what
+	// depends on the quality profiles is left out (ADR 0039).
+	MediaSummaries(ctx context.Context, now time.Time) ([]core.MediaSummary, error)
 	// MediaIDByRef returns 0 for a title the library does not have.
 	MediaIDByRef(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error)
 }
@@ -416,37 +419,118 @@ func (l *Library) ListMedia(ctx context.Context, kind core.MediaKind, search str
 	return page, nil
 }
 
-// FindMedia returns the page of the library that follows afterID and holds
-// the media the filter keeps: those with a given number at a metadata
-// source, for one. A limit of 0 means the default page size.
-func (l *Library) FindMedia(ctx context.Context, filter core.MediaFilter, afterID int64, limit int) (MediaPage, error) {
-	if filter.Kind != "" && !filter.Kind.Valid() {
-		return MediaPage{}, fmt.Errorf("%w: unknown kind %q", core.ErrInvalid, filter.Kind)
+// LibraryQuery asks for one page of the library: the media the criteria
+// keep, in the order of the sort, after the media AfterID (0 for the first
+// page). A Limit of 0 means the default page size.
+type LibraryQuery struct {
+	Criteria core.LibraryCriteria
+	Sort     core.LibrarySort
+	AfterID  int64
+	Limit    int
+}
+
+// LibraryPage is one page of the library with the summary of each media.
+type LibraryPage struct {
+	Items     []core.Media
+	Summaries []core.MediaSummary
+	// NextAfterID is the cursor of the following page, or 0 on the last one.
+	NextAfterID int64
+	// Total counts the media the criteria keep, over every page.
+	Total int
+}
+
+// Browse returns a page of the library (ADR 0039): every media is
+// summarised, kept by the criteria and sorted, and only the media of the
+// page are read in full. A cursor naming a media gone from the library is
+// core.ErrInvalid, unless the page follows the order of addition.
+func (l *Library) Browse(ctx context.Context, query LibraryQuery) (LibraryPage, error) {
+	limit, err := pageLimit(query.Limit)
+	if err != nil {
+		return LibraryPage{}, err
 	}
-	switch {
-	case limit == 0:
-		limit = DefaultPageSize
-	case limit < 0 || limit > MaxPageSize:
-		return MediaPage{}, fmt.Errorf("%w: limit must be between 1 and %d, got %d", core.ErrInvalid, MaxPageSize, limit)
+	if err := query.Criteria.Validate(); err != nil {
+		return LibraryPage{}, err
 	}
-	if afterID < 0 || filter.TMDBID < 0 || filter.TVDBID < 0 {
-		return MediaPage{}, fmt.Errorf("%w: cursor or title number", core.ErrInvalid)
+	if err := query.Sort.Validate(); err != nil {
+		return LibraryPage{}, err
+	}
+	if query.AfterID < 0 {
+		return LibraryPage{}, fmt.Errorf("%w: cursor", core.ErrInvalid)
 	}
 
-	items, err := l.store.ListMediaFiltered(ctx, filter, afterID, limit+1)
+	profiles, err := l.view.profiles.QualityProfiles(ctx)
 	if err != nil {
-		return MediaPage{}, fmt.Errorf("list media: %w", err)
+		return LibraryPage{}, fmt.Errorf("browse library: quality profiles: %w", err)
 	}
-	if err := l.view.complete(ctx, items); err != nil {
-		return MediaPage{}, fmt.Errorf("list media: %w", err)
+	all, err := l.store.MediaSummaries(ctx, l.now())
+	if err != nil {
+		return LibraryPage{}, fmt.Errorf("browse library: %w", err)
 	}
-	page := MediaPage{Items: items}
-	if len(items) > limit {
-		page.Items = items[:limit]
-		page.NextAfterID = page.Items[limit-1].ID
+	criteria := query.Criteria.At(l.now())
+	kept := make([]core.MediaSummary, 0, len(all))
+	var anchor *core.MediaSummary
+	for i := range all {
+		all[i] = all[i].WithProfiles(profiles)
+		if all[i].MediaID == query.AfterID {
+			anchor = &all[i]
+		}
+		if criteria.Keep(all[i]) {
+			kept = append(kept, all[i])
+		}
+	}
+	slices.SortFunc(kept, query.Sort.Compare)
+
+	start := 0
+	if query.AfterID != 0 {
+		if anchor == nil {
+			if query.Sort.Field != "" {
+				return LibraryPage{}, fmt.Errorf("%w: the cursor names a media no longer in the library", core.ErrInvalid)
+			}
+			// In the order of addition a missing media still has its place.
+			anchor = &core.MediaSummary{MediaID: query.AfterID}
+		}
+		after := *anchor
+		start = len(kept)
+		if i := slices.IndexFunc(kept, func(s core.MediaSummary) bool { return query.Sort.Compare(s, after) > 0 }); i >= 0 {
+			start = i
+		}
+	}
+	end := min(start+limit, len(kept))
+
+	page := LibraryPage{Items: make([]core.Media, 0, end-start), Summaries: make([]core.MediaSummary, 0, end-start), Total: len(kept)}
+	for _, summary := range kept[start:end] {
+		media, err := l.store.Media(ctx, summary.MediaID)
+		if errors.Is(err, core.ErrMediaNotFound) {
+			// Removed since it was summarised: it is simply not shown.
+			continue
+		}
+		if err != nil {
+			return LibraryPage{}, fmt.Errorf("browse library: %w", err)
+		}
+		page.Items = append(page.Items, media)
+		page.Summaries = append(page.Summaries, summary)
+	}
+	if err := l.view.complete(ctx, page.Items); err != nil {
+		return LibraryPage{}, fmt.Errorf("browse library: %w", err)
+	}
+	if end < len(kept) {
+		page.NextAfterID = kept[end-1].MediaID
 	}
 
 	return page, nil
+}
+
+// pageLimit reads the size asked for a page of the library, 0 for the
+// default.
+func pageLimit(limit int) (int, error) {
+	switch {
+	case limit == 0:
+		return DefaultPageSize, nil
+	case limit < 0 || limit > MaxPageSize:
+		return 0, fmt.Errorf("%w: limit must be between 1 and %d, got %d", core.ErrInvalid, MaxPageSize, limit)
+	}
+
+	return limit, nil
 }
 
 // SetVersionRootFolder keeps a version of a media in a root folder: what

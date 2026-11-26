@@ -181,6 +181,139 @@ paths:
           schema:
             type: string
             pattern: "^tt[0-9]{7,10}$"
+        - name: monitored
+          in: query
+          description: Keep the monitored media (true) or the others (false); both when absent.
+          schema:
+            type: boolean
+        - name: state
+          in: query
+          description: Keep the media in one of these states (see `LibraryState`).
+          schema:
+            type: array
+            maxItems: 5
+            items:
+              $ref: "#/components/schemas/LibraryState"
+        - name: qualityProfileId
+          in: query
+          description: Keep the media a version of which follows one of these quality profiles (its own, or the default of its kind).
+          schema:
+            type: array
+            maxItems: 100
+            items:
+              type: integer
+              format: int64
+              minimum: 1
+        - name: quality
+          in: query
+          description: Keep the media holding at least one file of one of these qualities (the `id` of a `Quality`).
+          schema:
+            type: array
+            maxItems: 30
+            items:
+              type: string
+        - name: rootFolderId
+          in: query
+          description: Keep the media a version of which is kept under one of these root folders.
+          schema:
+            type: array
+            maxItems: 100
+            items:
+              type: integer
+              format: int64
+              minimum: 1
+        - name: sizeMin
+          in: query
+          description: Keep the media whose files take at least this many bytes.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+        - name: sizeMax
+          in: query
+          description: Keep the media whose files take at most this many bytes.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+        - name: yearFrom
+          in: query
+          description: Keep the media released this year or later; a media of unknown year is left out.
+          schema:
+            type: integer
+            minimum: 1800
+            maximum: 3000
+        - name: yearTo
+          in: query
+          description: Keep the media released this year or earlier; a media of unknown year is left out.
+          schema:
+            type: integer
+            minimum: 1800
+            maximum: 3000
+        - name: originalLanguage
+          in: query
+          description: Keep the media made in one of these languages (ISO 639-1 codes).
+          schema:
+            type: array
+            maxItems: 50
+            items:
+              type: string
+              pattern: "^[a-z]{2}$"
+        - name: audioLanguage
+          in: query
+          description: Keep the media holding at least one file with an audio track in one of these languages (ISO 639-1 codes).
+          schema:
+            type: array
+            maxItems: 50
+            items:
+              type: string
+              pattern: "^[a-z]{2}$"
+        - name: addedFrom
+          in: query
+          description: Keep the media added at this time or later.
+          schema:
+            type: string
+            format: date-time
+        - name: addedTo
+          in: query
+          description: Keep the media added before this time.
+          schema:
+            type: string
+            format: date-time
+        - name: addedWithinDays
+          in: query
+          description: Keep the media added in the last this many days, counted from the time of the call.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 36500
+        - name: runtimeMin
+          in: query
+          description: Keep the media whose film, or episode, lasts at least this many minutes; an unknown runtime is left out.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 10000
+        - name: runtimeMax
+          in: query
+          description: Keep the media whose film, or episode, lasts at most this many minutes; an unknown runtime is left out.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 10000
+        - name: sort
+          in: query
+          description: |
+            How the page is ordered (see `LibrarySort`); the order of addition
+            when absent. Unknown values (no year, no file) come last whatever
+            `order` says; the title, then the order of addition, break ties.
+          schema:
+            $ref: "#/components/schemas/LibrarySort"
+        - name: order
+          in: query
+          description: Ascending when absent.
+          schema:
+            $ref: "#/components/schemas/SortOrder"
         - name: limit
           in: query
           description: Maximum number of media in the page.
@@ -191,12 +324,15 @@ paths:
             default: 50
         - name: cursor
           in: query
-          description: The `nextCursor` of the previous page.
+          description: The `nextCursor` of the previous page, asked with the same criteria and sort.
           schema:
             type: string
       responses:
         "200":
-          description: One page of the library, oldest addition first.
+          description: |
+            One page of the library, oldest addition first unless `sort` says
+            otherwise. The criteria add up: a media must meet each of them,
+            and one of the values of each list.
           content:
             application/json:
               schema:
@@ -235,6 +371,91 @@ paths:
         "409":
           $ref: "#/components/responses/Problem"
         "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /library-filters:
+    get:
+      operationId: listLibraryFilters
+      summary: List the saved filters of the library
+      description: |
+        A saved filter is a name given to criteria of `GET /media`, so that
+        every device and client finds them again. It holds no sort and no
+        choice of what a view shows.
+      tags: [media]
+      responses:
+        "200":
+          description: The saved filters, by name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryFilterList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: addLibraryFilter
+      summary: Save criteria of the library under a name
+      tags: [media]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LibraryFilterDraft"
+      responses:
+        "201":
+          description: The filter was saved.
+          headers:
+            Location:
+              description: The URL of the new filter.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryFilter"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /library-filters/{filterId}:
+    parameters:
+      - $ref: "#/components/parameters/LibraryFilterId"
+    put:
+      operationId: replaceLibraryFilter
+      summary: Rename a saved filter or change its criteria
+      tags: [media]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LibraryFilterDraft"
+      responses:
+        "200":
+          description: The filter after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryFilter"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: removeLibraryFilter
+      summary: Forget a saved filter
+      tags: [media]
+      responses:
+        "204":
+          description: The filter was forgotten.
+        "404":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -3079,6 +3300,14 @@ components:
         type: integer
         format: int64
         minimum: 1
+    LibraryFilterId:
+      name: filterId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
     CleanupRuleId:
       name: cleanupRuleId
       in: path
@@ -3377,6 +3606,204 @@ components:
         episodeGroupId:
           type: string
           description: The episode group releases of the series follow; absent for the aired order.
+        summary:
+          allOf:
+            - $ref: "#/components/schemas/MediaSummary"
+          description: The media at a glance; present in the listing of the library (`GET /media`).
+    MediaSummary:
+      type: object
+      description: |
+        What a media is at a glance, counted on its films and episodes,
+        specials (season 0) aside, unless said otherwise.
+      required: [seasons, units, released, held, files, sizeOnDisk, qualities, audioLanguages, belowCutoff]
+      properties:
+        seasons:
+          type: integer
+          description: The seasons of a series, specials aside; 0 for a film.
+        units:
+          type: integer
+          description: The films and episodes.
+        released:
+          type: integer
+          description: Those already out.
+        held:
+          type: integer
+          description: Those already out that a version holds a file of.
+        files:
+          type: integer
+          description: The files on disk, specials included; a file holding several episodes counts once.
+        sizeOnDisk:
+          type: integer
+          format: int64
+          description: The bytes those files take.
+        qualities:
+          type: array
+          description: The qualities held, the best first.
+          items:
+            $ref: "#/components/schemas/QualityCount"
+        audioLanguages:
+          type: array
+          description: The languages of the audio tracks of the files (ISO 639-1 codes), in alphabetical order.
+          items:
+            type: string
+        belowCutoff:
+          type: integer
+          description: The films and episodes, specials included, held in a quality below the cutoff of the profile of their version.
+        runtimeMinutes:
+          type: integer
+          description: The length of the film, or of an episode; absent when unknown.
+        nextRelease:
+          type: string
+          format: date
+          description: When the next film or episode comes out; absent when none is announced.
+        lastRelease:
+          type: string
+          format: date
+          description: When the latest film or episode already out came out; absent when none.
+    QualityCount:
+      type: object
+      required: [quality, units]
+      properties:
+        quality:
+          type: string
+          description: The id of the quality.
+        units:
+          type: integer
+          description: How many films or episodes are held in it, specials included.
+    LibraryState:
+      type: string
+      description: |
+        Where a media stands, from its films and episodes out, specials aside.
+        `complete`: every one of them is held, and at least one is out.
+        `incomplete`: at least one is out and not held. `no_file`: no file is
+        held at all. `upcoming`: at least one is not out yet (no date known
+        counts as not out). `cutoff_unmet`: at least one is held in a quality
+        below the cutoff of the profile of its version. A media can be in
+        several states.
+      enum: [complete, incomplete, no_file, upcoming, cutoff_unmet]
+    LibrarySort:
+      type: string
+      description: |
+        `title`, `year`, `added` (date of addition), `size` (on disk),
+        `progress` (share of what is out that is held), `quality` (the best
+        held), `runtime`, `last_release` and `next_release`.
+      enum: [title, year, added, size, progress, quality, runtime, last_release, next_release]
+    SortOrder:
+      type: string
+      enum: [asc, desc]
+    LibraryCriteria:
+      type: object
+      description: The criteria of `GET /media`, under the names of its parameters; an absent one keeps everything.
+      properties:
+        kind:
+          $ref: "#/components/schemas/MediaKind"
+        q:
+          type: string
+          maxLength: 200
+        monitored:
+          type: boolean
+        state:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/LibraryState"
+        qualityProfileId:
+          type: array
+          maxItems: 100
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+        quality:
+          type: array
+          maxItems: 30
+          items:
+            type: string
+        rootFolderId:
+          type: array
+          maxItems: 100
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+        sizeMin:
+          type: integer
+          format: int64
+          minimum: 0
+        sizeMax:
+          type: integer
+          format: int64
+          minimum: 0
+        yearFrom:
+          type: integer
+          minimum: 1800
+          maximum: 3000
+        yearTo:
+          type: integer
+          minimum: 1800
+          maximum: 3000
+        originalLanguage:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            pattern: "^[a-z]{2}$"
+        audioLanguage:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            pattern: "^[a-z]{2}$"
+        addedFrom:
+          type: string
+          format: date-time
+        addedTo:
+          type: string
+          format: date-time
+        addedWithinDays:
+          type: integer
+          minimum: 1
+          maximum: 36500
+          description: Counted from the time the criteria are applied, so that a saved filter keeps meaning the last days.
+        runtimeMin:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        runtimeMax:
+          type: integer
+          minimum: 0
+          maximum: 10000
+    LibraryFilterDraft:
+      type: object
+      required: [name, criteria]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Unique, whatever the case.
+        criteria:
+          $ref: "#/components/schemas/LibraryCriteria"
+    LibraryFilter:
+      type: object
+      required: [id, name, criteria]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        criteria:
+          $ref: "#/components/schemas/LibraryCriteria"
+    LibraryFilterList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/LibraryFilter"
     MediaAlias:
       type: object
       required: [title]
@@ -6656,6 +7083,9 @@ components:
         nextCursor:
           type: string
           description: Pass as `cursor` to get the next page; absent on the last page.
+        total:
+          type: integer
+          description: How many media the criteria keep, over every page.
     SearchOutcome:
       type: string
       description: |
@@ -7364,6 +7794,8 @@ components:
             - webhook_exists
             - cleanup_rule_not_found
             - cleanup_rule_exists
+            - library_filter_not_found
+            - library_filter_exists
             - api_key_not_found
             - api_key_exists
             - api_key_required
