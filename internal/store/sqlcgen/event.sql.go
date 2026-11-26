@@ -10,6 +10,83 @@ import (
 	"database/sql"
 )
 
+const countEventKinds = `-- name: CountEventKinds :many
+SELECT events.kind, COUNT(*) AS events
+FROM events
+JOIN media ON media.id = events.media_id
+WHERE events.kind <> 'request_changed'
+  AND (CAST(?1 AS INTEGER) = 0 OR events.media_id = CAST(?1 AS INTEGER))
+  -- unit_id 0 lists the events of every unit; an episode takes those of
+  -- its season along (ADR 0046).
+  AND (CAST(?2 AS INTEGER) = 0 OR events.unit_id = CAST(?2 AS INTEGER)
+       OR events.unit_id IN (SELECT seasons.id FROM units AS episodes
+                             JOIN units AS seasons ON seasons.media_id = episodes.media_id AND seasons.kind = 'season'
+                                                  AND seasons.season_number = episodes.season_number
+                             WHERE episodes.id = CAST(?2 AS INTEGER) AND episodes.kind = 'episode'))
+  AND (CAST(?3 AS TEXT) = '' OR media.kind = CAST(?3 AS TEXT))
+  AND (CAST(?4 AS TEXT) = '' OR instr(CAST(?4 AS TEXT), char(31) || events.indexer_name || char(31)) > 0)
+  AND (CAST(?5 AS TEXT) = '' OR instr(CAST(?5 AS TEXT), char(31) || events.download_client_name || char(31)) > 0)
+  AND (CAST(?6 AS INTEGER) = 0 OR events.at >= CAST(?6 AS INTEGER))
+  AND (CAST(?7 AS INTEGER) = 0 OR events.at < CAST(?7 AS INTEGER))
+  AND (CAST(?8 AS TEXT) = ''
+       OR instr(lower(events.release_name), CAST(?8 AS TEXT)) > 0
+       OR instr(lower(media.title), CAST(?8 AS TEXT)) > 0
+       OR instr(lower(events.message), CAST(?8 AS TEXT)) > 0
+       OR instr(lower(events.indexer_name), CAST(?8 AS TEXT)) > 0
+       OR instr(lower(events.download_client_name), CAST(?8 AS TEXT)) > 0)
+GROUP BY events.kind
+`
+
+type CountEventKindsParams struct {
+	MediaID   int64
+	UnitID    int64
+	MediaKind string
+	Indexers  string
+	Clients   string
+	Since     int64
+	Until     int64
+	Search    string
+}
+
+type CountEventKindsRow struct {
+	Kind   string
+	Events int64
+}
+
+// How many events each kind holds under the criteria of ListEvents, the
+// kinds aside.
+func (q *Queries) CountEventKinds(ctx context.Context, arg CountEventKindsParams) ([]CountEventKindsRow, error) {
+	rows, err := q.db.QueryContext(ctx, countEventKinds,
+		arg.MediaID,
+		arg.UnitID,
+		arg.MediaKind,
+		arg.Indexers,
+		arg.Clients,
+		arg.Since,
+		arg.Until,
+		arg.Search,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountEventKindsRow{}
+	for rows.Next() {
+		var i CountEventKindsRow
+		if err := rows.Scan(&i.Kind, &i.Events); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteEvent = `-- name: DeleteEvent :execrows
 DELETE FROM events
 WHERE id = ?
@@ -74,6 +151,49 @@ func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) error 
 	return err
 }
 
+const listArrivalEvents = `-- name: ListArrivalEvents :many
+SELECT CAST(unit_id AS INTEGER) AS unit_id, kind
+FROM events
+WHERE media_id = ? AND unit_id IS NOT NULL AND kind IN ('imported', 'upgraded')
+ORDER BY id DESC
+LIMIT ?2
+`
+
+type ListArrivalEventsParams struct {
+	MediaID  sql.NullInt64
+	PageSize int64
+}
+
+type ListArrivalEventsRow struct {
+	UnitID int64
+	Kind   string
+}
+
+// The imports of the units of a media, the latest first: the first one of
+// a unit tells whether its file filled an empty place or replaced one.
+func (q *Queries) ListArrivalEvents(ctx context.Context, arg ListArrivalEventsParams) ([]ListArrivalEventsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listArrivalEvents, arg.MediaID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListArrivalEventsRow{}
+	for rows.Next() {
+		var i ListArrivalEventsRow
+		if err := rows.Scan(&i.UnitID, &i.Kind); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEvents = `-- name: ListEvents :many
 SELECT events.id, events.media_id, events.unit_id, events.kind, events.release_name, events.quality, events.indexer_name, events.download_client_name, events.message, events.at, events.request_id, events.detail, events.removed_media_id, events.removed_kind, events.removed_title, events.removed_year, events.removed_tmdb_id, events.removed_tvdb_id, events.removed_imdb_id, media.title AS media_title
 FROM events
@@ -81,14 +201,41 @@ JOIN media ON media.id = events.media_id
 WHERE events.id < ?1
   AND events.kind <> 'request_changed'
   AND (CAST(?2 AS INTEGER) = 0 OR events.media_id = CAST(?2 AS INTEGER))
+  -- unit_id 0 lists the events of every unit; an episode takes those of
+  -- its season along (ADR 0046).
+  AND (CAST(?3 AS INTEGER) = 0 OR events.unit_id = CAST(?3 AS INTEGER)
+       OR events.unit_id IN (SELECT seasons.id FROM units AS episodes
+                             JOIN units AS seasons ON seasons.media_id = episodes.media_id AND seasons.kind = 'season'
+                                                  AND seasons.season_number = episodes.season_number
+                             WHERE episodes.id = CAST(?3 AS INTEGER) AND episodes.kind = 'episode'))
+  AND (CAST(?4 AS TEXT) = '' OR instr(CAST(?4 AS TEXT), char(31) || events.kind || char(31)) > 0)
+  AND (CAST(?5 AS TEXT) = '' OR media.kind = CAST(?5 AS TEXT))
+  AND (CAST(?6 AS TEXT) = '' OR instr(CAST(?6 AS TEXT), char(31) || events.indexer_name || char(31)) > 0)
+  AND (CAST(?7 AS TEXT) = '' OR instr(CAST(?7 AS TEXT), char(31) || events.download_client_name || char(31)) > 0)
+  AND (CAST(?8 AS INTEGER) = 0 OR events.at >= CAST(?8 AS INTEGER))
+  AND (CAST(?9 AS INTEGER) = 0 OR events.at < CAST(?9 AS INTEGER))
+  AND (CAST(?10 AS TEXT) = ''
+       OR instr(lower(events.release_name), CAST(?10 AS TEXT)) > 0
+       OR instr(lower(media.title), CAST(?10 AS TEXT)) > 0
+       OR instr(lower(events.message), CAST(?10 AS TEXT)) > 0
+       OR instr(lower(events.indexer_name), CAST(?10 AS TEXT)) > 0
+       OR instr(lower(events.download_client_name), CAST(?10 AS TEXT)) > 0)
 ORDER BY events.id DESC
-LIMIT ?3
+LIMIT ?11
 `
 
 type ListEventsParams struct {
-	BeforeID int64
-	MediaID  int64
-	PageSize int64
+	BeforeID  int64
+	MediaID   int64
+	UnitID    int64
+	Kinds     string
+	MediaKind string
+	Indexers  string
+	Clients   string
+	Since     int64
+	Until     int64
+	Search    string
+	PageSize  int64
 }
 
 type ListEventsRow struct {
@@ -96,9 +243,24 @@ type ListEventsRow struct {
 	MediaTitle string
 }
 
-// media_id 0 lists the events of every media.
+// The criteria of the activity (ADR 0045); an empty one keeps every event.
+// media_id 0 lists the events of every media. kinds, indexers and clients
+// are their values each between two unit separators (char 31); since and
+// until are Unix seconds, 0 for no bound; search is in lower case.
 func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListEventsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listEvents, arg.BeforeID, arg.MediaID, arg.PageSize)
+	rows, err := q.db.QueryContext(ctx, listEvents,
+		arg.BeforeID,
+		arg.MediaID,
+		arg.UnitID,
+		arg.Kinds,
+		arg.MediaKind,
+		arg.Indexers,
+		arg.Clients,
+		arg.Since,
+		arg.Until,
+		arg.Search,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}

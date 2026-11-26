@@ -323,7 +323,7 @@ func (body seriesResponse) otherTitles() []string {
 	return append(names, body.Translations.names()...)
 }
 
-// seriesStatus reads what TMDb says of the run of a series (ADR 0044):
+// seriesStatus reads what TMDb says of the run of a series (ADR 0048):
 // "Ended" ends it, "Canceled" stops it, whichever way it is spelt; any
 // other status ("Returning Series", "In Production"…) means it goes on.
 // A series TMDb says nothing of has no status.

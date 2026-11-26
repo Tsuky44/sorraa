@@ -98,6 +98,11 @@ export const visibilityEn = {
   'health.import.reason.not_found': 'No title by that name.',
   'health.import.reason.uncertain': 'Not sure which title.',
   'health.import.reason.failed': 'Failed.',
+  'health.names': 'Read file names again',
+  'health.names.hint':
+    'Reads again the names of the files whose tracks were never read, to add the languages they state ([FR+EN]) and score them again. Nothing is moved or renamed.',
+  'health.names.pending': 'Reading the names…',
+  'health.names.done': 'Names read again: {read} {noun}, {changed} updated; tracks already read: {probed}.',
   'health.none': 'No problem found.',
   'health.since': 'since {date}',
   'health.severity.error': 'Error',
@@ -211,6 +216,11 @@ export const visibilityFr: Record<keyof typeof visibilityEn, string> = {
   'health.import.reason.not_found': 'Aucun titre de ce nom.',
   'health.import.reason.uncertain': 'Titre incertain.',
   'health.import.reason.failed': 'Échec.',
+  'health.names': 'Relire les noms des fichiers',
+  'health.names.hint':
+    'Relit les noms des fichiers dont les pistes n’ont jamais été lues, pour ajouter les langues qu’ils indiquent ([FR+EN]) et recalculer leur score. Rien n’est déplacé ni renommé.',
+  'health.names.pending': 'Lecture des noms…',
+  'health.names.done': 'Noms relus : {read} {noun}, dont {changed} mis à jour ; pistes déjà lues : {probed}.',
   'health.none': 'Aucun problème trouvé.',
   'health.since': 'depuis le {date}',
   'health.severity.error': 'Erreur',

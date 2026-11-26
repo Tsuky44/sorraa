@@ -2,13 +2,14 @@ import { useQuery } from '@tanstack/react-query'
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
-import { type MediaKind, listMedia } from '../api/client'
+import { type MediaKind, listLibraryItems } from '../api/client'
 import { fill } from '../decision'
 import { t } from '../i18n'
 import { LIBRARY } from '../library'
 import { ADMIN, MAIN, SETTINGS_SECTIONS, matches } from '../navigation'
 import { Icon, type IconName } from './Icon'
 import { Poster } from './Poster'
+import { useModal } from './modal'
 
 /** How long the palette waits for the next keystroke before asking the library. */
 const SEARCH_DELAY_MS = 150
@@ -47,9 +48,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const [active, setActive] = useState(0)
   const typed = text.trim()
 
-  useEffect(() => {
-    if (dialog.current?.open === false) dialog.current.showModal()
-  }, [])
+  useModal(dialog)
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(typed), SEARCH_DELAY_MS)
@@ -59,7 +58,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
 
   const titles = useQuery({
     queryKey: [...LIBRARY, 'palette', query],
-    queryFn: () => listMedia({ q: query }),
+    queryFn: () => listLibraryItems({ q: query, limit: TITLES }),
     enabled: query !== '',
     staleTime: 30000,
   })

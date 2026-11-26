@@ -1,4 +1,4 @@
-import type { Grab, LibraryCriteria, LibrarySort, LibraryState, Media, MediaSummary, MetadataChange, SortOrder, Unit } from './api/client'
+import type { Grab, LibraryCriteria, LibraryItem, LibrarySort, LibraryState, MediaSummary, MetadataChange, SortOrder, Unit } from './api/client'
 import { fill } from './decision'
 import { language, t } from './i18n'
 
@@ -273,7 +273,7 @@ export interface LibraryDisplay {
   posterFlag: boolean
   posterBar: boolean
   posterTitle: boolean
-  /** The chip that says the state of the title on its poster (ADR 0044). */
+  /** The chip that says the state of the title on its poster (ADR 0048). */
   posterState: boolean
   /** An arrow on the state of a title held below the cutoff of its profile, in every view. */
   cutoffMark: boolean
@@ -441,24 +441,7 @@ export function qualityText(summary: Pick<MediaSummary, 'qualities'>, nameOf: (i
   return others.length > 0 ? `${nameOf(best.quality)} +${others.length}` : nameOf(best.quality)
 }
 
-/** What a media holds at a glance; a media read without its summary counts as holding nothing. */
-export function summaryOf(media: Media): MediaSummary {
-  return (
-    media.summary ?? {
-      seasons: 0,
-      units: 0,
-      released: 0,
-      held: 0,
-      files: 0,
-      sizeOnDisk: 0,
-      qualities: [],
-      audioLanguages: [],
-      belowCutoff: 0,
-    }
-  )
-}
-
-/* The state of a title at a glance (ADR 0044). */
+/* The state of a title at a glance (ADR 0048). */
 
 /** Where a title stands: all of what came out on disk, part of it, none of it, or nothing out yet. */
 export type TitleState = 'complete' | 'partial' | 'empty' | 'upcoming'
@@ -480,6 +463,6 @@ export function downloadsByMedia(queue: readonly Pick<Grab, 'mediaId'>[]): Map<n
 }
 
 /** Whether no new episode of a series is expected. */
-export function seriesOver(status: Media['seriesStatus']): status is 'ended' | 'canceled' {
+export function seriesOver(status: LibraryItem['seriesStatus']): status is 'ended' | 'canceled' {
   return status === 'ended' || status === 'canceled'
 }

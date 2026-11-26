@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react'
 
-import type { Media, MediaSummary } from '../api/client'
+import type { LibraryItem, MediaSummary } from '../api/client'
 import { fill } from '../decision'
 import { formatDate, language, t } from '../i18n'
 import { Icon } from '../layout/Icon'
 import { type TitleState, seriesOver, titleState } from '../library'
 
-/* The state of a title at a glance (ADR 0044): a chip and a bar in the colour
+/* The state of a title at a glance (ADR 0048): a chip and a bar in the colour
    of the state, never told by the hue alone, and a flag for a series that is
    over. */
 
@@ -95,7 +95,7 @@ export function StateBar({ summary }: { summary: MediaSummary }) {
 }
 
 /** "Ended" or "Canceled" with a flag, for a series no new episode of is expected; nothing otherwise. */
-export function SeriesFlag({ status }: { status: Media['seriesStatus'] }) {
+export function SeriesFlag({ status }: { status: LibraryItem['seriesStatus'] }) {
   if (!seriesOver(status)) return null
 
   return (

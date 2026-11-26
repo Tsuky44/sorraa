@@ -125,6 +125,12 @@ var (
 	ErrLibraryFilterNotFound = errors.New("library filter not found")
 	// ErrLibraryFilterExists reports a name another saved filter has.
 	ErrLibraryFilterExists = errors.New("library filter name already used")
+	// ErrActivityFilterNotFound reports a saved filter of the activity that
+	// does not exist.
+	ErrActivityFilterNotFound = errors.New("activity filter not found")
+	// ErrActivityFilterExists reports a name another saved filter of the
+	// same tab has.
+	ErrActivityFilterExists = errors.New("activity filter name already used in its tab")
 	// ErrDecisionNotFound reports a unit the engine never looked for.
 	ErrDecisionNotFound = errors.New("no decision recorded for the unit")
 	// ErrWebhookDelivery reports a delivery the receiver did not accept or
@@ -163,4 +169,8 @@ var (
 	// ErrMetadataUnavailable reports a metadata source that cannot answer
 	// now: unreachable, rate limited, misconfigured or failing.
 	ErrMetadataUnavailable = errors.New("metadata source unavailable")
+	// ErrProbeUnavailable reports that the files cannot be probed at all:
+	// the program that reads them is missing. A probe of one file that
+	// fails is not this.
+	ErrProbeUnavailable = errors.New("file probe unavailable")
 )

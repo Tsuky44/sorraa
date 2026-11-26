@@ -1,9 +1,10 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useEffect, useId, useRef } from 'react'
+import { useId, useRef } from 'react'
 
 import { getUnitDecision, listQualities, searchMedia } from '../api/client'
 import { fill } from '../decision'
 import { formatDateTime, t } from '../i18n'
+import { useModal } from '../layout/modal'
 import { describe, rejectionText } from '../visibility'
 import { problemText } from './problem'
 
@@ -33,9 +34,7 @@ export function WhyDialog({ target, onInteractive, onClose }: { target: WhyTarge
   const qualities = useQuery({ queryKey: ['qualities'], queryFn: listQualities, staleTime: Infinity })
   const search = useMutation({ mutationFn: searchMedia, onSuccess: () => why.refetch() })
 
-  useEffect(() => {
-    if (dialog.current?.open === false) dialog.current.showModal()
-  }, [])
+  useModal(dialog)
 
   const nameOf = (qualityId: string | undefined) => qualities.data?.find(quality => quality.id === qualityId)?.name ?? qualityId ?? ''
   const data = why.data

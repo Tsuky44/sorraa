@@ -35,7 +35,7 @@ type Grabs interface {
 
 // Blocklist is the port to the blocklist use cases.
 type Blocklist interface {
-	List(ctx context.Context, mediaID, beforeID int64, limit int) (app.BlocklistPage, error)
+	List(ctx context.Context, query app.BlocklistQuery) (app.BlocklistPage, error)
 	Remove(ctx context.Context, id int64) error
 	RemoveMany(ctx context.Context, ids []int64) (int, error)
 }
@@ -63,33 +63,41 @@ func (s *server) FailGrab(ctx context.Context, request apigen.FailGrabRequestObj
 }
 
 func (s *server) ListBlockedReleases(ctx context.Context, request apigen.ListBlockedReleasesRequestObject) (apigen.ListBlockedReleasesResponseObject, error) {
-	beforeID, err := decodeCursor(request.Params.Cursor)
+	params := request.Params
+	beforeID, err := decodeCursor(params.Cursor)
 	if err != nil {
 		return nil, err
 	}
-	var (
-		mediaID int64
-		limit   int
-	)
-	if request.Params.MediaId != nil {
-		mediaID = *request.Params.MediaId
-		if mediaID <= 0 {
+	criteria, err := toActivityCriteria(apigen.ActivityCriteria{
+		Q: params.Q, MediaKind: params.MediaKind, Indexer: params.Indexer, Since: params.Since, Until: params.Until, WithinDays: params.WithinDays,
+	})
+	if err != nil {
+		return nil, err
+	}
+	query := app.BlocklistQuery{BeforeID: beforeID, Criteria: criteria}
+	if params.MediaId != nil {
+		query.MediaID = *params.MediaId
+		if query.MediaID <= 0 {
 			return nil, fmt.Errorf("%w: mediaId must be at least 1", core.ErrInvalid)
 		}
 	}
-	if request.Params.Limit != nil {
-		limit = *request.Params.Limit
-		if limit == 0 {
+	if params.Limit != nil {
+		query.Limit = *params.Limit
+		if query.Limit == 0 {
 			return nil, fmt.Errorf("%w: limit must be at least 1", core.ErrInvalid)
 		}
 	}
 
-	page, err := s.Blocklist.List(ctx, mediaID, beforeID, limit)
+	page, err := s.Blocklist.List(ctx, query)
 	if err != nil {
 		return nil, err
 	}
 
 	response := apigen.ListBlockedReleases200JSONResponse{Items: make([]apigen.BlockedRelease, 0, len(page.Items))}
+	if page.Counted {
+		total := page.Total
+		response.Total = &total
+	}
 	for _, blocked := range page.Items {
 		response.Items = append(response.Items, apigen.BlockedRelease{
 			Id:          blocked.ID,
@@ -227,19 +235,32 @@ func (s *server) GrabRelease(ctx context.Context, request apigen.GrabReleaseRequ
 }
 
 func (s *server) ListGrabs(ctx context.Context, request apigen.ListGrabsRequestObject) (apigen.ListGrabsResponseObject, error) {
-	beforeID, err := decodeCursor(request.Params.Cursor)
+	params := request.Params
+	beforeID, err := decodeCursor(params.Cursor)
 	if err != nil {
 		return nil, err
 	}
-	query := app.GrabQuery{BeforeID: beforeID, ActiveOnly: request.Params.Active != nil && *request.Params.Active}
-	if request.Params.MediaId != nil {
-		query.MediaID = *request.Params.MediaId
+	criteria, err := toActivityCriteria(apigen.ActivityCriteria{
+		Q: params.Q, Status: params.Status, MediaKind: params.MediaKind, Indexer: params.Indexer, DownloadClient: params.DownloadClient,
+		Since: params.Since, Until: params.Until, WithinDays: params.WithinDays,
+	})
+	if err != nil {
+		return nil, err
+	}
+	query := app.GrabQuery{
+		BeforeID:   beforeID,
+		ActiveOnly: params.Active != nil && *params.Active,
+		EndedOnly:  params.Ended != nil && *params.Ended,
+		Criteria:   criteria,
+	}
+	if params.MediaId != nil {
+		query.MediaID = *params.MediaId
 		if query.MediaID <= 0 {
 			return nil, fmt.Errorf("%w: mediaId must be at least 1", core.ErrInvalid)
 		}
 	}
-	if request.Params.Limit != nil {
-		query.Limit = *request.Params.Limit
+	if params.Limit != nil {
+		query.Limit = *params.Limit
 		if query.Limit == 0 {
 			return nil, fmt.Errorf("%w: limit must be at least 1", core.ErrInvalid)
 		}
@@ -251,6 +272,10 @@ func (s *server) ListGrabs(ctx context.Context, request apigen.ListGrabsRequestO
 	}
 
 	response := apigen.ListGrabs200JSONResponse{Items: make([]apigen.Grab, 0, len(page.Items))}
+	if page.Counted {
+		total := page.Total
+		response.Total, response.Statuses = &total, statusCounts(page.Statuses)
+	}
 	for _, grab := range page.Items {
 		response.Items = append(response.Items, toGrab(grab))
 	}

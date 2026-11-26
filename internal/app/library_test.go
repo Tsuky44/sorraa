@@ -80,6 +80,15 @@ func (f fakeMetadata) Search(_ context.Context, kind core.MediaKind, query strin
 // fakeStore keeps media in memory, in insertion order, ids from 1.
 type fakeStore struct {
 	media []core.Media
+	// revision moves at every read: the fake never lets the library keep
+	// its summaries.
+	revision int64
+}
+
+func (f *fakeStore) LibraryRevision(context.Context) (int64, error) {
+	f.revision++
+
+	return f.revision, nil
 }
 
 func (f *fakeStore) CreateMedia(_ context.Context, media core.Media) (core.Media, error) {

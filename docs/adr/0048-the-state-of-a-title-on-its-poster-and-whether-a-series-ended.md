@@ -1,8 +1,10 @@
-# 0044. The state of a title on its poster, and whether a series ended
+# 0048. The state of a title on its poster, and whether a series ended
 
 - Status: Accepted
 - Date: 2026-11-26
-- Builds on 0040 (library browsing: summaries, filters and saved filters).
+- Builds on 0040 (library browsing: summaries, filters and saved filters) and
+  0044 (a library that shows at once: the light items of the listing, the
+  revision of the library, windowed lists).
 
 ## Context
 
@@ -25,10 +27,11 @@ episode announced" is not a stand-in: a series between two seasons has none.
 ## Decision
 
 - **The state of a title is read in the browser from its summary**, by one
-  rule (`posterState` in `web/src/library.ts`): nothing out yet is *upcoming*,
+  rule (`titleState` in `web/src/library.ts`): nothing out yet is *upcoming*,
   nothing held of what is out is *empty*, part of it *partial*, all of it
   *complete*. It is the rule of the progress bar and of the states of
-  ADR 0040, and it needs no new field: the list stays as it is.
+  ADR 0040, and it needs no field of its own: the summary every item of the
+  listing carries (`LibraryItem.summary`, ADR 0044) is enough.
 - **Each state has a colour, a shape and a bar**, so that hue is never the
   only sign: complete is a check on `--success`, partial the count held/out
   on `--warning`, empty a magnifier (sorraa is searching) on `--danger`;
@@ -48,13 +51,16 @@ episode announced" is not a stand-in: a series between two seasons has none.
   goes on, none unknown. Only "Ended" is confirmed by TMDb's reference (its
   example and a recorded response); the other spellings are matched without
   case, and an unknown one counts as going on, the safe reading.
-- **Kept in `media.series_status`** (migration 0044), written when a series
+- **Kept in `media.series_status`** (migration 0047), written when a series
   is added and at each refresh; a status that changed is a
   `details_updated` change, which is what makes the refresh store it. A
   series already in the library gets its status at its next periodic
   refresh, within twelve hours.
-- **Exposed as `Media.seriesStatus`**, absent when not known; the change is
-  additive. The poster shows "Ended" or "Canceled" with a flag in its top
+- **Exposed as `Media.seriesStatus` and `LibraryItem.seriesStatus`**,
+  absent when not known; the change is additive. The listing reads it with
+  the summaries (`core.MediaSummary.SeriesStatus`); a status that changes is
+  a write to `media`, which moves the revision of the library (ADR 0044),
+  so the kept listing is read again. The poster shows "Ended" or "Canceled" with a flag in its top
   left corner, apart from the check of a complete title, and the table and
   the compact view can show it as a fact ("Série").
 
@@ -63,9 +69,12 @@ episode announced" is not a stand-in: a series between two seasons has none.
 - An ended and complete series is a closed collection: complete chip and
   "Ended" flag; an ended series with holes keeps its partial chip, since
   what is missing will not come from new episodes.
-- Downloads are matched to posters by `mediaId` from the queue the
-  Activity page already reads, in the same cache, so the library adds no new
-  read of the server; a title with several downloads shows one chip.
+- Downloads are matched to posters by `mediaId` from the queue the menu
+  already reads every few seconds, in the same cache, so the library adds
+  no new read of the server; a title with several downloads shows one chip.
+- The windowed lists keep one height per row: the chips and the flag lie
+  over the poster, and the flag of a series stays on the line of its title
+  in the table and the compact view.
 - The series status is not a filter or a sort of the library yet; it would
   be one field and one case in `core.LibraryCriteria.Keep`.
 - A series TMDb moves from ended to returning (a revival) is continuing
@@ -75,7 +84,7 @@ episode announced" is not a stand-in: a series between two seasons has none.
 
 - **The state computed on the server, as a field of the summary.** The rule
   is three comparisons on numbers the summary already has; a field would
-  only repeat them, and the summary is being reworked for speed meanwhile.
+  only repeat them in every item of the listing.
 - **"Ended" guessed from the absence of a next release.** Wrong for every
   series between two seasons, which is most of them most of the year.
 - **Ended shown as a fourth colour.** It would compete with the three

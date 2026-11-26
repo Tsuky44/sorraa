@@ -54,3 +54,24 @@ func TestHandler(t *testing.T) {
 		})
 	}
 }
+
+func TestAssetsAreKeptForGood(t *testing.T) {
+	t.Parallel()
+	built := fstest.MapFS{
+		"index.html":             {Data: []byte("<html>app</html>")},
+		"assets/index-Bb51lH.js": {Data: []byte("console.log(1)")},
+		"favicon.svg":            {Data: []byte("<svg/>")},
+	}
+	for path, want := range map[string]string{
+		"/assets/index-Bb51lH.js": assetCacheControl,
+		"/":                       "no-cache",
+		"/media/12":               "no-cache",
+		"/favicon.svg":            "",
+	} {
+		rec := httptest.NewRecorder()
+		handler(built).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if got := rec.Header().Get("Cache-Control"); got != want {
+			t.Errorf("GET %s: Cache-Control = %q, want %q", path, got, want)
+		}
+	}
+}

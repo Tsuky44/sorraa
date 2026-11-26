@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -96,7 +97,7 @@ func TestProbeLibraryReadsFilesAlreadyPlaced(t *testing.T) {
 		t.Errorf("ProbeLibrary() without a prober error = %v, want %v", err, app.ErrNoTrackProber)
 	}
 
-	f.importer.WithTrackProber(fakeProber{tracks: core.Tracks{Audio: []string{"ja", "fr"}}}, f.db)
+	f.importer.WithTrackProber(fakeProber{tracks: core.Tracks{Audio: []string{"ja", "fr"}, Media: probedMedia()}}, f.db)
 	report, err := f.importer.ProbeLibrary(ctx)
 	if err != nil || report.Probed != 1 {
 		t.Fatalf("ProbeLibrary() = %+v, %v; want one file probed", report, err)
@@ -106,13 +107,99 @@ func TestProbeLibraryReadsFilesAlreadyPlaced(t *testing.T) {
 		t.Fatal(err)
 	}
 	file, _ = held.FileOf(film.Units[0].ID, film.Versions[0].ID)
-	if !file.TracksProbed || !reflect.DeepEqual(file.Languages, []string{"ja", "fr"}) {
-		t.Errorf("file = %+v; want the tracks read", file)
+	if !file.TracksProbed || !reflect.DeepEqual(file.Languages, []string{"ja", "fr"}) || !reflect.DeepEqual(file.MediaInfo, probedMedia()) {
+		t.Errorf("file = %+v; want the tracks and the streams read", file)
 	}
 
 	// A second pass leaves the file as it is.
 	if report, err = f.importer.ProbeLibrary(ctx); err != nil || report.Probed != 0 || report.Skipped != 1 {
 		t.Errorf("ProbeLibrary() again = %+v, %v; want the file skipped", report, err)
+	}
+}
+
+// probedMedia is what a probe reads in a 4K file with two audio tracks.
+func probedMedia() core.MediaInfo {
+	return core.MediaInfo{
+		Version: core.MediaInfoVersion, DurationSeconds: 8160, BitRate: 15000000,
+		Video: &core.VideoStream{Codec: "hevc", Width: 3840, Height: 2160, BitDepth: 10, HDR: []string{core.HDR10}},
+		Audio: []core.AudioStream{
+			{Codec: "eac3", Channels: 6, Layout: "5.1(side)", Language: "ja", Default: true},
+			{Codec: "eac3", Channels: 6, Layout: "5.1(side)", Language: "fr"},
+		},
+		Subtitles: []core.SubtitleStream{{Codec: "subrip", Language: "fr", Forced: true}},
+	}
+}
+
+func TestImportKeepsWhatTheProbeRead(t *testing.T) {
+	t.Parallel()
+
+	_, _, file := importMulti(t, fakeProber{tracks: core.Tracks{Audio: []string{"ja", "fr"}, Subtitles: []string{"fr"}, Media: probedMedia()}})
+	if !reflect.DeepEqual(file.MediaInfo, probedMedia()) {
+		t.Errorf("file media info = %+v; want what the probe read", file.MediaInfo)
+	}
+}
+
+func TestProbeLibraryReadsAgainTheFilesProbedForTheirTracksAlone(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	// Before ADR 0046 a probe read the languages alone.
+	f, film, file := importMulti(t, fakeProber{tracks: core.Tracks{Audio: []string{"en"}}})
+	if !file.TracksProbed || file.MediaInfo.Probed() {
+		t.Fatalf("file = %+v; want its tracks probed, not its streams", file)
+	}
+
+	f.importer.WithTrackProber(fakeProber{tracks: core.Tracks{Audio: []string{"ja", "fr"}, Media: probedMedia()}}, f.db)
+	if report, err := f.importer.ProbeLibrary(ctx); err != nil || report.Probed != 1 {
+		t.Fatalf("ProbeLibrary() = %+v, %v; want the file probed again", report, err)
+	}
+	held, err := storedLibrary{f.db}.Media(ctx, film.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, _ = held.FileOf(film.Units[0].ID, film.Versions[0].ID)
+	if !reflect.DeepEqual(file.MediaInfo, probedMedia()) || !reflect.DeepEqual(file.Languages, []string{"ja", "fr"}) {
+		t.Errorf("file = %+v; want the streams and the tracks read", file)
+	}
+}
+
+func TestProbeLibraryKeepsTheNameOfFilesWhoseTracksTellNoLanguage(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	f, film, _ := importMulti(t, nil)
+	silent := probedMedia()
+	silent.Audio = []core.AudioStream{{Codec: "aac", Channels: 2}}
+	f.importer.WithTrackProber(fakeProber{tracks: core.Tracks{Media: silent}}, f.db)
+	if report, err := f.importer.ProbeLibrary(ctx); err != nil || report.Probed != 1 {
+		t.Fatalf("ProbeLibrary() = %+v, %v; want the file probed", report, err)
+	}
+	held, err := storedLibrary{f.db}.Media(ctx, film.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, _ := held.FileOf(film.Units[0].ID, film.Versions[0].ID)
+	if file.TracksProbed || !reflect.DeepEqual(file.Languages, []string{"multi"}) || !reflect.DeepEqual(file.MediaInfo, silent) {
+		t.Errorf("file = %+v; want its streams, and the languages of its name", file)
+	}
+	if report, err := f.importer.ProbeLibrary(ctx); err != nil || report.Skipped != 1 {
+		t.Errorf("ProbeLibrary() again = %+v, %v; want the file skipped", report, err)
+	}
+}
+
+func TestProbeLibraryStopsWhenTheProbeCannotRun(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	f, _, _ := importMulti(t, nil)
+	f.importer.WithTrackProber(fakeProber{err: fmt.Errorf("ffprobe is not available: %w", core.ErrProbeUnavailable)}, f.db)
+	report, err := f.importer.ProbeLibrary(ctx)
+	if !errors.Is(err, core.ErrProbeUnavailable) || report != (app.ProbeReport{}) {
+		t.Errorf("ProbeLibrary() = %+v, %v; want a stop at the first file, with core.ErrProbeUnavailable", report, err)
+	}
+	// The periodic job waits for the next pass instead of failing.
+	if err := f.importer.ProbeJob(ctx, ""); err != nil {
+		t.Errorf("ProbeJob() error = %v; want nil", err)
 	}
 }
 

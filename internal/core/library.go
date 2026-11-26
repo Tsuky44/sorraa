@@ -44,6 +44,7 @@ func (s LibraryState) Valid() bool {
 // VersionSummary is a version of a media as the library listing sees it.
 type VersionSummary struct {
 	ID           int64
+	Name         string
 	RootFolderID int64
 	// QualityProfileID is the profile the version was given, 0 when it
 	// follows the default of its kind; EffectiveQualityProfileID is the one
@@ -86,7 +87,14 @@ type MediaSummary struct {
 	TMDBID           int64
 	TVDBID           int64
 	IMDBID           string
-	Versions         []VersionSummary
+	// Overview and PosterPath are what the listing shows of the media beside
+	// its title.
+	Overview   string
+	PosterPath string
+	// SeriesStatus says whether a series goes on (ADR 0048); empty for a
+	// film and while the source has not said.
+	SeriesStatus SeriesStatus
+	Versions     []VersionSummary
 	// Seasons counts the seasons, specials aside.
 	Seasons int
 	Units   int
@@ -480,17 +488,58 @@ func (o LibrarySort) Validate() error {
 // whatever the direction, then by title and by order of addition. It is a
 // total order: only a media compares equal to itself.
 func (o LibrarySort) Compare(a, b MediaSummary) int {
+	return o.compare(sortable{&a, foldTitle(a.Title)}, sortable{&b, foldTitle(b.Title)})
+}
+
+// sortable is a summary with its title folded once for the comparisons.
+type sortable struct {
+	summary *MediaSummary
+	title   string
+}
+
+func (o LibrarySort) compare(a, b sortable) int {
 	if o.Field == "" {
-		return o.directed(cmp.Compare(a.MediaID, b.MediaID))
+		return o.directed(cmp.Compare(a.summary.MediaID, b.summary.MediaID))
 	}
 	if c := o.compareField(a, b); c != 0 {
 		return c
 	}
-	if c := cmp.Compare(foldTitle(a.Title), foldTitle(b.Title)); c != 0 {
+	if c := cmp.Compare(a.title, b.title); c != 0 {
 		return c
 	}
 
-	return cmp.Compare(a.MediaID, b.MediaID)
+	return cmp.Compare(a.summary.MediaID, b.summary.MediaID)
+}
+
+// Sorted returns the summaries in the order of Compare, each title folded
+// once rather than at every comparison (NF-01, ADR 0044).
+func (o LibrarySort) Sorted(summaries []MediaSummary) []MediaSummary {
+	keys := make([]sortable, len(summaries))
+	for i := range summaries {
+		keys[i] = sortable{&summaries[i], foldTitle(summaries[i].Title)}
+	}
+	slices.SortFunc(keys, o.compare)
+	sorted := make([]MediaSummary, len(keys))
+	for i, key := range keys {
+		sorted[i] = *key.summary
+	}
+
+	return sorted
+}
+
+// After returns the index of the first of sorted summaries, in the order of
+// Compare, that comes after anchor: len(sorted) when none does.
+func (o LibrarySort) After(sorted []MediaSummary, anchor MediaSummary) int {
+	after := sortable{&anchor, foldTitle(anchor.Title)}
+	index, _ := slices.BinarySearchFunc(sorted, after, func(s MediaSummary, target sortable) int {
+		if o.compare(sortable{&s, foldTitle(s.Title)}, target) <= 0 {
+			return -1
+		}
+
+		return 1
+	})
+
+	return index
 }
 
 func (o LibrarySort) directed(c int) int {
@@ -502,10 +551,11 @@ func (o LibrarySort) directed(c int) int {
 }
 
 // compareField compares the field only, unknown values last.
-func (o LibrarySort) compareField(a, b MediaSummary) int {
+func (o LibrarySort) compareField(x, y sortable) int {
+	a, b := x.summary, y.summary
 	switch o.Field {
 	case LibrarySortTitle:
-		return o.directed(cmp.Compare(foldTitle(a.Title), foldTitle(b.Title)))
+		return o.directed(cmp.Compare(x.title, y.title))
 	case LibrarySortYear:
 		return o.known(a.Year != 0, b.Year != 0, cmp.Compare(a.Year, b.Year))
 	case LibrarySortAdded:

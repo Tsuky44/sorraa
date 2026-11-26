@@ -18,6 +18,7 @@ import (
 	"github.com/Tsuky44/sorraa/internal/api"
 	"github.com/Tsuky44/sorraa/internal/app"
 	"github.com/Tsuky44/sorraa/internal/arrimport"
+	"github.com/Tsuky44/sorraa/internal/compress"
 	"github.com/Tsuky44/sorraa/internal/connector/downloader/qbittorrent"
 	"github.com/Tsuky44/sorraa/internal/connector/indexer/newznab"
 	"github.com/Tsuky44/sorraa/internal/connector/metadata/tmdb"
@@ -189,8 +190,16 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		WithGuards(space, app.ClientSeed{Clients: downloadClients}).
 		WithIndexers(db)
 	runner.Handle(app.JobImportGrab, importer.ImportJob)
+	// What the names of the files held say is read again after an upgrade
+	// that reads names better, then each day for those that state no
+	// language (ADR 0047).
+	names := app.NewNameReader(db, db, library, db, db, logger)
+	runner.Every(app.JobReadNames, app.NameReadingInterval, names.ReadJob)
 	// Imports are long and do not touch what the others decide: two at once.
 	runner.Lane("imports", 2, app.JobImportGrab)
+	// The files are probed in a lane of their own (ADR 0046): a first pass
+	// over a large library is long.
+	runner.Every(app.JobProbeLibrary, app.ProbeInterval, importer.ProbeJob)
 	requests := app.NewRequests(db, library, grabs, time.Now, logger)
 	webhooks := app.NewWebhooks(db, webhook.New(nil), requests, secrets, time.Now, logger)
 	runner.Every(app.JobDeliverWebhooks, app.WebhookInterval, webhooks.DeliverJob)
@@ -245,18 +254,19 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Indexers:        indexers,
 		DownloadClients: downloadClients,
 		Grabs:           grabs,
-		Blocklist:       app.NewBlocklist(db),
+		Blocklist:       app.NewBlocklist(db, time.Now),
 		Importer:        importer,
 		Metadata:        metadataConfig,
 		FolderImporter:  folderImporter,
 		ServerFolders:   app.NewServerFolders(db, db, fileops.NewServerFolders()),
 		PathMappings:    app.NewPathMappings(db),
 		RemoteShares:    remoteShares,
-		History:         app.NewHistory(db),
+		History:         app.NewHistory(db, time.Now),
 		Calendar:        app.NewCalendar(db, time.Now),
 		Requests:        requests,
 		Webhooks:        webhooks,
 		LibraryFilters:  app.NewLibraryFilters(db),
+		ActivityFilters: app.NewActivityFilters(db),
 		Notifications:   notifications,
 		Cleanups:        cleanups,
 		Removal:         app.NewLibraryRemoval(db, files).WithEvents(db, time.Now),
@@ -264,11 +274,14 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Rescan:          app.NewLibraryRescan(db, rootFolders, fileops.Dirs{}, folderImporter, library, filesCheck.Invalidate),
 		Tidy:            app.NewLibraryTidy(db, db, fileops.Dirs{}, files, filesCheck.Invalidate),
 		Renamer:         app.NewLibraryRenamer(db, fileops.Dirs{}, files, filesCheck.Invalidate, logger).WithFormats(db).WithEvents(db, time.Now),
+		Names:           names,
 		APIKeys:         app.NewAPIKeys(db, time.Now),
 		Decisions:       decisions,
 		Wanted:          app.NewWanted(db, app.NewQualityProfiles(db), time.Now),
 		Health:          health,
 		Accounts:        accounts,
+
+		Files: app.NewFileDetails(library, db, db, db),
 	}
 
 	mux := http.NewServeMux()
@@ -277,7 +290,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.listen,
-		Handler:           mux,
+		Handler:           compress.Handler(mux),
 		ReadHeaderTimeout: 10 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}

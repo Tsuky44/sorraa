@@ -128,7 +128,7 @@ func (q *Queries) InsertPathMapping(ctx context.Context, arg InsertPathMappingPa
 }
 
 const listMediaFilesAfter = `-- name: ListMediaFilesAfter :many
-SELECT id, media_id, unit_id, version_id, root_folder_id, path, size, quality, revision, languages, format_score, release_name, grab_id, imported_at, subtitle_languages, tracks_probed
+SELECT id, media_id, unit_id, version_id, root_folder_id, path, size, quality, revision, languages, format_score, release_name, grab_id, imported_at, subtitle_languages, tracks_probed, media_info
 FROM media_files
 WHERE id > ?
 ORDER BY id
@@ -166,6 +166,7 @@ func (q *Queries) ListMediaFilesAfter(ctx context.Context, arg ListMediaFilesAft
 			&i.ImportedAt,
 			&i.SubtitleLanguages,
 			&i.TracksProbed,
+			&i.MediaInfo,
 		); err != nil {
 			return nil, err
 		}
@@ -181,7 +182,7 @@ func (q *Queries) ListMediaFilesAfter(ctx context.Context, arg ListMediaFilesAft
 }
 
 const listMediaFilesByMedia = `-- name: ListMediaFilesByMedia :many
-SELECT id, media_id, unit_id, version_id, root_folder_id, path, size, quality, revision, languages, format_score, release_name, grab_id, imported_at, subtitle_languages, tracks_probed
+SELECT id, media_id, unit_id, version_id, root_folder_id, path, size, quality, revision, languages, format_score, release_name, grab_id, imported_at, subtitle_languages, tracks_probed, media_info
 FROM media_files
 WHERE media_id = ?
 ORDER BY unit_id, version_id
@@ -213,6 +214,7 @@ func (q *Queries) ListMediaFilesByMedia(ctx context.Context, mediaID int64) ([]M
 			&i.ImportedAt,
 			&i.SubtitleLanguages,
 			&i.TracksProbed,
+			&i.MediaInfo,
 		); err != nil {
 			return nil, err
 		}
@@ -364,9 +366,31 @@ func (q *Queries) MoveMediaFiles(ctx context.Context, arg MoveMediaFilesParams) 
 	return result.RowsAffected()
 }
 
+const updateMediaFileReading = `-- name: UpdateMediaFileReading :execrows
+UPDATE media_files
+SET languages = ?, format_score = ?
+WHERE id = ? AND tracks_probed = 0
+`
+
+type UpdateMediaFileReadingParams struct {
+	Languages   string
+	FormatScore int64
+	ID          int64
+}
+
+// What the name of a file says, read again (ADR 0047): only for a file
+// whose tracks were never probed, the tracks saying more than a name.
+func (q *Queries) UpdateMediaFileReading(ctx context.Context, arg UpdateMediaFileReadingParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateMediaFileReading, arg.Languages, arg.FormatScore, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const updateMediaFileTracks = `-- name: UpdateMediaFileTracks :execrows
 UPDATE media_files
-SET languages = ?, subtitle_languages = ?, tracks_probed = ?
+SET languages = ?, subtitle_languages = ?, tracks_probed = ?, media_info = ?
 WHERE id = ?
 `
 
@@ -374,6 +398,7 @@ type UpdateMediaFileTracksParams struct {
 	Languages         string
 	SubtitleLanguages string
 	TracksProbed      int64
+	MediaInfo         string
 	ID                int64
 }
 
@@ -382,6 +407,7 @@ func (q *Queries) UpdateMediaFileTracks(ctx context.Context, arg UpdateMediaFile
 		arg.Languages,
 		arg.SubtitleLanguages,
 		arg.TracksProbed,
+		arg.MediaInfo,
 		arg.ID,
 	)
 	if err != nil {
@@ -393,9 +419,9 @@ func (q *Queries) UpdateMediaFileTracks(ctx context.Context, arg UpdateMediaFile
 const upsertMediaFile = `-- name: UpsertMediaFile :one
 INSERT INTO media_files (
     media_id, unit_id, version_id, root_folder_id, path, size, quality, revision, languages, format_score,
-    release_name, grab_id, imported_at, subtitle_languages, tracks_probed
+    release_name, grab_id, imported_at, subtitle_languages, tracks_probed, media_info
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (unit_id, version_id) DO UPDATE SET
     root_folder_id = excluded.root_folder_id,
     path = excluded.path,
@@ -408,7 +434,8 @@ ON CONFLICT (unit_id, version_id) DO UPDATE SET
     grab_id = excluded.grab_id,
     imported_at = excluded.imported_at,
     subtitle_languages = excluded.subtitle_languages,
-    tracks_probed = excluded.tracks_probed
+    tracks_probed = excluded.tracks_probed,
+    media_info = excluded.media_info
 RETURNING id
 `
 
@@ -428,6 +455,7 @@ type UpsertMediaFileParams struct {
 	ImportedAt        int64
 	SubtitleLanguages string
 	TracksProbed      int64
+	MediaInfo         string
 }
 
 func (q *Queries) UpsertMediaFile(ctx context.Context, arg UpsertMediaFileParams) (int64, error) {
@@ -447,6 +475,7 @@ func (q *Queries) UpsertMediaFile(ctx context.Context, arg UpsertMediaFileParams
 		arg.ImportedAt,
 		arg.SubtitleLanguages,
 		arg.TracksProbed,
+		arg.MediaInfo,
 	)
 	var id int64
 	err := row.Scan(&id)

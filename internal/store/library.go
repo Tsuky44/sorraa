@@ -14,6 +14,18 @@ import (
 	"github.com/Tsuky44/sorraa/internal/store/sqlcgen"
 )
 
+// LibraryRevision returns the number the database moves with every change
+// of what MediaSummaries reads (ADR 0044): two equal numbers mean equal
+// summaries for the same day.
+func (s *Store) LibraryRevision(ctx context.Context) (int64, error) {
+	revision, err := s.reader().GetLibraryRevision(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("select library revision: %w", err)
+	}
+
+	return revision, nil
+}
+
 // MediaSummaries returns a summary of every media of the library, by id,
 // its units counted as out when released on the day of now or before
 // (ADR 0040). What depends on the quality profiles is left for
@@ -47,6 +59,9 @@ func (s *Store) MediaSummaries(ctx context.Context, now time.Time) ([]core.Media
 			TMDBID:           row.TmdbID,
 			TVDBID:           row.TvdbID,
 			IMDBID:           row.ImdbID,
+			Overview:         row.Overview,
+			PosterPath:       row.PosterPath,
+			SeriesStatus:     core.SeriesStatus(row.SeriesStatus),
 		})
 	}
 	// at returns the summary of a media, or nil for one added between two
@@ -85,6 +100,7 @@ func summarizeVersions(ctx context.Context, q *sqlcgen.Queries, at func(int64) *
 		if summary := at(version.MediaID); summary != nil {
 			summary.Versions = append(summary.Versions, core.VersionSummary{
 				ID:               version.ID,
+				Name:             version.Name,
 				RootFolderID:     version.RootFolderID.Int64,
 				QualityProfileID: version.QualityProfileID.Int64,
 			})

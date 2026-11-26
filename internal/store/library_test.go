@@ -2,7 +2,9 @@ package store_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -49,14 +51,16 @@ func TestMediaSummariesCountWhatEachMediaHolds(t *testing.T) {
 	want := []core.MediaSummary{
 		{
 			MediaID: film.ID, Kind: core.MediaKindMovie, Title: "The Matrix", Year: 1999, Monitored: true, AddedAt: film.AddedAt, TMDBID: 603,
-			Versions: []core.VersionSummary{{ID: film.Versions[0].ID}},
+			Overview: film.Overview, PosterPath: film.PosterPath,
+			Versions: []core.VersionSummary{{ID: film.Versions[0].ID, Name: core.DefaultVersionName}},
 			Units:    1, Released: 1, Held: 1, LastRelease: time.Date(1999, 3, 31, 0, 0, 0, 0, time.UTC),
 			FileGroups:     []core.FileGroup{{VersionID: film.Versions[0].ID, Quality: core.QualityRemux2160p, Units: 1, Files: 1, Size: 40 << 30}},
 			AudioLanguages: []string{"en"},
 		},
 		{
 			MediaID: show.ID, Kind: core.MediaKindSeries, Title: "Breaking Bad", Year: 2008, Monitored: true, AddedAt: show.AddedAt, TMDBID: 1396,
-			Versions: []core.VersionSummary{{ID: show.Versions[0].ID}},
+			Overview: show.Overview, PosterPath: show.PosterPath, SeriesStatus: core.SeriesStatusContinuing,
+			Versions: []core.VersionSummary{{ID: show.Versions[0].ID, Name: core.DefaultVersionName}},
 			Seasons:  2, Units: 3, Released: 1, Held: 1, LastRelease: time.Date(2008, 1, 20, 0, 0, 0, 0, time.UTC),
 			FileGroups: []core.FileGroup{
 				{VersionID: show.Versions[0].ID, Quality: core.QualityHDTV720p, Units: 1, Files: 1, Size: 1 << 30},
@@ -76,6 +80,102 @@ func TestMediaSummariesCountWhatEachMediaHolds(t *testing.T) {
 	}
 	if series := early[1]; series.Released != 0 || series.Held != 0 || !series.NextRelease.Equal(time.Date(2008, 1, 20, 0, 0, 0, 0, time.UTC)) {
 		t.Errorf("before the pilot: released %d, held %d, next %v", series.Released, series.Held, series.NextRelease)
+	}
+}
+
+func TestLibraryRevisionMovesWithWhatTheSummariesRead(t *testing.T) {
+	t.Parallel()
+	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
+	ctx := context.Background()
+	last, err := s.LibraryRevision(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := func(what string, change func() error, wantMoved bool) {
+		t.Helper()
+		if err := change(); err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		revision, err := s.LibraryRevision(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if moved := revision != last; moved != wantMoved {
+			t.Errorf("%s: revision %d then %d, moved = %t, want %t", what, last, revision, moved, wantMoved)
+		}
+		last = revision
+	}
+
+	var film core.Media
+	after("a media added", func() (err error) { film, err = s.CreateMedia(ctx, movie(t, 603, "The Matrix")); return err }, true)
+	after("a media no longer monitored", func() error { return s.SetMediaMonitored(ctx, film.ID, false) }, true)
+	after("a unit no longer monitored", func() error { return s.SetUnitsMonitored(ctx, film.ID, []int64{film.Units[0].ID}, false) }, true)
+	var file core.MediaFile
+	after("a file held", func() (err error) {
+		file, err = s.SaveMediaFile(ctx, core.MediaFile{
+			MediaID: film.ID, UnitID: film.Units[0].ID, VersionID: film.Versions[0].ID, RootFolderID: 1,
+			Path: "The Matrix.mkv", Size: 1 << 30, Quality: core.QualityWebDL1080p, ImportedAt: time.Now(),
+		})
+
+		return err
+	}, true)
+	after("a file removed", func() error { return s.DeleteMediaFile(ctx, film.ID, file.ID) }, true)
+	var profile core.QualityProfile
+	after("a profile added", func() (err error) {
+		profile, err = s.CreateQualityProfile(ctx, core.QualityProfile{
+			Name: "Mine", Qualities: []core.Quality{core.QualityWebDL1080p}, Cutoff: core.QualityWebDL1080p,
+		})
+
+		return err
+	}, true)
+	after("a version given the profile", func() error {
+		return s.SetVersionQualityProfile(ctx, film.ID, film.Versions[0].ID, profile.ID)
+	}, true)
+	after("a saved filter", func() error {
+		_, err := s.AddLibraryFilter(ctx, core.LibraryFilter{Name: "Films"})
+
+		return err
+	}, false)
+	after("a media removed", func() error { return s.DeleteMedia(ctx, film.ID) }, true)
+}
+
+// A migration that rebuilds a table drops its triggers: this says so before
+// a summary of the library is kept past a change.
+func TestEveryTableTheSummariesReadMovesTheRevision(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "sorraa.db")
+	open(t, path)
+	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path)+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	rows, err := db.QueryContext(context.Background(),
+		`SELECT name FROM sqlite_master WHERE type = 'trigger' AND sql LIKE '%UPDATE library_revision SET revision = revision + 1%'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	triggers := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		triggers[name] = true
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{
+		"media", "units", "versions", "media_files", "quality_profiles", "quality_profile_qualities", "quality_profile_defaults",
+	} {
+		for _, event := range []string{"insert", "update", "delete"} {
+			if name := fmt.Sprintf("%s_%s_moves_library_revision", table, event); !triggers[name] {
+				t.Errorf("no trigger %s", name)
+			}
+		}
 	}
 }
 

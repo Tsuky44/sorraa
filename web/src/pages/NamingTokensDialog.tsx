@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 
 import { type NamingCase, type NamingSeparator, type NamingTokenEntry, listNamingTokens } from '../api/client'
 import { type MessageKey, t } from '../i18n'
+import { useModal } from '../layout/modal'
 import { TEMPLATE_TARGETS, type TemplateField, exampleOf, insertToken, tokensFor } from '../naming'
 import { problemText } from './problem'
 
@@ -60,9 +61,7 @@ export function NamingTokensDialog({
   const groups = catalog.data === undefined ? [] : tokensFor(catalog.data.tokens, target)
   const formats = catalog.data?.formats.filter(format => format.target === target) ?? []
 
-  useEffect(() => {
-    if (dialog.current?.open === false) dialog.current.showModal()
-  }, [])
+  useModal(dialog)
 
   /** Puts a token where the caret of the template is, and gives the caret back. */
   function insert(token: string) {

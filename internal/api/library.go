@@ -2,8 +2,12 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -21,49 +25,74 @@ type LibraryFilterBook interface {
 	Remove(ctx context.Context, id int64) error
 }
 
-func (s *server) ListMedia(ctx context.Context, request apigen.ListMediaRequestObject) (apigen.ListMediaResponseObject, error) {
-	params := request.Params
-	afterID, err := decodeCursor(params.Cursor)
+// listing is what both listings of the library are asked: criteria, sort,
+// page size and cursor.
+type listing struct {
+	criteria apigen.LibraryCriteria
+	tmdbID   *int64
+	tvdbID   *int64
+	imdbID   *string
+	sort     *apigen.LibrarySort
+	order    *apigen.SortOrder
+	limit    *int
+	cursor   *string
+}
+
+func (l listing) query() (app.LibraryQuery, error) {
+	afterID, err := decodeCursor(l.cursor)
 	if err != nil {
-		return nil, err
+		return app.LibraryQuery{}, err
 	}
 	query := app.LibraryQuery{AfterID: afterID}
-	if params.Limit != nil {
-		if *params.Limit == 0 {
-			return nil, fmt.Errorf("%w: limit must be at least 1", core.ErrInvalid)
+	if l.limit != nil {
+		if *l.limit == 0 {
+			return app.LibraryQuery{}, fmt.Errorf("%w: limit must be at least 1", core.ErrInvalid)
 		}
-		query.Limit = *params.Limit
+		query.Limit = *l.limit
 	}
-	if params.Kind != nil && *params.Kind == "" {
-		return nil, fmt.Errorf("%w: kind is empty", core.ErrInvalid)
+	if l.criteria.Kind != nil && *l.criteria.Kind == "" {
+		return app.LibraryQuery{}, fmt.Errorf("%w: kind is empty", core.ErrInvalid)
 	}
-	query.Criteria = toCriteria(apigen.LibraryCriteria{
-		Kind: params.Kind, Q: params.Q, Monitored: params.Monitored, State: params.State,
-		QualityProfileId: params.QualityProfileId, Quality: params.Quality, RootFolderId: params.RootFolderId,
-		SizeMin: params.SizeMin, SizeMax: params.SizeMax, YearFrom: params.YearFrom, YearTo: params.YearTo,
-		OriginalLanguage: params.OriginalLanguage, AudioLanguage: params.AudioLanguage,
-		AddedFrom: params.AddedFrom, AddedTo: params.AddedTo, AddedWithinDays: params.AddedWithinDays, RuntimeMin: params.RuntimeMin, RuntimeMax: params.RuntimeMax,
-	})
-	if params.TmdbId != nil {
-		query.Criteria.TMDBID = *params.TmdbId
+	query.Criteria = toCriteria(l.criteria)
+	if l.tmdbID != nil {
+		query.Criteria.TMDBID = *l.tmdbID
 	}
-	if params.TvdbId != nil {
-		query.Criteria.TVDBID = *params.TvdbId
+	if l.tvdbID != nil {
+		query.Criteria.TVDBID = *l.tvdbID
 	}
-	if params.ImdbId != nil {
-		query.Criteria.IMDBID = *params.ImdbId
+	if l.imdbID != nil {
+		query.Criteria.IMDBID = *l.imdbID
 	}
-	if params.Sort != nil {
-		query.Sort.Field = core.LibrarySortField(*params.Sort)
+	if l.sort != nil {
+		query.Sort.Field = core.LibrarySortField(*l.sort)
 	}
-	if params.Order != nil {
-		switch *params.Order {
+	if l.order != nil {
+		switch *l.order {
 		case apigen.Asc:
 		case apigen.Desc:
 			query.Sort.Descending = true
 		default:
-			return nil, fmt.Errorf("%w: unknown order %q", core.ErrInvalid, *params.Order)
+			return app.LibraryQuery{}, fmt.Errorf("%w: unknown order %q", core.ErrInvalid, *l.order)
 		}
+	}
+
+	return query, nil
+}
+
+func (s *server) ListMedia(ctx context.Context, request apigen.ListMediaRequestObject) (apigen.ListMediaResponseObject, error) {
+	p := request.Params
+	query, err := listing{
+		criteria: apigen.LibraryCriteria{
+			Kind: p.Kind, Q: p.Q, Monitored: p.Monitored, State: p.State,
+			QualityProfileId: p.QualityProfileId, Quality: p.Quality, RootFolderId: p.RootFolderId,
+			SizeMin: p.SizeMin, SizeMax: p.SizeMax, YearFrom: p.YearFrom, YearTo: p.YearTo,
+			OriginalLanguage: p.OriginalLanguage, AudioLanguage: p.AudioLanguage,
+			AddedFrom: p.AddedFrom, AddedTo: p.AddedTo, AddedWithinDays: p.AddedWithinDays, RuntimeMin: p.RuntimeMin, RuntimeMax: p.RuntimeMax,
+		},
+		tmdbID: p.TmdbId, tvdbID: p.TvdbId, imdbID: p.ImdbId, sort: p.Sort, order: p.Order, limit: p.Limit, cursor: p.Cursor,
+	}.query()
+	if err != nil {
+		return nil, err
 	}
 
 	page, err := s.Library.Browse(ctx, query)
@@ -84,6 +113,115 @@ func (s *server) ListMedia(ctx context.Context, request apigen.ListMediaRequestO
 	}
 
 	return response, nil
+}
+
+// libraryItemsCacheControl lets a browser keep a page of the listing and ask
+// for it again with its tag every time (ADR 0044).
+const libraryItemsCacheControl = "private, no-cache"
+
+func (s *server) ListLibraryItems(
+	ctx context.Context, request apigen.ListLibraryItemsRequestObject,
+) (apigen.ListLibraryItemsResponseObject, error) {
+	p := request.Params
+	query, err := listing{
+		criteria: apigen.LibraryCriteria{
+			Kind: p.Kind, Q: p.Q, Monitored: p.Monitored, State: p.State,
+			QualityProfileId: p.QualityProfileId, Quality: p.Quality, RootFolderId: p.RootFolderId,
+			SizeMin: p.SizeMin, SizeMax: p.SizeMax, YearFrom: p.YearFrom, YearTo: p.YearTo,
+			OriginalLanguage: p.OriginalLanguage, AudioLanguage: p.AudioLanguage,
+			AddedFrom: p.AddedFrom, AddedTo: p.AddedTo, AddedWithinDays: p.AddedWithinDays, RuntimeMin: p.RuntimeMin, RuntimeMax: p.RuntimeMax,
+		},
+		tmdbID: p.TmdbId, tvdbID: p.TvdbId, imdbID: p.ImdbId, sort: p.Sort, order: p.Order, limit: p.Limit, cursor: p.Cursor,
+	}.query()
+	if err != nil {
+		return nil, err
+	}
+
+	page, err := s.Library.Items(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	body := apigen.LibraryItemPage{Items: make([]apigen.LibraryItem, 0, len(page.Items)), Total: page.Total}
+	for _, summary := range page.Items {
+		body.Items = append(body.Items, toLibraryItem(summary))
+	}
+	if page.NextAfterID != 0 {
+		cursor := encodeCursor(page.NextAfterID)
+		body.NextCursor = &cursor
+	}
+	tag, err := weakTag(body)
+	if err != nil {
+		return nil, err
+	}
+	cacheControl := libraryItemsCacheControl
+	if p.IfNoneMatch != nil && tagMatches(*p.IfNoneMatch, tag) {
+		return apigen.ListLibraryItems304Response{
+			Headers: apigen.ListLibraryItems304ResponseHeaders{ETag: &tag, CacheControl: &cacheControl},
+		}, nil
+	}
+
+	return apigen.ListLibraryItems200JSONResponse{
+		Body:    body,
+		Headers: apigen.ListLibraryItems200ResponseHeaders{ETag: &tag, CacheControl: &cacheControl},
+	}, nil
+}
+
+func toLibraryItem(summary core.MediaSummary) apigen.LibraryItem {
+	out := apigen.LibraryItem{
+		Id:               summary.MediaID,
+		Kind:             apigen.MediaKind(summary.Kind),
+		Title:            summary.Title,
+		OriginalTitle:    summary.OriginalTitle,
+		OriginalLanguage: optional(summary.OriginalLanguage),
+		Overview:         summary.Overview,
+		PosterPath:       summary.PosterPath,
+		TmdbId:           summary.TMDBID,
+		TvdbId:           optionalID(summary.TVDBID),
+		ImdbId:           optional(summary.IMDBID),
+		Monitored:        summary.Monitored,
+		AddedAt:          summary.AddedAt,
+		Versions:         make([]apigen.Version, 0, len(summary.Versions)),
+		Summary:          toSummary(summary),
+	}
+	if summary.Year != 0 {
+		year := summary.Year
+		out.Year = &year
+	}
+	if summary.SeriesStatus != "" {
+		status := apigen.SeriesStatus(summary.SeriesStatus)
+		out.SeriesStatus = &status
+	}
+	for _, version := range summary.Versions {
+		out.Versions = append(out.Versions, toVersion(core.Version(version)))
+	}
+
+	return out
+}
+
+// weakTag is the entity tag of a body: a digest of its JSON, weak since the
+// same body may be sent compressed or not.
+func weakTag(body any) (string, error) {
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		return "", fmt.Errorf("tag the response: %w", err)
+	}
+	digest := sha256.Sum256(encoded)
+
+	return `W/"` + base64.RawURLEncoding.EncodeToString(digest[:16]) + `"`, nil
+}
+
+// tagMatches reports whether an If-None-Match header names tag, weakly
+// compared as RFC 9110 asks for that header.
+func tagMatches(header, tag string) bool {
+	opaque := strings.TrimPrefix(tag, "W/")
+	for candidate := range strings.SplitSeq(header, ",") {
+		candidate = strings.TrimSpace(candidate)
+		if candidate == "*" || strings.TrimPrefix(candidate, "W/") == opaque {
+			return true
+		}
+	}
+
+	return false
 }
 
 func toSummary(summary core.MediaSummary) apigen.MediaSummary {

@@ -7,7 +7,6 @@ package sqlcgen
 
 import (
 	"context"
-	"database/sql"
 )
 
 const deleteLibraryFilter = `-- name: DeleteLibraryFilter :execrows
@@ -34,6 +33,22 @@ func (q *Queries) GetLibraryFilter(ctx context.Context, id int64) (LibraryFilter
 	var i LibraryFilter
 	err := row.Scan(&i.ID, &i.Name, &i.Criteria)
 	return i, err
+}
+
+const getLibraryRevision = `-- name: GetLibraryRevision :one
+
+SELECT revision FROM library_revision WHERE id = 1
+`
+
+// The summaries of the library (ADR 0040): grouped reads of every media,
+// from which the application filters and sorts the listing.
+// The number the triggers of migration 0044 move with every change of
+// what the summaries are read from (ADR 0044).
+func (q *Queries) GetLibraryRevision(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getLibraryRevision)
+	var revision int64
+	err := row.Scan(&revision)
+	return revision, err
 }
 
 const insertLibraryFilter = `-- name: InsertLibraryFilter :one
@@ -176,9 +191,8 @@ func (q *Queries) ListLibraryFilters(ctx context.Context, pageSize int64) ([]Lib
 }
 
 const listMediaSummaryRows = `-- name: ListMediaSummaryRows :many
-
 SELECT id, kind, title, original_title, year, original_language, runtime_minutes, monitored, added_at,
-       tmdb_id, tvdb_id, imdb_id
+       tmdb_id, tvdb_id, imdb_id, overview, poster_path, series_status
 FROM media
 ORDER BY id
 `
@@ -196,10 +210,11 @@ type ListMediaSummaryRowsRow struct {
 	TmdbID           int64
 	TvdbID           int64
 	ImdbID           string
+	Overview         string
+	PosterPath       string
+	SeriesStatus     string
 }
 
-// The summaries of the library (ADR 0040): grouped reads of every media,
-// from which the application filters and sorts the listing.
 func (q *Queries) ListMediaSummaryRows(ctx context.Context) ([]ListMediaSummaryRowsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listMediaSummaryRows)
 	if err != nil {
@@ -222,6 +237,9 @@ func (q *Queries) ListMediaSummaryRows(ctx context.Context) ([]ListMediaSummaryR
 			&i.TmdbID,
 			&i.TvdbID,
 			&i.ImdbID,
+			&i.Overview,
+			&i.PosterPath,
+			&i.SeriesStatus,
 		); err != nil {
 			return nil, err
 		}
@@ -297,30 +315,24 @@ func (q *Queries) ListUnitSummaryRows(ctx context.Context, today string) ([]List
 }
 
 const listVersionSummaryRows = `-- name: ListVersionSummaryRows :many
-SELECT id, media_id, root_folder_id, quality_profile_id
+SELECT id, media_id, name, root_folder_id, quality_profile_id
 FROM versions
 ORDER BY media_id, id
 `
 
-type ListVersionSummaryRowsRow struct {
-	ID               int64
-	MediaID          int64
-	RootFolderID     sql.NullInt64
-	QualityProfileID sql.NullInt64
-}
-
-func (q *Queries) ListVersionSummaryRows(ctx context.Context) ([]ListVersionSummaryRowsRow, error) {
+func (q *Queries) ListVersionSummaryRows(ctx context.Context) ([]Version, error) {
 	rows, err := q.db.QueryContext(ctx, listVersionSummaryRows)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListVersionSummaryRowsRow{}
+	items := []Version{}
 	for rows.Next() {
-		var i ListVersionSummaryRowsRow
+		var i Version
 		if err := rows.Scan(
 			&i.ID,
 			&i.MediaID,
+			&i.Name,
 			&i.RootFolderID,
 			&i.QualityProfileID,
 		); err != nil {

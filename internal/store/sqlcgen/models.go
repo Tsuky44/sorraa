@@ -15,6 +15,13 @@ type Account struct {
 	CreatedAt    int64
 }
 
+type ActivityFilter struct {
+	ID       int64
+	Tab      string
+	Name     string
+	Criteria string
+}
+
 type ApiKey struct {
 	ID         int64
 	Name       string
@@ -230,6 +237,11 @@ type LibraryFilter struct {
 	Criteria string
 }
 
+type LibraryRevision struct {
+	ID       int64
+	Revision int64
+}
+
 type Media struct {
 	ID                int64
 	Kind              string
@@ -277,6 +289,7 @@ type MediaFile struct {
 	ImportedAt        int64
 	SubtitleLanguages string
 	TracksProbed      int64
+	MediaInfo         string
 }
 
 type Notification struct {

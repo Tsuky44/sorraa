@@ -5,6 +5,7 @@ import { type ConnectionTone, type TestOutcome, sentence } from '../connections'
 import { fill } from '../decision'
 import { t } from '../i18n'
 import { Icon } from '../layout/Icon'
+import { useModal } from '../layout/modal'
 import { problemText } from './problem'
 
 /*
@@ -130,9 +131,7 @@ export function KindPicker<K extends string>({
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
 
-  useEffect(() => {
-    if (dialog.current?.open === false) dialog.current.showModal()
-  }, [])
+  useModal(dialog)
 
   return (
     <dialog ref={dialog} className="search-dialog connection-dialog" aria-labelledby={titleId} onClose={onClose}>
@@ -183,11 +182,14 @@ export interface DialogRemoval {
 /**
  * The window a connection is set in. Its foot is always the same: Delete and
  * Test on the left, Cancel and Save on the right; Delete asks in the foot
- * before it acts.
+ * before it acts. Once something typed differs from what it opened with, a
+ * click beside it or Escape shakes it instead of losing what was typed;
+ * Cancel still closes it.
  */
 export function EditorDialog({
   title,
   kind,
+  draft,
   complete,
   saving,
   saveError,
@@ -199,6 +201,8 @@ export function EditorDialog({
 }: {
   title: string
   kind: string
+  /** The settings as typed, compared with those the window opened with. */
+  draft: unknown
   /** Whether the settings typed can be tested and saved. */
   complete: boolean
   saving: boolean
@@ -213,10 +217,10 @@ export function EditorDialog({
   const keep = useRef<HTMLButtonElement>(null)
   const titleId = useId()
   const [confirming, setConfirming] = useState(false)
+  const typed = JSON.stringify(draft)
+  const [opened] = useState(typed)
 
-  useEffect(() => {
-    if (dialog.current?.open === false) dialog.current.showModal()
-  }, [])
+  useModal(dialog, () => typed !== opened)
   useEffect(() => {
     if (confirming) keep.current?.focus()
   }, [confirming])

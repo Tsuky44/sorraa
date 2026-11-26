@@ -851,3 +851,90 @@ Anime.Neuf.-.045.1080p.WEB.H264-GRP
 
 Anime.Dix.045.1080p.WEB.H264-GRP
     title="Anime Dix" abs=45 source=webdl res=1080 video=h264 group=GRP
+
+# --- Files named by Sonarr, Radarr or sorraa's own MediaInfo tokens ---------
+# The audio languages in brackets, two-letter codes joined by +, then the
+# quality as Source-Resolution: the resolution after its hyphen is no group.
+# Shapes taken from the files a library moved from Sonarr and Radarr holds.
+
+Game of Thrones - S08 E03 [FR+EN] Bluray-2160p.mkv
+    title="Game of Thrones" seasons=8 episodes=3 source=bluray res=2160 lang=en,fr
+
+Game of Thrones - S08E03 - The Long Night [FR+EN] Bluray-2160p.mkv
+    title="Game of Thrones" seasons=8 episodes=3 source=bluray res=2160 lang=en,fr
+
+Breaking Bad - S02 E12 [EN+FR] WEBDL-1080p.mkv
+    title="Breaking Bad" seasons=2 episodes=12 source=webdl res=1080 lang=en,fr
+
+Frieren - S01 E05 [FR+JA] WEBRip-2160p.mkv
+    title="Frieren" seasons=1 episodes=5 source=webrip res=2160 lang=fr,ja
+
+Doctor Who - S01 E01 [FR] HDTV-720p.mkv
+    title="Doctor Who" seasons=1 episodes=1 source=tv res=720 lang=fr
+
+Adventure Time - S07 E14 [FR+EN] Bluray-1080p Remux.mkv
+    title="Adventure Time" seasons=7 episodes=14 source=bluray remux res=1080 lang=en,fr
+
+Bluey - S03 E01 [EN+FR] WEBDL-2160p Proper.mkv
+    title="Bluey" seasons=3 episodes=1 source=webdl res=2160 lang=en,fr proper revision=2
+
+Twisters (2024) [FR+EN] - Bluray-2160p.mkv
+    title="Twisters" year=2024 source=bluray res=2160 lang=en,fr
+
+The Furious (2026) [FR+EN] - Remux-1080p.mkv
+    title="The Furious" year=2026 source=bluray remux res=1080 lang=en,fr
+
+17 Again (2009) [EN+FR] - Remux-2160p.mkv
+    title="17 Again" year=2009 source=bluray remux res=2160 lang=en,fr
+
+Inception (2010) [FR+EN+DE+IT] - Bluray-1080p.mkv
+    title="Inception" year=2010 source=bluray res=1080 lang=de,en,fr,it
+
+Amélie (2001) [FR] - WEBDL-1080p.mkv
+    title="Amélie" year=2001 source=webdl res=1080 lang=fr
+
+Your Name (2016) [FR+JA] - WEBRip-1080p.mkv
+    title="Your Name" year=2016 source=webrip res=1080 lang=fr,ja
+
+Heat (1995) [EN+FR] - HDTV-720p.mkv
+    title="Heat" year=1995 source=tv res=720 lang=en,fr
+
+Oppenheimer [FR+EN] - Bluray-2160p.mkv
+    title="Oppenheimer" source=bluray res=2160 lang=en,fr
+
+# Every track of a disc; Norwegian Bokmål as its own code.
+Frozen (2013) [DA+DE+EN+ES+FI+FR+IT+NL+NO+PT+SV] - Bluray-1080p.mkv
+    title="Frozen" year=2013 source=bluray res=1080 lang=da,de,en,es,fi,fr,it,nl,no,pt,sv
+
+Kon-Tiki (2012) [FR+NB] - Bluray-1080p.mkv
+    title="Kon-Tiki" year=2012 source=bluray res=1080 lang=fr,nb
+
+# Three-letter codes left as the tracks carried them (zxx: no speech; qaa,
+# qad: reserved for local use) say no language.
+Wall-E (2008) [FR+EN+ZXX] - Bluray-1080p.mkv
+    title="Wall-E" year=2008 source=bluray res=1080 lang=en,fr
+
+Show - S01 E01 [FR+qad+qaa] HDTV-1080p.mkv
+    title="Show" seasons=1 episodes=1 source=tv res=1080 lang=fr
+
+# Languages named in full, with a region.
+Dune (2021) [English (US)+FR] - WEBDL-2160p.mkv
+    title="Dune" year=2021 source=webdl res=2160 lang=en,fr
+
+Dune (2021) [French (FR)+English (US)] - WEBDL-2160p.mkv
+    title="Dune" year=2021 source=webdl res=2160 lang=en,fr
+
+# What a language filter of the token left out is written --.
+Dune (2021) [FR+--] - WEBDL-2160p.mkv
+    title="Dune" year=2021 source=webdl res=2160 lang=fr
+
+# Two letters in brackets that are no language.
+Dune (2021) [DV] - WEBDL-2160p.mkv
+    title="Dune" year=2021 source=webdl res=2160 hdr=dv
+
+# A group after the quality is still the group; languages last are no group.
+Show - S01 E01 [FR+EN] WEBDL-1080p-NTb.mkv
+    title="Show" seasons=1 episodes=1 source=webdl res=1080 lang=en,fr group=NTb
+
+Show - S01 E01 WEBDL-1080p [FR+EN].mkv
+    title="Show" seasons=1 episodes=1 source=webdl res=1080 lang=en,fr

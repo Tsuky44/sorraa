@@ -190,7 +190,7 @@ func newAPIOn(t *testing.T, places ...core.ServerPlace) (*httptest.Server, metad
 		Indexers:        indexers,
 		DownloadClients: downloadClients,
 		Grabs:           grabs,
-		Blocklist:       app.NewBlocklist(db),
+		Blocklist:       app.NewBlocklist(db, clock),
 		Importer:        app.NewImporter(db, db, library, db, db, fileops.New(db, clock), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		Metadata:        app.NewMetadataConfig(db, db, db, clock),
 		FolderImporter: app.NewFolderImporter(
@@ -199,17 +199,18 @@ func newAPIOn(t *testing.T, places ...core.ServerPlace) (*httptest.Server, metad
 		PathMappings:  app.NewPathMappings(db),
 		ServerFolders: app.NewServerFolders(db, db, fileops.NewServerFolders().WithPlaces(places...)),
 		RemoteShares:  app.NewRemoteShares(db, map[core.RemoteShareProtocol]app.RemoteConnector{core.RemoteShareSFTP: sftp.New()}, testSecrets(t)),
-		History:       app.NewHistory(db),
+		History:       app.NewHistory(db, clock),
 		Calendar:      app.NewCalendar(db, clock),
 		Requests:      requests,
 		Webhooks:      webhooks,
 		Notifications: app.NewNotifications(db, webhooks, testSecrets(t), "", clock, slog.New(slog.NewTextHandler(io.Discard, nil)),
 			discord.New(nil), webhook.NewNotifier(nil, clock)),
-		APIKeys:        app.NewAPIKeys(db, clock),
-		LibraryFilters: app.NewLibraryFilters(db),
-		Cleanups:       app.NewCleanups(db, downloadClients, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
-		Decisions:      decisions,
-		Wanted:         app.NewWanted(db, app.NewQualityProfiles(db), clock),
+		APIKeys:         app.NewAPIKeys(db, clock),
+		LibraryFilters:  app.NewLibraryFilters(db),
+		ActivityFilters: app.NewActivityFilters(db),
+		Cleanups:        app.NewCleanups(db, downloadClients, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
+		Decisions:       decisions,
+		Wanted:          app.NewWanted(db, app.NewQualityProfiles(db), clock),
 		Health: app.NewHealth(db, []app.HealthCheck{
 			app.IndexerCheck{Indexers: indexers, Outcomes: app.NewIndexerWatch(indexers, clock)},
 			app.DownloadClientCheck{Clients: downloadClients},
@@ -220,6 +221,9 @@ func newAPIOn(t *testing.T, places ...core.ServerPlace) (*httptest.Server, metad
 		Tidy:     app.NewLibraryTidy(db, db, fileops.Dirs{}, fileops.New(db, clock), nil),
 		Renamer:  app.NewLibraryRenamer(db, fileops.Dirs{}, fileops.New(db, clock), nil, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		Trash:    app.NewTrash(db, fileops.New(db, clock), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
+
+		Files: app.NewFileDetails(library, db, db, db),
+		Names: app.NewNameReader(db, db, library, db, db, slog.New(slog.NewTextHandler(io.Discard, nil))),
 	}
 
 	srv := httptest.NewServer(api.NewHandler(services, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))

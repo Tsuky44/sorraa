@@ -109,8 +109,9 @@ type Release struct {
 	Atmos         bool
 	// HDR lists the formats stated, in alphabetical order.
 	HDR []HDRFormat
-	// Languages lists the audio languages stated, as ISO 639-1 codes,
-	// LanguageMulti and LanguageOriginal, in alphabetical order.
+	// Languages lists the audio languages stated, by name (FRENCH, VFF) or
+	// in a list in brackets ([FR+EN]), as ISO 639-1 codes, LanguageMulti and
+	// LanguageOriginal, in alphabetical order.
 	Languages []string
 	// SubtitleLanguages lists the languages of the subtitles stated
 	// (VOSTFR, SUBFRENCH), as ISO 639-1 codes, in alphabetical order. They

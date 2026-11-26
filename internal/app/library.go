@@ -9,16 +9,20 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
 	"github.com/Tsuky44/sorraa/internal/core"
 )
 
-// Page sizes of a library listing.
+// Page sizes of a library listing: of media in full, and of the items of
+// the listing (ADR 0044).
 const (
-	DefaultPageSize = 50
-	MaxPageSize     = 200
+	DefaultPageSize     = 50
+	MaxPageSize         = 200
+	DefaultItemPageSize = 100
+	MaxItemPageSize     = 500
 )
 
 // MaxSearchQueryLength is the longest title search accepted, in characters.
@@ -58,6 +62,9 @@ type MediaStore interface {
 	// counted as out when released on the day of now or before; what
 	// depends on the quality profiles is left out (ADR 0040).
 	MediaSummaries(ctx context.Context, now time.Time) ([]core.MediaSummary, error)
+	// LibraryRevision returns a number that moves with every change of what
+	// MediaSummaries reads, the quality profiles included (ADR 0044).
+	LibraryRevision(ctx context.Context) (int64, error)
 	// MediaIDByRef returns 0 for a title the library does not have.
 	MediaIDByRef(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error)
 }
@@ -155,6 +162,19 @@ type Library struct {
 	folders  RootFolderChooser
 	view     mediaView
 	now      func() time.Time
+	cache    summaryCache
+}
+
+// summaryCache keeps the summaries of the library, profiles applied, for
+// one revision of the library and one day (ADR 0044). Its lock is held
+// while they are read, so that the requests arriving meanwhile wait for
+// that read instead of making their own.
+type summaryCache struct {
+	mu        sync.Mutex
+	filled    bool
+	revision  int64
+	day       string
+	summaries []core.MediaSummary
 }
 
 // NewLibrary wires the library use cases to their ports. now is the clock.
@@ -439,66 +459,31 @@ type LibraryPage struct {
 	Total int
 }
 
+// ItemPage is one page of the listing of the library (ADR 0044): the
+// summary of each media, without its units and files.
+type ItemPage struct {
+	Items []core.MediaSummary
+	// NextAfterID is the cursor of the following page, or 0 on the last one.
+	NextAfterID int64
+	// Total counts the media the criteria keep, over every page.
+	Total int
+}
+
 // Browse returns a page of the library (ADR 0040): every media is
 // summarised, kept by the criteria and sorted, and only the media of the
 // page are read in full. A cursor naming a media gone from the library is
 // core.ErrInvalid, unless the page follows the order of addition.
 func (l *Library) Browse(ctx context.Context, query LibraryQuery) (LibraryPage, error) {
-	limit, err := pageLimit(query.Limit)
+	picked, err := l.pick(ctx, query, DefaultPageSize, MaxPageSize)
 	if err != nil {
 		return LibraryPage{}, err
 	}
-	if err := query.Criteria.Validate(); err != nil {
-		return LibraryPage{}, err
-	}
-	if err := query.Sort.Validate(); err != nil {
-		return LibraryPage{}, err
-	}
-	if query.AfterID < 0 {
-		return LibraryPage{}, fmt.Errorf("%w: cursor", core.ErrInvalid)
-	}
 
-	profiles, err := l.view.profiles.QualityProfiles(ctx)
-	if err != nil {
-		return LibraryPage{}, fmt.Errorf("browse library: quality profiles: %w", err)
+	page := LibraryPage{
+		Items: make([]core.Media, 0, len(picked.Items)), Summaries: make([]core.MediaSummary, 0, len(picked.Items)),
+		NextAfterID: picked.NextAfterID, Total: picked.Total,
 	}
-	all, err := l.store.MediaSummaries(ctx, l.now())
-	if err != nil {
-		return LibraryPage{}, fmt.Errorf("browse library: %w", err)
-	}
-	criteria := query.Criteria.At(l.now())
-	kept := make([]core.MediaSummary, 0, len(all))
-	var anchor *core.MediaSummary
-	for i := range all {
-		all[i] = all[i].WithProfiles(profiles)
-		if all[i].MediaID == query.AfterID {
-			anchor = &all[i]
-		}
-		if criteria.Keep(all[i]) {
-			kept = append(kept, all[i])
-		}
-	}
-	slices.SortFunc(kept, query.Sort.Compare)
-
-	start := 0
-	if query.AfterID != 0 {
-		if anchor == nil {
-			if query.Sort.Field != "" {
-				return LibraryPage{}, fmt.Errorf("%w: the cursor names a media no longer in the library", core.ErrInvalid)
-			}
-			// In the order of addition a missing media still has its place.
-			anchor = &core.MediaSummary{MediaID: query.AfterID}
-		}
-		after := *anchor
-		start = len(kept)
-		if i := slices.IndexFunc(kept, func(s core.MediaSummary) bool { return query.Sort.Compare(s, after) > 0 }); i >= 0 {
-			start = i
-		}
-	}
-	end := min(start+limit, len(kept))
-
-	page := LibraryPage{Items: make([]core.Media, 0, end-start), Summaries: make([]core.MediaSummary, 0, end-start), Total: len(kept)}
-	for _, summary := range kept[start:end] {
+	for _, summary := range picked.Items {
 		media, err := l.store.Media(ctx, summary.MediaID)
 		if errors.Is(err, core.ErrMediaNotFound) {
 			// Removed since it was summarised: it is simply not shown.
@@ -513,6 +498,67 @@ func (l *Library) Browse(ctx context.Context, query LibraryQuery) (LibraryPage, 
 	if err := l.view.complete(ctx, page.Items); err != nil {
 		return LibraryPage{}, fmt.Errorf("browse library: %w", err)
 	}
+
+	return page, nil
+}
+
+// Items returns a page of the listing of the library (ADR 0044): what
+// Browse returns, the summaries only, read from memory while the library
+// does not change.
+func (l *Library) Items(ctx context.Context, query LibraryQuery) (ItemPage, error) {
+	return l.pick(ctx, query, DefaultItemPageSize, MaxItemPageSize)
+}
+
+// pick returns the summaries of the page a query asks for: every summary
+// kept by the criteria, sorted, cut after the cursor.
+func (l *Library) pick(ctx context.Context, query LibraryQuery, defaultLimit, maxLimit int) (ItemPage, error) {
+	limit, err := pageLimit(query.Limit, defaultLimit, maxLimit)
+	if err != nil {
+		return ItemPage{}, err
+	}
+	if err := query.Criteria.Validate(); err != nil {
+		return ItemPage{}, err
+	}
+	if err := query.Sort.Validate(); err != nil {
+		return ItemPage{}, err
+	}
+	if query.AfterID < 0 {
+		return ItemPage{}, fmt.Errorf("%w: cursor", core.ErrInvalid)
+	}
+
+	now := l.now()
+	all, err := l.summaries(ctx, now)
+	if err != nil {
+		return ItemPage{}, fmt.Errorf("library summaries: %w", err)
+	}
+	criteria := query.Criteria.At(now)
+	kept := make([]core.MediaSummary, 0, len(all))
+	var anchor *core.MediaSummary
+	for i := range all {
+		if all[i].MediaID == query.AfterID {
+			found := all[i]
+			anchor = &found
+		}
+		if criteria.Keep(all[i]) {
+			kept = append(kept, all[i])
+		}
+	}
+	kept = query.Sort.Sorted(kept)
+
+	start := 0
+	if query.AfterID != 0 {
+		if anchor == nil {
+			if query.Sort.Field != "" {
+				return ItemPage{}, fmt.Errorf("%w: the cursor names a media no longer in the library", core.ErrInvalid)
+			}
+			// In the order of addition a missing media still has its place.
+			anchor = &core.MediaSummary{MediaID: query.AfterID}
+		}
+		start = query.Sort.After(kept, *anchor)
+	}
+	end := min(start+limit, len(kept))
+
+	page := ItemPage{Items: kept[start:end], Total: len(kept)}
 	if end < len(kept) {
 		page.NextAfterID = kept[end-1].MediaID
 	}
@@ -520,14 +566,50 @@ func (l *Library) Browse(ctx context.Context, query LibraryQuery) (LibraryPage, 
 	return page, nil
 }
 
+// summaries returns the summary of every media, by id, profiles applied
+// (ADR 0044). They are read again only when the library moved or the day
+// changed since the last read; the slice is shared, never to be changed.
+func (l *Library) summaries(ctx context.Context, now time.Time) ([]core.MediaSummary, error) {
+	// The revision is read before the summaries: a change made in between
+	// is then in summaries kept under an older revision, read again at the
+	// next request, never the other way round.
+	revision, err := l.store.LibraryRevision(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("library revision: %w", err)
+	}
+	day := now.UTC().Format(time.DateOnly)
+
+	cache := &l.cache
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if cache.filled && cache.revision == revision && cache.day == day {
+		return cache.summaries, nil
+	}
+
+	profiles, err := l.view.profiles.QualityProfiles(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("quality profiles: %w", err)
+	}
+	all, err := l.store.MediaSummaries(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+	for i := range all {
+		all[i] = all[i].WithProfiles(profiles)
+	}
+	cache.filled, cache.revision, cache.day, cache.summaries = true, revision, day, all
+
+	return all, nil
+}
+
 // pageLimit reads the size asked for a page of the library, 0 for the
 // default.
-func pageLimit(limit int) (int, error) {
+func pageLimit(limit, defaultLimit, maxLimit int) (int, error) {
 	switch {
 	case limit == 0:
-		return DefaultPageSize, nil
-	case limit < 0 || limit > MaxPageSize:
-		return 0, fmt.Errorf("%w: limit must be between 1 and %d, got %d", core.ErrInvalid, MaxPageSize, limit)
+		return defaultLimit, nil
+	case limit < 0 || limit > maxLimit:
+		return 0, fmt.Errorf("%w: limit must be between 1 and %d, got %d", core.ErrInvalid, maxLimit, limit)
 	}
 
 	return limit, nil

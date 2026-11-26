@@ -1,5 +1,5 @@
 // The texts of the state of a title on its poster, in the table and the
-// compact view of the library, and of the legend under them (ADR 0044).
+// compact view of the library, and of the legend under them (ADR 0048).
 // Kept apart from the rest of the library so that they grow in one place.
 
 export const titleStateEn = {

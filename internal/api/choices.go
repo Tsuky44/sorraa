@@ -99,17 +99,11 @@ func toChoice(choice core.Choice) apigen.GrabChoice {
 	out := apigen.GrabChoice{
 		Trigger:  apigen.GrabTrigger(choice.Trigger),
 		Decision: toDecision(choice.Decision),
-		Profile: apigen.ProfileTerms{
-			Name: choice.Profile.Name, Cutoff: string(choice.Profile.Cutoff), UpgradesAllowed: choice.Profile.UpgradesAllowed,
-			MinFormatScore: choice.Profile.MinFormatScore, MinFormatScoreGain: choice.Profile.MinFormatScoreGain,
-		},
+		Profile:  toProfileTerms(choice.Profile),
 		Gains:    toGains(choice.Gains),
 		Weighed:  choice.Weighed,
 		Accepted: choice.Accepted,
 		Others:   make([]apigen.Alternative, 0, len(choice.Others)),
-	}
-	if choice.Profile.FormatScoreCutoff > 0 {
-		out.Profile.FormatScoreCutoff = &choice.Profile.FormatScoreCutoff
 	}
 	if choice.RetryOf != nil {
 		out.RetryOf = &apigen.GrabRef{Id: choice.RetryOf.ID, ReleaseName: choice.RetryOf.ReleaseName}

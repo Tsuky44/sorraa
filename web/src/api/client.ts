@@ -49,6 +49,7 @@ export type LibraryRescan = components['schemas']['LibraryRescan']
 export type TidyCategory = components['schemas']['TidyCategory']
 export type LibraryTidyItem = components['schemas']['LibraryTidyItem']
 export type LibraryTidyReport = components['schemas']['LibraryTidyReport']
+export type LibraryNameReading = components['schemas']['LibraryNameReading']
 export type LibraryTidyDeleteItem = components['schemas']['LibraryTidyDeleteItem']
 export type LibraryTidyDeleteRequest = components['schemas']['LibraryTidyDeleteRequest']
 export type LibraryTidyDeleteReport = components['schemas']['LibraryTidyDeleteReport']
@@ -84,6 +85,15 @@ export type IndexerDraft = components['schemas']['IndexerDraft']
 export type IndexerTest = components['schemas']['IndexerTest']
 export type Media = components['schemas']['Media']
 export type MediaSummary = components['schemas']['MediaSummary']
+export type ActivityCriteria = components['schemas']['ActivityCriteria']
+export type ActivityFilter = components['schemas']['ActivityFilter']
+export type ActivityFilterDraft = components['schemas']['ActivityFilterDraft']
+export type ActivityTab = components['schemas']['ActivityTab']
+export type EventKind = components['schemas']['EventKind']
+export type GrabStatus = components['schemas']['GrabStatus']
+export type EventPage = components['schemas']['EventPage']
+export type GrabPage = components['schemas']['GrabPage']
+export type BlockedReleasePage = components['schemas']['BlockedReleasePage']
 export type LibraryCriteria = components['schemas']['LibraryCriteria']
 export type LibraryFilter = components['schemas']['LibraryFilter']
 export type LibraryFilterDraft = components['schemas']['LibraryFilterDraft']
@@ -94,6 +104,9 @@ export type SortOrder = components['schemas']['SortOrder']
 export type LibraryQuery = NonNullable<paths['/media']['get']['parameters']['query']>
 export type MediaKind = components['schemas']['MediaKind']
 export type MediaPage = components['schemas']['MediaPage']
+export type LibraryItem = components['schemas']['LibraryItem']
+export type LibraryItemPage = components['schemas']['LibraryItemPage']
+export type LibraryItemQuery = NonNullable<paths['/library/items']['get']['parameters']['query']>
 export type MediaRefresh = components['schemas']['MediaRefresh']
 export type MetadataChange = components['schemas']['MetadataChange']
 export type Problem = components['schemas']['Problem']
@@ -158,6 +171,17 @@ export async function listMedia(query: LibraryQuery): Promise<MediaPage> {
   return data
 }
 
+/**
+ * One page of the listing of the library (ADR 0044): each media with its versions and its summary, without its units
+ * and files. The browser asks again with the tag of what it has, and is answered 304 while it has not changed.
+ */
+export async function listLibraryItems(query: LibraryItemQuery): Promise<LibraryItemPage> {
+  const { data, error } = await api.GET('/library/items', { params: { query } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
 /** The saved filters of the library, by name. */
 export async function listLibraryFilters(): Promise<LibraryFilter[]> {
   const { data, error } = await api.GET('/library-filters')
@@ -183,6 +207,79 @@ export async function replaceLibraryFilter(filterId: number, draft: LibraryFilte
 export async function removeLibraryFilter(filterId: number): Promise<void> {
   const { error } = await api.DELETE('/library-filters/{filterId}', { params: { path: { filterId } } })
   if (error) throw new ApiError(error)
+}
+
+/** The saved filters of a tab of the activity, by name (ADR 0045). */
+export async function listActivityFilters(tab: ActivityTab): Promise<ActivityFilter[]> {
+  const { data, error } = await api.GET('/activity-filters', { params: { query: { tab } } })
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+export async function addActivityFilter(draft: ActivityFilterDraft): Promise<ActivityFilter> {
+  const { data, error } = await api.POST('/activity-filters', { body: draft })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function replaceActivityFilter(activityFilterId: number, draft: ActivityFilterDraft): Promise<ActivityFilter> {
+  const { data, error } = await api.PUT('/activity-filters/{activityFilterId}', { params: { path: { activityFilterId } }, body: draft })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+export async function removeActivityFilter(activityFilterId: number): Promise<void> {
+  const { error } = await api.DELETE('/activity-filters/{activityFilterId}', { params: { path: { activityFilterId } } })
+  if (error) throw new ApiError(error)
+}
+
+/** A page of the activity: where to go on from, and how many of each. */
+export interface PageQuery {
+  criteria: ActivityCriteria
+  cursor?: string
+  limit?: number
+}
+
+/** The criteria every listing of the activity shares, as the API names them. */
+function sharedQuery(criteria: ActivityCriteria) {
+  const { q, mediaKind, indexer, since, until, withinDays } = criteria
+
+  return { q, mediaKind, indexer, since, until, withinDays }
+}
+
+/** A page of the history the criteria keep, of one media or of all; the first page says how many of each kind. */
+export async function findEvents({ mediaId, criteria, cursor, limit }: PageQuery & { mediaId?: number }): Promise<EventPage> {
+  const { data, error } = await api.GET('/events', {
+    params: {
+      query: { ...sharedQuery(criteria), kind: criteria.kind, downloadClient: criteria.downloadClient, mediaId, cursor, limit: limit ?? BATCH },
+    },
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** A page of the grabs the criteria keep, still followed or ended; the first page says how many of each status. */
+export async function findGrabs({ active, ended, criteria, cursor, limit }: PageQuery & { active?: boolean; ended?: boolean }): Promise<GrabPage> {
+  const { data, error } = await api.GET('/grabs', {
+    params: {
+      query: { ...sharedQuery(criteria), status: criteria.status, downloadClient: criteria.downloadClient, active, ended, cursor, limit: limit ?? BATCH },
+    },
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** A page of the blocklist the criteria keep; the first page says how many. */
+export async function findBlockedReleases({ criteria, cursor, limit }: PageQuery): Promise<BlockedReleasePage> {
+  const { data, error } = await api.GET('/blocked-releases', { params: { query: { ...sharedQuery(criteria), cursor, limit: limit ?? BATCH } } })
+  if (error) throw new ApiError(error)
+
+  return data
 }
 
 export async function getMedia(mediaId: number): Promise<Media> {
@@ -807,17 +904,21 @@ const QUEUE_PAGES = 5
 
 /** The whole queue, page after page: every download under way can be selected. */
 export async function listQueue(): Promise<Grab[]> {
-  const grabs: Grab[] = []
-  let cursor: string | undefined
-  for (let page = 0; page < QUEUE_PAGES; page++) {
-    const { data, error } = await api.GET('/grabs', { params: { query: { active: true, limit: BATCH, ...(cursor === undefined ? {} : { cursor }) } } })
-    if (error) throw new ApiError(error)
-    grabs.push(...data.items)
-    cursor = data.nextCursor
-    if (cursor === undefined) break
+  return (await findQueue({})).items
+}
+
+/** The part of the queue the criteria keep, whole, with the counts of its first page. */
+export async function findQueue(criteria: ActivityCriteria): Promise<GrabPage> {
+  const first = await findGrabs({ active: true, criteria })
+  const items = [...first.items]
+  let cursor = first.nextCursor
+  for (let page = 1; page < QUEUE_PAGES && cursor !== undefined; page++) {
+    const next = await findGrabs({ active: true, criteria, cursor })
+    items.push(...next.items)
+    cursor = next.nextCursor
   }
 
-  return grabs
+  return { ...first, items, nextCursor: cursor }
 }
 
 /** What giving up on a grab leads to. */
@@ -1093,6 +1194,17 @@ export async function runHealthCheck(): Promise<SystemHealth> {
   return data
 }
 
+/**
+ * Reads again the names of the files whose tracks were never probed: the
+ * languages they state are added, and their format score worked out again.
+ */
+export async function readLibraryNames(): Promise<LibraryNameReading> {
+  const { data, error } = await api.POST('/library/name-readings')
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
 /** Scans all root folders and the library for duplicates and unused files. */
 export async function scanLibraryTidy(): Promise<LibraryTidyReport> {
   const { data, error } = await api.POST('/library/tidy-scans')
@@ -1191,6 +1303,27 @@ export async function simulateQualityProfiles(
   request: components['schemas']['QualityProfileSimulationRequest'],
 ): Promise<SimulatedDecisions[]> {
   const { data, error } = await api.POST('/quality-profile-simulations', { body: request })
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+export type MediaFileDetail = components['schemas']['MediaFileDetail']
+export type MediaFileDetails = components['schemas']['MediaFileDetails']
+export type MediaInfo = components['schemas']['MediaInfo']
+export type ProfileTerms = components['schemas']['ProfileTerms']
+
+/** Every file a media holds, in detail, with the terms of the profiles of its versions (ADR 0046). */
+export async function listMediaFiles(mediaId: number): Promise<MediaFileDetails> {
+  const { data, error } = await api.GET('/media/{mediaId}/files', { params: { path: { mediaId } } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** What happened to a film, season or episode of a media; for an episode, with its season. */
+export async function listUnitEvents(target: { mediaId: number; unitId: number }): Promise<Event[]> {
+  const { data, error } = await api.GET('/events', { params: { query: { ...target, limit: BATCH } } })
   if (error) throw new ApiError(error)
 
   return data.items

@@ -42,6 +42,7 @@ type Library interface {
 	ResolveTMDB(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error)
 	LookupTitle(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (core.TitleMetadata, error)
 	Browse(ctx context.Context, query app.LibraryQuery) (app.LibraryPage, error)
+	Items(ctx context.Context, query app.LibraryQuery) (app.ItemPage, error)
 	Media(ctx context.Context, id int64) (core.Media, error)
 	SetMediaMonitored(ctx context.Context, id int64, monitored bool) (core.Media, error)
 	SetUnitMonitored(ctx context.Context, mediaID, unitID int64, monitored bool) (core.Media, error)
@@ -94,6 +95,7 @@ type Services struct {
 	Requests        Requests
 	Webhooks        Webhooks
 	LibraryFilters  LibraryFilterBook
+	ActivityFilters ActivityFilterBook
 	Notifications   Notifications
 	Cleanups        Cleanups
 	Removal         Removal
@@ -101,6 +103,7 @@ type Services struct {
 	Rescan          Rescan
 	Tidy            LibraryTidy
 	Renamer         LibraryRenamer
+	Names           NameReader
 	APIKeys         KeyRing
 	// Decisions, Wanted and Health are what lets a person see why the
 	// library is as it is.
@@ -108,6 +111,9 @@ type Services struct {
 	Wanted    WantedUnits
 	Health    SystemHealth
 	Accounts  SignIn
+
+	// Files is the files of a media in detail (ADR 0046).
+	Files MediaFiles
 }
 
 type server struct {

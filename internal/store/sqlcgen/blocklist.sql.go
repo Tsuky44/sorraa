@@ -9,6 +9,46 @@ import (
 	"context"
 )
 
+const countBlockedReleases = `-- name: CountBlockedReleases :one
+SELECT COUNT(*)
+FROM blocked_releases
+JOIN media ON media.id = blocked_releases.media_id
+WHERE (CAST(?1 AS INTEGER) = 0 OR blocked_releases.media_id = CAST(?1 AS INTEGER))
+  AND (CAST(?2 AS TEXT) = '' OR media.kind = CAST(?2 AS TEXT))
+  AND (CAST(?3 AS TEXT) = '' OR instr(CAST(?3 AS TEXT), char(31) || blocked_releases.indexer_name || char(31)) > 0)
+  AND (CAST(?4 AS INTEGER) = 0 OR blocked_releases.blocked_at >= CAST(?4 AS INTEGER))
+  AND (CAST(?5 AS INTEGER) = 0 OR blocked_releases.blocked_at < CAST(?5 AS INTEGER))
+  AND (CAST(?6 AS TEXT) = ''
+       OR instr(lower(blocked_releases.release_name), CAST(?6 AS TEXT)) > 0
+       OR instr(lower(media.title), CAST(?6 AS TEXT)) > 0
+       OR instr(lower(blocked_releases.reason), CAST(?6 AS TEXT)) > 0
+       OR instr(lower(blocked_releases.indexer_name), CAST(?6 AS TEXT)) > 0)
+`
+
+type CountBlockedReleasesParams struct {
+	MediaID   int64
+	MediaKind string
+	Indexers  string
+	Since     int64
+	Until     int64
+	Search    string
+}
+
+// How many blocked releases the criteria of ListBlockedReleases keep.
+func (q *Queries) CountBlockedReleases(ctx context.Context, arg CountBlockedReleasesParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countBlockedReleases,
+		arg.MediaID,
+		arg.MediaKind,
+		arg.Indexers,
+		arg.Since,
+		arg.Until,
+		arg.Search,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteBlockedRelease = `-- name: DeleteBlockedRelease :execrows
 DELETE FROM blocked_releases
 WHERE id = ?
@@ -179,14 +219,28 @@ FROM blocked_releases
 JOIN media ON media.id = blocked_releases.media_id
 WHERE blocked_releases.id < ?1
   AND (CAST(?2 AS INTEGER) = 0 OR blocked_releases.media_id = CAST(?2 AS INTEGER))
+  AND (CAST(?3 AS TEXT) = '' OR media.kind = CAST(?3 AS TEXT))
+  AND (CAST(?4 AS TEXT) = '' OR instr(CAST(?4 AS TEXT), char(31) || blocked_releases.indexer_name || char(31)) > 0)
+  AND (CAST(?5 AS INTEGER) = 0 OR blocked_releases.blocked_at >= CAST(?5 AS INTEGER))
+  AND (CAST(?6 AS INTEGER) = 0 OR blocked_releases.blocked_at < CAST(?6 AS INTEGER))
+  AND (CAST(?7 AS TEXT) = ''
+       OR instr(lower(blocked_releases.release_name), CAST(?7 AS TEXT)) > 0
+       OR instr(lower(media.title), CAST(?7 AS TEXT)) > 0
+       OR instr(lower(blocked_releases.reason), CAST(?7 AS TEXT)) > 0
+       OR instr(lower(blocked_releases.indexer_name), CAST(?7 AS TEXT)) > 0)
 ORDER BY blocked_releases.id DESC
-LIMIT ?3
+LIMIT ?8
 `
 
 type ListBlockedReleasesParams struct {
-	BeforeID int64
-	MediaID  int64
-	PageSize int64
+	BeforeID  int64
+	MediaID   int64
+	MediaKind string
+	Indexers  string
+	Since     int64
+	Until     int64
+	Search    string
+	PageSize  int64
 }
 
 type ListBlockedReleasesRow struct {
@@ -194,9 +248,21 @@ type ListBlockedReleasesRow struct {
 	MediaTitle     string
 }
 
-// media_id 0 lists the blocked releases of every media.
+// The criteria of the activity (ADR 0045); an empty one keeps every
+// release. media_id 0 lists the blocked releases of every media; indexers
+// are their values each between two unit separators (char 31); since and
+// until are Unix seconds, 0 for no bound; search is in lower case.
 func (q *Queries) ListBlockedReleases(ctx context.Context, arg ListBlockedReleasesParams) ([]ListBlockedReleasesRow, error) {
-	rows, err := q.db.QueryContext(ctx, listBlockedReleases, arg.BeforeID, arg.MediaID, arg.PageSize)
+	rows, err := q.db.QueryContext(ctx, listBlockedReleases,
+		arg.BeforeID,
+		arg.MediaID,
+		arg.MediaKind,
+		arg.Indexers,
+		arg.Since,
+		arg.Until,
+		arg.Search,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
