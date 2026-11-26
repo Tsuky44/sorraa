@@ -16,6 +16,9 @@ type BlocklistStore interface {
 	// UnblockRelease returns core.ErrBlockedReleaseNotFound for a release
 	// that is not on the blocklist.
 	UnblockRelease(ctx context.Context, id int64) error
+	// UnblockReleases takes releases off the blocklist and returns how many
+	// there were.
+	UnblockReleases(ctx context.Context, ids []int64) (int, error)
 }
 
 // BlocklistPage is one page of the blocklist, the latest first.
@@ -68,4 +71,18 @@ func (b *Blocklist) Remove(ctx context.Context, id int64) error {
 	}
 
 	return nil
+}
+
+// RemoveMany takes releases off the blocklist and returns how many there
+// were; an unknown one is passed over.
+func (b *Blocklist) RemoveMany(ctx context.Context, ids []int64) (int, error) {
+	if len(ids) == 0 || len(ids) > MaxBatch {
+		return 0, fmt.Errorf("%w: a batch holds 1 to %d releases", core.ErrInvalid, MaxBatch)
+	}
+	deleted, err := b.store.UnblockReleases(ctx, ids)
+	if err != nil {
+		return 0, fmt.Errorf("unblock releases: %w", err)
+	}
+
+	return deleted, nil
 }

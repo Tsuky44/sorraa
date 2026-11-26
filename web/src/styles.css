@@ -2032,6 +2032,214 @@ dialog {
 
 /* ───────────── Activity, calendar, health, the reason behind a unit. ───────────── */
 
+/* Rows that can be selected, and what is done to the selection (ADR 0039). */
+
+th.pick,
+td.pick {
+  width: 2.25rem;
+  padding-right: 0;
+}
+
+th.fold,
+td.fold {
+  width: 2rem;
+  padding-inline: 0;
+}
+
+td button.fold-button {
+  width: 1.75rem;
+  padding: 0;
+}
+
+tbody tr[data-selected],
+tbody tr[data-selected]:hover {
+  background: var(--accent-soft);
+}
+
+.select-bar {
+  position: sticky;
+  top: 3.75rem;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+  padding: 0.5rem 0.75rem 0.5rem 1rem;
+  background: var(--raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+.select-bar .select-count {
+  margin-right: 0.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.select-bar .spacer {
+  flex: 1;
+}
+
+/* Why a release was taken: a line under its name, and the whole of it. */
+
+.because {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: normal;
+}
+
+details.why-more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.25rem;
+  color: var(--accent);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+
+details.why-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.why-more > summary::before {
+  content: '▸';
+  font-size: 0.7rem;
+}
+
+details.why-more[open] > summary::before {
+  content: '▾';
+}
+
+.why-detail {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+  gap: 0.35rem 1rem;
+  margin: 0.6rem 0 0.2rem;
+  padding: 0.75rem 0.9rem;
+  background: var(--sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.8125rem;
+  font-weight: normal;
+}
+
+tr.why-row > td {
+  padding-top: 0;
+}
+
+tr.why-row .why-detail {
+  margin-top: 0;
+  background: var(--surface);
+}
+
+.why-detail dt {
+  color: var(--muted);
+}
+
+.why-detail dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.why-detail dd > .meta {
+  display: block;
+}
+
+.why-detail ul {
+  margin: 0.15rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.why-detail li + li {
+  margin-top: 0.2rem;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-bottom: 0.2rem;
+}
+
+.chip {
+  padding: 0 0.4rem;
+  border-radius: var(--radius-sm);
+  background: var(--active);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.chip[data-score='plus'] {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.chip[data-score='minus'] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* The explanation sits in a cell of a table: narrow, its labels go above. */
+details.why-more,
+tr.why-row > td {
+  container-type: inline-size;
+}
+
+@container (max-width: 34rem) {
+  .why-detail {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.1rem;
+  }
+
+  .why-detail dd + dt {
+    margin-top: 0.45rem;
+  }
+}
+
+/* Giving up on downloads: what it leads to, chosen once for all of them. */
+
+.confirm-dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  padding: 1.1rem 1.25rem;
+  background: var(--raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+
+.confirm-dialog::backdrop {
+  background: light-dark(#0f172a59, #000000a6);
+}
+
+.confirm-dialog label.option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: 0.6rem 0;
+}
+
+.confirm-dialog label.option input {
+  margin-top: 0.2rem;
+}
+
+.confirm-dialog label.option[data-unavailable] {
+  color: var(--faint);
+}
+
+.confirm-dialog .actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+
 .queue-progress {
   display: flex;
   align-items: center;

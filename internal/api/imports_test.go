@@ -140,6 +140,10 @@ func TestACompletedDownloadIsImported(t *testing.T) {
 		"id": 3.0, "mediaId": 1.0, "mediaTitle": "The Matrix", "unitId": 1.0, "kind": "imported",
 		"releaseName": "The.Matrix.1999.1080p.BluRay.x264-FILE", "quality": "bluray-1080p", "indexer": "Tracker", "downloadClient": "qBit",
 		"message": name, "at": "2026-10-09T10:00:00Z",
+		// A first file replaces nothing (ADR 0039).
+		"replacement": map[string]any{
+			"file": map[string]any{"quality": "bluray-1080p", "revision": 1.0, "languages": []any{}, "formatScore": 0.0}, "gains": []any{},
+		},
 	}
 	if !reflect.DeepEqual(events[0], wantImported) {
 		t.Errorf("latest event = %v\nwant %v", events[0], wantImported)

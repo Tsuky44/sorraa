@@ -24,7 +24,9 @@ type DownloadClients interface {
 type Grabs interface {
 	Grab(ctx context.Context, releaseID string) (core.Grab, error)
 	List(ctx context.Context, query app.GrabQuery) (app.GrabPage, error)
-	Fail(ctx context.Context, id int64) (core.Grab, error)
+	GiveUp(ctx context.Context, id int64, options app.GiveUpOptions) (core.Grab, error)
+	Forget(ctx context.Context, id int64) error
+	Act(ctx context.Context, action app.GrabAction) ([]app.GrabActionOutcome, error)
 	QueueSearch(ctx context.Context, mediaID int64) error
 }
 
@@ -32,6 +34,7 @@ type Grabs interface {
 type Blocklist interface {
 	List(ctx context.Context, mediaID, beforeID int64, limit int) (app.BlocklistPage, error)
 	Remove(ctx context.Context, id int64) error
+	RemoveMany(ctx context.Context, ids []int64) (int, error)
 }
 
 func (s *server) SearchMedia(ctx context.Context, request apigen.SearchMediaRequestObject) (apigen.SearchMediaResponseObject, error) {
@@ -43,7 +46,12 @@ func (s *server) SearchMedia(ctx context.Context, request apigen.SearchMediaRequ
 }
 
 func (s *server) FailGrab(ctx context.Context, request apigen.FailGrabRequestObject) (apigen.FailGrabResponseObject, error) {
-	grab, err := s.Grabs.Fail(ctx, request.GrabId)
+	options := app.GiveUpOptions{Blocklist: true, SearchAgain: true}
+	if request.Body != nil {
+		options.Blocklist = orTrue(request.Body.Blocklist)
+		options.SearchAgain = orTrue(request.Body.SearchAgain)
+	}
+	grab, err := s.Grabs.GiveUp(ctx, request.GrabId, options)
 	if err != nil {
 		return nil, err
 	}
@@ -303,6 +311,10 @@ func toGrab(grab core.Grab) apigen.Grab {
 	}
 	if !grab.UpdatedAt.IsZero() {
 		out.UpdatedAt = &grab.UpdatedAt
+	}
+	if grab.Choice != nil {
+		choice := toChoice(*grab.Choice)
+		out.Choice = &choice
 	}
 	if grab.Import.Begun() {
 		out.ImportProgress = &apigen.ImportProgress{

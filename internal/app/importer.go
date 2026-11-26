@@ -127,6 +127,12 @@ type ImportedFile struct {
 	// next to nothing.
 	Upgraded bool
 	Marginal bool
+	// File is what the file is, as the version now holds it; Previous, the
+	// file it held for the same unit before, or nil; Gains, what File
+	// brings over Previous (ADR 0039).
+	File     core.HeldFile
+	Previous *core.HeldFile
+	Gains    []core.UpgradeGain
 }
 
 // ImportResult is the outcome of an import.
@@ -443,6 +449,7 @@ func (i *Importer) Import(ctx context.Context, grabID int64) (ImportResult, erro
 		}
 		event := grab.Event(kind, imported.Path, grab.UpdatedAt)
 		event.Quality = imported.Quality
+		event.Replacement = &core.Replacement{File: imported.File, Replaced: imported.Previous, Gains: imported.Gains}
 		if len(imported.Units) > 0 {
 			event.UnitID = imported.Units[0].ID
 		}
@@ -729,9 +736,17 @@ func (i *Importer) place(
 	}
 
 	score := core.Decide(target, info).FormatScore
+	imported.File = core.HeldFile{
+		Quality: info.Quality(), Revision: info.Revision, Languages: info.Languages, SubtitleLanguages: info.SubtitleLanguages, FormatScore: score,
+	}
 	imported.Marginal = true
 	for _, unit := range match.Units {
 		if held, found := media.FileOf(unit.ID, version.ID); found {
+			if imported.Previous == nil {
+				previous := held.Held()
+				imported.Previous = &previous
+				imported.Gains = target.Profile.Gains(previous, imported.File, target.OriginalLanguage)
+			}
 			imported.Upgraded = true
 			if held.Quality != info.Quality() || !core.SameLanguages(held.Languages, info.Languages) {
 				imported.Marginal = false

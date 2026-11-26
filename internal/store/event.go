@@ -22,7 +22,11 @@ func (s *Store) RecordEvent(ctx context.Context, event core.Event) error {
 
 // insertEvent writes an event; one about a media that is gone is dropped.
 func insertEvent(ctx context.Context, q *sqlcgen.Queries, event core.Event) error {
-	err := q.InsertEvent(ctx, sqlcgen.InsertEventParams{
+	detail, err := encodeEventDetail(event)
+	if err != nil {
+		return err
+	}
+	err = q.InsertEvent(ctx, sqlcgen.InsertEventParams{
 		MediaID:            sql.NullInt64{Int64: event.MediaID, Valid: event.MediaID != 0},
 		UnitID:             sql.NullInt64{Int64: event.UnitID, Valid: event.UnitID != 0},
 		Kind:               string(event.Kind),
@@ -33,6 +37,7 @@ func insertEvent(ctx context.Context, q *sqlcgen.Queries, event core.Event) erro
 		Message:            event.Message,
 		At:                 event.At.Unix(),
 		RequestID:          sql.NullInt64{Int64: event.RequestID, Valid: event.RequestID != 0},
+		Detail:             detail,
 	})
 	if isForeignKeyViolation(err) {
 		return nil
@@ -57,7 +62,7 @@ func (s *Store) Events(ctx context.Context, mediaID, beforeID int64, limit int) 
 
 	events := make([]core.Event, 0, len(rows))
 	for _, row := range rows {
-		events = append(events, core.Event{
+		event := core.Event{
 			ID:             row.Event.ID,
 			MediaID:        row.Event.MediaID.Int64,
 			MediaTitle:     row.MediaTitle,
@@ -69,8 +74,31 @@ func (s *Store) Events(ctx context.Context, mediaID, beforeID int64, limit int) 
 			DownloadClient: row.Event.DownloadClientName,
 			Message:        row.Event.Message,
 			At:             time.Unix(row.Event.At, 0).UTC(),
-		})
+		}
+		decodeEventDetail(row.Event.Detail, &event)
+		events = append(events, event)
 	}
 
 	return events, nil
+}
+
+// DeleteEvents removes events from the history for good and returns how
+// many there were; an unknown one is passed over (ADR 0039).
+func (s *Store) DeleteEvents(ctx context.Context, ids []int64) (int, error) {
+	deleted := 0
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		deleted = 0
+		q := sqlcgen.New(tx)
+		for _, id := range ids {
+			rows, err := q.DeleteEvent(ctx, id)
+			if err != nil {
+				return fmt.Errorf("delete event %d: %w", id, err)
+			}
+			deleted += int(rows)
+		}
+
+		return nil
+	})
+
+	return deleted, err
 }

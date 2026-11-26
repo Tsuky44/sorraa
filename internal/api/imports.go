@@ -23,6 +23,7 @@ type Importer interface {
 // History is the port to the history use case.
 type History interface {
 	List(ctx context.Context, mediaID, beforeID int64, limit int) (app.EventPage, error)
+	Delete(ctx context.Context, ids []int64) (int, error)
 }
 
 func (s *server) ListEvents(ctx context.Context, request apigen.ListEventsRequestObject) (apigen.ListEventsResponseObject, error) {
@@ -69,6 +70,7 @@ func (s *server) ListEvents(ctx context.Context, request apigen.ListEventsReques
 		if event.UnitID != 0 {
 			out.UnitId = &event.UnitID
 		}
+		withEventDetail(&out, event)
 		response.Items = append(response.Items, out)
 	}
 	if page.NextBeforeID != 0 {

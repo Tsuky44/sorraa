@@ -797,6 +797,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/events/{eventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove an event from the history
+         * @description For good (ADR 0039). A webhook that was not told of it yet is never
+         *     told.
+         */
+        delete: operations["deleteEvent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/event-deletions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove many events from the history
+         * @description For good; an event that does not exist is passed over.
+         */
+        post: operations["deleteEvents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/grabs": {
         parameters: {
             query?: never;
@@ -821,6 +864,58 @@ export interface paths {
          *     by hand is the caller's decision.
          */
         post: operations["grabRelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/grabs/{grabId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                grabId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Forget a grab
+         * @description Removes the grab from sorraa (ADR 0039). Under way, it leaves the
+         *     queue with no failure, no blocklist and no new search; ended, it
+         *     leaves the activity. The download stays in its client and the events
+         *     of the grab stay in the history. A grab whose import is under way
+         *     cannot be forgotten.
+         */
+        delete: operations["forgetGrab"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/grab-actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Act on many grabs at once
+         * @description Does one thing to each grab listed, one after the other (ADR 0039):
+         *     `fail` gives up on those under way (with the options of
+         *     `failGrab`), `forget` removes them as `forgetGrab` does, `import`
+         *     queues the import of completed downloads and of failed imports,
+         *     `unblock` takes the releases they put on the blocklist off it. A
+         *     grab that cannot be done is answered with its problem and does not
+         *     stop the others.
+         */
+        post: operations["actOnGrabs"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1051,7 +1146,8 @@ export interface paths {
          * Give up on a grab that is still under way
          * @description Does what happens when the download client reports a failure: the
          *     release goes on the blocklist of its media and another one is
-         *     looked for. The download itself stays in the client.
+         *     looked for, unless the body says otherwise. The download itself
+         *     stays in the client.
          */
         post: operations["failGrab"];
         delete?: never;
@@ -1075,6 +1171,26 @@ export interface paths {
         get: operations["listBlockedReleases"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/blocked-release-deletions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take many releases off the blocklist
+         * @description A release that is not on the blocklist is passed over.
+         */
+        post: operations["unblockReleases"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2629,11 +2745,140 @@ export interface components {
             message?: string;
             /** Format: date-time */
             at: string;
+            choice?: components["schemas"]["GrabChoice"];
+            replacement?: components["schemas"]["Replacement"];
+            failure?: components["schemas"]["FailureOutcome"];
         };
         EventPage: {
             items: components["schemas"]["Event"][];
             /** @description Pass it as `cursor` to get the next page; absent on the last one. */
             nextCursor?: string;
+        };
+        /**
+         * @description What made sorraa take a release: `manual` (taken by hand from a
+         *     search), `search` (a search of the media), `retry` (another grab
+         *     of the unit failed: `retryOf`), `feed` (the feed of an indexer),
+         *     `scheduled` (the active search looked again), `feed_gap`
+         *     (releases a feed missed), `new_unit` (the unit had just come out).
+         *     An open set: a client must accept other values.
+         */
+        GrabTrigger: string;
+        /**
+         * @description What put a release after another: `acceptance`, `language`,
+         *     `tracks`, `pack`, `quality`, `health`, `format_score`,
+         *     `revision`, `size`, `indexer`, `protocol` (the criteria of the
+         *     engine, in order), then `seeders` and `age` (what a search settles
+         *     a tie with), or `equal`. An open set.
+         */
+        RankCriterion: string;
+        /**
+         * @description What a file gains over the one it replaces: `language` (a wanted
+         *     language), `tracks` (several audio tracks, the wanted language among
+         *     them), `quality`, `format_score`, `revision` (proper, repack). An
+         *     open set.
+         */
+        UpgradeGain: string;
+        /** @description A file a version holds, as the engine weighs it. */
+        HeldFile: {
+            quality: string;
+            revision: number;
+            /** @description The audio languages, as ISO 639-1 codes and `multi`. */
+            languages: string[];
+            subtitleLanguages?: string[];
+            formatScore: number;
+        };
+        /** @description What the quality profile asked for when the release was taken. */
+        ProfileTerms: {
+            name: string;
+            /** @description The identifier of the cutoff quality. */
+            cutoff: string;
+            upgradesAllowed: boolean;
+            minFormatScore: number;
+            /** @description The score past which a better one no longer replaces a file; absent when none. */
+            formatScoreCutoff?: number;
+            minFormatScoreGain: number;
+        };
+        GrabRef: {
+            /** Format: int64 */
+            id: number;
+            releaseName: string;
+        };
+        /** @description A release weighed with the one taken, that was not taken. */
+        Alternative: {
+            releaseName: string;
+            indexer?: string;
+            /** Format: int64 */
+            size?: number;
+            seeders?: number;
+            decision: components["schemas"]["Decision"];
+            /** @description What put an accepted release after the one taken; absent for a refused one, whose decision says why. */
+            behind?: components["schemas"]["RankCriterion"];
+        };
+        /**
+         * @description Why a release was taken, as it stood then (ADR 0039). Absent for a
+         *     grab made before sorraa kept it.
+         */
+        GrabChoice: {
+            trigger: components["schemas"]["GrabTrigger"];
+            /** @description The grab whose failure this one follows, for `retry`. */
+            retryOf?: components["schemas"]["GrabRef"];
+            decision: components["schemas"]["Decision"];
+            profile: components["schemas"]["ProfileTerms"];
+            /** @description What the version held for the unit; absent when nothing. */
+            held?: components["schemas"]["HeldFile"];
+            /** @description What the release brings over `held`. */
+            gains: components["schemas"]["UpgradeGain"][];
+            /** @description How many releases were weighed; 0 for a release taken by hand. */
+            weighed: number;
+            /** @description How many of them the engine accepted, the one taken among them. */
+            accepted: number;
+            /** @description The two releases that came next and the closest refused one. */
+            others: components["schemas"]["Alternative"][];
+        };
+        /** @description What an import placed, and the file it replaced. */
+        Replacement: {
+            file: components["schemas"]["HeldFile"];
+            /** @description The file the version held before; absent for a first file. */
+            replaced?: components["schemas"]["HeldFile"];
+            gains: components["schemas"]["UpgradeGain"][];
+        };
+        /** @description What a failed download led to. */
+        FailureOutcome: {
+            blocklisted: boolean;
+            searchedAgain: boolean;
+        };
+        /** @description What giving up on a grab leads to; both are true when absent. */
+        GiveUpOptions: {
+            /** @description Put the release on the blocklist of its media. */
+            blocklist?: boolean;
+            /** @description Look for another release of what it was for. */
+            searchAgain?: boolean;
+        };
+        GrabActionRequest: {
+            /** @enum {string} */
+            action: "fail" | "forget" | "import" | "unblock";
+            grabIds: number[];
+            /** @description For `fail`; true when absent. */
+            blocklist?: boolean;
+            /** @description For `fail`; true when absent. */
+            searchAgain?: boolean;
+        };
+        GrabActionResult: {
+            /** Format: int64 */
+            grabId: number;
+            done: boolean;
+            /** @description Why it was not done. */
+            problem?: components["schemas"]["Problem"];
+        };
+        GrabActionReport: {
+            results: components["schemas"]["GrabActionResult"][];
+        };
+        DeletionRequest: {
+            ids: number[];
+        };
+        DeletionReport: {
+            /** @description How many were removed. */
+            deleted: number;
         };
         GrabRequest: {
             /** @description The `id` of a release found by a search. */
@@ -2706,6 +2951,7 @@ export interface components {
             /** Format: date-time */
             grabbedAt: string;
             importProgress?: components["schemas"]["ImportProgress"];
+            choice?: components["schemas"]["GrabChoice"];
         };
         /**
          * @description How far the import of a download has come. Absent until an import
@@ -4513,7 +4759,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
         };
     };
     responses: {
@@ -5687,6 +5933,54 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    deleteEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeletionRequest"];
+            };
+        };
+        responses: {
+            /** @description How many events were removed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletionReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
     listGrabs: {
         parameters: {
             query?: {
@@ -5743,6 +6037,55 @@ export interface operations {
             409: components["responses"]["Problem"];
             410: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    forgetGrab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                grabId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The grab is forgotten. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    actOnGrabs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrabActionRequest"];
+            };
+        };
+        responses: {
+            /** @description What became of each grab, in the order asked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrabActionReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
@@ -6098,7 +6441,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GiveUpOptions"];
+            };
+        };
         responses: {
             /** @description The grab, now failed. */
             200: {
@@ -6136,6 +6483,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BlockedReleasePage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    unblockReleases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeletionRequest"];
+            };
+        };
+        responses: {
+            /** @description How many releases were taken off. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletionReport"];
                 };
             };
             400: components["responses"]["Problem"];

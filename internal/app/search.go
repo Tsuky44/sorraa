@@ -92,6 +92,9 @@ type FoundRelease struct {
 	Indexer  string
 	Info     core.ReleaseInfo
 	Decision core.Decision
+	// Weighed is what the release was weighed against: the profile, what
+	// was held. A grab keeps it in its choice (ADR 0039).
+	Weighed core.Target
 }
 
 // ReleaseSearch is the outcome of a search: what was asked, what each
@@ -168,6 +171,7 @@ func (r *Releases) Search(ctx context.Context, request ReleaseSearchRequest) (Re
 				Indexer:  answer.Indexer.Name,
 				Info:     info,
 				Decision: core.Decide(weighed, info),
+				Weighed:  weighed,
 			})
 		}
 	}
@@ -528,7 +532,7 @@ func (m *feedMedia) weigh(release core.Release, indexer string, info core.Releas
 		}
 		found = append(found, FoundRelease{
 			ID: rand.Text(), MediaID: m.media.ID, MediaKind: m.media.Kind, UnitID: unit.ID, VersionID: version.version.ID,
-			Release: release, Indexer: indexer, Info: info, Decision: decision,
+			Release: release, Indexer: indexer, Info: info, Decision: decision, Weighed: target,
 		})
 	}
 

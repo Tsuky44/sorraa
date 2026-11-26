@@ -343,6 +343,21 @@ func roman(value int) string {
 // near the ideal of the quality, the indexer asked first, the protocol the
 // profile prefers.
 func CompareDecisions(a, b Decision) int {
+	order, _ := compareDecisions(a, b)
+
+	return order
+}
+
+// RankedBy names the criterion that sets a before or after b, or
+// RankedEqual when the engine ranks them alike (ADR 0039).
+func RankedBy(a, b Decision) RankCriterion {
+	_, criterion := compareDecisions(a, b)
+
+	return criterion
+}
+
+// compareDecisions is CompareDecisions with the criterion that settled it.
+func compareDecisions(a, b Decision) (int, RankCriterion) {
 	first := func(yes bool) int {
 		if yes {
 			return 0
@@ -359,17 +374,26 @@ func CompareDecisions(a, b Decision) int {
 		return d.QualityRank
 	}
 
-	return cmp.Or(
-		cmp.Compare(first(a.Accepted), first(b.Accepted)),
-		cmp.Compare(first(a.Language != LanguageOther), first(b.Language != LanguageOther)),
-		cmp.Compare(first(a.Multilingual), first(b.Multilingual)),
-		cmp.Compare(first(!a.AfterEpisodes), first(!b.AfterEpisodes)),
-		cmp.Compare(rank(a), rank(b)),
-		cmp.Compare(healthPlace(a.Health), healthPlace(b.Health)),
-		cmp.Compare(b.FormatScore, a.FormatScore),
-		cmp.Compare(b.Revision, a.Revision),
-		cmp.Compare(sizePlace(a.SizeFit), sizePlace(b.SizeFit)),
-		cmp.Compare(indexerPlace(a.IndexerPriority), indexerPlace(b.IndexerPriority)),
-		cmp.Compare(first(a.ProtocolPreferred), first(b.ProtocolPreferred)),
-	)
+	for _, criterion := range [...]struct {
+		name  RankCriterion
+		order int
+	}{
+		{RankedByAcceptance, cmp.Compare(first(a.Accepted), first(b.Accepted))},
+		{RankedByLanguage, cmp.Compare(first(a.Language != LanguageOther), first(b.Language != LanguageOther))},
+		{RankedByTracks, cmp.Compare(first(a.Multilingual), first(b.Multilingual))},
+		{RankedByPack, cmp.Compare(first(!a.AfterEpisodes), first(!b.AfterEpisodes))},
+		{RankedByQuality, cmp.Compare(rank(a), rank(b))},
+		{RankedByHealth, cmp.Compare(healthPlace(a.Health), healthPlace(b.Health))},
+		{RankedByFormatScore, cmp.Compare(b.FormatScore, a.FormatScore)},
+		{RankedByRevision, cmp.Compare(b.Revision, a.Revision)},
+		{RankedBySize, cmp.Compare(sizePlace(a.SizeFit), sizePlace(b.SizeFit))},
+		{RankedByIndexer, cmp.Compare(indexerPlace(a.IndexerPriority), indexerPlace(b.IndexerPriority))},
+		{RankedByProtocol, cmp.Compare(first(a.ProtocolPreferred), first(b.ProtocolPreferred))},
+	} {
+		if criterion.order != 0 {
+			return criterion.order, criterion.name
+		}
+	}
+
+	return 0, RankedEqual
 }

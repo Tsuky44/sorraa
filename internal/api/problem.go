@@ -38,6 +38,8 @@ var problems = []struct {
 	{core.ErrNoDownloadClient, http.StatusConflict, apigen.NoDownloadClient, "No download client for this protocol"},
 	{core.ErrGrabNotFound, http.StatusNotFound, apigen.GrabNotFound, "Grab not found"},
 	{core.ErrGrabNotActive, http.StatusConflict, apigen.GrabNotActive, "Grab already ended"},
+	{core.ErrGrabImporting, http.StatusConflict, apigen.GrabImporting, "Grab being imported"},
+	{core.ErrEventNotFound, http.StatusNotFound, apigen.EventNotFound, "Event not found"},
 	{core.ErrBlockedReleaseNotFound, http.StatusNotFound, apigen.BlockedReleaseNotFound, "Blocked release not found"},
 	{core.ErrGrabNotImportable, http.StatusConflict, apigen.GrabNotImportable, "Grab cannot be imported"},
 	{core.ErrPathMappingNotFound, http.StatusNotFound, apigen.PathMappingNotFound, "Path mapping not found"},

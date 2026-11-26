@@ -41,6 +41,19 @@ const (
 	triggerNewUnit   = "nouvel épisode"
 )
 
+// triggerOf is the stable code of why a unit is looked for, as a grab keeps
+// it (ADR 0039).
+func triggerOf(trigger string) core.GrabTrigger {
+	switch trigger {
+	case triggerFeedGap:
+		return core.TriggerFeedGap
+	case triggerNewUnit:
+		return core.TriggerNewUnit
+	}
+
+	return core.TriggerScheduled
+}
+
 // SweepStore is the port to what is remembered of the searches of units.
 type SweepStore interface {
 	// UnitSearches returns the searches remembered for the units of a
@@ -276,7 +289,7 @@ func (s *Sweeper) search(ctx context.Context, c candidate, trigger string) (bool
 	reason := reasonOf(trigger, c.target.Upgrade)
 	if len(found.Releases) > 0 && found.Releases[0].Decision.Accepted {
 		best := found.Releases[0]
-		grab, err := s.grabs.take(ctx, best)
+		grab, err := s.grabs.take(ctx, best, choiceFor(triggerOf(trigger), best, found.Releases))
 		switch {
 		case errors.Is(err, core.ErrNoDownloadClient):
 			s.logger.WarnContext(ctx, "active search paused: no download client", "trigger", trigger)

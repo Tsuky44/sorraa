@@ -118,3 +118,44 @@ func (s *Store) Grab(ctx context.Context, id int64) (core.Grab, error) {
 
 	return toGrab(row.Grab, row.MediaTitle), nil
 }
+
+// UnblockReleases takes releases off the blocklist and returns how many
+// there were; an unknown one is passed over.
+func (s *Store) UnblockReleases(ctx context.Context, ids []int64) (int, error) {
+	deleted := 0
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		deleted = 0
+		q := sqlcgen.New(tx)
+		for _, id := range ids {
+			rows, err := q.DeleteBlockedRelease(ctx, id)
+			if err != nil {
+				return fmt.Errorf("delete blocked release %d: %w", id, err)
+			}
+			deleted += int(rows)
+		}
+
+		return nil
+	})
+
+	return deleted, err
+}
+
+// UnblockGrab takes off the blocklist of its media what a failed grab put
+// there, found by its name or its download identifier, and returns how many
+// entries went.
+func (s *Store) UnblockGrab(ctx context.Context, grab core.Grab) (int, error) {
+	deleted := 0
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		rows, err := sqlcgen.New(tx).DeleteBlockedReleasesOfGrab(ctx, sqlcgen.DeleteBlockedReleasesOfGrabParams{
+			MediaID: grab.MediaID, ReleaseName: grab.ReleaseName, DownloadID: grab.DownloadID,
+		})
+		if err != nil {
+			return fmt.Errorf("unblock the release of grab %d: %w", grab.ID, err)
+		}
+		deleted = int(rows)
+
+		return nil
+	})
+
+	return deleted, err
+}

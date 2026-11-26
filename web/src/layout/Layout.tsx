@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useId, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
 
-import { getAuthStatus, listGrabs, logout } from '../api/client'
+import { getAuthStatus, listQueue, logout } from '../api/client'
 import { t } from '../i18n'
 import { ADMIN, type Destination, MAIN } from '../navigation'
 import { THEMES, type Theme, applyTheme, storedTheme } from '../theme'
@@ -35,7 +35,7 @@ export function Layout() {
   const queryClient = useQueryClient()
   const auth = useQuery({ queryKey: AUTH, queryFn: getAuthStatus })
   const signOut = useMutation({ mutationFn: logout, onSuccess: () => queryClient.invalidateQueries() })
-  const queue = useQuery({ queryKey: QUEUE, queryFn: () => listGrabs({ active: true }), refetchInterval: QUEUE_COUNT_REFRESH })
+  const queue = useQuery({ queryKey: QUEUE, queryFn: listQueue, refetchInterval: QUEUE_COUNT_REFRESH })
 
   // On a phone the menu covers the page: Escape puts it away.
   useEffect(() => {
