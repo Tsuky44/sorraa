@@ -233,17 +233,25 @@ func TestLibraryFiltersCheckWhatTheySave(t *testing.T) {
 	}
 }
 
-// countingStore counts how many times the library summarises the store.
+// countingStore counts how many times the library summarises the whole
+// store, and how many times only what changed in it.
 type countingStore struct {
 	*store.Store
 
-	reads int
+	reads   int
+	changes int
 }
 
 func (c *countingStore) MediaSummaries(ctx context.Context, at time.Time) ([]core.MediaSummary, error) {
 	c.reads++
 
 	return c.Store.MediaSummaries(ctx, at)
+}
+
+func (c *countingStore) MediaSummariesSince(ctx context.Context, at time.Time, revision int64) (core.LibraryChanges, error) {
+	c.changes++
+
+	return c.Store.MediaSummariesSince(ctx, at, revision)
 }
 
 func TestItemsAreReadFromMemoryUntilTheLibraryChanges(t *testing.T) {
@@ -287,11 +295,16 @@ func TestItemsAreReadFromMemoryUntilTheLibraryChanges(t *testing.T) {
 		t.Errorf("two pages, nothing changed: the library was summarised %d times, want 1", counted.reads)
 	}
 
+	// A change of a media has that media read again, not the library.
 	if err := f.db.SetMediaMonitored(ctx, f.ids["Dune"], false); err != nil {
 		t.Fatal(err)
 	}
-	if dune := find(items(byTitle), "Dune"); dune.Monitored || counted.reads != 2 {
-		t.Errorf("after a change: Dune monitored = %t, summarised %d times; want false and 2", dune.Monitored, counted.reads)
+	if dune := find(items(byTitle), "Dune"); dune.Monitored || counted.reads != 1 || counted.changes != 1 {
+		t.Errorf("after a change: Dune monitored = %t, summarised %d times whole and %d in part; want false, 1 and 1",
+			dune.Monitored, counted.reads, counted.changes)
+	}
+	if dune := find(items(byTitle), "Dune"); dune.SizeOnDisk() != 8<<30 || dune.Versions[0].EffectiveQualityProfileID == 0 {
+		t.Errorf("Dune read again = %+v, want its size and the profile of its version", dune)
 	}
 
 	// Requests arriving together after a change share one read.
@@ -307,8 +320,34 @@ func TestItemsAreReadFromMemoryUntilTheLibraryChanges(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if counted.reads != 3 {
-		t.Errorf("eight requests after a change: summarised %d times in all, want 3", counted.reads)
+	if counted.reads != 1 || counted.changes != 2 {
+		t.Errorf("eight requests after a change: summarised %d times whole and %d in part, want 1 and 2", counted.reads, counted.changes)
+	}
+
+	// A media removed leaves the listing; one added comes into it.
+	if err := f.db.DeleteMedia(ctx, f.ids["Amélie"]); err != nil {
+		t.Fatal(err)
+	}
+	added, err := core.NewMedia(core.TitleMetadata{Kind: core.MediaKindMovie, TMDBID: 27205, Title: "Inception", ReleaseDate: time.Date(2010, 7, 16, 0, 0, 0, 0, time.UTC)}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.CreateMedia(ctx, added); err != nil {
+		t.Fatal(err)
+	}
+	if page := items(byTitle); page.Total != 5 || page.Items[0].Title != "Breaking Bad" || find(page, "Inception").Released != 1 || counted.reads != 1 {
+		t.Errorf("after a removal and an addition: %+v, summarised whole %d times; want five media without Amélie, Inception out, 1", page, counted.reads)
+	}
+
+	// A change of the quality profiles weighs every media again.
+	if _, err := f.db.CreateQualityProfile(ctx, core.QualityProfile{
+		Name: "Mine", Qualities: []core.Quality{core.QualityWebDL1080p}, Cutoff: core.QualityWebDL1080p,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	items(byTitle)
+	if counted.reads != 2 {
+		t.Errorf("after a new profile: summarised whole %d times, want 2", counted.reads)
 	}
 
 	// Nothing written, but a day went by: what is out is counted again.
@@ -316,8 +355,8 @@ func TestItemsAreReadFromMemoryUntilTheLibraryChanges(t *testing.T) {
 		t.Fatalf("Zootopia 3 released = %d before its date", zootopia.Released)
 	}
 	clock = time.Date(2030, 1, 2, 9, 0, 0, 0, time.UTC)
-	if zootopia := find(items(byTitle), "Zootopia 3"); zootopia.Released != 1 || counted.reads != 4 {
-		t.Errorf("the day after its release: released = %d, summarised %d times; want 1 and 4", zootopia.Released, counted.reads)
+	if zootopia := find(items(byTitle), "Zootopia 3"); zootopia.Released != 1 || counted.reads != 3 {
+		t.Errorf("the day after its release: released = %d, summarised %d times; want 1 and 3", zootopia.Released, counted.reads)
 	}
 }
 

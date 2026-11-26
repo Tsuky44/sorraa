@@ -115,6 +115,38 @@ type MediaSummary struct {
 	BelowCutoff int
 }
 
+// LibraryChanges is what changed in the library since a revision of it
+// (ADR 0049).
+type LibraryChanges struct {
+	// All says every media changed, the quality profiles having changed:
+	// the summaries are to be read again whole.
+	All bool
+	// MediaIDs are the media changed, by id; Summaries those of them still
+	// in the library, by id. A media changed without a summary was removed.
+	MediaIDs  []int64
+	Summaries []MediaSummary
+}
+
+// Merged returns summaries, by id, with the changes: the summaries of the
+// media changed in place of theirs, those removed taken out. summaries is
+// left as it is.
+func (c LibraryChanges) Merged(summaries []MediaSummary) []MediaSummary {
+	changed := make(map[int64]bool, len(c.MediaIDs))
+	for _, id := range c.MediaIDs {
+		changed[id] = true
+	}
+	merged := make([]MediaSummary, 0, len(summaries)+len(c.Summaries))
+	for _, summary := range summaries {
+		if !changed[summary.MediaID] {
+			merged = append(merged, summary)
+		}
+	}
+	merged = append(merged, c.Summaries...)
+	slices.SortFunc(merged, func(a, b MediaSummary) int { return cmp.Compare(a.MediaID, b.MediaID) })
+
+	return merged
+}
+
 // WithProfiles returns the summary with what depends on the quality
 // profiles: the profile each version follows, its own or the default of the
 // kind, and the units held below the cutoff of that profile.

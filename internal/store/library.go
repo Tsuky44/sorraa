@@ -16,7 +16,8 @@ import (
 
 // LibraryRevision returns the number the database moves with every change
 // of what MediaSummaries reads (ADR 0044): two equal numbers mean equal
-// summaries for the same day.
+// summaries for the same day. MediaSummariesSince says which media moved it
+// (ADR 0049).
 func (s *Store) LibraryRevision(ctx context.Context) (int64, error) {
 	revision, err := s.reader().GetLibraryRevision(ctx)
 	if err != nil {
@@ -36,9 +37,48 @@ func (s *Store) MediaSummaries(ctx context.Context, now time.Time) ([]core.Media
 		return nil, fmt.Errorf("begin summaries: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+
+	return readSummaries(ctx, sqlcgen.New(tx), now, everyMedia)
+}
+
+// MediaSummariesSince returns what changed in the library since a revision
+// (ADR 0049): the media changed, and the summaries of those of them still
+// in the library, read as MediaSummaries reads them. All says a change
+// touched every media, a quality profile: the summaries are then to be
+// read again whole, and none is returned. The reads share one snapshot.
+func (s *Store) MediaSummariesSince(ctx context.Context, now time.Time, revision int64) (core.LibraryChanges, error) {
+	tx, err := s.read.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return core.LibraryChanges{}, fmt.Errorf("begin summaries: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
 	q := sqlcgen.New(tx)
 
-	rows, err := q.ListMediaSummaryRows(ctx)
+	changed, err := q.ListLibraryChanges(ctx, revision)
+	if err != nil {
+		return core.LibraryChanges{}, fmt.Errorf("select library changes: %w", err)
+	}
+	if slices.Contains(changed, 0) {
+		return core.LibraryChanges{All: true}, nil
+	}
+	changes := core.LibraryChanges{MediaIDs: changed}
+	if len(changed) == 0 {
+		return changes, nil
+	}
+	if changes.Summaries, err = readSummaries(ctx, q, now, revision); err != nil {
+		return core.LibraryChanges{}, err
+	}
+
+	return changes, nil
+}
+
+// everyMedia is the since of the summary reads that reads every media.
+const everyMedia = -1
+
+// readSummaries reads the summaries of the media changed since a revision
+// of the library, or of every media for everyMedia.
+func readSummaries(ctx context.Context, q *sqlcgen.Queries, now time.Time, since int64) ([]core.MediaSummary, error) {
+	rows, err := q.ListMediaSummaryRows(ctx, since)
 	if err != nil {
 		return nil, fmt.Errorf("select media: %w", err)
 	}
@@ -75,13 +115,13 @@ func (s *Store) MediaSummaries(ctx context.Context, now time.Time) ([]core.Media
 		return nil
 	}
 
-	if err := summarizeVersions(ctx, q, at); err != nil {
+	if err := summarizeVersions(ctx, q, since, at); err != nil {
 		return nil, err
 	}
-	if err := summarizeUnits(ctx, q, now, at); err != nil {
+	if err := summarizeUnits(ctx, q, now, since, at); err != nil {
 		return nil, err
 	}
-	if err := summarizeFiles(ctx, q, at); err != nil {
+	if err := summarizeFiles(ctx, q, since, at); err != nil {
 		return nil, err
 	}
 	for i := range summaries {
@@ -91,8 +131,8 @@ func (s *Store) MediaSummaries(ctx context.Context, now time.Time) ([]core.Media
 	return summaries, nil
 }
 
-func summarizeVersions(ctx context.Context, q *sqlcgen.Queries, at func(int64) *core.MediaSummary) error {
-	versions, err := q.ListVersionSummaryRows(ctx)
+func summarizeVersions(ctx context.Context, q *sqlcgen.Queries, since int64, at func(int64) *core.MediaSummary) error {
+	versions, err := q.ListVersionSummaryRows(ctx, since)
 	if err != nil {
 		return fmt.Errorf("select versions: %w", err)
 	}
@@ -110,8 +150,8 @@ func summarizeVersions(ctx context.Context, q *sqlcgen.Queries, at func(int64) *
 	return nil
 }
 
-func summarizeUnits(ctx context.Context, q *sqlcgen.Queries, now time.Time, at func(int64) *core.MediaSummary) error {
-	units, err := q.ListUnitSummaryRows(ctx, now.UTC().Format(dateLayout))
+func summarizeUnits(ctx context.Context, q *sqlcgen.Queries, now time.Time, since int64, at func(int64) *core.MediaSummary) error {
+	units, err := q.ListUnitSummaryRows(ctx, sqlcgen.ListUnitSummaryRowsParams{Today: now.UTC().Format(dateLayout), Since: since})
 	if err != nil {
 		return fmt.Errorf("select units: %w", err)
 	}
@@ -136,8 +176,8 @@ func summarizeUnits(ctx context.Context, q *sqlcgen.Queries, now time.Time, at f
 	return nil
 }
 
-func summarizeFiles(ctx context.Context, q *sqlcgen.Queries, at func(int64) *core.MediaSummary) error {
-	groups, err := q.ListFileSummaryRows(ctx)
+func summarizeFiles(ctx context.Context, q *sqlcgen.Queries, since int64, at func(int64) *core.MediaSummary) error {
+	groups, err := q.ListFileSummaryRows(ctx, since)
 	if err != nil {
 		return fmt.Errorf("select files: %w", err)
 	}
@@ -153,7 +193,7 @@ func summarizeFiles(ctx context.Context, q *sqlcgen.Queries, at func(int64) *cor
 		}
 	}
 
-	languages, err := q.ListFileLanguageRows(ctx)
+	languages, err := q.ListFileLanguageRows(ctx, since)
 	if err != nil {
 		return fmt.Errorf("select file languages: %w", err)
 	}

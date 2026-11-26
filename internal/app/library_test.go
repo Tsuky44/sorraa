@@ -91,6 +91,12 @@ func (f *fakeStore) LibraryRevision(context.Context) (int64, error) {
 	return f.revision, nil
 }
 
+// MediaSummariesSince says every media changed: the fake is summarised
+// whole at every listing.
+func (f *fakeStore) MediaSummariesSince(context.Context, time.Time, int64) (core.LibraryChanges, error) {
+	return core.LibraryChanges{All: true}, nil
+}
+
 func (f *fakeStore) CreateMedia(_ context.Context, media core.Media) (core.Media, error) {
 	for _, existing := range f.media {
 		if existing.Kind == media.Kind && existing.TMDBID == media.TMDBID {

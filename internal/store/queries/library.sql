@@ -2,19 +2,31 @@
 -- from which the application filters and sorts the listing.
 
 -- name: GetLibraryRevision :one
--- The number the triggers of migration 0044 move with every change of
--- what the summaries are read from (ADR 0044).
+-- The number the triggers of migrations 0044 and 0048 move with every
+-- change of what the summaries are read from (ADR 0044, ADR 0049).
 SELECT revision FROM library_revision WHERE id = 1;
+
+-- name: ListLibraryChanges :many
+-- The media changed since a revision of the library (ADR 0049); media 0
+-- stands for every media, after a change of the quality profiles.
+SELECT media_id FROM library_changes WHERE revision > sqlc.arg(since) ORDER BY media_id;
+
+-- The summary reads below take since: -1 reads every media, a revision
+-- only the media changed since it (ADR 0049).
 
 -- name: ListMediaSummaryRows :many
 SELECT id, kind, title, original_title, year, original_language, runtime_minutes, monitored, added_at,
        tmdb_id, tvdb_id, imdb_id, overview, poster_path, series_status
 FROM media
+WHERE (CAST(sqlc.arg(since) AS INTEGER) < 0
+       OR id IN (SELECT media_id FROM library_changes WHERE revision > CAST(sqlc.arg(since) AS INTEGER)))
 ORDER BY id;
 
 -- name: ListVersionSummaryRows :many
 SELECT id, media_id, name, root_folder_id, quality_profile_id
 FROM versions
+WHERE (CAST(sqlc.arg(since) AS INTEGER) < 0
+       OR media_id IN (SELECT media_id FROM library_changes WHERE revision > CAST(sqlc.arg(since) AS INTEGER)))
 ORDER BY media_id, id;
 
 -- name: ListUnitSummaryRows :many
@@ -32,6 +44,8 @@ SELECT units.media_id,
                               THEN units.release_date END), '') AS TEXT) AS last_release
 FROM units
 WHERE NOT (units.kind = 'episode' AND units.season_number = 0)
+  AND (CAST(sqlc.arg(since) AS INTEGER) < 0
+       OR units.media_id IN (SELECT media_id FROM library_changes WHERE revision > CAST(sqlc.arg(since) AS INTEGER)))
 GROUP BY units.media_id
 ORDER BY units.media_id;
 
@@ -45,6 +59,8 @@ SELECT media_id, version_id, quality,
        CAST(SUM(file_size) AS INTEGER) AS size
 FROM (SELECT media_id, version_id, quality, path, COUNT(*) AS held_units, MAX(size) AS file_size
       FROM media_files
+      WHERE (CAST(sqlc.arg(since) AS INTEGER) < 0
+       OR media_id IN (SELECT media_id FROM library_changes WHERE revision > CAST(sqlc.arg(since) AS INTEGER)))
       GROUP BY media_id, version_id, path, quality) AS distinct_files
 GROUP BY media_id, version_id, quality
 ORDER BY media_id, version_id, quality;
@@ -55,6 +71,8 @@ ORDER BY media_id, version_id, quality;
 SELECT DISTINCT media_id, languages
 FROM media_files
 WHERE languages <> ''
+  AND (CAST(sqlc.arg(since) AS INTEGER) < 0
+       OR media_id IN (SELECT media_id FROM library_changes WHERE revision > CAST(sqlc.arg(since) AS INTEGER)))
 ORDER BY media_id;
 
 -- name: ListLibraryFilters :many

@@ -231,6 +231,11 @@ type Job struct {
 	LastError string
 }
 
+type LibraryChange struct {
+	MediaID  int64
+	Revision int64
+}
+
 type LibraryFilter struct {
 	ID       int64
 	Name     string

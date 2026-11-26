@@ -305,6 +305,17 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		}
 	}()
 
+	// The summaries of the library are read once ahead of the first listing
+	// (ADR 0049), and waited for before the database closes.
+	warmed := make(chan struct{})
+	go func() {
+		defer close(warmed)
+		if err := library.Warm(ctx); err != nil && ctx.Err() == nil {
+			logger.Warn("library summaries not read ahead", "error", err)
+		}
+	}()
+	defer func() { <-warmed }()
+
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()
 	logger.Info("sorraa started", "version", version, "listen", cfg.listen, "data_dir", cfg.dataDir)

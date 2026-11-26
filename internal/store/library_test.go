@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -109,7 +110,8 @@ func TestLibraryRevisionMovesWithWhatTheSummariesRead(t *testing.T) {
 	var film core.Media
 	after("a media added", func() (err error) { film, err = s.CreateMedia(ctx, movie(t, 603, "The Matrix")); return err }, true)
 	after("a media no longer monitored", func() error { return s.SetMediaMonitored(ctx, film.ID, false) }, true)
-	after("a unit no longer monitored", func() error { return s.SetUnitsMonitored(ctx, film.ID, []int64{film.Units[0].ID}, false) }, true)
+	// The summaries do not read the monitoring of a unit (ADR 0049).
+	after("a unit no longer monitored", func() error { return s.SetUnitsMonitored(ctx, film.ID, []int64{film.Units[0].ID}, false) }, false)
 	var file core.MediaFile
 	after("a file held", func() (err error) {
 		file, err = s.SaveMediaFile(ctx, core.MediaFile{
@@ -118,6 +120,20 @@ func TestLibraryRevisionMovesWithWhatTheSummariesRead(t *testing.T) {
 		})
 
 		return err
+	}, true)
+	// What a probe reads beside the languages is no part of the summaries;
+	// the languages are.
+	after("a file probed, its languages as they were", func() error {
+		probed := file
+		probed.MediaInfo = core.MediaInfo{Version: core.MediaInfoVersion, DurationSeconds: 8160}
+
+		return s.SaveMediaFileTracks(ctx, probed)
+	}, false)
+	after("a file probed, its languages read", func() error {
+		probed := file
+		probed.Languages, probed.TracksProbed = []string{"en", "fr"}, true
+
+		return s.SaveMediaFileTracks(ctx, probed)
 	}, true)
 	after("a file removed", func() error { return s.DeleteMediaFile(ctx, film.ID, file.ID) }, true)
 	var profile core.QualityProfile
@@ -137,6 +153,67 @@ func TestLibraryRevisionMovesWithWhatTheSummariesRead(t *testing.T) {
 		return err
 	}, false)
 	after("a media removed", func() error { return s.DeleteMedia(ctx, film.ID) }, true)
+}
+
+func TestMediaSummariesSinceReadsWhatChanged(t *testing.T) {
+	t.Parallel()
+	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
+	ctx := context.Background()
+	now := time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC)
+	matrix, err := s.CreateMedia(ctx, movie(t, 603, "The Matrix"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dune, err := s.CreateMedia(ctx, movie(t, 438631, "Dune"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	since, err := s.LibraryRevision(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func() core.LibraryChanges {
+		t.Helper()
+		changes, err := s.MediaSummariesSince(ctx, now, since)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return changes
+	}
+	if changes := read(); changes.All || len(changes.MediaIDs) != 0 || len(changes.Summaries) != 0 {
+		t.Fatalf("nothing changed: %+v", changes)
+	}
+
+	if _, err := s.SaveMediaFile(ctx, core.MediaFile{
+		MediaID: dune.ID, UnitID: dune.Units[0].ID, VersionID: dune.Versions[0].ID, RootFolderID: 1,
+		Path: "Dune.mkv", Size: 8 << 30, Quality: core.QualityWebDL1080p, Languages: []string{"fr"}, ImportedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteMedia(ctx, matrix.ID); err != nil {
+		t.Fatal(err)
+	}
+	changes := read()
+	if changes.All || !slices.Equal(changes.MediaIDs, []int64{matrix.ID, dune.ID}) || len(changes.Summaries) != 1 {
+		t.Fatalf("a file held, a media removed: %+v", changes)
+	}
+	whole, err := s.MediaSummaries(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(whole) != 1 || !reflect.DeepEqual(changes.Summaries[0], whole[0]) {
+		t.Errorf("summary read again = %+v, want the one read whole %+v", changes.Summaries[0], whole)
+	}
+
+	if _, err := s.CreateQualityProfile(ctx, core.QualityProfile{
+		Name: "Mine", Qualities: []core.Quality{core.QualityWebDL1080p}, Cutoff: core.QualityWebDL1080p,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if changes := read(); !changes.All {
+		t.Errorf("a profile added: %+v, want every media read again", changes)
+	}
 }
 
 // A migration that rebuilds a table drops its triggers: this says so before

@@ -65,6 +65,10 @@ type MediaStore interface {
 	// LibraryRevision returns a number that moves with every change of what
 	// MediaSummaries reads, the quality profiles included (ADR 0044).
 	LibraryRevision(ctx context.Context) (int64, error)
+	// MediaSummariesSince returns the media changed since a revision and the
+	// summaries of those still in the library, or All when the quality
+	// profiles changed (ADR 0049).
+	MediaSummariesSince(ctx context.Context, now time.Time, revision int64) (core.LibraryChanges, error)
 	// MediaIDByRef returns 0 for a title the library does not have.
 	MediaIDByRef(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error)
 }
@@ -168,12 +172,16 @@ type Library struct {
 // summaryCache keeps the summaries of the library, profiles applied, for
 // one revision of the library and one day (ADR 0044). Its lock is held
 // while they are read, so that the requests arriving meanwhile wait for
-// that read instead of making their own.
+// that read instead of making their own. After a change, only the media
+// changed are read again, weighed against the profiles kept with the
+// summaries (ADR 0049): a change of the profiles has every media read
+// again.
 type summaryCache struct {
 	mu        sync.Mutex
 	filled    bool
 	revision  int64
 	day       string
+	profiles  []core.QualityProfile
 	summaries []core.MediaSummary
 }
 
@@ -585,6 +593,22 @@ func (l *Library) summaries(ctx context.Context, now time.Time) ([]core.MediaSum
 	if cache.filled && cache.revision == revision && cache.day == day {
 		return cache.summaries, nil
 	}
+	if cache.filled && cache.day == day {
+		changes, err := l.store.MediaSummariesSince(ctx, now, cache.revision)
+		if err != nil {
+			return nil, err
+		}
+		if !changes.All {
+			for i := range changes.Summaries {
+				changes.Summaries[i] = changes.Summaries[i].WithProfiles(cache.profiles)
+			}
+			// The changes read may go past revision: they are read again at
+			// the next request, which gives the same summaries.
+			cache.revision, cache.summaries = revision, changes.Merged(cache.summaries)
+
+			return cache.summaries, nil
+		}
+	}
 
 	profiles, err := l.view.profiles.QualityProfiles(ctx)
 	if err != nil {
@@ -597,9 +621,19 @@ func (l *Library) summaries(ctx context.Context, now time.Time) ([]core.MediaSum
 	for i := range all {
 		all[i] = all[i].WithProfiles(profiles)
 	}
-	cache.filled, cache.revision, cache.day, cache.summaries = true, revision, day, all
+	cache.filled, cache.revision, cache.day, cache.profiles, cache.summaries = true, revision, day, profiles, all
 
 	return all, nil
+}
+
+// Warm reads the summaries of the library ahead of the first listing
+// (ADR 0049), so that the first page asked for is read from memory.
+func (l *Library) Warm(ctx context.Context) error {
+	if _, err := l.summaries(ctx, l.now()); err != nil {
+		return fmt.Errorf("warm library summaries: %w", err)
+	}
+
+	return nil
 }
 
 // pageLimit reads the size asked for a page of the library, 0 for the
