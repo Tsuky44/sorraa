@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Indexer } from './api/client'
-import { callsText, draftOf, formOf } from './indexers'
+import { fill } from './decision'
+import { t } from './i18n'
+import { callsText, draftOf, formOf, indexerTestText } from './indexers'
 
 const indexer: Indexer = {
   id: 3,
@@ -77,5 +79,19 @@ describe('callsText', () => {
   it('shows the calls against the daily limit when there is one', () => {
     expect(callsText(indexer)).toBe('7 / 100')
     expect(callsText({ ...indexer, dailyLimit: 0 })).toBe('7')
+  })
+})
+
+describe('indexerTestText', () => {
+  it('says what the indexer offers when it answers', () => {
+    expect(indexerTestText({ ok: true, server: 'Prowlarr', movieSearch: true, tvSearch: true }, 'C411')).toBe(
+      fill(t('settings.indexers.test.ok'), { server: 'Prowlarr', searches: `${t('library.filter.movie')}, ${t('library.filter.series')}` }),
+    )
+    expect(indexerTestText({ ok: true }, 'C411')).toBe(fill(t('settings.indexers.test.ok'), { server: 'C411', searches: '—' }))
+  })
+
+  it('names why it failed, with the detail the server gives', () => {
+    expect(indexerTestText({ ok: false, failure: 'unauthorized', detail: 'HTTP 401' }, 'C411')).toBe(`${t('indexer.failure.unauthorized')} (HTTP 401)`)
+    expect(indexerTestText({ ok: false }, 'C411')).toBe(t('indexer.failure.unreachable'))
   })
 })

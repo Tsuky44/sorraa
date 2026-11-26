@@ -724,8 +724,34 @@ export interface paths {
          * @description Proves the address and the credentials of a download client. A
          *     client that fails the test is an outcome, answered with 200:
          *     `failure` names why.
+         *
+         *     With a body, the settings it states are tried instead of the saved
+         *     ones, with the stored password when it states none. Nothing is
+         *     saved.
          */
         post: operations["testDownloadClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/download-clients/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Log into a download client not declared yet
+         * @description Tries the settings of a client before it is declared. A client that
+         *     fails the test is an outcome, answered with 200: `failure` names
+         *     why. Nothing is saved.
+         */
+        post: operations["testDownloadClientSettings"];
         delete?: never;
         options?: never;
         head?: never;
@@ -950,8 +976,35 @@ export interface paths {
          *     that fails the test is an outcome, answered with 200: `failure`
          *     names why. The first successful connection to an SFTP host pins its
          *     key (`hostKey`).
+         *
+         *     With a body, the settings it states are tried instead of the saved
+         *     ones, with the stored password when it states none and against the
+         *     host key pinned for the same host. Nothing is saved and no host key
+         *     is pinned.
          */
         post: operations["testRemoteShare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/remote-shares/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect to a remote share not declared yet
+         * @description Tries the settings of a share before it is declared. A share that
+         *     fails the test is an outcome, answered with 200: `failure` names
+         *     why. Nothing is saved and no host key is pinned.
+         */
+        post: operations["testRemoteShareSettings"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1164,8 +1217,34 @@ export interface paths {
          *     capabilities. The call is counted against its limits, but made
          *     whatever they say. An indexer that fails the test is an outcome,
          *     answered with 200: `failure` names why.
+         *
+         *     With a body, the settings it states are tried instead of the saved
+         *     ones, with the stored API key when it states none. The call is
+         *     counted all the same; nothing is saved.
          */
         post: operations["testIndexer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/indexers/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask an indexer not declared yet what it is
+         * @description Tries the settings of an indexer before it is declared, by asking for
+         *     its capabilities. An indexer that fails the test is an outcome,
+         *     answered with 200: `failure` names why. Nothing is saved.
+         */
+        post: operations["testIndexerSettings"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5596,7 +5675,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DownloadClientDraft"];
+            };
+        };
         responses: {
             /** @description The outcome of the test. */
             200: {
@@ -5607,7 +5690,34 @@ export interface operations {
                     "application/json": components["schemas"]["DownloadClientTest"];
                 };
             };
+            400: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    testDownloadClientSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DownloadClientDraft"];
+            };
+        };
+        responses: {
+            /** @description The outcome of the test. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadClientTest"];
+                };
+            };
+            400: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5932,7 +6042,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RemoteShareDraft"];
+            };
+        };
         responses: {
             /** @description The outcome of the test. */
             200: {
@@ -5943,7 +6057,34 @@ export interface operations {
                     "application/json": components["schemas"]["RemoteShareTest"];
                 };
             };
+            400: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    testRemoteShareSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoteShareDraft"];
+            };
+        };
+        responses: {
+            /** @description The outcome of the test. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteShareTest"];
+                };
+            };
+            400: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
@@ -6275,7 +6416,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["IndexerDraft"];
+            };
+        };
         responses: {
             /** @description The outcome of the test. */
             200: {
@@ -6286,7 +6431,34 @@ export interface operations {
                     "application/json": components["schemas"]["IndexerTest"];
                 };
             };
+            400: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    testIndexerSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndexerDraft"];
+            };
+        };
+        responses: {
+            /** @description The outcome of the test. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerTest"];
+                };
+            };
+            400: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

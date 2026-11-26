@@ -254,6 +254,52 @@ func (i *Indexers) Test(ctx context.Context, id int64) (IndexerTest, error) {
 	return IndexerTest{Caps: caps}, nil
 }
 
+// TestSettings asks an indexer what it is with settings not saved yet:
+// those of the indexer id, or of one to declare when id is 0. Settings that
+// state no key are tried with the stored one; the call is counted against
+// the limits of the indexer id. Nothing of the settings is saved.
+func (i *Indexers) TestSettings(ctx context.Context, id int64, settings IndexerSettings) (IndexerTest, error) {
+	var sealedKey string
+	if id != 0 {
+		stored, err := i.store.Indexer(ctx, id)
+		if err != nil {
+			return IndexerTest{}, fmt.Errorf("test settings of indexer %d: %w", id, err)
+		}
+		sealedKey = stored.APIKey
+	}
+	indexer, err := i.build(settings, sealedKey)
+	if err != nil {
+		return IndexerTest{}, fmt.Errorf("test indexer settings: %w", err)
+	}
+	indexer.ID = id
+	// Settings that are not valid make no call, so none is counted.
+	if id != 0 {
+		if _, _, err := i.reserve(ctx, id, true); err != nil {
+			return IndexerTest{}, fmt.Errorf("test settings of indexer %d: %w", id, err)
+		}
+	}
+
+	var caps core.IndexerCaps
+	opened, err := i.opened(indexer)
+	if err == nil {
+		caps, err = i.client.Caps(ctx, opened)
+	}
+	if err != nil {
+		failure := core.IndexerFailureOf(err)
+		if id != 0 {
+			// The limit the indexer reports is its own, whatever is typed.
+			failure, _ = i.failed(ctx, indexer, err)
+		}
+		if failure == "" {
+			return IndexerTest{}, fmt.Errorf("test indexer settings: %w", err)
+		}
+
+		return IndexerTest{Failure: failure, Detail: err.Error()}, nil
+	}
+
+	return IndexerTest{Caps: caps}, nil
+}
+
 // Search asks every enabled indexer for a query, all at once, and returns
 // what each answered, the indexer asked first first. An indexer whose
 // limits forbid a call now is not asked: its result says until when.

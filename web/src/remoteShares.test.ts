@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import type { RemoteShare } from './api/client'
-import { shareDraftOf, shareFormComplete, shareFormOf } from './remoteShares'
+import { fill } from './decision'
+import { t } from './i18n'
+import { shareDraftOf, shareFormComplete, shareFormOf, shareTestText } from './remoteShares'
 
 const share: RemoteShare = {
   id: 1,
@@ -54,5 +56,15 @@ describe('shareFormComplete', () => {
     expect(shareFormComplete({ ...form, protocol: 'smb' })).toBe(false)
     expect(shareFormComplete({ ...form, protocol: 'smb', share: 'media' })).toBe(true)
     expect(shareFormComplete({ ...form, host: ' ' })).toBe(false)
+  })
+})
+
+describe('shareTestText', () => {
+  it('says the host key a share showed, and why one did not let sorraa in', () => {
+    expect(shareTestText({ ok: true, hostKey: 'SHA256:abc' })).toBe(
+      `${t('settings.shares.test.ok')} ${fill(t('settings.shares.test.hostkey'), { key: 'SHA256:abc' })}`,
+    )
+    expect(shareTestText({ ok: true })).toBe(t('settings.shares.test.ok'))
+    expect(shareTestText({ ok: false, failure: 'unreachable', detail: 'timeout' })).toBe(`${t('share.failure.unreachable')} (timeout)`)
   })
 })

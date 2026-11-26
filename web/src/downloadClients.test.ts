@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import type { DownloadClient } from './api/client'
-import { clientDraftOf, clientFormOf } from './downloadClients'
+import { fill } from './decision'
+import { clientDraftOf, clientFormOf, clientTestText } from './downloadClients'
+import { t } from './i18n'
 
 const client: DownloadClient = {
   id: 1,
@@ -53,5 +55,12 @@ describe('clientDraftOf', () => {
 
   it('falls back on the first priority for a number left empty', () => {
     expect(clientDraftOf({ ...clientFormOf(null), priority: '' }).priority).toBe(1)
+  })
+})
+
+describe('clientTestText', () => {
+  it('says the version of a client that lets sorraa in, and why one does not', () => {
+    expect(clientTestText({ ok: true, version: 'v5.0.2' })).toBe(fill(t('settings.clients.test.ok'), { version: 'v5.0.2' }))
+    expect(clientTestText({ ok: false, failure: 'unauthorized' })).toBe(t('client.failure.unauthorized'))
   })
 })

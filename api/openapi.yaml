@@ -1063,7 +1063,17 @@ paths:
         Proves the address and the credentials of a download client. A
         client that fails the test is an outcome, answered with 200:
         `failure` names why.
+
+        With a body, the settings it states are tried instead of the saved
+        ones, with the stored password when it states none. Nothing is
+        saved.
       tags: [settings]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DownloadClientDraft"
       responses:
         "200":
           description: The outcome of the test.
@@ -1071,7 +1081,35 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DownloadClientTest"
+        "400":
+          $ref: "#/components/responses/Problem"
         "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /download-clients/test:
+    post:
+      operationId: testDownloadClientSettings
+      summary: Log into a download client not declared yet
+      description: |
+        Tries the settings of a client before it is declared. A client that
+        fails the test is an outcome, answered with 200: `failure` names
+        why. Nothing is saved.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DownloadClientDraft"
+      responses:
+        "200":
+          description: The outcome of the test.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadClientTest"
+        "400":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -1425,7 +1463,18 @@ paths:
         that fails the test is an outcome, answered with 200: `failure`
         names why. The first successful connection to an SFTP host pins its
         key (`hostKey`).
+
+        With a body, the settings it states are tried instead of the saved
+        ones, with the stored password when it states none and against the
+        host key pinned for the same host. Nothing is saved and no host key
+        is pinned.
       tags: [settings]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemoteShareDraft"
       responses:
         "200":
           description: The outcome of the test.
@@ -1433,7 +1482,35 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RemoteShareTest"
+        "400":
+          $ref: "#/components/responses/Problem"
         "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /remote-shares/test:
+    post:
+      operationId: testRemoteShareSettings
+      summary: Connect to a remote share not declared yet
+      description: |
+        Tries the settings of a share before it is declared. A share that
+        fails the test is an outcome, answered with 200: `failure` names
+        why. Nothing is saved and no host key is pinned.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemoteShareDraft"
+      responses:
+        "200":
+          description: The outcome of the test.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RemoteShareTest"
+        "400":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -1742,7 +1819,17 @@ paths:
         capabilities. The call is counted against its limits, but made
         whatever they say. An indexer that fails the test is an outcome,
         answered with 200: `failure` names why.
+
+        With a body, the settings it states are tried instead of the saved
+        ones, with the stored API key when it states none. The call is
+        counted all the same; nothing is saved.
       tags: [settings]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IndexerDraft"
       responses:
         "200":
           description: The outcome of the test.
@@ -1750,7 +1837,35 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/IndexerTest"
+        "400":
+          $ref: "#/components/responses/Problem"
         "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /indexers/test:
+    post:
+      operationId: testIndexerSettings
+      summary: Ask an indexer not declared yet what it is
+      description: |
+        Tries the settings of an indexer before it is declared, by asking for
+        its capabilities. An indexer that fails the test is an outcome,
+        answered with 200: `failure` names why. Nothing is saved.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IndexerDraft"
+      responses:
+        "200":
+          description: The outcome of the test.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IndexerTest"
+        "400":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"

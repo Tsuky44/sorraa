@@ -1,4 +1,14 @@
-import type { DownloadClient, DownloadClientDraft } from './api/client'
+import type { DownloadClient, DownloadClientDraft, DownloadClientTest } from './api/client'
+import { fill } from './decision'
+import { t } from './i18n'
+
+/** What a test of a download client found, as a clause that follows its name. */
+export function clientTestText(test: DownloadClientTest): string {
+  if (test.ok) return fill(t('settings.clients.test.ok'), { version: test.version ?? '' })
+  const reason = t(`client.failure.${test.failure ?? 'unreachable'}`)
+
+  return `${reason}${test.detail === undefined ? '' : ` (${test.detail})`}`
+}
 
 /** The settings of a download client as its form holds them. */
 export interface DownloadClientForm {

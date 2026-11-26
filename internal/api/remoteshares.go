@@ -17,6 +17,9 @@ type RemoteShares interface {
 	Replace(ctx context.Context, id int64, settings app.RemoteShareSettings) (core.RemoteShare, error)
 	Remove(ctx context.Context, id int64) error
 	Test(ctx context.Context, id int64) (app.RemoteShareTest, error)
+	// TestSettings tries settings not saved, of the share id or of a new
+	// one when id is 0.
+	TestSettings(ctx context.Context, id int64, settings app.RemoteShareSettings) (app.RemoteShareTest, error)
 }
 
 func (s *server) ListRemoteShares(ctx context.Context, _ apigen.ListRemoteSharesRequestObject) (apigen.ListRemoteSharesResponseObject, error) {
@@ -72,17 +75,41 @@ func (s *server) RemoveRemoteShare(ctx context.Context, request apigen.RemoveRem
 }
 
 func (s *server) TestRemoteShare(ctx context.Context, request apigen.TestRemoteShareRequestObject) (apigen.TestRemoteShareResponseObject, error) {
-	test, err := s.RemoteShares.Test(ctx, request.RemoteShareId)
+	var test app.RemoteShareTest
+	var err error
+	if request.Body == nil {
+		test, err = s.RemoteShares.Test(ctx, request.RemoteShareId)
+	} else {
+		test, err = s.RemoteShares.TestSettings(ctx, request.RemoteShareId, toRemoteShareSettings(*request.Body))
+	}
 	if err != nil {
 		return nil, err
 	}
+
+	return apigen.TestRemoteShare200JSONResponse(toRemoteShareTest(test)), nil
+}
+
+func (s *server) TestRemoteShareSettings(ctx context.Context, request apigen.TestRemoteShareSettingsRequestObject) (apigen.TestRemoteShareSettingsResponseObject, error) {
+	if request.Body == nil {
+		return nil, fmt.Errorf("%w: no body", core.ErrInvalid)
+	}
+
+	test, err := s.RemoteShares.TestSettings(ctx, 0, toRemoteShareSettings(*request.Body))
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.TestRemoteShareSettings200JSONResponse(toRemoteShareTest(test)), nil
+}
+
+func toRemoteShareTest(test app.RemoteShareTest) apigen.RemoteShareTest {
 	if test.Failure != "" {
 		failure := apigen.RemoteShareFailure(test.Failure)
 
-		return apigen.TestRemoteShare200JSONResponse{Ok: false, Failure: &failure, Detail: &test.Detail}, nil
+		return apigen.RemoteShareTest{Ok: false, Failure: &failure, Detail: &test.Detail}
 	}
 
-	return apigen.TestRemoteShare200JSONResponse{Ok: true, HostKey: optional(test.HostKey)}, nil
+	return apigen.RemoteShareTest{Ok: true, HostKey: optional(test.HostKey)}
 }
 
 func toRemoteShareSettings(draft apigen.RemoteShareDraft) app.RemoteShareSettings {

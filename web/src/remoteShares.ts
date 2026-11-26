@@ -1,4 +1,20 @@
-import type { RemoteShare, RemoteShareDraft, RemoteShareProtocol } from './api/client'
+import type { RemoteShare, RemoteShareDraft, RemoteShareProtocol, RemoteShareTest } from './api/client'
+import { fill } from './decision'
+import { t } from './i18n'
+
+/** What a test of a remote share found, as a clause that follows its name. */
+export function shareTestText(test: RemoteShareTest): string {
+  if (test.ok) {
+    const connected = t('settings.shares.test.ok')
+
+    return test.hostKey === undefined || test.hostKey === ''
+      ? connected
+      : `${connected} ${fill(t('settings.shares.test.hostkey'), { key: test.hostKey })}`
+  }
+  const reason = t(`share.failure.${test.failure ?? 'unreachable'}`)
+
+  return `${reason}${test.detail === undefined ? '' : ` (${test.detail})`}`
+}
 
 /** The protocols a remote share may speak, in the order to offer them. */
 export const REMOTE_SHARE_PROTOCOLS: readonly RemoteShareProtocol[] = ['sftp', 'ftp', 'ftps', 'smb']

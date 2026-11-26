@@ -142,6 +142,41 @@ func (r *RemoteShares) Test(ctx context.Context, id int64) (RemoteShareTest, err
 	return RemoteShareTest{HostKey: remote.HostKey()}, nil
 }
 
+// TestSettings connects to a remote share with settings not saved yet:
+// those of the share id, or of one to declare when id is 0. Settings that
+// state no password are tried with the stored one, and checked against the
+// host key pinned for the same host. Nothing is saved, no host key pinned.
+func (r *RemoteShares) TestSettings(ctx context.Context, id int64, settings RemoteShareSettings) (RemoteShareTest, error) {
+	var stored core.RemoteShare
+	if id != 0 {
+		var err error
+		if stored, err = r.store.RemoteShare(ctx, id); err != nil {
+			return RemoteShareTest{}, fmt.Errorf("test settings of remote share %d: %w", id, err)
+		}
+	}
+	share, err := r.build(settings, stored.Password)
+	if err != nil {
+		return RemoteShareTest{}, fmt.Errorf("test remote share settings: %w", err)
+	}
+	share.ID = id
+	if id != 0 && share.Protocol == stored.Protocol && share.Host == stored.Host && share.Port == stored.Port {
+		share.HostKey = stored.HostKey
+	}
+
+	remote, err := r.dial(ctx, share)
+	if err != nil {
+		failure := core.RemoteShareFailureOf(err)
+		if failure == "" {
+			return RemoteShareTest{}, fmt.Errorf("test remote share settings: %w", err)
+		}
+
+		return RemoteShareTest{Failure: failure, Detail: err.Error()}, nil
+	}
+	defer func() { _ = remote.Close() }()
+
+	return RemoteShareTest{HostKey: remote.HostKey()}, nil
+}
+
 // Open connects to a remote share. The caller closes the connection as
 // soon as it is done: nothing stays connected between two imports. The
 // first connection of a share that has a host key pins it (ADR 0019).
@@ -150,6 +185,24 @@ func (r *RemoteShares) Open(ctx context.Context, id int64) (core.RemoteFS, error
 	if err != nil {
 		return nil, fmt.Errorf("open remote share %d: %w", id, err)
 	}
+
+	remote, err := r.dial(ctx, share)
+	if err != nil {
+		return nil, err
+	}
+	if key := remote.HostKey(); share.HostKey == "" && key != "" {
+		if err := r.store.PinRemoteShareHostKey(ctx, id, key); err != nil {
+			_ = remote.Close()
+
+			return nil, fmt.Errorf("open remote share %q: %w", share.Name, err)
+		}
+	}
+
+	return remote, nil
+}
+
+// dial connects to a share and logs in with its password opened.
+func (r *RemoteShares) dial(ctx context.Context, share core.RemoteShare) (core.RemoteFS, error) {
 	connector, found := r.connectors[share.Protocol]
 	if !found {
 		return nil, fmt.Errorf("open remote share %q: %w: no connector for %s", share.Name, core.ErrInvalid, share.Protocol)
@@ -166,13 +219,6 @@ func (r *RemoteShares) Open(ctx context.Context, id int64) (core.RemoteFS, error
 	remote, err := connector.Dial(ctx, share)
 	if err != nil {
 		return nil, fmt.Errorf("open remote share %q: %w", share.Name, err)
-	}
-	if key := remote.HostKey(); share.HostKey == "" && key != "" {
-		if err := r.store.PinRemoteShareHostKey(ctx, id, key); err != nil {
-			_ = remote.Close()
-
-			return nil, fmt.Errorf("open remote share %q: %w", share.Name, err)
-		}
 	}
 
 	return remote, nil

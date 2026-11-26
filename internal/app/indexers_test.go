@@ -285,3 +285,53 @@ func TestASearchAsksEnabledIndexersWithinTheirLimits(t *testing.T) {
 		t.Errorf("Search() the day after = %q, %v; want %q", got, err, want)
 	}
 }
+
+func TestSettingsOfAnIndexerAreTestedBeforeTheyAreSaved(t *testing.T) {
+	t.Parallel()
+	f := newIndexers(t)
+	ctx := context.Background()
+
+	// An indexer not declared yet is asked with the key typed, and nothing
+	// is stored.
+	test, err := f.indexers.TestSettings(ctx, 0, app.IndexerSettings{Name: "New", Protocol: core.IndexerTorznab, URL: "https://new.example", APIKey: key("typed")})
+	if err != nil || test.Failure != "" || test.Caps.Server != "New server" {
+		t.Errorf("TestSettings(new) = %+v, %v; want a success", test, err)
+	}
+	if got := f.remote.keys["New"]; len(got) != 1 || got[0] != "typed" {
+		t.Errorf("the new indexer was called with keys %q, want the typed key once", got)
+	}
+	if list, err := f.indexers.List(ctx); err != nil || len(list) != 0 {
+		t.Errorf("List() after a test = %+v, %v; want nothing stored", list, err)
+	}
+
+	// Settings of an indexer that state no key are tried with the stored
+	// one; the call is counted, the settings are not saved.
+	added, err := f.indexers.Add(ctx, app.IndexerSettings{Name: "Usenet", Protocol: core.IndexerNewznab, URL: "https://nzb.example", APIKey: key("stored"), Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := added.Indexer.ID
+	test, err = f.indexers.TestSettings(ctx, id, app.IndexerSettings{Name: "Renamed", Protocol: core.IndexerNewznab, URL: "https://other.example", Enabled: true})
+	if err != nil || test.Failure != "" {
+		t.Errorf("TestSettings(existing) = %+v, %v; want a success", test, err)
+	}
+	if got := f.remote.keys["Renamed"]; len(got) != 1 || got[0] != "stored" {
+		t.Errorf("the settings were tried with keys %q, want the stored key once", got)
+	}
+	list, err := f.indexers.List(ctx)
+	if err != nil || len(list) != 1 || list[0].Indexer.Name != "Usenet" || list[0].Indexer.URL != "https://nzb.example" || list[0].Calls != 1 {
+		t.Errorf("List() = %+v, %v; want the indexer as it was, its call counted", list, err)
+	}
+
+	// A failure is named; settings that are not valid are an error.
+	f.remote.failures["Renamed"] = core.ErrIndexerUnauthorized
+	if test, err := f.indexers.TestSettings(ctx, id, app.IndexerSettings{Name: "Renamed", Protocol: core.IndexerNewznab, URL: "https://other.example", APIKey: key("wrong")}); err != nil || test.Failure != core.IndexerFailureUnauthorized {
+		t.Errorf("TestSettings(refused key) = %+v, %v; want the unauthorized failure", test, err)
+	}
+	if _, err := f.indexers.TestSettings(ctx, 0, app.IndexerSettings{Name: "Bad", Protocol: "rss", URL: "https://x.example"}); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("TestSettings(unknown protocol) error = %v, want %v", err, core.ErrInvalid)
+	}
+	if _, err := f.indexers.TestSettings(ctx, 42, app.IndexerSettings{Name: "X", Protocol: core.IndexerNewznab, URL: "https://x.example"}); !errors.Is(err, core.ErrIndexerNotFound) {
+		t.Errorf("TestSettings(unknown indexer) error = %v, want %v", err, core.ErrIndexerNotFound)
+	}
+}

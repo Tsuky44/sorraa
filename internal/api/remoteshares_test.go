@@ -94,3 +94,40 @@ func TestRemoteShareErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestRemoteShareSettingsAreTestedBeforeTheyAreSaved(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
+	_ = listener.Close()
+
+	resp, test := call(t, srv, http.MethodPost, "/api/v1/remote-shares/test", `{"name":"New","protocol":"sftp","host":"127.0.0.1","port":`+port+`}`)
+	if resp.StatusCode != http.StatusOK || test["ok"] != false || test["failure"] != "unreachable" {
+		t.Errorf("test of new settings: status %d, body %v; want 200 with the failure named", resp.StatusCode, test)
+	}
+	if _, list := call(t, srv, http.MethodGet, "/api/v1/remote-shares", ""); len(list["items"].([]any)) != 0 {
+		t.Errorf("GET after a test = %v, want nothing declared", list["items"])
+	}
+
+	if resp, body := call(t, srv, http.MethodPost, "/api/v1/remote-shares", `{"name":"Box","protocol":"sftp","host":"box.example.net"}`); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("POST: status %d, body %v", resp.StatusCode, body)
+	}
+	resp, test = call(t, srv, http.MethodPost, "/api/v1/remote-shares/1/test", `{"name":"Box","protocol":"sftp","host":"127.0.0.1","port":`+port+`}`)
+	if resp.StatusCode != http.StatusOK || test["failure"] != "unreachable" {
+		t.Errorf("test of changed settings: status %d, body %v; want the new host tried", resp.StatusCode, test)
+	}
+	if _, list := call(t, srv, http.MethodGet, "/api/v1/remote-shares", ""); list["items"].([]any)[0].(map[string]any)["host"] != "box.example.net" {
+		t.Errorf("GET after a test = %v, want the host saved before", list["items"])
+	}
+
+	for path, want := range map[string]int{"/api/v1/remote-shares/test": http.StatusBadRequest, "/api/v1/remote-shares/42/test": http.StatusNotFound} {
+		if resp, problem := call(t, srv, http.MethodPost, path, `{"name":"X","protocol":"nfs","host":"x"}`); resp.StatusCode != want {
+			t.Errorf("POST %s: status %d, body %v; want %d", path, resp.StatusCode, problem, want)
+		}
+	}
+}

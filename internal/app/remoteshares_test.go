@@ -259,3 +259,56 @@ func TestRemoteSharesKeepTheirPasswordSealed(t *testing.T) {
 		t.Errorf("Remove(unknown) error = %v, want %v", err, core.ErrRemoteShareNotFound)
 	}
 }
+
+func TestSettingsOfARemoteShareAreTestedBeforeTheyAreSaved(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	r := newRemoteImporter(t)
+
+	// A share not declared yet is dialled with the password typed.
+	typed := "typed"
+	test, err := r.shares.TestSettings(ctx, 0, app.RemoteShareSettings{Name: "New", Protocol: core.RemoteShareSFTP, Host: "new.example.net", Username: "me", Password: &typed})
+	if err != nil || test.Failure != "" || test.HostKey != "SHA256:seen" {
+		t.Errorf("TestSettings(new) = %+v, %v; want a success with the host key", test, err)
+	}
+	if r.connector.seen.Password != "typed" || r.connector.seen.HostKey != "" {
+		t.Errorf("the new share was dialled as %+v, want the typed password and no host key to check", r.connector.seen)
+	}
+	if shares, err := r.shares.List(ctx); err != nil || len(shares) != 1 {
+		t.Errorf("List() after a test = %+v, %v; want only the share declared", shares, err)
+	}
+
+	// Settings of a share that state no password are tried with the stored
+	// one, against the host key pinned for the same host.
+	if _, err := r.shares.Test(ctx, r.share.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.shares.TestSettings(ctx, r.share.ID, app.RemoteShareSettings{Name: "Renamed", Protocol: core.RemoteShareSFTP, Host: "box.example.net", Username: "me"}); err != nil {
+		t.Fatal(err)
+	}
+	if r.connector.seen.Password != "secret" || r.connector.seen.HostKey != "SHA256:seen" {
+		t.Errorf("the settings were dialled as %+v, want the stored password and the pinned host key", r.connector.seen)
+	}
+
+	// Another host has no key to check, and a test pins none.
+	if _, err := r.shares.Replace(ctx, r.share.ID, app.RemoteShareSettings{Name: "Seedbox", Protocol: core.RemoteShareSFTP, Host: "other.example.net", Username: "me"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.shares.TestSettings(ctx, r.share.ID, app.RemoteShareSettings{Name: "Seedbox", Protocol: core.RemoteShareSFTP, Host: "other.example.net", Username: "me"}); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := r.db.RemoteShare(ctx, r.share.ID); after.HostKey != "" || after.Name != "Seedbox" {
+		t.Errorf("the share after a test is %+v, want it unchanged, no host key pinned", after)
+	}
+
+	r.connector.fail = core.ErrRemoteShareUnauthorized
+	if test, err := r.shares.TestSettings(ctx, r.share.ID, app.RemoteShareSettings{Name: "Seedbox", Protocol: core.RemoteShareSFTP, Host: "other.example.net", Username: "me"}); err != nil || test.Failure != core.RemoteShareFailureUnauthorized {
+		t.Errorf("TestSettings(wrong credentials) = %+v, %v; want the failure named", test, err)
+	}
+	if _, err := r.shares.TestSettings(ctx, 0, app.RemoteShareSettings{Name: "Bad", Protocol: "nfs", Host: "x.example.net"}); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("TestSettings(unknown protocol) error = %v, want %v", err, core.ErrInvalid)
+	}
+	if _, err := r.shares.TestSettings(ctx, 99, app.RemoteShareSettings{Name: "X", Protocol: core.RemoteShareSFTP, Host: "x.example.net"}); !errors.Is(err, core.ErrRemoteShareNotFound) {
+		t.Errorf("TestSettings(unknown share) error = %v, want %v", err, core.ErrRemoteShareNotFound)
+	}
+}

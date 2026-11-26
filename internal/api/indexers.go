@@ -18,6 +18,9 @@ type Indexers interface {
 	Replace(ctx context.Context, id int64, settings app.IndexerSettings) (app.IndexerStatus, error)
 	Remove(ctx context.Context, id int64) error
 	Test(ctx context.Context, id int64) (app.IndexerTest, error)
+	// TestSettings tries settings not saved, of the indexer id or of a new
+	// one when id is 0.
+	TestSettings(ctx context.Context, id int64, settings app.IndexerSettings) (app.IndexerTest, error)
 }
 
 func (s *server) ListIndexers(ctx context.Context, _ apigen.ListIndexersRequestObject) (apigen.ListIndexersResponseObject, error) {
@@ -73,23 +76,46 @@ func (s *server) RemoveIndexer(ctx context.Context, request apigen.RemoveIndexer
 }
 
 func (s *server) TestIndexer(ctx context.Context, request apigen.TestIndexerRequestObject) (apigen.TestIndexerResponseObject, error) {
-	test, err := s.Indexers.Test(ctx, request.IndexerId)
+	var test app.IndexerTest
+	var err error
+	if request.Body == nil {
+		test, err = s.Indexers.Test(ctx, request.IndexerId)
+	} else {
+		test, err = s.Indexers.TestSettings(ctx, request.IndexerId, toIndexerSettings(*request.Body))
+	}
 	if err != nil {
 		return nil, err
 	}
 
+	return apigen.TestIndexer200JSONResponse(toIndexerTest(test)), nil
+}
+
+func (s *server) TestIndexerSettings(ctx context.Context, request apigen.TestIndexerSettingsRequestObject) (apigen.TestIndexerSettingsResponseObject, error) {
+	if request.Body == nil {
+		return nil, fmt.Errorf("%w: no body", core.ErrInvalid)
+	}
+
+	test, err := s.Indexers.TestSettings(ctx, 0, toIndexerSettings(*request.Body))
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.TestIndexerSettings200JSONResponse(toIndexerTest(test)), nil
+}
+
+func toIndexerTest(test app.IndexerTest) apigen.IndexerTest {
 	if test.Failure != "" {
 		failure := apigen.IndexerFailure(test.Failure)
 
-		return apigen.TestIndexer200JSONResponse{Ok: false, Failure: &failure, Detail: &test.Detail}, nil
+		return apigen.IndexerTest{Ok: false, Failure: &failure, Detail: &test.Detail}
 	}
 
-	return apigen.TestIndexer200JSONResponse{
+	return apigen.IndexerTest{
 		Ok:          true,
 		Server:      optional(test.Caps.Server),
 		MovieSearch: &test.Caps.MovieSearch,
 		TvSearch:    &test.Caps.TVSearch,
-	}, nil
+	}
 }
 
 func toIndexerSettings(draft apigen.IndexerDraft) app.IndexerSettings {

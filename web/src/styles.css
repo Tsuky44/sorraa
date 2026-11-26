@@ -2260,6 +2260,329 @@ form.sign-in {
   height: 2.25rem;
 }
 
+/* ───────────── Connections: indexers, download clients, remote shares. ───────────── */
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1rem;
+}
+
+.section-head h2 {
+  margin-bottom: 0.25rem;
+}
+
+.settings-panel .section-head h2 {
+  font-size: 1.05rem;
+}
+
+.section-head .meta {
+  max-width: 46rem;
+  margin: 0;
+}
+
+.status[data-tone='ok'] {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.status[data-tone='failing'] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.status[data-tone='limited'] {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.connections tr[data-off='true'] > * {
+  color: var(--muted);
+}
+
+.connections .actions {
+  flex-wrap: nowrap;
+}
+
+.row-name {
+  display: block;
+  font-weight: 600;
+}
+
+.connections th[scope='row'] .meta,
+.row-note {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.row-note {
+  display: -webkit-box;
+  max-width: 28rem;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.row-note[data-ok='true'] {
+  color: var(--success);
+}
+
+.row-note[data-ok='false'] {
+  color: var(--danger);
+}
+
+/* On or off: a checkbox drawn as a switch. */
+
+input.switch {
+  appearance: none;
+  position: relative;
+  width: 1.875rem;
+  height: 1.125rem;
+  border: 0;
+  border-radius: 1rem;
+  background: var(--border-strong);
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+
+input.switch::after {
+  content: '';
+  position: absolute;
+  top: 0.125rem;
+  left: 0.125rem;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: var(--shadow);
+  transition: transform 0.12s;
+}
+
+input.switch:checked {
+  background: var(--accent);
+}
+
+input.switch:checked::after {
+  transform: translateX(0.75rem);
+}
+
+input.switch:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+input.switch:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* The window a connection is chosen or set in: its foot never moves. */
+
+.connection-dialog {
+  width: min(46rem, calc(100vw - 2rem));
+}
+
+.connection-dialog > form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.connection-dialog header h2 {
+  flex: 1;
+  min-width: 0;
+}
+
+.connection-dialog .dialog-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.connection-dialog footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1.1rem;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background: var(--surface);
+}
+
+.connection-dialog footer .grow {
+  flex: 1;
+}
+
+.connection-dialog footer[data-confirming='true'] {
+  background: var(--danger-soft);
+}
+
+.confirm-question {
+  flex: 1;
+  min-width: 12rem;
+  color: var(--danger);
+  font-weight: 500;
+}
+
+button.danger-text {
+  color: var(--danger);
+}
+
+button.danger-text:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.kind-chip {
+  padding: 0.05rem 0.45rem;
+  border-radius: var(--radius-sm);
+  background: var(--active);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.editor-body {
+  display: grid;
+  gap: 1rem;
+}
+
+.editor-body p {
+  margin: 0;
+}
+
+.editor-body .meta {
+  font-size: 0.8125rem;
+}
+
+.editor-body fieldset {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0;
+  padding: 1rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.editor-body legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 0.25rem;
+  padding: 0;
+  font-weight: 600;
+}
+
+.editor-body legend + * {
+  clear: left;
+}
+
+.dialog-outcome {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0 1.1rem;
+}
+
+.dialog-outcome:has(> :not(:empty)) {
+  padding-bottom: 0.75rem;
+}
+
+.dialog-outcome .error {
+  margin: 0;
+}
+
+.field-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+  align-items: start;
+}
+
+.field-check {
+  padding-top: 1.75rem;
+}
+
+.test-outcome {
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius);
+  background: var(--active);
+  color: var(--muted);
+}
+
+.test-outcome:empty {
+  display: none;
+}
+
+.test-outcome[data-ok='true'] {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.test-outcome[data-ok='false'] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+button.kind {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+  height: auto;
+  padding: 0.9rem 1rem;
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  white-space: normal;
+  box-shadow: var(--shadow);
+}
+
+button.kind:hover {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+
+button.kind strong {
+  font-size: 0.9375rem;
+}
+
+button.kind span {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.kinds-note {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+@media (width < 48rem) {
+  .field-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .field-check {
+    padding-top: 0;
+  }
+}
+
 /* ───────────── Phone and small tablet: the menu slides over the page. ───────────── */
 
 @media (width < 60rem) {
