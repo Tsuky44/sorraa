@@ -2000,6 +2000,229 @@ section.settings-part > * {
   overflow-wrap: anywhere;
 }
 
+/* Naming: a card per kind of media, a row per setting, and the token window. */
+
+.editor.wide {
+  max-width: 64rem;
+}
+
+.naming {
+  display: grid;
+  gap: 1rem;
+}
+
+.naming > .error {
+  margin: 0;
+}
+
+.setting {
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr);
+  gap: 0.35rem 1rem;
+  align-items: start;
+}
+
+.setting-name {
+  padding-top: 0.35rem;
+  font-weight: 500;
+}
+
+.setting-value {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.setting-value > select {
+  max-width: 24rem;
+}
+
+.template-input {
+  display: flex;
+  min-width: 0;
+}
+
+.template-input input {
+  flex: 1;
+  border-radius: var(--radius) 0 0 var(--radius);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+}
+
+.template-input button {
+  width: var(--control);
+  padding: 0;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  font-weight: 600;
+}
+
+.example {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.example .path {
+  color: var(--text);
+  font-family: var(--mono);
+}
+
+.title-language {
+  gap: 0.6rem;
+}
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.inline-form .field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.inline-form .error {
+  margin: 0;
+}
+
+.tokens-dialog {
+  width: min(64rem, calc(100vw - 2rem));
+}
+
+.tokens-dialog .dialog-body {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.tokens-dialog section {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.tokens-dialog h3 {
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.tokens-dialog header .actions select {
+  width: auto;
+}
+
+.token-grid,
+.ready-formats {
+  display: grid;
+  gap: 0.375rem 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.token-grid {
+  grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr));
+}
+
+.token-grid button,
+.ready-formats button {
+  width: 100%;
+  height: auto;
+  padding: 0;
+  background: var(--sunken);
+  border-color: var(--border);
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.token-grid button:hover,
+.ready-formats button:hover {
+  background: var(--hover);
+  border-color: var(--border-strong);
+}
+
+.token-grid button {
+  display: grid;
+  justify-content: stretch;
+  grid-template-columns: minmax(0, 46%) minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.token-grid code,
+.token-grid span {
+  padding: 0.4rem 0.6rem;
+  overflow-wrap: anywhere;
+}
+
+.token-grid code {
+  background: var(--active);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+
+.token-grid span {
+  font-size: 0.8125rem;
+}
+
+.token-grid .unknown {
+  color: var(--faint);
+}
+
+.ready-formats button {
+  display: grid;
+  justify-content: stretch;
+  justify-items: start;
+  gap: 0.15rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.ready-formats code {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.tokens-dialog footer {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.75rem 1.1rem;
+  border-top: 1px solid var(--border);
+  background: var(--raised);
+}
+
+.tokens-dialog footer .error {
+  margin: 0;
+}
+
+.compose {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.compose input {
+  flex: 1;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 720px) {
+  .setting {
+    grid-template-columns: 1fr;
+  }
+
+  .setting-name {
+    padding-top: 0;
+  }
+}
+
+
 .tokens {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));

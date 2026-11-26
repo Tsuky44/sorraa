@@ -384,7 +384,7 @@ func TestImportSettings(t *testing.T) {
 	technical.EpisodeFile = "{title} S{season:00}E{episode:00} {air_date} [{languages}]"
 	examples, err = app.PreviewNaming(technical)
 	if err != nil || examples.Movie != "The Matrix (1999)/The Matrix [Bluray 1080p][H264 DTS-HD 5.1] 603.mkv" ||
-		examples.Episode != "Breaking Bad (2008)/Season 02/Breaking Bad S02E12 2009-05-24 [MULTI].mkv" {
+		examples.Episode != "Breaking Bad (2008)/Season 02/Breaking Bad S02E12 2009-05-24 [EN+FR].mkv" {
 		t.Errorf("PreviewNaming(technical tokens) = %+v, %v", examples, err)
 	}
 	if _, err := app.PreviewNaming(bad.Naming); !errors.Is(err, core.ErrInvalid) {

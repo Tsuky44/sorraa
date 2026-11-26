@@ -1,11 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, useId, useRef, useState } from 'react'
+import { type FormEvent, useId, useState } from 'react'
 import { Link } from 'react-router'
 
 import {
   type ImportSettings,
-  type NamingTemplates,
-  type NamingToken,
   type PathMapping,
   addPathMapping,
   emptyTrash,
@@ -14,39 +12,25 @@ import {
   listDownloadClients,
   listPathMappings,
   listRemoteShares,
-  previewNaming,
   removePathMapping,
   setImportSettings,
 } from '../api/client'
 import { fill } from '../decision'
 import { t } from '../i18n'
-import { insertToken } from '../naming'
 import { formatSize } from '../search'
 import { DOWNLOAD_CLIENTS } from './DownloadClientsSection'
+import { TitleLanguage } from './MetadataSection'
 import { problemText } from './problem'
 import { REMOTE_SHARES } from './RemoteSharesSection'
 
-const IMPORT_SETTINGS = ['settings', 'import'] as const
+/** The query key of the import settings, which hold the naming templates too. */
+export const IMPORT_SETTINGS = ['settings', 'import'] as const
 const PATH_MAPPINGS = ['path-mappings'] as const
 const TRASH = ['trash'] as const
 
 const MODES = ['hardlink', 'copy', 'move'] as const satisfies readonly ImportSettings['mode'][]
 
-const TEMPLATES = [
-  'movieFolder',
-  'movieFile',
-  'seriesFolder',
-  'seasonFolder',
-  'specialsFolder',
-  'episodeFile',
-] as const satisfies readonly (keyof NamingTemplates)[]
-
-type TemplateName = (typeof TEMPLATES)[number]
-
-/** The longest template the API accepts. */
-const TEMPLATE_LENGTH = 255
-
-/** How downloads are imported, what their files are called, and where the download clients keep them. */
+/** How downloads are imported and where the download clients keep them; the names they take are in Naming. */
 export function ImportSection() {
   const settings = useQuery({ queryKey: IMPORT_SETTINGS, queryFn: getImportSettings })
 
@@ -54,6 +38,7 @@ export function ImportSection() {
     <section aria-labelledby="import-title">
       <h2 id="import-title">{t('settings.import.title')}</h2>
       <p className="meta">{t('settings.import.hint')}</p>
+      <TitleLanguage hint={t('settings.import.language.hint')} />
       {settings.isError && (
         <p role="alert" className="error">
           {problemText(settings.error)}
@@ -68,41 +53,17 @@ export function ImportSection() {
 
 function ImportForm({ settings }: { settings: ImportSettings }) {
   const [mode, setMode] = useState(settings.mode)
-  const [naming, setNaming] = useState(settings.naming)
-  // The template a token goes to: the last one the caret was in.
-  const [active, setActive] = useState<TemplateName>('episodeFile')
-  const inputs = useRef<Partial<Record<TemplateName, HTMLInputElement | null>>>({})
   const id = useId()
   const queryClient = useQueryClient()
-  // What the templates being typed give; the last good examples stay while they are not valid.
-  const preview = useQuery({
-    queryKey: ['naming-preview', naming],
-    queryFn: () => previewNaming(naming),
-    retry: false,
-    placeholderData: previous => previous,
-  })
   const save = useMutation({
     mutationFn: setImportSettings,
     onSuccess: saved => queryClient.setQueryData(IMPORT_SETTINGS, saved),
   })
-  const examples = preview.data ?? settings.examples
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    save.mutate({ mode, naming: { ...naming, movieFolder: naming.movieFolder ?? '' } })
-  }
-
-  /** Puts a token in the active template, where its caret is, and gives the caret back. */
-  function insert(token: NamingToken) {
-    const input = inputs.current[active]
-    const text = naming[active] ?? ''
-    const placed = insertToken(text, token, input?.selectionStart ?? text.length, input?.selectionEnd ?? text.length, TEMPLATE_LENGTH)
-    setNaming({ ...naming, [active]: placed.text })
-    // Once the new text is in the field.
-    requestAnimationFrame(() => {
-      input?.focus()
-      input?.setSelectionRange(placed.caret, placed.caret)
-    })
+    // The names are saved as they are: Naming changes them.
+    save.mutate({ mode, naming: settings.naming })
   }
 
   return (
@@ -118,65 +79,15 @@ function ImportForm({ settings }: { settings: ImportSettings }) {
         </select>
         <p className="meta">{t(`settings.import.mode.${mode}.hint`)}</p>
       </div>
-      <fieldset>
-        <legend>{t('settings.naming.title')}</legend>
-        <p className="meta">{t('settings.naming.hint')}</p>
-        {TEMPLATES.map(template => (
-          <div className="field" key={template}>
-            <label htmlFor={`${id}-${template}`}>{t(`settings.naming.${template}`)}</label>
-            <input
-              id={`${id}-${template}`}
-              type="text"
-              required={template !== 'movieFolder'}
-              maxLength={TEMPLATE_LENGTH}
-              spellCheck={false}
-              autoComplete="off"
-              ref={input => {
-                inputs.current[template] = input
-              }}
-              value={naming[template] ?? ''}
-              onFocus={() => setActive(template)}
-              onChange={event => setNaming({ ...naming, [template]: event.target.value })}
-            />
-            {template === 'movieFolder' && <p className="meta">{t('settings.naming.movieFolder.hint')}</p>}
-          </div>
-        ))}
-        <div role="group" aria-labelledby={`${id}-tokens`}>
-          <p id={`${id}-tokens`} className="meta">
-            {fill(t('settings.naming.tokens'), { field: t(`settings.naming.${active}`) })}
-          </p>
-          <ul className="tokens">
-            {(settings.tokens ?? []).map(token => (
-              <li key={token}>
-                <button type="button" className="quiet" onClick={() => insert(token)}>{`{${token}}`}</button>
-                <span className="meta">{t(`settings.naming.token.${token}`)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <p role="alert" className="error">
-          {preview.isError ? t('settings.naming.invalid') : ''}
-        </p>
-        <dl className="examples">
-          <dt>{t('settings.naming.example.movie')}</dt>
-          <dd className="path">{examples.movie}</dd>
-          <dt>{t('settings.naming.example.episode')}</dt>
-          <dd className="path">{examples.episode}</dd>
-          <dt>{t('settings.naming.example.multi')}</dt>
-          <dd className="path">{examples.multiEpisode}</dd>
-          <dt>{t('settings.naming.example.special')}</dt>
-          <dd className="path">{examples.special}</dd>
-        </dl>
-      </fieldset>
       <p role="alert" className="error">
         {save.isError ? problemText(save.error) : ''}
       </p>
       <div className="actions">
-        <button type="submit" disabled={save.isPending || preview.isError}>
+        <button type="submit" disabled={save.isPending}>
           {t('settings.profiles.save')}
         </button>
-        <Link to="/maintenance?tab=rename" className="button quiet">
-          {t('settings.naming.bulkRename')}
+        <Link to="/settings/naming" className="button quiet">
+          {t('settings.import.naming')}
         </Link>
         <span role="status" className="meta">
           {save.isSuccess ? t('settings.import.saved') : ''}

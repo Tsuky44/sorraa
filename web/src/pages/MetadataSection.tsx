@@ -49,7 +49,29 @@ export function MetadataSection() {
   )
 }
 
-function MetadataForm({ settings }: { settings: MetadataSettings }) {
+/**
+ * The language of titles at the top of the sections it matters to (Import,
+ * Naming): the files are named after the titles in this language.
+ */
+export function TitleLanguage({ hint }: { hint: string }) {
+  const settings = useQuery({ queryKey: METADATA_SETTINGS, queryFn: getMetadataSettings })
+  const id = useId()
+
+  return (
+    <section className="editor wide title-language" aria-labelledby={`${id}-title`}>
+      <h3 id={`${id}-title`}>{t('settings.metadata.title')}</h3>
+      <p className="meta">{hint}</p>
+      {settings.isError && (
+        <p role="alert" className="error">
+          {problemText(settings.error)}
+        </p>
+      )}
+      {settings.data !== undefined && <MetadataForm settings={settings.data} inline />}
+    </section>
+  )
+}
+
+function MetadataForm({ settings, inline = false }: { settings: MetadataSettings; inline?: boolean }) {
   const [language, setLanguage] = useState(settings.language)
   const id = useId()
   const queryClient = useQueryClient()
@@ -72,7 +94,7 @@ function MetadataForm({ settings }: { settings: MetadataSettings }) {
   }
 
   return (
-    <form className="editor" onSubmit={submit} aria-label={t('settings.metadata.title')}>
+    <form className={inline ? 'inline-form' : 'editor'} onSubmit={submit} aria-label={t('settings.metadata.title')}>
       <div className="field">
         <label htmlFor={`${id}-language`}>{t('settings.metadata.language')}</label>
         <select id={`${id}-language`} value={language} onChange={event => setLanguage(event.target.value)}>

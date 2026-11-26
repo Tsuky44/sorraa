@@ -225,6 +225,8 @@ func TestImportSettings(t *testing.T) {
 		"movieFolder": "", "movieFile": "{title} ({year}) {quality}", "seriesFolder": "{title} ({year})",
 		"seasonFolder": "Season {season:00}", "specialsFolder": "Specials",
 		"episodeFile": "{title} - S{season:00}E{episode:00} - {episode_title} {quality}",
+		"movieRename": true, "movieReplaceIllegal": true, "movieColon": "space_dash",
+		"seriesRename": true, "seriesReplaceIllegal": true, "seriesColon": "space_dash", "multiEpisodeStyle": "scene",
 	}
 	wantExamples := map[string]any{
 		"movie":        "The Matrix (1999) Bluray-1080p.mkv",
@@ -288,6 +290,44 @@ func TestImportSettings(t *testing.T) {
 	}
 	if resp, problem := call(t, srv, http.MethodPost, "/api/v1/naming-previews", strings.Replace(templates, "{group}", "{nope}", 1)); resp.StatusCode != http.StatusBadRequest || problem["code"] != "invalid_request" {
 		t.Errorf("preview of an unknown token: status %d, body %v; want 400", resp.StatusCode, problem)
+	}
+}
+
+func TestNamingOptionsAndTokensOfSonarrAndRadarr(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	const users = `{"movieFolder":"{Movie Title} ({Release Year})","movieFile":"{Movie Title} ({Release Year}) {MediaInfo AudioLanguages} - {Quality Full}",` +
+		`"seriesFolder":"{Series TitleYear}","seasonFolder":"Season {season:00}","episodeFile":"{Series Title} - S{season:00} E{episode:00} {MediaInfo AudioLanguages} {Quality Full}"`
+	resp, changed := call(t, srv, http.MethodPut, "/api/v1/settings/import",
+		`{"mode":"hardlink","naming":`+users+`,"seriesColon":"smart","multiEpisodeStyle":"prefixed_range","movieRename":false}}`)
+	examples, _ := changed["examples"].(map[string]any)
+	naming, _ := changed["naming"].(map[string]any)
+	if resp.StatusCode != http.StatusOK || naming["seriesColon"] != "smart" || naming["multiEpisodeStyle"] != "prefixed_range" || naming["movieRename"] != false ||
+		examples["movie"] != "The Matrix (1999)/The.Matrix.1999.REMASTERED.MULTi.1080p.BluRay.DTS-HD.5.1.x264-GROUP.mkv" ||
+		examples["multiEpisode"] != "Breaking Bad (2008)/Season 02/Breaking Bad - S02 E12- E13 [EN+FR] WEBDL-1080p.mkv" {
+		t.Fatalf("PUT: status %d, body %v; want the options saved and the examples in the user's formats", resp.StatusCode, changed)
+	}
+
+	// A client that does not send the options leaves them as they are.
+	resp, kept := call(t, srv, http.MethodPut, "/api/v1/settings/import", `{"mode":"hardlink","naming":`+users+`}}`)
+	if naming, _ := kept["naming"].(map[string]any); resp.StatusCode != http.StatusOK || naming["seriesColon"] != "smart" || naming["movieRename"] != false {
+		t.Errorf("PUT without options: status %d, naming %v; want the options kept", resp.StatusCode, kept["naming"])
+	}
+	if resp, problem := call(t, srv, http.MethodPut, "/api/v1/settings/import", `{"mode":"hardlink","naming":`+users+`,"movieColon":"comma"}}`); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("PUT of an unknown colon replacement: status %d, body %v; want 400", resp.StatusCode, problem)
+	}
+
+	resp, catalog := call(t, srv, http.MethodGet, "/api/v1/naming-tokens?separator=dot&case=upper", "")
+	found := false
+	for _, entry := range catalog["tokens"].([]any) {
+		token := entry.(map[string]any)
+		if token["token"] == "{MOVIE.TITLE}" {
+			found = token["movieExample"] == "THE.MATRIX" && token["group"] == "movie" && token["known"] == true
+		}
+	}
+	if resp.StatusCode != http.StatusOK || !found || len(catalog["formats"].([]any)) == 0 {
+		t.Errorf("GET /naming-tokens: status %d, body %v; want {MOVIE.TITLE} giving THE.MATRIX and ready formats", resp.StatusCode, catalog)
 	}
 }
 

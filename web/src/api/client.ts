@@ -63,6 +63,13 @@ export type MetadataSettings = components['schemas']['MetadataSettings']
 export type NamingExamples = components['schemas']['NamingExamples']
 export type NamingTemplates = components['schemas']['NamingTemplates']
 export type NamingToken = components['schemas']['NamingToken']
+export type NamingTarget = components['schemas']['NamingTarget']
+export type NamingTokenEntry = components['schemas']['NamingTokenEntry']
+export type NamingTokenCatalog = components['schemas']['NamingTokenCatalog']
+export type ColonReplacement = components['schemas']['ColonReplacement']
+export type MultiEpisodeStyle = components['schemas']['MultiEpisodeStyle']
+export type NamingSeparator = NonNullable<NonNullable<paths['/naming-tokens']['get']['parameters']['query']>['separator']>
+export type NamingCase = NonNullable<NonNullable<paths['/naming-tokens']['get']['parameters']['query']>['case']>
 export type PathMapping = components['schemas']['PathMapping']
 export type TrashContents = components['schemas']['TrashContents']
 export type Health = components['schemas']['Health']
@@ -930,6 +937,14 @@ export async function setMetadataSettings(settings: MetadataSettings): Promise<M
 /** What naming templates give on a film and on episodes; nothing is saved. */
 export async function previewNaming(naming: NamingTemplates): Promise<NamingExamples> {
   const { data, error } = await api.POST('/naming-previews', { body: naming })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** The tokens a template may use, written with a separator and a case, and ready formats, each with what it gives. */
+export async function listNamingTokens(separator: NamingSeparator, casing: NamingCase): Promise<NamingTokenCatalog> {
+  const { data, error } = await api.GET('/naming-tokens', { params: { query: { separator, case: casing } } })
   if (error) throw new ApiError(error)
 
   return data

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -29,6 +30,14 @@ const (
 	settingSeasonFolder = "naming.season_folder"
 	settingSpecials     = "naming.specials_folder"
 	settingEpisodeFile  = "naming.episode_file"
+	// How each kind of media is named beside its templates (ADR 0042).
+	settingMovieRename   = "naming.movie_rename"
+	settingMovieIllegal  = "naming.movie_replace_illegal"
+	settingMovieColon    = "naming.movie_colon"
+	settingSeriesRename  = "naming.series_rename"
+	settingSeriesIllegal = "naming.series_replace_illegal"
+	settingSeriesColon   = "naming.series_colon"
+	settingMultiEpisode  = "naming.multi_episode_style"
 	// The torrents the "move" mode leaves alone until they have seeded.
 	settingSeedRatio = "import.seed_min_ratio"
 	settingSeedHours = "import.seed_min_hours"
@@ -263,6 +272,9 @@ func readNamingTemplates(ctx context.Context, reader namingReader) (core.NamingT
 			*setting.into = value
 		}
 	}
+	if err := readNamingOptions(ctx, reader, &naming); err != nil {
+		return core.NamingTemplates{}, err
+	}
 	// Templates stored by a version that accepted more than this one does
 	// are not used to name files.
 	if naming.Validate() != nil {
@@ -270,6 +282,55 @@ func readNamingTemplates(ctx context.Context, reader namingReader) (core.NamingT
 	}
 
 	return naming, nil
+}
+
+// readNamingOptions reads the options of each kind of media; a value this
+// version cannot read keeps the default.
+func readNamingOptions(ctx context.Context, reader namingReader, naming *core.NamingTemplates) error {
+	flags := []struct {
+		key string
+		// into is the option the setting turns on when it is "false".
+		into *bool
+	}{
+		{settingMovieRename, &naming.Movies.KeepNames},
+		{settingMovieIllegal, &naming.Movies.DropIllegal},
+		{settingSeriesRename, &naming.Series.KeepNames},
+		{settingSeriesIllegal, &naming.Series.DropIllegal},
+	}
+	for _, flag := range flags {
+		value, found, err := reader.Setting(ctx, flag.key)
+		if err != nil {
+			return err
+		}
+		if on, parseErr := strconv.ParseBool(value); found && parseErr == nil {
+			*flag.into = !on
+		}
+	}
+	colons := []struct {
+		key  string
+		into *core.ColonReplacement
+	}{
+		{settingMovieColon, &naming.Movies.Colon},
+		{settingSeriesColon, &naming.Series.Colon},
+	}
+	for _, colon := range colons {
+		value, found, err := reader.Setting(ctx, colon.key)
+		if err != nil {
+			return err
+		}
+		if replacement := core.ColonReplacement(value); found && replacement != "" && replacement.Valid() {
+			*colon.into = replacement
+		}
+	}
+	value, found, err := reader.Setting(ctx, settingMultiEpisode)
+	if err != nil {
+		return err
+	}
+	if style := core.MultiEpisodeStyle(value); found && style != "" && style.Valid() {
+		naming.MultiEpisode = style
+	}
+
+	return nil
 }
 
 // SetSettings changes the settings of the import. Files already in the
@@ -292,16 +353,23 @@ func (i *Importer) SetSettings(ctx context.Context, settings ImportSettings) (Im
 	settings.Seed.MinTime = time.Duration(int(hours)) * time.Hour
 
 	values := map[string]string{
-		settingImportMode:   string(settings.Mode),
-		settingMovieFolder:  settings.Naming.MovieFolder,
-		settingMovieFile:    settings.Naming.MovieFile,
-		settingSeriesFolder: settings.Naming.SeriesFolder,
-		settingSeasonFolder: settings.Naming.SeasonFolder,
-		settingSpecials:     settings.Naming.SpecialsFolder,
-		settingEpisodeFile:  settings.Naming.EpisodeFile,
-		settingSeedRatio:    strconv.FormatFloat(settings.Seed.MinRatio, 'f', -1, 64),
-		settingSeedHours:    strconv.Itoa(int(settings.Seed.MinTime.Hours())),
-		settingMinFreeGB:    strconv.Itoa(settings.MinFreeGB),
+		settingImportMode:    string(settings.Mode),
+		settingMovieFolder:   settings.Naming.MovieFolder,
+		settingMovieFile:     settings.Naming.MovieFile,
+		settingSeriesFolder:  settings.Naming.SeriesFolder,
+		settingSeasonFolder:  settings.Naming.SeasonFolder,
+		settingSpecials:      settings.Naming.SpecialsFolder,
+		settingEpisodeFile:   settings.Naming.EpisodeFile,
+		settingMovieRename:   strconv.FormatBool(!settings.Naming.Movies.KeepNames),
+		settingMovieIllegal:  strconv.FormatBool(!settings.Naming.Movies.DropIllegal),
+		settingMovieColon:    string(cmp.Or(settings.Naming.Movies.Colon, core.ColonSpaceDash)),
+		settingSeriesRename:  strconv.FormatBool(!settings.Naming.Series.KeepNames),
+		settingSeriesIllegal: strconv.FormatBool(!settings.Naming.Series.DropIllegal),
+		settingSeriesColon:   string(cmp.Or(settings.Naming.Series.Colon, core.ColonSpaceDash)),
+		settingMultiEpisode:  string(cmp.Or(settings.Naming.MultiEpisode, core.MultiEpisodeScene)),
+		settingSeedRatio:     strconv.FormatFloat(settings.Seed.MinRatio, 'f', -1, 64),
+		settingSeedHours:     strconv.Itoa(int(settings.Seed.MinTime.Hours())),
+		settingMinFreeGB:     strconv.Itoa(settings.MinFreeGB),
 	}
 	for key, value := range values {
 		if err := i.settings.SetSetting(ctx, key, value); err != nil {
@@ -342,6 +410,9 @@ func trimmed(naming core.NamingTemplates) core.NamingTemplates {
 		SeasonFolder:   strings.TrimSpace(naming.SeasonFolder),
 		SpecialsFolder: strings.TrimSpace(naming.SpecialsFolder),
 		EpisodeFile:    strings.TrimSpace(naming.EpisodeFile),
+		Movies:         naming.Movies,
+		Series:         naming.Series,
+		MultiEpisode:   naming.MultiEpisode,
 	}
 }
 
@@ -353,34 +424,123 @@ func PreviewNaming(naming core.NamingTemplates) (NamingExamples, error) {
 	if err := naming.Validate(); err != nil {
 		return NamingExamples{}, err
 	}
+	sample := namingSampleOf()
 
-	film := core.Media{Kind: core.MediaKindMovie, Title: "The Matrix", OriginalTitle: "The Matrix", Year: 1999, TMDBID: 603}
-	series := core.Media{Kind: core.MediaKindSeries, Title: "Breaking Bad", OriginalTitle: "Breaking Bad", Year: 2008, TMDBID: 1396}
+	return NamingExamples{
+		Movie:        naming.MoviePath(sample.film, sample.filmFacts),
+		Episode:      naming.EpisodePath(sample.series, []core.Unit{sample.phoenix}, sample.episodeFacts),
+		MultiEpisode: naming.EpisodePath(sample.series, []core.Unit{sample.phoenix, sample.abq}, sample.episodeFacts),
+		Special:      naming.EpisodePath(sample.series, []core.Unit{sample.special}, sample.episodeFacts),
+	}, nil
+}
+
+// NamingTokenExample is a token as the list of tokens shows it, with what
+// it gives on the sample film and on the sample episode; empty for a kind
+// it does not name.
+type NamingTokenExample struct {
+	core.NamingTokenInfo
+	Movie  string
+	Series string
+}
+
+// NamingPresetExample is a ready format with what it gives on the sample.
+type NamingPresetExample struct {
+	core.NamingPreset
+	Example string
+}
+
+// NamingTokenExamples lists the tokens a template may use, written with the
+// separator and the case asked, and the ready formats, each with what it
+// gives on the film and the episode the templates are shown on (ADR 0042).
+func NamingTokenExamples(separator string, casing core.NamingCase) ([]NamingTokenExample, []NamingPresetExample) {
+	sample := namingSampleOf()
+	naming := core.DefaultNaming()
+	movie := func(template string) string {
+		return naming.RenderTemplate(template, sample.film, nil, sample.filmFacts)
+	}
+	episode := func(template string) string {
+		return naming.RenderTemplate(template, sample.series, []core.Unit{sample.phoenix}, sample.episodeFacts)
+	}
+
+	catalog := core.NamingTokenCatalog(separator, casing)
+	tokens := make([]NamingTokenExample, 0, len(catalog))
+	for _, token := range catalog {
+		example := NamingTokenExample{NamingTokenInfo: token}
+		for _, target := range token.Targets {
+			switch target {
+			case core.NamingTargetMovieFile, core.NamingTargetMovieFolder:
+				example.Movie = movie(token.Token)
+			case core.NamingTargetEpisodeFile, core.NamingTargetSeriesFolder, core.NamingTargetSeasonFolder:
+				example.Series = episode(token.Token)
+			}
+		}
+		tokens = append(tokens, example)
+	}
+
+	presets := core.NamingPresets()
+	formats := make([]NamingPresetExample, 0, len(presets))
+	for _, preset := range presets {
+		example := episode(preset.Template)
+		if preset.Target == core.NamingTargetMovieFile || preset.Target == core.NamingTargetMovieFolder {
+			example = movie(preset.Template)
+		}
+		formats = append(formats, NamingPresetExample{NamingPreset: preset, Example: example})
+	}
+
+	return tokens, formats
+}
+
+// namingSample is the film and the episodes templates are shown on.
+type namingSample struct {
+	film, series            core.Media
+	filmFacts, episodeFacts core.FileFacts
+	phoenix, abq, special   core.Unit
+}
+
+func namingSampleOf() namingSample {
 	episode := func(season, number int, title string, aired time.Time) core.Unit {
 		return core.Unit{Kind: core.UnitKindEpisode, SeasonNumber: season, EpisodeNumber: number, Title: title, ReleaseDate: aired}
 	}
-	phoenix := episode(2, 12, "Phoenix", time.Date(2009, time.May, 24, 0, 0, 0, 0, time.UTC))
-	abq := episode(2, 13, "ABQ", time.Date(2009, time.May, 31, 0, 0, 0, 0, time.UTC))
-	special := episode(0, 1, "Good Cop / Bad Cop", time.Date(2009, time.February, 17, 0, 0, 0, 0, time.UTC))
-	filmFacts := factsOf(ReadReleaseName("The.Matrix.1999.REMASTERED.1080p.BluRay.DTS-HD.5.1.x264-GROUP"), ".mkv")
-	episodeFacts := factsOf(ReadReleaseName("Breaking.Bad.S02E12.MULTI.1080p.WEB-DL.DDP5.1.H264-GROUP"), ".mkv")
+	series := core.Media{
+		Kind: core.MediaKindSeries, Title: "Breaking Bad", OriginalTitle: "Breaking Bad", Year: 2008, TMDBID: 1396, TVDBID: 81189, IMDBID: "tt0903747",
+	}
+	// Its first two seasons, for the absolute number of an episode.
+	for season, count := range map[int]int{1: 7, 2: 13} {
+		for number := 1; number <= count; number++ {
+			series.Units = append(series.Units, episode(season, number, "", time.Time{}))
+		}
+	}
+	filmRelease := "The.Matrix.1999.REMASTERED.MULTi.1080p.BluRay.DTS-HD.5.1.x264-GROUP"
+	filmFacts := factsOf(ReadReleaseName(filmRelease), ".mkv")
+	// As if the tracks of the file had been read.
+	filmFacts.Languages, filmFacts.SubtitleLanguages = []string{"en", "fr"}, []string{"fr"}
+	filmFacts.Formats = []string{"MULTi", "VFF"}
+	filmFacts.OriginalName, filmFacts.KeptName = strings.ToLower(filmRelease), filmRelease
+	episodeRelease := "Breaking.Bad.S02E12.MULTi.1080p.WEB-DL.DDP5.1.H264-GROUP"
+	episodeFacts := factsOf(ReadReleaseName(episodeRelease), ".mkv")
+	episodeFacts.Languages = []string{"en", "fr"}
+	episodeFacts.Formats = []string{"MULTi"}
+	episodeFacts.OriginalName, episodeFacts.KeptName = strings.ToLower(episodeRelease), episodeRelease
 
-	return NamingExamples{
-		Movie:        naming.MoviePath(film, filmFacts),
-		Episode:      naming.EpisodePath(series, []core.Unit{phoenix}, episodeFacts),
-		MultiEpisode: naming.EpisodePath(series, []core.Unit{phoenix, abq}, episodeFacts),
-		Special:      naming.EpisodePath(series, []core.Unit{special}, episodeFacts),
-	}, nil
+	return namingSample{
+		film:         core.Media{Kind: core.MediaKindMovie, Title: "The Matrix", OriginalTitle: "The Matrix", Year: 1999, TMDBID: 603, IMDBID: "tt0133093"},
+		series:       series,
+		filmFacts:    filmFacts,
+		episodeFacts: episodeFacts,
+		phoenix:      episode(2, 12, "Phoenix", time.Date(2009, time.May, 24, 0, 0, 0, 0, time.UTC)),
+		abq:          episode(2, 13, "ABQ", time.Date(2009, time.May, 31, 0, 0, 0, 0, time.UTC)),
+		special:      episode(0, 1, "Good Cop / Bad Cop", time.Date(2009, time.February, 17, 0, 0, 0, 0, time.UTC)),
+	}
 }
 
 // factsOf returns what a release name says that takes part in the name of
 // a file.
 func factsOf(info core.ReleaseInfo, extension string) core.FileFacts {
 	return core.FileFacts{
-		Quality: info.Quality(), Group: info.Group, Edition: info.Edition,
+		Quality: info.Quality(), Proper: info.Proper, Repack: info.Repack, Group: info.Group, Edition: info.Edition,
 		Source: info.Source, Resolution: info.Resolution, VideoCodec: info.VideoCodec, AudioCodec: info.AudioCodec,
-		AudioChannels: info.AudioChannels, HDR: info.HDR, Languages: info.Languages,
-		ReleaseName: info.Name, Extension: extension,
+		AudioChannels: info.AudioChannels, HDR: info.HDR, BitDepth: info.BitDepth, Languages: info.Languages,
+		SubtitleLanguages: info.SubtitleLanguages, ReleaseName: info.Name, Extension: extension,
 	}
 }
 
@@ -557,7 +717,7 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 	for _, match := range matches {
 		progress.Current = path.Base(match.File.Path)
 		i.saveProgress(ctx, grab.ID, progress)
-		imported, err := i.place(ctx, remote, grab, media, version, root, settings, target, release, match)
+		imported, err := i.place(ctx, remote, grab, media, version, root, settings, target, release, match, len(matches) == 1)
 		if err != nil {
 			progress.Current = ""
 			i.saveProgress(ctx, grab.ID, progress)
@@ -643,7 +803,7 @@ func scoreTarget(ctx context.Context, profiles ProfileReader, lister FormatListe
 // version now holds.
 func (i *Importer) place(
 	ctx context.Context, remote core.RemoteFS, grab core.Grab, media core.Media, version core.Version, root core.RootFolder,
-	settings ImportSettings, target core.Target, release core.ReleaseInfo, match core.FileMatch,
+	settings ImportSettings, target core.Target, release core.ReleaseInfo, match core.FileMatch, alone bool,
 ) (ImportedFile, error) {
 	// What the file says of itself counts; what it is silent about is
 	// what its release says.
@@ -682,6 +842,13 @@ func (i *Importer) place(
 
 	facts := factsOf(info, path.Ext(match.File.Path))
 	facts.Formats = core.FilenameFormats(target.Formats, info)
+	// A kind of media that is not renamed keeps the name of the release
+	// for the only video of a download, the name of each file of a pack.
+	facts.OriginalName = strings.TrimSuffix(path.Base(match.File.Path), path.Ext(match.File.Path))
+	facts.KeptName = facts.OriginalName
+	if alone && grab.ReleaseName != "" {
+		facts.KeptName = grab.ReleaseName
+	}
 	destination := settings.Naming.MoviePath(media, facts)
 	if media.Kind == core.MediaKindSeries {
 		destination = settings.Naming.EpisodePath(media, match.Units, facts)

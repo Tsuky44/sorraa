@@ -12,8 +12,9 @@ import (
 )
 
 // NamingTemplates says what the files of the library are called (EF-31).
-// A template is text with tokens between braces, those of NamingTokens:
-// {title}, {year}, {season}, {episode}, {quality}... A number can be
+// A template is text with tokens between braces: sorraa's own, those of
+// NamingTokens ({title}, {season:00}, {quality}...), and those of Sonarr
+// and Radarr ({Movie Title}, {Quality Full}..., ADR 0042). A number can be
 // padded: {season:00}. A token whose value is unknown leaves nothing.
 type NamingTemplates struct {
 	// MovieFolder is the folder of a film in its root folder; MovieFile
@@ -28,6 +29,12 @@ type NamingTemplates struct {
 	SeasonFolder   string
 	SpecialsFolder string
 	EpisodeFile    string
+	// Movies and Series are how the files of each kind are named beside
+	// their templates; MultiEpisode how a file of several episodes writes
+	// their numbers.
+	Movies       NamingOptions
+	Series       NamingOptions
+	MultiEpisode MultiEpisodeStyle
 }
 
 // DefaultNaming returns the templates of a new installation.
@@ -39,29 +46,44 @@ func DefaultNaming() NamingTemplates {
 		SeasonFolder:   "Season {season:00}",
 		SpecialsFolder: DefaultSpecialsFolder,
 		EpisodeFile:    "{title} - S{season:00}E{episode:00} - {episode_title} {quality}",
+		Movies:         NamingOptions{Colon: ColonSpaceDash},
+		Series:         NamingOptions{Colon: ColonSpaceDash},
+		MultiEpisode:   MultiEpisodeScene,
 	}
 }
 
 // FileFacts is what is known of a file that takes part in its name.
 type FileFacts struct {
 	Quality Quality
+	// Proper and Repack tell a second release of the same file.
+	Proper  bool
+	Repack  bool
 	Group   string
 	Edition string
-	// Source, Resolution, VideoCodec, AudioCodec, AudioChannels, HDR and
-	// Languages are what the name of the file or of its release states, as
-	// in ReleaseInfo; each is empty when it does not.
+	// Source, Resolution, VideoCodec, AudioCodec, AudioChannels, HDR,
+	// BitDepth and Languages are what the name of the file or of its
+	// release states, as in ReleaseInfo; each is empty when it does not.
 	Source        Source
 	Resolution    int
 	VideoCodec    string
 	AudioCodec    string
 	AudioChannels string
 	HDR           []string
+	BitDepth      int
 	Languages     []string
+	// SubtitleLanguages lists the languages of the subtitles of the file.
+	SubtitleLanguages []string
 	// Formats names the custom formats of the file that ask to be written
 	// in its name (ADR 0038).
 	Formats []string
 	// ReleaseName is the name of the release the file came from.
 	ReleaseName string
+	// OriginalName is the name of the file as it came, without extension.
+	OriginalName string
+	// KeptName is the name the file keeps, without extension, when its
+	// kind of media is not renamed (NamingOptions.KeepNames); empty to
+	// name it by its template all the same.
+	KeptName string
 	// Extension is the extension of the file, with or without its dot.
 	Extension string
 }
@@ -88,20 +110,29 @@ func FileFactsFrom(file MediaFile, parsed ReleaseInfo, extension string) FileFac
 	if len(languages) == 0 {
 		languages = parsed.Languages
 	}
+	subtitles := file.SubtitleLanguages
+	if len(subtitles) == 0 {
+		subtitles = parsed.SubtitleLanguages
+	}
 
 	return FileFacts{
-		Quality:       quality,
-		Group:         parsed.Group,
-		Edition:       parsed.Edition,
-		Source:        source,
-		Resolution:    resolution,
-		VideoCodec:    parsed.VideoCodec,
-		AudioCodec:    parsed.AudioCodec,
-		AudioChannels: parsed.AudioChannels,
-		HDR:           slices.Clone(parsed.HDR),
-		Languages:     slices.Clone(languages),
-		ReleaseName:   file.ReleaseName,
-		Extension:     extension,
+		Quality:           quality,
+		Proper:            parsed.Proper,
+		Repack:            parsed.Repack,
+		Group:             parsed.Group,
+		Edition:           parsed.Edition,
+		Source:            source,
+		Resolution:        resolution,
+		VideoCodec:        parsed.VideoCodec,
+		AudioCodec:        parsed.AudioCodec,
+		AudioChannels:     parsed.AudioChannels,
+		HDR:               slices.Clone(parsed.HDR),
+		BitDepth:          parsed.BitDepth,
+		Languages:         slices.Clone(languages),
+		SubtitleLanguages: slices.Clone(subtitles),
+		ReleaseName:       file.ReleaseName,
+		OriginalName:      strings.TrimSuffix(path.Base(file.Path), path.Ext(file.Path)),
+		Extension:         extension,
 	}
 }
 
@@ -115,7 +146,7 @@ const (
 	DefaultSpecialsFolder = "Specials"
 )
 
-// namingTokens lists the tokens a template may use.
+// namingTokens lists sorraa's own tokens.
 var namingTokens = []string{
 	"title", "original_title", "year", "tmdb_id",
 	"season", "episode", "episode_title", "air_date",
@@ -123,28 +154,27 @@ var namingTokens = []string{
 	"group", "edition", "release",
 }
 
-// NamingTokens lists the tokens a template may use, in the order they are
-// shown: the media, the episode, then the file.
+// NamingTokens lists sorraa's own tokens, in the order they are shown: the
+// media, the episode, then the file. NamingTokenCatalog lists all of them.
 func NamingTokens() []string {
 	return slices.Clone(namingTokens)
 }
 
-// token is one {name} or {name:000} of a template.
-var token = regexp.MustCompile(`\{([a-z_]+)(?::(0+))?\}`)
-
-// Validate checks the templates. It returns an error wrapping ErrInvalid.
+// Validate checks the templates and the options. It returns an error
+// wrapping ErrInvalid.
 func (n NamingTemplates) Validate() error {
 	templates := []struct {
 		what, text string
-		needs      []string
+		kind       MediaKind
+		needs      string
 		optional   bool
 	}{
-		{"the folder of a film", n.MovieFolder, nil, true},
-		{"the file of a film", n.MovieFile, []string{"title"}, false},
-		{"the folder of a series", n.SeriesFolder, nil, false},
-		{"the folder of a season", n.SeasonFolder, nil, false},
-		{"the folder of the specials", n.SpecialsFolder, nil, false},
-		{"the file of an episode", n.EpisodeFile, []string{"season", "episode"}, false},
+		{"the folder of a film", n.MovieFolder, MediaKindMovie, "", true},
+		{"the file of a film", n.MovieFile, MediaKindMovie, "title", false},
+		{"the folder of a series", n.SeriesFolder, MediaKindSeries, "", false},
+		{"the folder of a season", n.SeasonFolder, MediaKindSeries, "", false},
+		{"the folder of the specials", n.SpecialsFolder, MediaKindSeries, "", false},
+		{"the file of an episode", n.EpisodeFile, MediaKindSeries, "episode", false},
 	}
 	for _, template := range templates {
 		text := strings.TrimSpace(template.text)
@@ -161,25 +191,55 @@ func (n NamingTemplates) Validate() error {
 		if strings.ContainsAny(text, `/\`) {
 			return fmt.Errorf("%w: %s names one folder or file: no / nor \\", ErrInvalid, template.what)
 		}
-		used := map[string]bool{}
-		for _, match := range token.FindAllStringSubmatch(text, -1) {
-			used[match[1]] = true
+		parts, err := parseTemplate(text)
+		if err != nil {
+			return fmt.Errorf("%s: %w", template.what, err)
 		}
-		// What is left once the tokens are out holds no brace: every one
-		// was opened, closed, and well written.
-		if strings.ContainsAny(token.ReplaceAllString(text, ""), "{}") {
-			return fmt.Errorf("%w: %s has a brace that is not a token like {title} or {season:00}", ErrInvalid, template.what)
+		if err := checkTokens(template.what, template.kind, template.needs, tokensOf(parts)); err != nil {
+			return err
 		}
-		for name := range used {
-			if !slices.Contains(namingTokens, name) {
-				return fmt.Errorf("%w: %s uses the unknown token {%s}", ErrInvalid, template.what, name)
+	}
+	for _, options := range []NamingOptions{n.Movies, n.Series} {
+		if !options.Colon.Valid() {
+			return fmt.Errorf("%w: unknown colon replacement %q", ErrInvalid, options.Colon)
+		}
+	}
+	if !n.MultiEpisode.Valid() {
+		return fmt.Errorf("%w: unknown multi-episode style %q", ErrInvalid, n.MultiEpisode)
+	}
+
+	return nil
+}
+
+// checkTokens refuses a token of the other kind of media, and a template of
+// a file without what it needs: a title for a film, a season and an episode
+// for an episode.
+func checkTokens(what string, kind MediaKind, needs string, tokens []*placedToken) error {
+	scope := scopeMovie
+	if kind == MediaKindSeries {
+		scope = scopeSeries
+	}
+	var title, season, episode bool
+	for _, token := range tokens {
+		switch {
+		case token.legacy != "":
+			title = title || token.legacy == "title"
+			season = season || token.legacy == "season"
+			episode = episode || token.legacy == "episode"
+		case token.arr != nil:
+			if token.arr.scope&scope == 0 {
+				return fmt.Errorf("%w: %s uses %s, a token of the other kind of media", ErrInvalid, what, token.text)
 			}
+			title = title || token.arr.titles
+			season = season || token.arr.number == "season"
+			episode = episode || token.arr.number == "episode"
 		}
-		for _, needed := range template.needs {
-			if !used[needed] {
-				return fmt.Errorf("%w: %s needs the token {%s}", ErrInvalid, template.what, needed)
-			}
-		}
+	}
+	switch {
+	case needs == "title" && !title:
+		return fmt.Errorf("%w: %s needs a title token, such as {Movie Title} or {title}", ErrInvalid, what)
+	case needs == "episode" && (!season || !episode):
+		return fmt.Errorf("%w: %s needs {season:00} and {episode:00}", ErrInvalid, what)
 	}
 
 	return nil
@@ -189,13 +249,13 @@ func (n NamingTemplates) Validate() error {
 // its file name directly in the root folder when MovieFolder is empty, or
 // its folder and file name separated by a slash.
 func (n NamingTemplates) MoviePath(media Media, facts FileFacts) string {
-	values := facts.values(media)
-	file := name(n.MovieFile, values, facts.Extension)
+	c := n.context(media, nil, facts, n.Movies)
+	file := c.fileName(n.MovieFile)
 	if strings.TrimSpace(n.MovieFolder) == "" {
 		return file
 	}
 
-	return name(n.MovieFolder, values, "") + "/" + file
+	return c.name(n.MovieFolder, "") + "/" + file
 }
 
 // EpisodePath returns where the file of one or several episodes of the
@@ -206,27 +266,84 @@ func (n NamingTemplates) EpisodePath(media Media, episodes []Unit, facts FileFac
 	if len(episodes) == 0 {
 		return ""
 	}
-	values := facts.values(media)
-	values.numbers["season"] = []int{episodes[0].SeasonNumber}
-	titles := make([]string, 0, len(episodes))
-	for _, episode := range episodes {
-		values.numbers["episode"] = append(values.numbers["episode"], episode.EpisodeNumber)
-		// Each title is tidied on its own: "Bag..." then "...And" would
-		// otherwise meet as dots around the plus.
-		titles = append(titles, safe(episode.NamingTitle()))
-	}
-	values.texts["episode_title"] = strings.Join(titles, " + ")
-
-	if aired := episodes[0].ReleaseDate; !aired.IsZero() {
-		values.texts["air_date"] = aired.Format("2006-01-02")
-	}
-
-	season := name(n.SeasonFolder, values, "")
+	c := n.context(media, episodes, facts, n.Series)
+	season := n.SeasonFolder
 	if episodes[0].SeasonNumber == 0 {
-		season = name(n.SpecialsFolder, values, "")
+		season = n.SpecialsFolder
 	}
 
-	return name(n.SeriesFolder, values, "") + "/" + season + "/" + name(n.EpisodeFile, values, facts.Extension)
+	return c.name(n.SeriesFolder, "") + "/" + c.name(season, "") + "/" + c.fileName(n.EpisodeFile)
+}
+
+// RenderTemplate writes one template on a media, its episodes for a series,
+// and a file, tidied, without extension: "" when nothing has a value.
+func (n NamingTemplates) RenderTemplate(template string, media Media, episodes []Unit, facts FileFacts) string {
+	options := n.Movies
+	if media.Kind == MediaKindSeries {
+		options = n.Series
+	}
+	parts, err := parseTemplate(strings.TrimSpace(template))
+	if err != nil {
+		return ""
+	}
+
+	return tidy(n.context(media, episodes, facts, options).render(parts))
+}
+
+// context gathers what the tokens stand for.
+func (n NamingTemplates) context(media Media, episodes []Unit, facts FileFacts, options NamingOptions) *renderContext {
+	c := &renderContext{media: media, episodes: episodes, facts: facts, options: options, style: n.MultiEpisode, legacy: facts.values(media)}
+	if len(episodes) > 0 {
+		titles := make([]string, 0, len(episodes))
+		for _, episode := range episodes {
+			// Each title is tidied on its own: "Bag..." then "...And"
+			// would otherwise meet as dots around the plus.
+			titles = append(titles, safe(episode.NamingTitle(), options))
+		}
+		c.legacy.texts["episode_title"] = strings.Join(titles, " + ")
+		if aired := episodes[0].ReleaseDate; !aired.IsZero() {
+			c.legacy.texts["air_date"] = aired.Format("2006-01-02")
+		}
+	}
+
+	return c
+}
+
+// fileName names a file by its template, or keeps the name it came with
+// when its kind of media is not renamed.
+func (c *renderContext) fileName(template string) string {
+	if kept := strings.TrimSpace(c.facts.KeptName); c.options.KeepNames && kept != "" {
+		return finish(safe(kept, c.options), c.facts.Extension)
+	}
+
+	return c.name(template, c.facts.Extension)
+}
+
+// name renders a template into one folder or file name a file system
+// accepts, with the extension given.
+func (c *renderContext) name(template string, extension string) string {
+	parts, err := parseTemplate(strings.TrimSpace(template))
+	if err != nil {
+		// Templates are checked when they are saved: one that does not
+		// read is written as text, its braces dropped.
+		parts = []templatePart{{literal: strings.NewReplacer("{", "", "}", "").Replace(template)}}
+	}
+
+	return finish(tidy(c.render(parts)), extension)
+}
+
+// finish makes a name fit a file system, with the extension given.
+func finish(base, extension string) string {
+	extension = cleanExtension(extension)
+	base = truncate(base, maxNameBytes-len(extension))
+	if base == "" {
+		base = "_"
+	}
+	if reservedName(base) {
+		base = "_" + base
+	}
+
+	return base + extension
 }
 
 // placeholderTitle matches what a metadata source writes for an episode it
@@ -263,8 +380,8 @@ func RenamedEpisodePath(current string, before, after []Unit) (string, bool) {
 		if before[i].HasTitle() || !after[i].HasTitle() {
 			return "", false
 		}
-		old = append(old, safe(before[i].NamingTitle()))
-		fresh = append(fresh, safe(after[i].NamingTitle()))
+		old = append(old, safe(before[i].NamingTitle(), NamingOptions{}))
+		fresh = append(fresh, safe(after[i].NamingTitle(), NamingOptions{}))
 	}
 	oldTitle, newTitle := strings.Join(old, " + "), strings.Join(fresh, " + ")
 
@@ -347,52 +464,12 @@ func codecName(codec string) string {
 	return strings.ToUpper(codec)
 }
 
-// name renders a template into one folder or file name a file system
-// accepts, with the extension given.
-func name(template string, values namingValues, extension string) string {
-	var out strings.Builder
-	rest := strings.TrimSpace(template)
-	for {
-		at := token.FindStringSubmatchIndex(rest)
-		if at == nil {
-			out.WriteString(rest)
-
-			break
-		}
-		out.WriteString(rest[:at[0]])
-		padding := 0
-		if at[4] >= 0 {
-			padding = at[5] - at[4]
-		}
-		value := values.render(rest[at[2]:at[3]], padding)
-		if value == "" {
-			// What led to a value that is not there goes with it:
-			// "Title - " before a missing episode title.
-			kept := strings.TrimRight(out.String(), " -._")
-			out.Reset()
-			out.WriteString(kept)
-		}
-		out.WriteString(value)
-		rest = rest[at[1]:]
-	}
-
-	base := tidy(out.String())
-	extension = cleanExtension(extension)
-	base = truncate(base, maxNameBytes-len(extension))
-	if base == "" {
-		base = "_"
-	}
-	if reservedName(base) {
-		base = "_" + base
-	}
-
-	return base + extension
-}
-
-func (v namingValues) render(tokenName string, padding int) string {
+// render writes one of sorraa's own tokens other than the season and the
+// episode, which the multi-episode style writes.
+func (v namingValues) render(tokenName string, padding int, options NamingOptions) string {
 	numbers, isNumber := v.numbers[tokenName]
 	if !isNumber {
-		return safe(v.texts[tokenName])
+		return safe(v.texts[tokenName], options)
 	}
 
 	parts := make([]string, 0, len(numbers))
@@ -404,23 +481,24 @@ func (v namingValues) render(tokenName string, padding int) string {
 		parts = append(parts, text)
 	}
 
-	// Several episodes in one file: S02E12-E13.
-	return strings.Join(parts, "-E")
+	return strings.Join(parts, "-")
 }
 
 // forbidden lists what a file name cannot hold on Windows, the strictest
 // of the systems sorraa runs on.
 const forbidden = `<>"|?*`
 
-// safe makes a value fit for a file name: a colon and a slash become
-// dashes, what a file system refuses is dropped, and it neither ends with a
-// dot nor climbs out of its folder.
-func safe(value string) string {
+// safe makes a value fit for a file name: a colon becomes what the options
+// ask, a slash a dash, what a file system refuses is dropped, and it
+// neither ends with a dot nor climbs out of its folder. With DropIllegal,
+// colons and slashes are dropped too.
+func safe(value string, options NamingOptions) string {
 	var out strings.Builder
-	for _, r := range value {
+	for i, r := range value {
 		switch {
+		case r == ':' && options.DropIllegal, (r == '/' || r == '\\') && options.DropIllegal:
 		case r == ':':
-			out.WriteString(" -")
+			out.WriteString(colonFor(options.Colon, strings.HasPrefix(value[i+1:], " ")))
 		case r == '/' || r == '\\':
 			out.WriteString(" - ")
 		case unicode.IsControl(r) || strings.ContainsRune(forbidden, r):
@@ -430,6 +508,28 @@ func safe(value string) string {
 	}
 
 	return strings.Trim(tidy(out.String()), " -._")
+}
+
+// colonFor is what a colon becomes; spaced tells one followed by a space.
+func colonFor(colon ColonReplacement, spaced bool) string {
+	switch colon {
+	case ColonDelete:
+		return ""
+	case ColonDash:
+		return "-"
+	case ColonSpaceDashSpace:
+		return " - "
+	case ColonSmart:
+		if spaced {
+			return " -"
+		}
+
+		return "-"
+	case ColonSpaceDash, "":
+		return " -"
+	default:
+		return " -"
+	}
 }
 
 var (

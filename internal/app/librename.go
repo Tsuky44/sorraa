@@ -287,6 +287,9 @@ func (r *LibraryRenamer) planMedia(
 
 		facts := factsForExistingFile(primary)
 		facts.Formats = filenameFormats(formats, primary)
+		// A kind of media that is not renamed keeps its file names: only a
+		// folder may change.
+		facts.KeptName = facts.OriginalName
 		var target string
 		if media.Kind == core.MediaKindMovie {
 			target = naming.MoviePath(media, facts)
@@ -368,6 +371,11 @@ func factsForExistingFile(file core.MediaFile) core.FileFacts {
 		if parsed.Edition == "" {
 			parsed.Edition = relParsed.Edition
 		}
+		if parsed.BitDepth == 0 {
+			parsed.BitDepth = relParsed.BitDepth
+		}
+		parsed.Proper = parsed.Proper || relParsed.Proper
+		parsed.Repack = parsed.Repack || relParsed.Repack
 	}
 
 	return core.FileFactsFrom(file, parsed, path.Ext(file.Path))

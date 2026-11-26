@@ -21,6 +21,7 @@ import { CustomFormatsSection } from './CustomFormatsSection'
 import { DownloadClientsSection } from './DownloadClientsSection'
 import { ImportSection } from './ImportSection'
 import { MetadataSection } from './MetadataSection'
+import { NamingSection } from './NamingSection'
 import { IndexersSection } from './IndexersSection'
 import { problemText } from './problem'
 import { QualityProfilesSection } from './QualityProfilesSection'
@@ -43,6 +44,7 @@ const SECTIONS: Record<SettingsSlug, () => ReactNode> = {
   clients: () => <DownloadClientsSection />,
   shares: () => <RemoteSharesSection />,
   import: () => <ImportSection />,
+  naming: () => <NamingSection />,
   metadata: () => <MetadataSection />,
   apikeys: () => <ApiKeysSection />,
   notifications: () => <NotificationsSection />,

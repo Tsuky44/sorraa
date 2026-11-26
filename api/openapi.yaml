@@ -1957,6 +1957,42 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /naming-tokens:
+    get:
+      operationId: listNamingTokens
+      summary: List the tokens a naming template may use, and ready formats
+      description: |
+        The tokens of sorraa and those of Sonarr and Radarr (ADR 0042), each
+        written with the separator and the case asked, with the templates it
+        fits and what it gives on the sample film and episode; and a few
+        ready formats per template with what they give.
+      tags: [settings]
+      parameters:
+        - name: separator
+          in: query
+          required: false
+          description: What joins the words of a token and of its value.
+          schema:
+            type: string
+            enum: [space, dot, dash, underscore]
+            default: space
+        - name: case
+          in: query
+          required: false
+          description: The case of a token and of its value.
+          schema:
+            type: string
+            enum: [default, upper, lower]
+            default: default
+      responses:
+        "200":
+          description: The tokens and the ready formats.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamingTokenCatalog"
+        default:
+          $ref: "#/components/responses/Problem"
   /grabs/{grabId}/fail:
     parameters:
       - name: grabId
@@ -4777,11 +4813,14 @@ components:
       required: [movieFile, seriesFolder, seasonFolder, episodeFile]
       description: |
         What the files of the library are called. A template is text with
-        tokens between braces, those of `NamingToken`: `{title}`, `{year}`,
-        `{season}`, `{episode}`, `{quality}`... A number can be padded:
-        `{season:00}`. A token whose value is unknown leaves nothing. The
-        file of a film needs `{title}`; the file of an episode `{season}`
-        and `{episode}`.
+        tokens between braces: those of `NamingToken` (`{title}`, `{year}`,
+        `{season}`, `{episode}`, `{quality}`...) and those of Sonarr and
+        Radarr (`{Movie Title}`, `{Quality Full}`..., listed by
+        `/naming-tokens`). A number can be padded: `{season:00}`. A token
+        whose value is unknown leaves nothing. The file of a film needs a
+        title token; the file of an episode a season and an episode token.
+        The options are optional: left out of a save, an option keeps its
+        stored value.
       properties:
         movieFolder:
           type: string
@@ -4803,6 +4842,93 @@ components:
         episodeFile:
           type: string
           maxLength: 255
+        movieRename:
+          type: boolean
+          description: Whether an imported film is named by its template; false keeps the name it came with. True when never set.
+        movieReplaceIllegal:
+          type: boolean
+          description: Whether what a file name cannot hold is replaced; false removes it. True when never set.
+        movieColon:
+          $ref: "#/components/schemas/ColonReplacement"
+        seriesRename:
+          type: boolean
+          description: Whether an imported episode is named by its template; false keeps the name it came with. True when never set.
+        seriesReplaceIllegal:
+          type: boolean
+          description: Whether what a file name cannot hold is replaced; false removes it. True when never set.
+        seriesColon:
+          $ref: "#/components/schemas/ColonReplacement"
+        multiEpisodeStyle:
+          $ref: "#/components/schemas/MultiEpisodeStyle"
+    ColonReplacement:
+      type: string
+      description: |
+        What a colon of a value becomes: removed (`delete`), `-`
+        (`dash`), ` -` (`space_dash`, the default), ` - `
+        (`space_dash_space`), or ` - ` before a space and `-` otherwise
+        (`smart`).
+      enum: [delete, dash, space_dash, space_dash_space, smart]
+    MultiEpisodeStyle:
+      type: string
+      description: |
+        How a file of several episodes writes their numbers, on episodes 1
+        to 3: `extend` S01E01-02-03, `duplicate` S01E01.S01E02.S01E03,
+        `repeat` S01E01E02E03, `scene` S01E01-E02-E03 (the default),
+        `range` S01E01-03, `prefixed_range` S01E01-E03.
+      enum: [extend, duplicate, repeat, scene, range, prefixed_range]
+    NamingTarget:
+      type: string
+      description: One template of `NamingTemplates`.
+      enum: [movie_file, movie_folder, series_folder, season_folder, episode_file]
+    NamingTokenCatalog:
+      type: object
+      required: [tokens, formats]
+      properties:
+        tokens:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamingTokenEntry"
+        formats:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamingPresetEntry"
+    NamingTokenEntry:
+      type: object
+      required: [token, group, targets, known]
+      properties:
+        token:
+          type: string
+          description: The token as it is put in a template, braces included.
+          example: "{Movie Title}"
+        group:
+          type: string
+          enum: [movie, series, ids, season, episode, air_date, episode_title, quality, media_info, other, original, short]
+          description: Where the token is listed; `short` holds sorraa's own tokens.
+        targets:
+          type: array
+          description: The templates the token is listed for.
+          items:
+            $ref: "#/components/schemas/NamingTarget"
+        known:
+          type: boolean
+          description: False for a token sorraa has no value for yet; it writes nothing.
+        movieExample:
+          type: string
+          description: What the token gives on the sample film; absent when it names no film or gives nothing.
+        seriesExample:
+          type: string
+          description: What the token gives on the sample episode; absent when it names no series or gives nothing.
+    NamingPresetEntry:
+      type: object
+      required: [target, template, example]
+      properties:
+        target:
+          $ref: "#/components/schemas/NamingTarget"
+        template:
+          type: string
+        example:
+          type: string
+          description: What the format gives on the sample film or episode.
     NamingToken:
       type: string
       description: |
@@ -4834,6 +4960,7 @@ components:
         - group
         - edition
         - release
+        - formats
     NamingExamples:
       type: object
       required: [movie, episode, multiEpisode]

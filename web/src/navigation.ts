@@ -33,6 +33,7 @@ export const SETTINGS_SECTIONS = [
   { slug: 'clients', label: 'settings.clients.title' },
   { slug: 'shares', label: 'settings.shares.title' },
   { slug: 'import', label: 'settings.import.title' },
+  { slug: 'naming', label: 'settings.naming.section' },
   { slug: 'metadata', label: 'settings.metadata.title' },
   { slug: 'apikeys', label: 'settings.apikeys.title' },
   { slug: 'notifications', label: 'settings.notifications.title' },
