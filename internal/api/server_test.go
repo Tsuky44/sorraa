@@ -219,6 +219,7 @@ func newAPIOn(t *testing.T, places ...core.ServerPlace) (*httptest.Server, metad
 		Tidy:     app.NewLibraryTidy(db, db, fileops.Dirs{}, fileops.New(db, clock), nil),
 		Renamer:  app.NewLibraryRenamer(db, fileops.Dirs{}, fileops.New(db, clock), nil, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		Trash:    app.NewTrash(db, fileops.New(db, clock), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
+		Names:    app.NewNameReader(db, db, library, db, db, slog.New(slog.NewTextHandler(io.Discard, nil))),
 	}
 
 	srv := httptest.NewServer(api.NewHandler(services, "test", slog.New(slog.NewTextHandler(io.Discard, nil))))

@@ -816,6 +816,31 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /library/name-readings:
+    post:
+      operationId: readLibraryNames
+      summary: Read the names of the files held again
+      description: |
+        Reads again the name of every file the library holds whose tracks
+        were never probed, as an import reads it today: the file's own name,
+        and for what it is silent about the name of its release, or of its
+        first folder. Nothing is imported, moved or renamed. The languages
+        the name states are added to those the file holds (none is taken
+        away), and its format score is worked out again against the profile
+        of its version and the custom formats. The quality stays the one
+        recorded. The service does the same on its own (ADR 0044): once,
+        for every file, after an upgrade that reads names better, then each
+        day for the files that state no language.
+      tags: [media]
+      responses:
+        "200":
+          description: What was read and changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryNameReading"
+        default:
+          $ref: "#/components/responses/Problem"
   /library/tidy-scans:
     post:
       operationId: scanLibraryTidy
@@ -8621,6 +8646,19 @@ components:
           type: string
         nonVideoFiles:
           type: integer
+    LibraryNameReading:
+      type: object
+      required: [read, changed, probed]
+      properties:
+        read:
+          type: integer
+          description: The files whose name was read again.
+        changed:
+          type: integer
+          description: Those whose languages or format score changed.
+        probed:
+          type: integer
+          description: The files left as they are, their tracks having been read in the file itself.
     LibraryTidyReport:
       type: object
       required: [items, counts, totalBytes, truncated, skippedRoots, rootsScanned, mediaScanned]

@@ -189,6 +189,11 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		WithGuards(space, app.ClientSeed{Clients: downloadClients}).
 		WithIndexers(db)
 	runner.Handle(app.JobImportGrab, importer.ImportJob)
+	// What the names of the files held say is read again after an upgrade
+	// that reads names better, then each day for those that state no
+	// language (ADR 0044).
+	names := app.NewNameReader(db, db, library, db, db, logger)
+	runner.Every(app.JobReadNames, app.NameReadingInterval, names.ReadJob)
 	// Imports are long and do not touch what the others decide: two at once.
 	runner.Lane("imports", 2, app.JobImportGrab)
 	requests := app.NewRequests(db, library, grabs, time.Now, logger)
@@ -264,6 +269,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Rescan:          app.NewLibraryRescan(db, rootFolders, fileops.Dirs{}, folderImporter, library, filesCheck.Invalidate),
 		Tidy:            app.NewLibraryTidy(db, db, fileops.Dirs{}, files, filesCheck.Invalidate),
 		Renamer:         app.NewLibraryRenamer(db, fileops.Dirs{}, files, filesCheck.Invalidate, logger).WithFormats(db).WithEvents(db, time.Now),
+		Names:           names,
 		APIKeys:         app.NewAPIKeys(db, time.Now),
 		Decisions:       decisions,
 		Wanted:          app.NewWanted(db, app.NewQualityProfiles(db), time.Now),

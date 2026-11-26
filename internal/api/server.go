@@ -101,6 +101,7 @@ type Services struct {
 	Rescan          Rescan
 	Tidy            LibraryTidy
 	Renamer         LibraryRenamer
+	Names           NameReader
 	APIKeys         KeyRing
 	// Decisions, Wanted and Health are what lets a person see why the
 	// library is as it is.
