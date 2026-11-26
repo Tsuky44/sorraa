@@ -3927,6 +3927,12 @@ export interface components {
             heldQuality?: string;
             /** @description The score the custom formats of what is held add up to; 0 when absent. */
             heldFormatScore?: number;
+            /**
+             * @description The audio languages of what is held, as ISO 639-1 codes, and
+             *     `multi`, as for the evaluation of a release. Without them, what
+             *     is held is taken to be in the original language of the title.
+             */
+            heldLanguages?: string[];
             /** @description The ISO 639-1 code of the language the title was made in. */
             originalLanguage?: string;
             /**

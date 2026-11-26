@@ -1909,20 +1909,6 @@ dialog {
   padding: 0 0.5rem;
 }
 
-.verdict dl {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
-  gap: 0.75rem 1rem;
-}
-
-.verdict dt {
-  font-size: 0.75rem;
-}
-
-.verdict dd {
-  overflow-wrap: anywhere;
-}
-
 .reasons {
   margin: 0;
   padding-left: 1.2rem;
@@ -2795,7 +2781,6 @@ fieldset.plain legend {
   padding: 1.1rem 1.25rem;
 }
 
-.sim-rows,
 .sim-results,
 .import-warnings {
   display: grid;
@@ -2803,13 +2788,6 @@ fieldset.plain legend {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.sim-rows li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
 }
 
 .sim-name {
@@ -3887,5 +3865,487 @@ button.icon-only {
     flex-wrap: wrap;
     border-right: 0;
     border-bottom: 1px solid var(--border);
+  }
+}
+
+/* One quality profile: its parts in the order the engine weighs them, the simulator beside them. */
+
+.profile-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.profile-head > div:first-child {
+  min-width: 0;
+  max-width: 44rem;
+}
+
+.profile-head h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.05rem;
+}
+
+.profile-head .meta {
+  margin: 0;
+}
+
+.profile-title {
+  display: grid;
+  gap: 0.2rem;
+  justify-items: start;
+}
+
+.profile-title button.ghost {
+  height: 1.6rem;
+  margin-left: -0.4rem;
+  padding: 0 0.4rem;
+}
+
+/* The name and the save button of a profile stay in sight under the page header while it is edited. */
+.profile-editor > .profile-head {
+  position: sticky;
+  top: 3.5rem;
+  z-index: 4;
+  margin: 0 0 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+/* Narrow enough to keep the simulator beside the profile on a laptop screen. */
+.profile-editor .scoring-main {
+  flex-basis: 30rem;
+}
+
+.profile-editor .simulator {
+  position: sticky;
+  top: 9rem;
+  flex-basis: 21rem;
+  max-height: calc(100vh - 10rem);
+  overflow-y: auto;
+}
+
+.profile-identity {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(0, 1.2fr);
+  gap: 1rem 1.5rem;
+  align-items: start;
+}
+
+.profile-identity fieldset .meta {
+  font-size: 0.8125rem;
+}
+
+.profile-how {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+}
+
+.profile-how h3 {
+  color: var(--accent);
+}
+
+.profile-how ol {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding-left: 1.2rem;
+  font-size: 0.8125rem;
+}
+
+.profile-part {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+  margin: 0;
+  padding: 1rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.profile-part > legend {
+  display: flex;
+  float: left;
+  align-items: baseline;
+  gap: 0.6rem;
+  width: 100%;
+  margin-bottom: 0.1rem;
+  padding: 0;
+  font-weight: 600;
+}
+
+.profile-part > legend + * {
+  clear: left;
+}
+
+.profile-part > legend .meta,
+.profile-part > .meta {
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.profile-part > .meta {
+  max-width: 46rem;
+  margin: 0;
+}
+
+.profile-part .checks.languages {
+  margin-top: 0;
+}
+
+.profile-part .qualities {
+  margin: 0;
+}
+
+.part-number {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  background: var(--active);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.quality-target {
+  margin-right: 0.25rem;
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.profile-fold {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.profile-fold > summary {
+  padding: 0.6rem 0.9rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.profile-fold > summary:hover {
+  color: var(--text);
+}
+
+.profile-fold[open] > summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.profile-fold > .qualities {
+  border: 0;
+  border-radius: 0;
+}
+
+.profile-fold-body {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.9rem;
+}
+
+.profile-fold-body .meta {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.profile-fold-body caption {
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+
+.score-group {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.score-group h4 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.score-group h4 .meta {
+  margin-left: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.score-group.folded {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-style: dashed;
+  background: var(--sunken);
+}
+
+.score-group.folded button {
+  height: 1.75rem;
+}
+
+.axis-kept {
+  background: color-mix(in srgb, var(--accent) 40%, var(--active));
+}
+
+.axis-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.axis-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.axis-legend li::before {
+  content: '';
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 2px;
+}
+
+.axis-legend .refused::before {
+  background: var(--danger);
+}
+
+.axis-legend .taken::before {
+  background: var(--accent);
+}
+
+.axis-legend .kept::before {
+  background: color-mix(in srgb, var(--accent) 40%, var(--active));
+}
+
+.axis-legend .best::before {
+  display: none;
+}
+
+.sim-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.sim-row .sim-name {
+  flex: 1 1 0;
+}
+
+.sim-row .sim-size {
+  width: 5rem;
+}
+
+.sim-row button.ghost {
+  height: 1.75rem;
+  padding: 0 0.5rem;
+  font-size: 1rem;
+}
+
+.sim-held {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.sim-held label {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.sim-held select,
+.sim-held input {
+  width: 100%;
+}
+
+.sim-head > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.sim-profile {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sim-decision .meta {
+  margin: 0;
+  font-size: 0.78rem;
+}
+
+.sim-facts summary {
+  color: var(--muted);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.sim-facts dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: 0.4rem 0.75rem;
+  margin: 0.4rem 0 0;
+}
+
+.sim-facts dt {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.sim-facts dd {
+  margin: 0;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.profile-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-card {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+  padding: 1rem 1.1rem;
+}
+
+.profile-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+}
+
+.profile-card-head h3 {
+  margin-right: auto;
+}
+
+.profile-card-head h3 a {
+  color: inherit;
+}
+
+.profile-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.profile-facts > div {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.profile-facts dt {
+  color: var(--muted);
+}
+
+.profile-facts dd {
+  margin: 0;
+}
+
+.new-profile {
+  margin-top: 1rem;
+}
+
+.new-profile .profile-head {
+  margin-bottom: 0;
+}
+
+.preset-setup {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.preset-setup .presets {
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  max-width: none;
+}
+
+.preset-detail {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.formats-page {
+  display: grid;
+  gap: 2rem;
+}
+
+.formats-page > section > .profile-head {
+  margin-bottom: 0.75rem;
+}
+
+.used-by {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.used-by .chip {
+  display: inline-flex;
+  align-items: center;
+  height: 1.4rem;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  background: var(--active);
+  color: var(--text);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.used-by .chip:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+  text-decoration: none;
+}
+
+@media (max-width: 48rem) {
+  .profile-identity {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-editor .simulator {
+    position: static;
+    max-height: none;
   }
 }

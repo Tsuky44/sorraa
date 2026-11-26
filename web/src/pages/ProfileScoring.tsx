@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type CSSProperties, useState } from 'react'
+import { type CSSProperties, useId, useState } from 'react'
 import { Link } from 'react-router'
 
 import {
@@ -9,26 +9,26 @@ import {
   type MediaKind,
   type QualityProfile,
   type QualityProfileDraft,
-  listCustomFormats,
-  listFormatLadders,
   listQualities,
-  listQualityProfiles,
   replaceQualityProfile,
   simulateQualityProfiles,
 } from '../api/client'
-import { fill, rejectionValues } from '../decision'
+import { fill, rejectionValues, releaseFacts } from '../decision'
 import { type MessageKey, formatDateTime, t } from '../i18n'
+import { LANGUAGES, MULTI, languageName } from '../languages'
+import { QUALITY_PROFILES } from '../profiles'
 import {
   type Effect,
   type Effects,
-  FORMAT_LADDERS,
   type ScoringEdit,
   type SimulatorRow,
-  bestScore,
+  type Thresholds,
   changed,
   draftOf,
   editOf,
+  heldLanguages,
   highest,
+  isScored,
   scoreOf,
   scoreParts,
   simulated,
@@ -36,191 +36,117 @@ import {
   strength,
 } from '../scoring'
 import { problemText } from './problem'
-import { CUSTOM_FORMATS, QUALITY_PROFILES } from './QualityProfilesSection'
-import { FormatImportPanel, PresetsPanel } from './ScoringSetup'
-
-const TABS = ['profile', 'compare', 'presets', 'import'] as const
-type Tab = (typeof TABS)[number]
 
 const KINDS = ['series', 'movie'] as const satisfies readonly MediaKind[]
 
 /** How many profiles are compared at once: the simulation takes no more. */
 const MAX_COMPARED = 8
 
-/** Scores, ladders and thresholds of the profiles, with a simulator (ADR 0038). */
-export function ScoringSection() {
-  const profiles = useQuery({ queryKey: QUALITY_PROFILES, queryFn: listQualityProfiles })
-  const formats = useQuery({ queryKey: CUSTOM_FORMATS, queryFn: listCustomFormats })
-  const ladders = useQuery({ queryKey: FORMAT_LADDERS, queryFn: listFormatLadders })
-  const [tab, setTab] = useState<Tab>('profile')
-  const [profileId, setProfileId] = useState<number | null>(null)
-  const failure = profiles.error ?? formats.error ?? ladders.error
-  const current = profiles.data?.find(profile => profile.id === profileId) ?? profiles.data?.[0]
-
-  return (
-    <section aria-labelledby="scoring-title">
-      <h2 id="scoring-title">{t('scoring.title')}</h2>
-      <p className="meta">{t('scoring.hint')}</p>
-      <div className="score-tabs" role="group" aria-label={t('scoring.title')}>
-        {TABS.map(name => (
-          <button key={name} type="button" className="quiet" aria-pressed={tab === name} onClick={() => setTab(name)}>
-            {t(`scoring.tab.${name}`)}
-          </button>
-        ))}
-      </div>
-      <p role="alert" className="error">
-        {failure === null ? '' : problemText(failure)}
-      </p>
-      {tab === 'presets' && (
-        <PresetsPanel
-          onApplied={id => {
-            setProfileId(id)
-            setTab('profile')
-          }}
-        />
-      )}
-      {tab === 'import' && <FormatImportPanel />}
-      {(tab === 'profile' || tab === 'compare') && profiles.data?.length === 0 && (
-        <p className="empty">
-          {t('scoring.profiles.none')}{' '}
-          <button type="button" className="quiet" onClick={() => setTab('presets')}>
-            {t('scoring.tab.presets')}
-          </button>
-        </p>
-      )}
-      {tab === 'profile' && current !== undefined && formats.data !== undefined && ladders.data !== undefined && (
-        <>
-          <p className="search">
-            <label>
-              {t('scoring.profile')}{' '}
-              <select value={current.id} onChange={event => setProfileId(Number(event.target.value))}>
-                {profiles.data?.map(profile => (
-                  <option key={profile.id} value={profile.id}>
-                    {profile.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Link to="/settings/profiles">{t('scoring.profile.qualities')}</Link>
-            <Link to="/settings/formats">{t('scoring.profile.formats')}</Link>
-          </p>
-          <ProfileScoring key={current.id} profile={current} formats={formats.data} ladders={ladders.data} />
-        </>
-      )}
-      {tab === 'compare' && profiles.data !== undefined && profiles.data.length > 0 && formats.data !== undefined && ladders.data !== undefined && (
-        <ProfilesCompare profiles={profiles.data} formats={formats.data} ladders={ladders.data} />
-      )}
-    </section>
-  )
-}
-
-/** One profile: what it is used for, its thresholds, its scores, and what they do to releases. */
-function ProfileScoring({ profile, formats, ladders }: { profile: QualityProfile; formats: CustomFormat[]; ladders: FormatLadder[] }) {
-  const queryClient = useQueryClient()
-  const [edit, setEdit] = useState<ScoringEdit>(() => editOf(profile))
-  const save = useMutation({
-    mutationFn: replaceQualityProfile,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: QUALITY_PROFILES }),
-  })
-  const draft = draftOf(profile, edit)
-  const dirty = changed(profile, edit)
+/** The scores of one profile: a group per ladder it counts, the formats on their own, the ladders it does not count folded away. */
+export function ScoreGroups({
+  formats,
+  ladders,
+  effects,
+  onChange,
+}: {
+  formats: CustomFormat[]
+  ladders: FormatLadder[]
+  effects: Effects
+  onChange: (id: number, effect: Effect) => void
+}) {
+  // The ladders shown: those the profile counts when it is opened, and those opened since.
+  const [opened, setOpened] = useState<number[]>(() => ladders.filter(ladder => isScored(ladder.tiers, effects)).map(ladder => ladder.id))
   const alone = standalone(formats)
-  const setEffect = (id: number, effect: Effect) => setEdit({ ...edit, effects: { ...edit.effects, [id]: effect } })
-  const toggleKind = (kind: MediaKind, on: boolean) =>
-    setEdit({ ...edit, defaultFor: on ? [...edit.defaultFor, kind] : edit.defaultFor.filter(other => other !== kind) })
+  const shown = ladders.filter(ladder => opened.includes(ladder.id))
+  const folded = ladders.filter(ladder => !opened.includes(ladder.id))
+
+  if (alone.length === 0 && ladders.length === 0) {
+    return (
+      <p className="empty">
+        {t('scoring.formats.none')} <Link to="/settings/formats">{t('settings.formats.title')}</Link>
+      </p>
+    )
+  }
 
   return (
-    <div className="scoring">
-      <div className="scoring-main">
-        <div className="card-box score-card">
-          <h3>{profile.name}</h3>
-          <fieldset className="plain">
-            <legend>{t('scoring.default_for')}</legend>
-            <span className="checks">
-              {KINDS.map(kind => (
-                <label key={kind}>
-                  <input type="checkbox" checked={edit.defaultFor.includes(kind)} onChange={event => toggleKind(kind, event.target.checked)} />
-                  {t(`library.filter.${kind}`)}
-                </label>
-              ))}
-            </span>
-          </fieldset>
-          <p className="meta">{t('scoring.default_for.hint')}</p>
-        </div>
-
-        <ThresholdsCard edit={edit} onChange={setEdit} best={bestScore(ladders, formats, edit.effects)} />
-
-        {ladders.map(ladder => (
-          <div key={ladder.id} className="card-box score-card">
-            <h3>
-              {ladder.name} <span className="meta">{t(ladder.perEpisode ? 'scoring.ladder.per_episode' : 'scoring.ladder.hint')}</span>
-            </h3>
-            <div className="tiles">
-              {ladder.tiers.map(tier => (
-                <EffectInput
-                  key={tier.id}
-                  label={tier.name}
-                  effect={edit.effects[tier.id]}
-                  top={highest(ladder.tiers, edit.effects)}
-                  onChange={effect => setEffect(tier.id, effect)}
-                />
-              ))}
-            </div>
+    <>
+      {shown.map(ladder => (
+        <div key={ladder.id} className="score-group">
+          <h4>
+            {ladder.name} <span className="meta">{t(ladder.perEpisode ? 'scoring.ladder.per_episode' : 'scoring.ladder.hint')}</span>
+          </h4>
+          <div className="tiles">
+            {ladder.tiers.map(tier => (
+              <EffectInput
+                key={tier.id}
+                label={tier.name}
+                effect={effects[tier.id]}
+                top={highest(ladder.tiers, effects)}
+                onChange={effect => onChange(tier.id, effect)}
+              />
+            ))}
           </div>
-        ))}
-
-        <div className="card-box score-card">
-          <h3>
-            {t('settings.formats.title')} <span className="meta">{t('scoring.formats.hint')}</span>
-          </h3>
-          {alone.length === 0 && ladders.length === 0 && <p className="empty">{t('scoring.formats.none')}</p>}
+        </div>
+      ))}
+      {alone.length > 0 && (
+        <div className="score-group">
+          <h4>
+            {t('scoring.formats.alone')} <span className="meta">{t('scoring.formats.hint')}</span>
+          </h4>
           <div className="tiles">
             {alone.map(format => (
               <EffectInput
                 key={format.id}
                 label={format.name}
-                effect={edit.effects[format.id]}
-                top={highest(alone, edit.effects)}
-                onChange={effect => setEffect(format.id, effect)}
+                effect={effects[format.id]}
+                top={highest(alone, effects)}
+                onChange={effect => onChange(format.id, effect)}
               />
             ))}
           </div>
         </div>
-
-        <div className="actions">
-          <button type="button" disabled={!dirty || save.isPending} onClick={() => save.mutate({ qualityProfileId: profile.id, draft })}>
-            {t('settings.profiles.save')}
+      )}
+      {folded.map(ladder => (
+        <div key={ladder.id} className="score-group folded">
+          <span>
+            <strong>{ladder.name}</strong>{' '}
+            <span className="meta">{fill(t('scoring.ladder.unused'), { tiers: String(ladder.tiers.length) })}</span>
+          </span>
+          <button type="button" className="quiet" onClick={() => setOpened([...opened, ladder.id])}>
+            {t('scoring.ladder.use')}
           </button>
-          <button type="button" className="quiet" disabled={!dirty} onClick={() => setEdit(editOf(profile))}>
-            {t('settings.profiles.cancel')}
-          </button>
-          {dirty && <span className="meta">{t('scoring.unsaved')}</span>}
         </div>
-        <p role="alert" className="error">
-          {save.isError ? problemText(save.error) : ''}
-        </p>
-      </div>
-      <Simulator drafts={[draft]} names={[profile.name]} multiLanguages={profile.languages} />
-    </div>
+      ))}
+    </>
   )
 }
 
 /** The three thresholds of a profile, on the axis of the scores a release can reach. */
-function ThresholdsCard({ edit, onChange, best }: { edit: ScoringEdit; onChange: (edit: ScoringEdit) => void; best: number }) {
-  const set = (name: keyof ScoringEdit['thresholds'], value: string) => onChange({ ...edit, thresholds: { ...edit.thresholds, [name]: value } })
-  const minimum = Number(edit.thresholds.minimum) || 0
-  const cutoff = Number(edit.thresholds.cutoff) || 0
+export function ThresholdsCard({ thresholds, onChange, best }: { thresholds: Thresholds; onChange: (thresholds: Thresholds) => void; best: number }) {
+  const minimum = Number(thresholds.minimum) || 0
+  const cutoff = Number(thresholds.cutoff) || 0
   const scale = Math.max(best, cutoff, minimum, 1)
-  const share = (value: number) => `${Math.min(Math.max(value / scale, 0), 1) * 100}%`
+  const share = (value: number) => Math.min(Math.max(value / scale, 0), 1) * 100
+  const taken = share(cutoff > 0 ? cutoff : scale) - share(minimum)
 
   return (
-    <div className="card-box score-card">
-      <h3>{t('scoring.thresholds')}</h3>
+    <div className="score-group thresholds">
+      <h4>{t('scoring.thresholds')}</h4>
       <div className="axis" aria-hidden="true">
-        <span className="axis-refused" style={{ width: share(minimum) }} />
-        <span className="axis-taken" style={{ width: share((cutoff > 0 ? cutoff : scale) - Math.max(minimum, 0)) }} />
+        <span className="axis-refused" style={{ width: `${share(minimum)}%` }} />
+        <span className="axis-taken" style={{ width: `${Math.max(taken, 0)}%` }} />
+        {cutoff > 0 && <span className="axis-kept" style={{ width: `${100 - share(cutoff)}%` }} />}
       </div>
-      <p className="meta">{fill(t('scoring.thresholds.best'), { best: String(best) })}</p>
+      <ul className="axis-legend">
+        <li className="refused">{fill(t('scoring.thresholds.legend.refused'), { minimum: String(minimum) })}</li>
+        <li className="taken">
+          {cutoff > 0
+            ? fill(t('scoring.thresholds.legend.taken'), { minimum: String(minimum), cutoff: String(cutoff) })
+            : fill(t('scoring.thresholds.legend.taken.open'), { minimum: String(minimum) })}
+        </li>
+        {cutoff > 0 && <li className="kept">{fill(t('scoring.thresholds.legend.kept'), { cutoff: String(cutoff) })}</li>}
+        <li className="best">{fill(t('scoring.thresholds.best'), { best: String(best) })}</li>
+      </ul>
       {cutoff > best && <p className="warning">{t('scoring.thresholds.unreachable')}</p>}
       <div className="threshold-fields">
         {(['minimum', 'cutoff', 'gain'] as const).map(name => (
@@ -230,8 +156,8 @@ function ThresholdsCard({ edit, onChange, best }: { edit: ScoringEdit; onChange:
               type="number"
               step={1}
               placeholder={name === 'cutoff' ? t('scoring.thresholds.cutoff.none') : ''}
-              value={edit.thresholds[name]}
-              onChange={event => set(name, event.target.value)}
+              value={thresholds[name]}
+              onChange={event => onChange({ ...thresholds, [name]: event.target.value })}
             />
             <span className="meta">{t(`scoring.thresholds.${name}.hint`)}</span>
           </label>
@@ -260,7 +186,9 @@ function EffectInput({
 
   return (
     <span className={`tile${forbidden ? ' forbidden' : ''}${differs ? ' differs' : ''}`} style={style}>
-      <span className="tile-label">{label}</span>
+      <span className="tile-label" title={label}>
+        {label}
+      </span>
       <span className="effect">
         <input
           type="number"
@@ -295,23 +223,38 @@ const EXAMPLES: SimulatorRow[] = [
   { name: 'Serie.S02E04.FRENCH.1080p.WEB.x265-GRP', size: '1.4', freeleech: true, episodes: '' },
 ]
 
-/** Releases typed by hand, weighed against the profiles as they are being edited: nothing is saved. */
-function Simulator({ drafts, names, multiLanguages }: { drafts: QualityProfileDraft[]; names: string[]; multiLanguages: string[] }) {
+/**
+ * Releases typed by hand, weighed against the profiles as they are being
+ * edited, with what is already held: what each profile decides, why, and what
+ * sorraa reads in each name. Nothing is searched, grabbed or saved.
+ */
+export function Simulator({ drafts, names, multiLanguages }: { drafts: QualityProfileDraft[]; names: string[]; multiLanguages: string[] }) {
   const [rows, setRows] = useState<SimulatorRow[]>(EXAMPLES)
   const [heldQuality, setHeldQuality] = useState('')
   const [heldScore, setHeldScore] = useState('')
+  const [heldLanguage, setHeldLanguage] = useState('')
+  const [originalLanguage, setOriginalLanguage] = useState('')
+  const heldId = useId()
+  const heldScoreId = useId()
+  const heldLanguageId = useId()
+  const originalId = useId()
   const qualities = useQuery({ queryKey: ['qualities'], queryFn: listQualities, staleTime: Infinity })
   const releases = simulated(rows)
+  // A profile being written may have no name yet; the simulation needs one.
+  const profiles = drafts.map(draft => (draft.name.trim() === '' ? { ...draft, name: t('profile.new') } : draft))
+  const held = heldLanguages(heldLanguage, multiLanguages)
   const request = {
-    profiles: drafts,
+    profiles,
     releases,
     multiLanguages,
-    ...(heldQuality === '' ? {} : { heldQuality, heldFormatScore: Number(heldScore) || 0 }),
+    ...(originalLanguage === '' ? {} : { originalLanguage }),
+    ...(heldQuality === '' ? {} : { heldQuality, heldFormatScore: Number(heldScore) || 0, ...(held.length === 0 ? {} : { heldLanguages: held }) }),
   }
   const simulation = useQuery({
     queryKey: ['quality-profile-simulation', request],
     queryFn: () => simulateQualityProfiles(request),
-    enabled: releases.length > 0 && drafts.length > 0,
+    // A profile with no accepted quality yet decides nothing.
+    enabled: releases.length > 0 && drafts.length > 0 && drafts.every(draft => draft.qualities.length > 0),
     placeholderData: keepPreviousData,
   })
   const change = (index: number, patch: Partial<SimulatorRow>) => setRows(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)))
@@ -321,67 +264,18 @@ function Simulator({ drafts, names, multiLanguages }: { drafts: QualityProfileDr
       fill(t(`reject.${rejection.reason}`), rejectionValues(rejection, nameOf, formatDateTime, reason => t(`pause.${reason}` as MessageKey))),
     )
   const scale = Math.max(1, ...(simulation.data ?? []).flatMap(entry => entry.decisions.map(decision => decision.formatScore)))
+  // The answer to a row: the simulation leaves out the rows that name no release.
+  const resultOf = (index: number) =>
+    rows[index]?.name.trim() === '' ? undefined : simulation.data?.[rows.slice(0, index).filter(row => row.name.trim() !== '').length]
 
   return (
     <aside className="card-box simulator" aria-label={t('scoring.simulator')}>
       <h3>{t('scoring.simulator')}</h3>
       <p className="meta">{t('scoring.simulator.hint')}</p>
-      <ul className="sim-rows">
-        {rows.map((row, index) => (
-          // Rows have no identity of their own: their place is their key.
-          <li key={index}>
-            <input
-              type="text"
-              className="sim-name"
-              spellCheck={false}
-              autoComplete="off"
-              aria-label={`${t('scoring.simulator.name')} ${index + 1}`}
-              placeholder={t('scoring.simulator.name')}
-              value={row.name}
-              onChange={event => change(index, { name: event.target.value })}
-            />
-            <input
-              type="text"
-              inputMode="decimal"
-              className="sim-size"
-              aria-label={`${t('scoring.simulator.size')} ${index + 1}`}
-              placeholder={t('scoring.simulator.size')}
-              value={row.size}
-              onChange={event => change(index, { size: event.target.value })}
-            />
-            <input
-              type="text"
-              inputMode="numeric"
-              className="sim-size"
-              aria-label={`${t('scoring.simulator.episodes')} ${index + 1}`}
-              placeholder={t('scoring.simulator.episodes')}
-              value={row.episodes}
-              onChange={event => change(index, { episodes: event.target.value })}
-            />
-            <label>
-              <input type="checkbox" checked={row.freeleech} onChange={event => change(index, { freeleech: event.target.checked })} />
-              {t('scoring.simulator.freeleech')}
-            </label>
-            <button
-              type="button"
-              className="quiet"
-              aria-label={`${t('settings.folders.remove')} ${index + 1}`}
-              onClick={() => setRows(rows.filter((_, i) => i !== index))}
-            >
-              {t('settings.folders.remove')}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p>
-        <button type="button" className="quiet" onClick={() => setRows([...rows, { name: '', size: '', freeleech: false, episodes: '' }])}>
-          {t('scoring.simulator.add')}
-        </button>
-      </p>
-      <div className="search">
-        <label>
-          {t('scoring.simulator.held')}{' '}
-          <select value={heldQuality} onChange={event => setHeldQuality(event.target.value)}>
+      <div className="sim-held">
+        <div className="field">
+          <label htmlFor={heldId}>{t('scoring.simulator.held')}</label>
+          <select id={heldId} value={heldQuality} onChange={event => setHeldQuality(event.target.value)}>
             <option value="">{t('scoring.simulator.held.none')}</option>
             {qualities.data?.map(quality => (
               <option key={quality.id} value={quality.id}>
@@ -389,59 +283,161 @@ function Simulator({ drafts, names, multiLanguages }: { drafts: QualityProfileDr
               </option>
             ))}
           </select>
-        </label>
-        {heldQuality !== '' && (
+        </div>
+        <div className="field">
+          <label htmlFor={heldScoreId}>{t('scoring.simulator.held.score')}</label>
           <input
+            id={heldScoreId}
             type="number"
             step={1}
-            className="sim-size"
-            aria-label={t('scoring.simulator.held.score')}
-            placeholder={t('scoring.simulator.held.score')}
+            disabled={heldQuality === ''}
             value={heldScore}
             onChange={event => setHeldScore(event.target.value)}
           />
-        )}
+        </div>
+        <div className="field">
+          <label htmlFor={heldLanguageId}>{t('tester.held.language')}</label>
+          <select id={heldLanguageId} value={heldLanguage} disabled={heldQuality === ''} onChange={event => setHeldLanguage(event.target.value)}>
+            <option value="">{t('tester.held.language.unknown')}</option>
+            {[...LANGUAGES, MULTI].map(code => (
+              <option key={code} value={code}>
+                {languageName(code)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor={originalId}>{t('tester.original')}</label>
+          <select id={originalId} value={originalLanguage} title={t('tester.original.hint')} onChange={event => setOriginalLanguage(event.target.value)}>
+            <option value="">{t('tester.held.language.unknown')}</option>
+            {LANGUAGES.map(code => (
+              <option key={code} value={code}>
+                {languageName(code)}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
+      <ul className="sim-results">
+        {rows.map((row, index) => {
+          const entry = resultOf(index)
+
+          return (
+            // Rows have no identity of their own: their place is their key.
+            <li key={index}>
+              <div className="sim-row">
+                <input
+                  type="text"
+                  className="sim-name"
+                  spellCheck={false}
+                  autoComplete="off"
+                  aria-label={`${t('scoring.simulator.name')} ${index + 1}`}
+                  placeholder={t('scoring.simulator.name')}
+                  value={row.name}
+                  onChange={event => change(index, { name: event.target.value })}
+                />
+                <button
+                  type="button"
+                  className="ghost"
+                  aria-label={`${t('settings.folders.remove')} ${index + 1}`}
+                  title={t('settings.folders.remove')}
+                  onClick={() => setRows(rows.filter((_, i) => i !== index))}
+                >
+                  ×
+                </button>
+              </div>
+              <div className="sim-row">
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  className="sim-size"
+                  aria-label={`${t('scoring.simulator.size')} ${index + 1}`}
+                  placeholder={t('scoring.simulator.size')}
+                  value={row.size}
+                  onChange={event => change(index, { size: event.target.value })}
+                />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  className="sim-size"
+                  aria-label={`${t('scoring.simulator.episodes')} ${index + 1}`}
+                  placeholder={t('scoring.simulator.episodes')}
+                  value={row.episodes}
+                  onChange={event => change(index, { episodes: event.target.value })}
+                />
+                <label>
+                  <input type="checkbox" checked={row.freeleech} onChange={event => change(index, { freeleech: event.target.checked })} />
+                  {t('scoring.simulator.freeleech')}
+                </label>
+              </div>
+              {entry?.decisions.map((decision, at) => (
+                <div key={at} className={`sim-decision${decision.accepted ? '' : ' refused'}`}>
+                  <div className="sim-head">
+                    <span>
+                      <span className="status" data-verdict={decision.accepted ? 'accepted' : 'rejected'}>
+                        {t(decision.accepted ? 'tester.accepted' : 'tester.rejected')}
+                      </span>
+                      {names.length > 1 && <span className="sim-profile">{names[at]}</span>}
+                    </span>
+                    <strong>{decision.formatScore}</strong>
+                  </div>
+                  <p className="meta">
+                    {nameOf(decision.quality)}
+                    {decision.qualityRank !== undefined &&
+                      ` · ${fill(t('tester.rank'), { rank: String(decision.qualityRank), count: String(decision.qualityCount) })}`}
+                  </p>
+                  <div className="parts" aria-hidden="true">
+                    {scoreParts(decision).map((part, i) => (
+                      <span key={i} className={`part part-${i % 5}`} style={{ width: `${(Math.max(part.score, 0) / scale) * 100}%` }} />
+                    ))}
+                  </div>
+                  {decision.formats.length > 0 && (
+                    <p className="meta">
+                      {decision.formats
+                        .map(match => `${match.name} ${match.forbidden === true ? t('scoring.forbidden') : (match.score > 0 ? '+' : '') + match.score}`)
+                        .join(', ')}
+                    </p>
+                  )}
+                  {decision.language !== undefined && <p className="meta">{t(`tester.language.${decision.language}`)}</p>}
+                  {reasons(decision).map((reason, i) => (
+                    <p key={i} className="sim-reason">
+                      {reason}
+                    </p>
+                  ))}
+                  {decision.accepted && decision.upgrade && <p className="sim-upgrade">{t('scoring.simulator.replaces')}</p>}
+                </div>
+              ))}
+              {entry !== undefined && (
+                <details className="sim-facts">
+                  <summary>{t('scoring.simulator.reads')}</summary>
+                  <dl>
+                    {releaseFacts(entry.release).map(([fact, value]) => (
+                      <div key={fact}>
+                        <dt>{t(`fact.${fact}`)}</dt>
+                        <dd>{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </details>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      <p>
+        <button type="button" className="quiet" onClick={() => setRows([...rows, { name: '', size: '', freeleech: false, episodes: '' }])}>
+          {t('scoring.simulator.add')}
+        </button>
+      </p>
       <p role="alert" className="error">
         {simulation.isError ? problemText(simulation.error) : ''}
       </p>
-      <ul className="sim-results">
-        {simulation.data?.map((entry, index) => (
-          <li key={index}>
-            <code>{releases[index]?.name ?? entry.release.title}</code>
-            {entry.decisions.map((decision, at) => (
-              <div key={at} className={`sim-decision${decision.accepted ? '' : ' refused'}`}>
-                <div className="sim-head">
-                  {names.length > 1 && <span>{names[at]}</span>}
-                  <strong>{decision.accepted ? decision.formatScore : t('scoring.simulator.refused')}</strong>
-                </div>
-                <div className="parts" aria-hidden="true">
-                  {scoreParts(decision).map((part, i) => (
-                    <span key={i} className={`part part-${i % 5}`} style={{ width: `${(Math.max(part.score, 0) / scale) * 100}%` }} />
-                  ))}
-                </div>
-                <p className="meta">
-                  {decision.formats
-                    .map(match => `${match.name} ${match.forbidden === true ? t('scoring.forbidden') : (match.score > 0 ? '+' : '') + match.score}`)
-                    .join(', ')}
-                </p>
-                {reasons(decision).map((reason, i) => (
-                  <p key={i} className="sim-reason">
-                    {reason}
-                  </p>
-                ))}
-                {decision.accepted && decision.upgrade && <p className="sim-upgrade">{t('scoring.simulator.replaces')}</p>}
-              </div>
-            ))}
-          </li>
-        ))}
-      </ul>
     </aside>
   )
 }
 
 /** Several profiles side by side: the same scores, the same releases. */
-function ProfilesCompare({ profiles, formats, ladders }: { profiles: QualityProfile[]; formats: CustomFormat[]; ladders: FormatLadder[] }) {
+export function ProfilesCompare({ profiles, formats, ladders }: { profiles: QualityProfile[]; formats: CustomFormat[]; ladders: FormatLadder[] }) {
   const queryClient = useQueryClient()
   const [picked, setPicked] = useState<number[]>(() => profiles.slice(0, 4).map(profile => profile.id))
   const [edits, setEdits] = useState<Record<number, ScoringEdit>>({})
@@ -475,7 +471,7 @@ function ProfilesCompare({ profiles, formats, ladders }: { profiles: QualityProf
     differencesOnly ? list.filter(format => shown.some(profile => differs(profile, format.id))) : [...list]
   const groups = [
     ...ladders.map(ladder => ({ key: `ladder-${ladder.id}`, name: ladder.name, formats: kept(ladder.tiers) })),
-    { key: 'formats', name: t('settings.formats.title'), formats: kept(standalone(formats)) },
+    { key: 'formats', name: t('scoring.formats.alone'), formats: kept(standalone(formats)) },
   ].filter(group => group.formats.length > 0)
 
   return (

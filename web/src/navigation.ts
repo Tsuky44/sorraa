@@ -29,7 +29,6 @@ export const SETTINGS_SECTIONS = [
   { slug: 'folders', label: 'settings.folders.title' },
   { slug: 'profiles', label: 'settings.profiles.title' },
   { slug: 'formats', label: 'settings.formats.title' },
-  { slug: 'scores', label: 'scoring.title' },
   { slug: 'indexers', label: 'settings.indexers.title' },
   { slug: 'clients', label: 'settings.clients.title' },
   { slug: 'shares', label: 'settings.shares.title' },
@@ -38,10 +37,21 @@ export const SETTINGS_SECTIONS = [
   { slug: 'apikeys', label: 'settings.apikeys.title' },
   { slug: 'webhooks', label: 'settings.webhooks.title' },
   { slug: 'cleanup', label: 'settings.cleanup.title' },
-  { slug: 'tester', label: 'tester.title' },
 ] as const satisfies readonly { slug: string; label: MessageKey }[]
 
 export type SettingsSlug = (typeof SETTINGS_SECTIONS)[number]['slug']
+
+/** Parts that were merged into another, by their old slug: their address leads there. */
+const MOVED: ReadonlyMap<string, SettingsSlug> = new Map([
+  // The scores and the simulator, and the release tester, are part of each quality profile.
+  ['scores', 'profiles'],
+  ['tester', 'profiles'],
+])
+
+/** The section an old slug now belongs to; undefined for a slug that did not move. */
+export function movedSection(slug: string | undefined): SettingsSlug | undefined {
+  return slug === undefined ? undefined : MOVED.get(slug)
+}
 
 /** The section a slug of the address names; the first one for an unknown or missing slug. */
 export function settingsSection(slug: string | undefined): SettingsSlug {

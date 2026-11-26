@@ -1,6 +1,6 @@
 import { type UseMutationResult, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, type ReactNode, useId, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
 
 import {
   type MediaKind,
@@ -14,7 +14,7 @@ import { fill } from '../decision'
 import { t } from '../i18n'
 import { Icon } from '../layout/Icon'
 import { Page } from '../layout/Layout'
-import { SETTINGS_SECTIONS, type SettingsSlug, settingsSection } from '../navigation'
+import { SETTINGS_SECTIONS, type SettingsSlug, movedSection, settingsSection } from '../navigation'
 import { ApiKeysSection } from './ApiKeysSection'
 import { CleanupSection } from './CleanupSection'
 import { CustomFormatsSection } from './CustomFormatsSection'
@@ -24,10 +24,8 @@ import { MetadataSection } from './MetadataSection'
 import { IndexersSection } from './IndexersSection'
 import { problemText } from './problem'
 import { QualityProfilesSection } from './QualityProfilesSection'
-import { ReleaseTester } from './ReleaseTester'
 import { RemoteSharesSection } from './RemoteSharesSection'
 import { ROOT_FOLDER_SUGGESTIONS, RootFolderSuggestions } from './RootFolderSuggestions'
-import { ScoringSection } from './ScoringSection'
 import { ServerFolderPicker } from './ServerFolderPicker'
 import { WebhooksSection } from './WebhooksSection'
 
@@ -41,7 +39,6 @@ const SECTIONS: Record<SettingsSlug, () => ReactNode> = {
   folders: () => <RootFolders />,
   profiles: () => <QualityProfilesSection />,
   formats: () => <CustomFormatsSection />,
-  scores: () => <ScoringSection />,
   indexers: () => <IndexersSection />,
   clients: () => <DownloadClientsSection />,
   shares: () => <RemoteSharesSection />,
@@ -50,12 +47,16 @@ const SECTIONS: Record<SettingsSlug, () => ReactNode> = {
   apikeys: () => <ApiKeysSection />,
   webhooks: () => <WebhooksSection />,
   cleanup: () => <CleanupSection />,
-  tester: () => <ReleaseTester />,
 }
 
 /** The settings, one part at a time, with the list of the parts beside it. */
 export function SettingsPage() {
-  const section = settingsSection(useParams().section)
+  const asked = useParams().section
+  const section = settingsSection(asked)
+  const moved = movedSection(asked)
+
+  // An old address of a part that was merged into another leads to it.
+  if (moved !== undefined) return <Navigate to={`/settings/${moved}`} replace />
 
   return (
     <Page title={t('settings.title')}>

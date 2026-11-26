@@ -6,13 +6,18 @@ import {
   changed,
   draftOf,
   editOf,
+  formatsUsed,
+  heldLanguages,
+  isScored,
   isSizeLadder,
+  marksOf,
   scoreParts,
   simulated,
   sizeBounds,
   sizeConditions,
   standalone,
   strength,
+  usersOf,
 } from './scoring'
 
 const profile: QualityProfile = {
@@ -99,7 +104,44 @@ describe('what a profile can score', () => {
   })
 })
 
+describe('who uses a format', () => {
+  const tiers = [format(1, 'Light', 7), format(2, 'Heavy', 7)]
+  const ladder: FormatLadder = { id: 7, name: 'Size', perEpisode: true, tiers }
+  const formats = [...tiers, format(3, 'x265'), format(5, 'Bad')]
+  const other: QualityProfile = { ...profile, id: 5, name: 'Plain', formatScores: [] }
+
+  it('sees a ladder as counted when one of its tiers is scored or forbidden', () => {
+    const effects = editOf(profile).effects
+
+    expect(isScored(tiers, effects)).toBe(true)
+    expect(isScored([tiers[1] as CustomFormat], effects)).toBe(true)
+    expect(isScored([format(5, 'Bad')], effects)).toBe(false)
+    expect(isScored(tiers, { 1: { score: '', forbidden: false } })).toBe(false)
+  })
+
+  it('gives the marks of a profile in the order of the formats, bans included', () => {
+    expect(marksOf(profile, tiers)).toEqual([800, 'forbidden'])
+    expect(marksOf(profile, [format(5, 'Bad')])).toEqual([])
+  })
+
+  it('lists only the profiles that count one of the formats', () => {
+    expect(usersOf([profile, other], tiers)).toEqual([{ profile, marks: [800, 'forbidden'] }])
+    expect(usersOf([profile, other], [format(5, 'Bad')])).toEqual([])
+  })
+
+  it('counts the ladders and the formats a profile uses, and its bans', () => {
+    expect(formatsUsed(profile, [ladder], formats)).toEqual({ ladders: 1, formats: 1, forbidden: 1 })
+    expect(formatsUsed(other, [ladder], formats)).toEqual({ ladders: 0, formats: 0, forbidden: 0 })
+  })
+})
+
 describe('the simulator', () => {
+  it('says the languages of the held file as a MULTi release would hold them', () => {
+    expect(heldLanguages('', ['fr'])).toEqual([])
+    expect(heldLanguages('en', ['fr'])).toEqual(['en'])
+    expect(heldLanguages('multi', ['fr'])).toEqual(['multi', 'fr'])
+  })
+
   it('sends the rows that name a release, sizes in bytes', () => {
     expect(
       simulated([
