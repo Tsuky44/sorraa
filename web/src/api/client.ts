@@ -459,6 +459,17 @@ export async function testIndexer(indexerId: number): Promise<IndexerTest> {
   return data
 }
 
+/** Asks an indexer what it is with settings not saved: those of the indexer indexerId, or of a new one. */
+export async function testIndexerSettings(trial: { indexerId?: number | undefined; draft: IndexerDraft }): Promise<IndexerTest> {
+  const { data, error } =
+    trial.indexerId === undefined
+      ? await api.POST('/indexers/test', { body: trial.draft })
+      : await api.POST('/indexers/{indexerId}/test', { params: { path: { indexerId: trial.indexerId } }, body: trial.draft })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
 /** Asks the indexers for a media, or one of its units, and decides on each release; nothing is grabbed. */
 export async function searchReleases(request: { mediaId: number; unitId?: number | undefined }): Promise<ReleaseSearch> {
   const { data, error } = await api.POST('/media/{mediaId}/release-searches', {
@@ -505,6 +516,23 @@ export async function testDownloadClient(downloadClientId: number): Promise<Down
   const { data, error } = await api.POST('/download-clients/{downloadClientId}/test', {
     params: { path: { downloadClientId } },
   })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Logs into a download client with settings not saved: those of the client downloadClientId, or of a new one. */
+export async function testDownloadClientSettings(trial: {
+  downloadClientId?: number | undefined
+  draft: DownloadClientDraft
+}): Promise<DownloadClientTest> {
+  const { data, error } =
+    trial.downloadClientId === undefined
+      ? await api.POST('/download-clients/test', { body: trial.draft })
+      : await api.POST('/download-clients/{downloadClientId}/test', {
+          params: { path: { downloadClientId: trial.downloadClientId } },
+          body: trial.draft,
+        })
   if (error) throw new ApiError(error)
 
   return data
@@ -672,6 +700,17 @@ export async function removeRemoteShare(remoteShareId: number): Promise<void> {
 /** Connects to a remote share: a failure is an outcome, not an error. */
 export async function testRemoteShare(remoteShareId: number): Promise<RemoteShareTest> {
   const { data, error } = await api.POST('/remote-shares/{remoteShareId}/test', { params: { path: { remoteShareId } } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Connects to a remote share with settings not saved: those of the share remoteShareId, or of a new one. */
+export async function testRemoteShareSettings(trial: { remoteShareId?: number | undefined; draft: RemoteShareDraft }): Promise<RemoteShareTest> {
+  const { data, error } =
+    trial.remoteShareId === undefined
+      ? await api.POST('/remote-shares/test', { body: trial.draft })
+      : await api.POST('/remote-shares/{remoteShareId}/test', { params: { path: { remoteShareId: trial.remoteShareId } }, body: trial.draft })
   if (error) throw new ApiError(error)
 
   return data

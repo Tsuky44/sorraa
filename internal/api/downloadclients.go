@@ -18,6 +18,9 @@ type DownloadClients interface {
 	Replace(ctx context.Context, id int64, settings app.DownloadClientSettings) (core.DownloadClient, error)
 	Remove(ctx context.Context, id int64) error
 	Test(ctx context.Context, id int64) (app.DownloadClientTest, error)
+	// TestSettings tries settings not saved, of the client id or of a new
+	// one when id is 0.
+	TestSettings(ctx context.Context, id int64, settings app.DownloadClientSettings) (app.DownloadClientTest, error)
 }
 
 // Grabs is the port to the grab use cases.
@@ -173,17 +176,41 @@ func (s *server) RemoveDownloadClient(
 }
 
 func (s *server) TestDownloadClient(ctx context.Context, request apigen.TestDownloadClientRequestObject) (apigen.TestDownloadClientResponseObject, error) {
-	test, err := s.DownloadClients.Test(ctx, request.DownloadClientId)
+	var test app.DownloadClientTest
+	var err error
+	if request.Body == nil {
+		test, err = s.DownloadClients.Test(ctx, request.DownloadClientId)
+	} else {
+		test, err = s.DownloadClients.TestSettings(ctx, request.DownloadClientId, toDownloadClientSettings(*request.Body))
+	}
 	if err != nil {
 		return nil, err
 	}
+
+	return apigen.TestDownloadClient200JSONResponse(toDownloadClientTest(test)), nil
+}
+
+func (s *server) TestDownloadClientSettings(ctx context.Context, request apigen.TestDownloadClientSettingsRequestObject) (apigen.TestDownloadClientSettingsResponseObject, error) {
+	if request.Body == nil {
+		return nil, fmt.Errorf("%w: no body", core.ErrInvalid)
+	}
+
+	test, err := s.DownloadClients.TestSettings(ctx, 0, toDownloadClientSettings(*request.Body))
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.TestDownloadClientSettings200JSONResponse(toDownloadClientTest(test)), nil
+}
+
+func toDownloadClientTest(test app.DownloadClientTest) apigen.DownloadClientTest {
 	if test.Failure != "" {
 		failure := apigen.DownloadClientFailure(test.Failure)
 
-		return apigen.TestDownloadClient200JSONResponse{Ok: false, Failure: &failure, Detail: &test.Detail}, nil
+		return apigen.DownloadClientTest{Ok: false, Failure: &failure, Detail: &test.Detail}
 	}
 
-	return apigen.TestDownloadClient200JSONResponse{Ok: true, Version: optional(test.Version)}, nil
+	return apigen.DownloadClientTest{Ok: true, Version: optional(test.Version)}
 }
 
 func (s *server) GrabRelease(ctx context.Context, request apigen.GrabReleaseRequestObject) (apigen.GrabReleaseResponseObject, error) {

@@ -134,6 +134,31 @@ func (d *DownloadClients) Test(ctx context.Context, id int64) (DownloadClientTes
 		return DownloadClientTest{}, fmt.Errorf("test download client %d: %w", id, err)
 	}
 
+	return d.login(ctx, client)
+}
+
+// TestSettings logs into a download client with settings not saved yet:
+// those of the client id, or of one to declare when id is 0. Settings that
+// state no password are tried with the stored one. Nothing is saved.
+func (d *DownloadClients) TestSettings(ctx context.Context, id int64, settings DownloadClientSettings) (DownloadClientTest, error) {
+	var stored core.DownloadClient
+	if id != 0 {
+		var err error
+		if stored, err = d.store.DownloadClient(ctx, id); err != nil {
+			return DownloadClientTest{}, fmt.Errorf("test settings of download client %d: %w", id, err)
+		}
+	}
+	client, err := d.build(settings, stored.Password)
+	if err != nil {
+		return DownloadClientTest{}, fmt.Errorf("test download client settings: %w", err)
+	}
+	client.ID = id
+
+	return d.login(ctx, client)
+}
+
+// login proves the address and the credentials of a client.
+func (d *DownloadClients) login(ctx context.Context, client core.DownloadClient) (DownloadClientTest, error) {
 	var version string
 	opened, err := d.opened(client)
 	if err == nil {
@@ -142,7 +167,7 @@ func (d *DownloadClients) Test(ctx context.Context, id int64) (DownloadClientTes
 	if err != nil {
 		failure := core.DownloadClientFailureOf(err)
 		if failure == "" {
-			return DownloadClientTest{}, fmt.Errorf("test download client %d: %w", id, err)
+			return DownloadClientTest{}, fmt.Errorf("test download client %q: %w", client.Name, err)
 		}
 
 		return DownloadClientTest{Failure: failure, Detail: err.Error()}, nil

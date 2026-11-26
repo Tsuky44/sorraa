@@ -1,4 +1,6 @@
-import type { Indexer, IndexerDraft } from './api/client'
+import type { Indexer, IndexerDraft, IndexerTest } from './api/client'
+import { fill } from './decision'
+import { t } from './i18n'
 
 /** The settings of an indexer as its form holds them: texts and ticks. */
 export interface IndexerForm {
@@ -66,4 +68,18 @@ export function draftOf(form: IndexerForm): IndexerDraft {
 /** The calls counted today, against the daily limit when there is one. */
 export function callsText(indexer: Indexer): string {
   return indexer.dailyLimit > 0 ? `${indexer.calls} / ${indexer.dailyLimit}` : String(indexer.calls)
+}
+
+/** What a test of an indexer found, as a clause that follows its name. */
+export function indexerTestText(test: IndexerTest, name: string): string {
+  if (!test.ok) {
+    const reason = t(`indexer.failure.${test.failure ?? 'unreachable'}`)
+
+    return `${reason}${test.detail === undefined ? '' : ` (${test.detail})`}`
+  }
+  const searches = [test.movieSearch === true && t('library.filter.movie'), test.tvSearch === true && t('library.filter.series')]
+    .filter(search => search !== false)
+    .join(', ')
+
+  return fill(t('settings.indexers.test.ok'), { server: test.server ?? name, searches: searches || '—' })
 }

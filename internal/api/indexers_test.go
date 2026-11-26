@@ -138,3 +138,56 @@ func TestIndexerProblems(t *testing.T) {
 		})
 	}
 }
+
+func TestIndexerSettingsAreTestedBeforeTheyAreSaved(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+	remote := fakeIndexer(t)
+
+	// An indexer not declared yet.
+	resp, passed := call(t, srv, http.MethodPost, "/api/v1/indexers/test",
+		`{"name":"New","protocol":"newznab","url":"`+remote.URL+`","apiKey":"`+indexerKey+`"}`)
+	wantTest := map[string]any{"ok": true, "server": "NZB Example", "movieSearch": true, "tvSearch": true}
+	if resp.StatusCode != http.StatusOK || !reflect.DeepEqual(passed, wantTest) {
+		t.Errorf("test of new settings: status %d, body %v; want %v", resp.StatusCode, passed, wantTest)
+	}
+	if _, list := call(t, srv, http.MethodGet, "/api/v1/indexers", ""); len(list["items"].([]any)) != 0 {
+		t.Errorf("GET after a test = %v, want nothing declared", list["items"])
+	}
+
+	// The settings of a declared indexer, tried with its stored key and not
+	// saved.
+	if resp, created := call(t, srv, http.MethodPost, "/api/v1/indexers",
+		`{"name":"Usenet","protocol":"newznab","url":"http://nzb.example","apiKey":"`+indexerKey+`"}`); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("POST: status %d, body %v", resp.StatusCode, created)
+	}
+	resp, passed = call(t, srv, http.MethodPost, "/api/v1/indexers/1/test", `{"name":"Usenet","protocol":"newznab","url":"`+remote.URL+`"}`)
+	if resp.StatusCode != http.StatusOK || passed["ok"] != true {
+		t.Errorf("test of changed settings: status %d, body %v; want a success with the stored key", resp.StatusCode, passed)
+	}
+	if _, list := call(t, srv, http.MethodGet, "/api/v1/indexers", ""); list["items"].([]any)[0].(map[string]any)["url"] != "http://nzb.example" {
+		t.Errorf("GET after a test = %v, want the address saved before", list["items"])
+	}
+
+	tests := []struct {
+		name       string
+		path       string
+		body       string
+		wantStatus int
+		wantCode   string
+	}{
+		{"new settings without a body", "/indexers/test", "", http.StatusBadRequest, "invalid_request"},
+		{"new settings of an unknown protocol", "/indexers/test", `{"name":"Feed","protocol":"rss","url":"http://feed.example"}`, http.StatusBadRequest, "invalid_request"},
+		{"settings of an unknown indexer", "/indexers/42/test", `{"name":"X","protocol":"newznab","url":"http://nzb.example"}`, http.StatusNotFound, "indexer_not_found"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			resp, problem := call(t, srv, http.MethodPost, "/api/v1"+tt.path, tt.body)
+			if resp.StatusCode != tt.wantStatus || problem["code"] != tt.wantCode {
+				t.Errorf("status %d, body %v; want %d %s", resp.StatusCode, problem, tt.wantStatus, tt.wantCode)
+			}
+		})
+	}
+}
