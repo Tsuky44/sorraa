@@ -535,6 +535,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/library/name-readings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the names of the files held again
+         * @description Reads again the name of every file the library holds whose tracks
+         *     were never probed, as an import reads it today: the file's own name,
+         *     and for what it is silent about the name of its release, or of its
+         *     first folder. Nothing is imported, moved or renamed. The languages
+         *     the name states are added to those the file holds (none is taken
+         *     away), and its format score is worked out again against the profile
+         *     of its version and the custom formats. The quality stays the one
+         *     recorded. The service does the same on its own (ADR 0047): once,
+         *     for every file, after an upgrade that reads names better, then each
+         *     day for the files that state no language.
+         */
+        post: operations["readLibraryNames"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/library/tidy-scans": {
         parameters: {
             query?: never;
@@ -5597,6 +5626,14 @@ export interface components {
             candidateQuality?: string;
             nonVideoFiles?: number;
         };
+        LibraryNameReading: {
+            /** @description The files whose name was read again. */
+            read: number;
+            /** @description Those whose languages or format score changed. */
+            changed: number;
+            /** @description The files left as they are, their tracks having been read in the file itself. */
+            probed: number;
+        };
         LibraryTidyReport: {
             items: components["schemas"]["LibraryTidyItem"][];
             counts: components["schemas"]["LibraryTidyCounts"];
@@ -6776,6 +6813,27 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    readLibraryNames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was read and changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryNameReading"];
+                };
+            };
             default: components["responses"]["Problem"];
         };
     };

@@ -188,6 +188,27 @@ func (s *Store) SaveMediaFileTracks(ctx context.Context, file core.MediaFile) er
 	return err
 }
 
+// SaveMediaFileReading records the languages and the format score read
+// again in the name of a file whose tracks were never probed. It returns
+// core.ErrMediaNotFound when the file is gone or its tracks were probed.
+func (s *Store) SaveMediaFileReading(ctx context.Context, file core.MediaFile) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		changed, err := sqlcgen.New(tx).UpdateMediaFileReading(ctx, sqlcgen.UpdateMediaFileReadingParams{
+			Languages:   strings.Join(file.Languages, ","),
+			FormatScore: int64(file.FormatScore),
+			ID:          file.ID,
+		})
+		if err != nil {
+			return fmt.Errorf("update reading of media file %d: %w", file.ID, err)
+		}
+		if changed == 0 {
+			return core.ErrMediaNotFound
+		}
+
+		return nil
+	})
+}
+
 // MediaFilesAt counts the units whose file is at a path of a root folder:
 // more than one for a file that holds several episodes.
 func (s *Store) MediaFilesAt(ctx context.Context, rootFolderID int64, path string) (int, error) {

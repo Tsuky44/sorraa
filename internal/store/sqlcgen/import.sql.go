@@ -366,6 +366,28 @@ func (q *Queries) MoveMediaFiles(ctx context.Context, arg MoveMediaFilesParams) 
 	return result.RowsAffected()
 }
 
+const updateMediaFileReading = `-- name: UpdateMediaFileReading :execrows
+UPDATE media_files
+SET languages = ?, format_score = ?
+WHERE id = ? AND tracks_probed = 0
+`
+
+type UpdateMediaFileReadingParams struct {
+	Languages   string
+	FormatScore int64
+	ID          int64
+}
+
+// What the name of a file says, read again (ADR 0047): only for a file
+// whose tracks were never probed, the tracks saying more than a name.
+func (q *Queries) UpdateMediaFileReading(ctx context.Context, arg UpdateMediaFileReadingParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateMediaFileReading, arg.Languages, arg.FormatScore, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const updateMediaFileTracks = `-- name: UpdateMediaFileTracks :execrows
 UPDATE media_files
 SET languages = ?, subtitle_languages = ?, tracks_probed = ?, media_info = ?

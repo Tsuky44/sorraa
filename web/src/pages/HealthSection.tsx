@@ -2,17 +2,21 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
 
-import { type HealthIssue, type LibraryRescan, getSystemHealth, rescanLibrary, runHealthCheck } from '../api/client'
+import { type HealthIssue, type LibraryRescan, getSystemHealth, readLibraryNames, rescanLibrary, runHealthCheck } from '../api/client'
 import { fill } from '../decision'
-import { formatDateTime, t } from '../i18n'
+import { formatDateTime, plural, t } from '../i18n'
 import { HEALTH_REFRESH, SYSTEM_HEALTH, describe, issueTitle } from '../visibility'
 import { problemText } from './problem'
 
-/** What is wrong with the installation, and buttons to look again now, to rescan the library or to import everything on disk. */
+/**
+ * What is wrong with the installation, and buttons to look again now, to rescan the library, to import everything on disk or to
+ * read the names of the files held again.
+ */
 export function HealthSection() {
   const queryClient = useQueryClient()
   const health = useQuery({ queryKey: SYSTEM_HEALTH, queryFn: getSystemHealth, refetchInterval: HEALTH_REFRESH })
   const check = useMutation({ mutationFn: runHealthCheck, onSuccess: checked => queryClient.setQueryData(SYSTEM_HEALTH, checked) })
+  const names = useMutation({ mutationFn: readLibraryNames, onSuccess: () => void queryClient.invalidateQueries() })
 
   const [preview, setPreview] = useState<LibraryRescan | undefined>()
   const [done, setDone] = useState<LibraryRescan | undefined>()
@@ -41,7 +45,15 @@ export function HealthSection() {
     <section aria-labelledby="health-title">
       <h2 id="health-title">{t('health.title')}</h2>
       <p role="alert" className="error">
-        {health.isError ? problemText(health.error) : check.isError ? problemText(check.error) : rescan.isError ? problemText(rescan.error) : ''}
+        {health.isError
+          ? problemText(health.error)
+          : check.isError
+            ? problemText(check.error)
+            : rescan.isError
+              ? problemText(rescan.error)
+              : names.isError
+                ? problemText(names.error)
+                : ''}
       </p>
       {health.data !== undefined && (
         <>
@@ -73,8 +85,21 @@ export function HealthSection() {
         </button>{' '}
         <button type="button" className="quiet" disabled={rescan.isPending} onClick={() => look(true)} title={t('health.import.hint')}>
           {pending(true) ? t('health.import.pending') : t('health.import')}
+        </button>{' '}
+        <button type="button" className="quiet" disabled={names.isPending} onClick={() => names.mutate()} title={t('health.names.hint')}>
+          {names.isPending ? t('health.names.pending') : t('health.names')}
         </button>
       </p>
+      {names.data !== undefined && (
+        <p role="status" className="notice">
+          {fill(t('health.names.done'), {
+            read: String(names.data.read),
+            noun: plural(names.data.read, 'rename.file'),
+            changed: String(names.data.changed),
+            probed: String(names.data.probed),
+          })}
+        </p>
+      )}
       {preview !== undefined && (
         <RescanReport
           report={preview}

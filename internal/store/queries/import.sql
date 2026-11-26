@@ -55,6 +55,13 @@ UPDATE media_files
 SET languages = ?, subtitle_languages = ?, tracks_probed = ?, media_info = ?
 WHERE id = ?;
 
+-- name: UpdateMediaFileReading :execrows
+-- What the name of a file says, read again (ADR 0047): only for a file
+-- whose tracks were never probed, the tracks saying more than a name.
+UPDATE media_files
+SET languages = ?, format_score = ?
+WHERE id = ? AND tracks_probed = 0;
+
 -- name: MoveMediaFiles :execrows
 UPDATE media_files
 SET path = ?

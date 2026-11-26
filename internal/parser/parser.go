@@ -16,7 +16,8 @@ import (
 //  2. Technical words (source, resolution, codecs, languages…) are looked
 //     for after that point only: a title may contain any of them.
 //  3. The group is what follows the last hyphen, when that hyphen is not
-//     part of a technical word.
+//     part of a technical word and what follows it is not one either
+//     (Bluray-2160p).
 
 var (
 	extension = regexp.MustCompile(`(?i)\.(?:mkv|mp4|m4v|avi|wmv|mov|ts|m2ts|mpg|mpeg|webm|flv|ogm|divx|nzb|torrent)$`)
@@ -77,6 +78,12 @@ var (
 
 	// germanDual is the German way to say "German and the original".
 	germanDual = regexp.MustCompile(`(?i)\b(?:german|ger)[. ]dl\b`)
+
+	// bracketTag is a tag in brackets anywhere in a name.
+	bracketTag = regexp.MustCompile(`\[([^\[\]]+)\]`)
+	// silentCode is a three-letter code a track may carry that names no
+	// language: no speech, undetermined, several, or reserved for local use.
+	silentCode = regexp.MustCompile(`^(?i:zxx|und|mis|mul|q[a-t][a-z])$`)
 )
 
 // episodeWord is how a name says "episode" before its number. The accented
@@ -144,10 +151,13 @@ var audioCodecs = []struct {
 	{regexp.MustCompile(`(?i)\bl?pcm\b`), AudioPCM},
 }
 
-var languages = []struct {
+// language is how a name states an audio language, and its code.
+type language struct {
 	pattern *regexp.Regexp
 	code    string
-}{
+}
+
+var languages = []language{
 	{regexp.MustCompile(`(?i)\b(?:multi|dual[. -]?audio)\b`), LanguageMulti},
 	{germanDual, LanguageOriginal},
 	{regexp.MustCompile(`(?i)\b(?:french|truefrench|vff|vfq|vfi|vf2|vf|vof)\b`), "fr"},
@@ -360,26 +370,93 @@ func withoutTags(name string, end int) int {
 // isLanguageTag reports whether a word of a name is a language tag, for
 // the audio or the subtitles, rather than a word of the title.
 func isLanguageTag(word string) bool {
+	if found := bracketTag.FindStringSubmatch(word); found != nil && found[0] == word {
+		_, listed := readBracketLanguages(found[1])
+
+		return listed
+	}
 	if r, size := utf8.DecodeRuneInString(word); unicode.IsUpper(r) && strings.ToLower(word[size:]) == word[size:] && size < len(word) {
 		return false
 	}
-	whole := func(pattern *regexp.Regexp) bool {
-		found := pattern.FindStringIndex(word)
-
-		return found != nil && found[0] == 0 && found[1] == len(word)
-	}
 	for _, known := range languages {
-		if whole(known.pattern) {
+		if matchesWhole(known.pattern, word) {
 			return true
 		}
 	}
 	for _, known := range subtitles {
-		if whole(known.pattern) {
+		if matchesWhole(known.pattern, word) {
 			return true
 		}
 	}
 
 	return false
+}
+
+// matchesWhole reports whether pattern matches the whole of word.
+func matchesWhole(pattern *regexp.Regexp, word string) bool {
+	found := pattern.FindStringIndex(word)
+
+	return found != nil && found[0] == 0 && found[1] == len(word)
+}
+
+// readBracketLanguages reads the audio languages a tag in brackets lists the
+// way the names of files write them, [FR+EN]: two-letter codes, or
+// languages named in full with or without a region (English (US)), joined
+// by +. It reports false for a tag that is no such list. A tag of a single
+// code is one only when the code is a language read by name as well: [DV]
+// is Dolby Vision.
+func readBracketLanguages(tag string) ([]string, bool) {
+	elements := strings.Split(tag, "+")
+	var codes []string
+	for _, element := range elements {
+		element = strings.TrimSpace(element)
+		if open := strings.IndexByte(element, '('); open > 0 && strings.HasSuffix(element, ")") {
+			element = strings.TrimSpace(element[:open])
+		}
+		switch named := namedLanguage(element); {
+		case element == "--":
+			// What a language filter of the name left out.
+		case len(element) == 2 && isASCIILetters(element):
+			codes = append(codes, strings.ToLower(element))
+		case named != "":
+			codes = append(codes, named)
+		case silentCode.MatchString(element):
+		default:
+			return nil, false
+		}
+	}
+	if len(elements) == 1 && strings.TrimSpace(tag) != "--" && (len(codes) != 1 || !knownLanguage(codes[0])) {
+		return nil, false
+	}
+
+	return codes, true
+}
+
+// namedLanguage returns the code of the language a word names in full
+// (French, ITA), or "".
+func namedLanguage(word string) string {
+	for _, known := range languages {
+		if matchesWhole(known.pattern, word) {
+			return known.code
+		}
+	}
+
+	return ""
+}
+
+// knownLanguage reports whether a code is one of a language read by name.
+func knownLanguage(code string) bool {
+	return slices.ContainsFunc(languages, func(known language) bool { return known.code == code })
+}
+
+func isASCIILetters(word string) bool {
+	for _, r := range word {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') {
+			return false
+		}
+	}
+
+	return word != ""
 }
 
 // readAbsolute records the absolute numbers an anime name gives, from the
@@ -533,6 +610,19 @@ func readLanguages(words string, release *Release) {
 			release.Languages = append(release.Languages, known.code)
 		}
 	}
+	// Only the first list in brackets is read: a second may list the
+	// subtitles, which the names of files write the same way.
+	for _, found := range bracketTag.FindAllStringSubmatch(words, -1) {
+		if codes, listed := readBracketLanguages(found[1]); listed {
+			for _, code := range codes {
+				if !slices.Contains(release.Languages, code) {
+					release.Languages = append(release.Languages, code)
+				}
+			}
+
+			break
+		}
+	}
 	slices.Sort(release.Languages)
 }
 
@@ -602,6 +692,8 @@ func readVersion(words string, release *Release) {
 
 // readGroup returns the group that signed name: what follows the last
 // hyphen of the technical words or, without one, the last bracketed tag.
+// A technical word or a list of languages is no group: the names of files
+// end with their quality (Bluray-2160p) or their languages ([FR+EN]).
 func readGroup(name string, details int) string {
 	if details >= len(name) {
 		return ""
@@ -620,13 +712,13 @@ func readGroup(name string, details int) string {
 	}
 
 	if found := hyphenGroup.FindStringSubmatchIndex(signed); found != nil && found[0] >= details {
-		if hyphen := found[0] - details; !insideWord(signed[details:], hyphen) {
-			return signed[found[2]:found[3]]
+		if hyphen, signer := found[0]-details, signed[found[2]:found[3]]; !insideWord(signed[details:], hyphen) && !isTechnical(signer) {
+			return signer
 		}
 
 		return ""
 	}
-	if lastTag != "" && !isTechnical(lastTag) {
+	if _, listed := readBracketLanguages(lastTag); lastTag != "" && !isTechnical(lastTag) && !listed {
 		return lastTag
 	}
 

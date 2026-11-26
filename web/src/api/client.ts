@@ -49,6 +49,7 @@ export type LibraryRescan = components['schemas']['LibraryRescan']
 export type TidyCategory = components['schemas']['TidyCategory']
 export type LibraryTidyItem = components['schemas']['LibraryTidyItem']
 export type LibraryTidyReport = components['schemas']['LibraryTidyReport']
+export type LibraryNameReading = components['schemas']['LibraryNameReading']
 export type LibraryTidyDeleteItem = components['schemas']['LibraryTidyDeleteItem']
 export type LibraryTidyDeleteRequest = components['schemas']['LibraryTidyDeleteRequest']
 export type LibraryTidyDeleteReport = components['schemas']['LibraryTidyDeleteReport']
@@ -1188,6 +1189,17 @@ export async function rescanLibrary({ apply, addTitles }: { apply: boolean; addT
 /** Checks the installation now, and answers with what is found. */
 export async function runHealthCheck(): Promise<SystemHealth> {
   const { data, error } = await api.POST('/system-health/checks')
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/**
+ * Reads again the names of the files whose tracks were never probed: the
+ * languages they state are added, and their format score worked out again.
+ */
+export async function readLibraryNames(): Promise<LibraryNameReading> {
+  const { data, error } = await api.POST('/library/name-readings')
   if (error) throw new ApiError(error)
 
   return data
