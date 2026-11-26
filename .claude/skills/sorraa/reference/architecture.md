@@ -34,6 +34,7 @@ web/ (React, TypeScript)        clients tiers (MediaHub…)
 | `internal/secret` | scellement des secrets au repos (ADR 0014), chargement de la clé | bibliothèque standard |
 | `internal/api` | handlers, mapping DTO, flux d'événements ; `apigen/` est généré depuis le contrat | `app` |
 | `internal/webui` | l'interface compilée, embarquée dans le binaire | bibliothèque standard |
+| `internal/compress` | compression gzip des réponses, autour de tout le serveur (ADR 0044) | bibliothèque standard |
 | `internal/arrimport` | migration depuis Sonarr et Radarr | `app`, `core` |
 | `web/` | interface, client d'API généré ; `src/layout` (cadre, menu latéral), `src/pages` (un écran par route, ADR 0011) | l'API seulement |
 

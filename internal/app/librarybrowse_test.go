@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -229,5 +230,113 @@ func TestLibraryFiltersCheckWhatTheySave(t *testing.T) {
 	}
 	if err := filters.Remove(ctx, saved.ID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// countingStore counts how many times the library summarises the store.
+type countingStore struct {
+	*store.Store
+
+	reads int
+}
+
+func (c *countingStore) MediaSummaries(ctx context.Context, at time.Time) ([]core.MediaSummary, error) {
+	c.reads++
+
+	return c.Store.MediaSummaries(ctx, at)
+}
+
+func TestItemsAreReadFromMemoryUntilTheLibraryChanges(t *testing.T) {
+	t.Parallel()
+	f := newBrowse(t)
+	ctx := context.Background()
+	counted := &countingStore{Store: f.db}
+	clock := now
+	library := app.NewLibrary(&fakeMetadata{}, counted, fakeFolders{}, f.db, func() time.Time { return clock })
+	byTitle := app.LibraryQuery{Sort: core.LibrarySort{Field: core.LibrarySortTitle}}
+	items := func(query app.LibraryQuery) app.ItemPage {
+		t.Helper()
+		page, err := library.Items(ctx, query)
+		if err != nil {
+			t.Fatalf("Items() error = %v", err)
+		}
+
+		return page
+	}
+	find := func(page app.ItemPage, title string) core.MediaSummary {
+		t.Helper()
+		for _, item := range page.Items {
+			if item.Title == title {
+				return item
+			}
+		}
+		t.Fatalf("no %s in %+v", title, page.Items)
+
+		return core.MediaSummary{}
+	}
+
+	first := items(byTitle)
+	if first.Total != 5 || len(first.Items) != 5 || first.Items[0].Title != "Amélie" {
+		t.Fatalf("Items() = %+v, want the five media by title", first)
+	}
+	if dune := find(first, "Dune"); dune.SizeOnDisk() != 8<<30 || dune.Versions[0].EffectiveQualityProfileID == 0 {
+		t.Errorf("Dune = %+v, want its size and the profile of its version", dune)
+	}
+	items(app.LibraryQuery{Criteria: core.LibraryCriteria{Kind: core.MediaKindSeries}})
+	if counted.reads != 1 {
+		t.Errorf("two pages, nothing changed: the library was summarised %d times, want 1", counted.reads)
+	}
+
+	if err := f.db.SetMediaMonitored(ctx, f.ids["Dune"], false); err != nil {
+		t.Fatal(err)
+	}
+	if dune := find(items(byTitle), "Dune"); dune.Monitored || counted.reads != 2 {
+		t.Errorf("after a change: Dune monitored = %t, summarised %d times; want false and 2", dune.Monitored, counted.reads)
+	}
+
+	// Requests arriving together after a change share one read.
+	if err := f.db.SetMediaMonitored(ctx, f.ids["Dune"], true); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if _, err := library.Items(ctx, byTitle); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if counted.reads != 3 {
+		t.Errorf("eight requests after a change: summarised %d times in all, want 3", counted.reads)
+	}
+
+	// Nothing written, but a day went by: what is out is counted again.
+	if zootopia := find(items(byTitle), "Zootopia 3"); zootopia.Released != 0 {
+		t.Fatalf("Zootopia 3 released = %d before its date", zootopia.Released)
+	}
+	clock = time.Date(2030, 1, 2, 9, 0, 0, 0, time.UTC)
+	if zootopia := find(items(byTitle), "Zootopia 3"); zootopia.Released != 1 || counted.reads != 4 {
+		t.Errorf("the day after its release: released = %d, summarised %d times; want 1 and 4", zootopia.Released, counted.reads)
+	}
+}
+
+func TestItemsPagesOfUpToFiveHundred(t *testing.T) {
+	t.Parallel()
+	f := newBrowse(t)
+	ctx := context.Background()
+
+	page, err := f.library.Items(ctx, app.LibraryQuery{Sort: core.LibrarySort{Field: core.LibrarySortTitle}, Limit: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 2 || page.Total != 5 || page.NextAfterID != page.Items[1].MediaID {
+		t.Errorf("Items(limit 2) = %+v, want two of five and a cursor", page)
+	}
+	if _, err := f.library.Items(ctx, app.LibraryQuery{Limit: app.MaxItemPageSize}); err != nil {
+		t.Errorf("Items(limit %d) error = %v", app.MaxItemPageSize, err)
+	}
+	if _, err := f.library.Items(ctx, app.LibraryQuery{Limit: app.MaxItemPageSize + 1}); !errors.Is(err, core.ErrInvalid) {
+		t.Errorf("Items(limit %d) error = %v, want ErrInvalid", app.MaxItemPageSize+1, err)
 	}
 }

@@ -4,6 +4,7 @@ import { Link, Outlet, useLocation } from 'react-router'
 
 import { getAuthStatus, listQueue, logout } from '../api/client'
 import { t } from '../i18n'
+import { forgetLists } from '../libraryCache'
 import { ADMIN, type Destination, MAIN } from '../navigation'
 import { THEMES, type Theme, applyTheme, storedTheme } from '../theme'
 import { AUTH } from './AuthGate'
@@ -34,7 +35,15 @@ export function Layout() {
   const close = () => setOpen(false)
   const queryClient = useQueryClient()
   const auth = useQuery({ queryKey: AUTH, queryFn: getAuthStatus })
-  const signOut = useMutation({ mutationFn: logout, onSuccess: () => queryClient.invalidateQueries() })
+  const signOut = useMutation({
+    mutationFn: logout,
+    onSuccess: () => {
+      // The lists of the library kept for the next visit leave with the session.
+      forgetLists()
+
+      return queryClient.invalidateQueries()
+    },
+  })
   const queue = useQuery({ queryKey: QUEUE, queryFn: listQueue, refetchInterval: QUEUE_COUNT_REFRESH })
 
   // On a phone the menu covers the page: Escape puts it away.

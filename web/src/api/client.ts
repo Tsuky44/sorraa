@@ -94,6 +94,9 @@ export type SortOrder = components['schemas']['SortOrder']
 export type LibraryQuery = NonNullable<paths['/media']['get']['parameters']['query']>
 export type MediaKind = components['schemas']['MediaKind']
 export type MediaPage = components['schemas']['MediaPage']
+export type LibraryItem = components['schemas']['LibraryItem']
+export type LibraryItemPage = components['schemas']['LibraryItemPage']
+export type LibraryItemQuery = NonNullable<paths['/library/items']['get']['parameters']['query']>
 export type MediaRefresh = components['schemas']['MediaRefresh']
 export type MetadataChange = components['schemas']['MetadataChange']
 export type Problem = components['schemas']['Problem']
@@ -153,6 +156,17 @@ export async function getHealth(): Promise<Health> {
 /** One page of the library: the media the criteria keep, sorted, after cursor when given. */
 export async function listMedia(query: LibraryQuery): Promise<MediaPage> {
   const { data, error } = await api.GET('/media', { params: { query } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/**
+ * One page of the listing of the library (ADR 0044): each media with its versions and its summary, without its units
+ * and files. The browser asks again with the tag of what it has, and is answered 304 while it has not changed.
+ */
+export async function listLibraryItems(query: LibraryItemQuery): Promise<LibraryItemPage> {
+  const { data, error } = await api.GET('/library/items', { params: { query } })
   if (error) throw new ApiError(error)
 
   return data

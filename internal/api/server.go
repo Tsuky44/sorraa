@@ -42,6 +42,7 @@ type Library interface {
 	ResolveTMDB(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error)
 	LookupTitle(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (core.TitleMetadata, error)
 	Browse(ctx context.Context, query app.LibraryQuery) (app.LibraryPage, error)
+	Items(ctx context.Context, query app.LibraryQuery) (app.ItemPage, error)
 	Media(ctx context.Context, id int64) (core.Media, error)
 	SetMediaMonitored(ctx context.Context, id int64, monitored bool) (core.Media, error)
 	SetUnitMonitored(ctx context.Context, mediaID, unitID int64, monitored bool) (core.Media, error)

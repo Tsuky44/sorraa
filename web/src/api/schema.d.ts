@@ -115,6 +115,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/library/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the library as its listing shows it
+         * @description One item per media, with its versions and its summary but without
+         *     its units and files (`GET /media/{mediaId}` has them): the criteria,
+         *     sort and cursor of `GET /media`, at a fraction of the weight. Pages
+         *     come from summaries the server keeps until the library changes, and
+         *     a page the client already has is answered `304 Not Modified`.
+         */
+        get: operations["listLibraryItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/library-filters": {
         parameters: {
             query?: never;
@@ -5044,6 +5068,45 @@ export interface components {
             registered: components["schemas"]["RegisteredFile"][];
             skipped: components["schemas"]["SkippedFile"][];
         };
+        /**
+         * @description A media as the listing of the library shows it: its own fields, its
+         *     versions and its summary, without its units and files.
+         */
+        LibraryItem: {
+            /** Format: int64 */
+            id: number;
+            kind: components["schemas"]["MediaKind"];
+            title: string;
+            originalTitle: string;
+            /** @description The ISO 639-1 code of the language the title was made in; absent when unknown. */
+            originalLanguage?: string;
+            /** @description The release year; absent when unknown. */
+            year?: number;
+            overview: string;
+            /** @description The path of the poster at the metadata source, served at `/posters{posterPath}`; empty when there is none. */
+            posterPath: string;
+            /** Format: int64 */
+            tmdbId: number;
+            /**
+             * Format: int64
+             * @description The number of the series at TVDB; absent while unknown.
+             */
+            tvdbId?: number;
+            /** @description The number of the title at IMDb; absent while unknown. */
+            imdbId?: string;
+            monitored: boolean;
+            /** Format: date-time */
+            addedAt: string;
+            versions: components["schemas"]["Version"][];
+            summary: components["schemas"]["MediaSummary"];
+        };
+        LibraryItemPage: {
+            items: components["schemas"]["LibraryItem"][];
+            /** @description Pass as `cursor` to get the next page; absent on the last page. */
+            nextCursor?: string;
+            /** @description How many media the criteria keep, over every page. */
+            total: number;
+        };
         MediaPage: {
             items: components["schemas"]["Media"][];
             /** @description Pass as `cursor` to get the next page; absent on the last page. */
@@ -5450,6 +5513,58 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Keep one kind of media; every kind when absent. */
+        CriterionKind: components["schemas"]["MediaKind"];
+        /** @description Keep the media whose title or original title contains this text, whatever the case. */
+        CriterionQ: string;
+        /** @description Keep the media with this TMDb number (with `kind`, since films and series are numbered apart). */
+        CriterionTmdbId: number;
+        /** @description Keep the media with this TVDB number. */
+        CriterionTvdbId: number;
+        /** @description Keep the media with this IMDb number. */
+        CriterionImdbId: string;
+        /** @description Keep the monitored media (true) or the others (false); both when absent. */
+        CriterionMonitored: boolean;
+        /** @description Keep the media in one of these states (see `LibraryState`). */
+        CriterionState: components["schemas"]["LibraryState"][];
+        /** @description Keep the media a version of which follows one of these quality profiles (its own, or the default of its kind). */
+        CriterionQualityProfileId: number[];
+        /** @description Keep the media holding at least one file of one of these qualities (the `id` of a `Quality`). */
+        CriterionQuality: string[];
+        /** @description Keep the media a version of which is kept under one of these root folders. */
+        CriterionRootFolderId: number[];
+        /** @description Keep the media whose files take at least this many bytes. */
+        CriterionSizeMin: number;
+        /** @description Keep the media whose files take at most this many bytes. */
+        CriterionSizeMax: number;
+        /** @description Keep the media released this year or later; a media of unknown year is left out. */
+        CriterionYearFrom: number;
+        /** @description Keep the media released this year or earlier; a media of unknown year is left out. */
+        CriterionYearTo: number;
+        /** @description Keep the media made in one of these languages (ISO 639-1 codes). */
+        CriterionOriginalLanguage: string[];
+        /** @description Keep the media holding at least one file with an audio track in one of these languages (ISO 639-1 codes). */
+        CriterionAudioLanguage: string[];
+        /** @description Keep the media added at this time or later. */
+        CriterionAddedFrom: string;
+        /** @description Keep the media added before this time. */
+        CriterionAddedTo: string;
+        /** @description Keep the media added in the last this many days, counted from the time of the call. */
+        CriterionAddedWithinDays: number;
+        /** @description Keep the media whose film, or episode, lasts at least this many minutes; an unknown runtime is left out. */
+        CriterionRuntimeMin: number;
+        /** @description Keep the media whose film, or episode, lasts at most this many minutes; an unknown runtime is left out. */
+        CriterionRuntimeMax: number;
+        /**
+         * @description How the page is ordered (see `LibrarySort`); the order of addition
+         *     when absent. Unknown values (no year, no file) come last whatever
+         *     `order` says; the title, then the order of addition, break ties.
+         */
+        LibrarySortBy: components["schemas"]["LibrarySort"];
+        /** @description Ascending when absent. */
+        LibrarySortOrder: components["schemas"]["SortOrder"];
+        /** @description The `nextCursor` of the previous page, asked with the same criteria and sort. */
+        LibraryCursor: string;
         RemoteShareId: number;
         DownloadClientId: number;
         WebhookId: number;
@@ -5616,59 +5731,59 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Keep one kind of media; every kind when absent. */
-                kind?: components["schemas"]["MediaKind"];
+                kind?: components["parameters"]["CriterionKind"];
                 /** @description Keep the media whose title or original title contains this text, whatever the case. */
-                q?: string;
+                q?: components["parameters"]["CriterionQ"];
                 /** @description Keep the media with this TMDb number (with `kind`, since films and series are numbered apart). */
-                tmdbId?: number;
+                tmdbId?: components["parameters"]["CriterionTmdbId"];
                 /** @description Keep the media with this TVDB number. */
-                tvdbId?: number;
+                tvdbId?: components["parameters"]["CriterionTvdbId"];
                 /** @description Keep the media with this IMDb number. */
-                imdbId?: string;
+                imdbId?: components["parameters"]["CriterionImdbId"];
                 /** @description Keep the monitored media (true) or the others (false); both when absent. */
-                monitored?: boolean;
+                monitored?: components["parameters"]["CriterionMonitored"];
                 /** @description Keep the media in one of these states (see `LibraryState`). */
-                state?: components["schemas"]["LibraryState"][];
+                state?: components["parameters"]["CriterionState"];
                 /** @description Keep the media a version of which follows one of these quality profiles (its own, or the default of its kind). */
-                qualityProfileId?: number[];
+                qualityProfileId?: components["parameters"]["CriterionQualityProfileId"];
                 /** @description Keep the media holding at least one file of one of these qualities (the `id` of a `Quality`). */
-                quality?: string[];
+                quality?: components["parameters"]["CriterionQuality"];
                 /** @description Keep the media a version of which is kept under one of these root folders. */
-                rootFolderId?: number[];
+                rootFolderId?: components["parameters"]["CriterionRootFolderId"];
                 /** @description Keep the media whose files take at least this many bytes. */
-                sizeMin?: number;
+                sizeMin?: components["parameters"]["CriterionSizeMin"];
                 /** @description Keep the media whose files take at most this many bytes. */
-                sizeMax?: number;
+                sizeMax?: components["parameters"]["CriterionSizeMax"];
                 /** @description Keep the media released this year or later; a media of unknown year is left out. */
-                yearFrom?: number;
+                yearFrom?: components["parameters"]["CriterionYearFrom"];
                 /** @description Keep the media released this year or earlier; a media of unknown year is left out. */
-                yearTo?: number;
+                yearTo?: components["parameters"]["CriterionYearTo"];
                 /** @description Keep the media made in one of these languages (ISO 639-1 codes). */
-                originalLanguage?: string[];
+                originalLanguage?: components["parameters"]["CriterionOriginalLanguage"];
                 /** @description Keep the media holding at least one file with an audio track in one of these languages (ISO 639-1 codes). */
-                audioLanguage?: string[];
+                audioLanguage?: components["parameters"]["CriterionAudioLanguage"];
                 /** @description Keep the media added at this time or later. */
-                addedFrom?: string;
+                addedFrom?: components["parameters"]["CriterionAddedFrom"];
                 /** @description Keep the media added before this time. */
-                addedTo?: string;
+                addedTo?: components["parameters"]["CriterionAddedTo"];
                 /** @description Keep the media added in the last this many days, counted from the time of the call. */
-                addedWithinDays?: number;
+                addedWithinDays?: components["parameters"]["CriterionAddedWithinDays"];
                 /** @description Keep the media whose film, or episode, lasts at least this many minutes; an unknown runtime is left out. */
-                runtimeMin?: number;
+                runtimeMin?: components["parameters"]["CriterionRuntimeMin"];
                 /** @description Keep the media whose film, or episode, lasts at most this many minutes; an unknown runtime is left out. */
-                runtimeMax?: number;
+                runtimeMax?: components["parameters"]["CriterionRuntimeMax"];
                 /**
                  * @description How the page is ordered (see `LibrarySort`); the order of addition
                  *     when absent. Unknown values (no year, no file) come last whatever
                  *     `order` says; the title, then the order of addition, break ties.
                  */
-                sort?: components["schemas"]["LibrarySort"];
+                sort?: components["parameters"]["LibrarySortBy"];
                 /** @description Ascending when absent. */
-                order?: components["schemas"]["SortOrder"];
+                order?: components["parameters"]["LibrarySortOrder"];
                 /** @description Maximum number of media in the page. */
                 limit?: number;
                 /** @description The `nextCursor` of the previous page, asked with the same criteria and sort. */
-                cursor?: string;
+                cursor?: components["parameters"]["LibraryCursor"];
             };
             header?: never;
             path?: never;
@@ -5721,6 +5836,101 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listLibraryItems: {
+        parameters: {
+            query?: {
+                /** @description Keep one kind of media; every kind when absent. */
+                kind?: components["parameters"]["CriterionKind"];
+                /** @description Keep the media whose title or original title contains this text, whatever the case. */
+                q?: components["parameters"]["CriterionQ"];
+                /** @description Keep the media with this TMDb number (with `kind`, since films and series are numbered apart). */
+                tmdbId?: components["parameters"]["CriterionTmdbId"];
+                /** @description Keep the media with this TVDB number. */
+                tvdbId?: components["parameters"]["CriterionTvdbId"];
+                /** @description Keep the media with this IMDb number. */
+                imdbId?: components["parameters"]["CriterionImdbId"];
+                /** @description Keep the monitored media (true) or the others (false); both when absent. */
+                monitored?: components["parameters"]["CriterionMonitored"];
+                /** @description Keep the media in one of these states (see `LibraryState`). */
+                state?: components["parameters"]["CriterionState"];
+                /** @description Keep the media a version of which follows one of these quality profiles (its own, or the default of its kind). */
+                qualityProfileId?: components["parameters"]["CriterionQualityProfileId"];
+                /** @description Keep the media holding at least one file of one of these qualities (the `id` of a `Quality`). */
+                quality?: components["parameters"]["CriterionQuality"];
+                /** @description Keep the media a version of which is kept under one of these root folders. */
+                rootFolderId?: components["parameters"]["CriterionRootFolderId"];
+                /** @description Keep the media whose files take at least this many bytes. */
+                sizeMin?: components["parameters"]["CriterionSizeMin"];
+                /** @description Keep the media whose files take at most this many bytes. */
+                sizeMax?: components["parameters"]["CriterionSizeMax"];
+                /** @description Keep the media released this year or later; a media of unknown year is left out. */
+                yearFrom?: components["parameters"]["CriterionYearFrom"];
+                /** @description Keep the media released this year or earlier; a media of unknown year is left out. */
+                yearTo?: components["parameters"]["CriterionYearTo"];
+                /** @description Keep the media made in one of these languages (ISO 639-1 codes). */
+                originalLanguage?: components["parameters"]["CriterionOriginalLanguage"];
+                /** @description Keep the media holding at least one file with an audio track in one of these languages (ISO 639-1 codes). */
+                audioLanguage?: components["parameters"]["CriterionAudioLanguage"];
+                /** @description Keep the media added at this time or later. */
+                addedFrom?: components["parameters"]["CriterionAddedFrom"];
+                /** @description Keep the media added before this time. */
+                addedTo?: components["parameters"]["CriterionAddedTo"];
+                /** @description Keep the media added in the last this many days, counted from the time of the call. */
+                addedWithinDays?: components["parameters"]["CriterionAddedWithinDays"];
+                /** @description Keep the media whose film, or episode, lasts at least this many minutes; an unknown runtime is left out. */
+                runtimeMin?: components["parameters"]["CriterionRuntimeMin"];
+                /** @description Keep the media whose film, or episode, lasts at most this many minutes; an unknown runtime is left out. */
+                runtimeMax?: components["parameters"]["CriterionRuntimeMax"];
+                /**
+                 * @description How the page is ordered (see `LibrarySort`); the order of addition
+                 *     when absent. Unknown values (no year, no file) come last whatever
+                 *     `order` says; the title, then the order of addition, break ties.
+                 */
+                sort?: components["parameters"]["LibrarySortBy"];
+                /** @description Ascending when absent. */
+                order?: components["parameters"]["LibrarySortOrder"];
+                /** @description Maximum number of items in the page. */
+                limit?: number;
+                /** @description The `nextCursor` of the previous page, asked with the same criteria and sort. */
+                cursor?: components["parameters"]["LibraryCursor"];
+            };
+            header?: {
+                /** @description The `ETag` of a page received before; the page is not sent again while it is the same. */
+                "If-None-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /**
+             * @description One page of the library, oldest addition first unless `sort` says
+             *     otherwise.
+             */
+            200: {
+                headers: {
+                    /** @description A weak tag of this page, to send back as `If-None-Match`. */
+                    ETag?: string;
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryItemPage"];
+                };
+            };
+            /** @description The page is the one the client has. */
+            304: {
+                headers: {
+                    ETag?: string;
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

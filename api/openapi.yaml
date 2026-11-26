@@ -151,169 +151,29 @@ paths:
       summary: List the media of the library
       tags: [media]
       parameters:
-        - name: kind
-          in: query
-          description: Keep one kind of media; every kind when absent.
-          schema:
-            $ref: "#/components/schemas/MediaKind"
-        - name: q
-          in: query
-          description: Keep the media whose title or original title contains this text, whatever the case.
-          schema:
-            type: string
-        - name: tmdbId
-          in: query
-          description: Keep the media with this TMDb number (with `kind`, since films and series are numbered apart).
-          schema:
-            type: integer
-            format: int64
-            minimum: 1
-        - name: tvdbId
-          in: query
-          description: Keep the media with this TVDB number.
-          schema:
-            type: integer
-            format: int64
-            minimum: 1
-        - name: imdbId
-          in: query
-          description: Keep the media with this IMDb number.
-          schema:
-            type: string
-            pattern: "^tt[0-9]{7,10}$"
-        - name: monitored
-          in: query
-          description: Keep the monitored media (true) or the others (false); both when absent.
-          schema:
-            type: boolean
-        - name: state
-          in: query
-          description: Keep the media in one of these states (see `LibraryState`).
-          schema:
-            type: array
-            maxItems: 5
-            items:
-              $ref: "#/components/schemas/LibraryState"
-        - name: qualityProfileId
-          in: query
-          description: Keep the media a version of which follows one of these quality profiles (its own, or the default of its kind).
-          schema:
-            type: array
-            maxItems: 100
-            items:
-              type: integer
-              format: int64
-              minimum: 1
-        - name: quality
-          in: query
-          description: Keep the media holding at least one file of one of these qualities (the `id` of a `Quality`).
-          schema:
-            type: array
-            maxItems: 30
-            items:
-              type: string
-        - name: rootFolderId
-          in: query
-          description: Keep the media a version of which is kept under one of these root folders.
-          schema:
-            type: array
-            maxItems: 100
-            items:
-              type: integer
-              format: int64
-              minimum: 1
-        - name: sizeMin
-          in: query
-          description: Keep the media whose files take at least this many bytes.
-          schema:
-            type: integer
-            format: int64
-            minimum: 0
-        - name: sizeMax
-          in: query
-          description: Keep the media whose files take at most this many bytes.
-          schema:
-            type: integer
-            format: int64
-            minimum: 0
-        - name: yearFrom
-          in: query
-          description: Keep the media released this year or later; a media of unknown year is left out.
-          schema:
-            type: integer
-            minimum: 1800
-            maximum: 3000
-        - name: yearTo
-          in: query
-          description: Keep the media released this year or earlier; a media of unknown year is left out.
-          schema:
-            type: integer
-            minimum: 1800
-            maximum: 3000
-        - name: originalLanguage
-          in: query
-          description: Keep the media made in one of these languages (ISO 639-1 codes).
-          schema:
-            type: array
-            maxItems: 50
-            items:
-              type: string
-              pattern: "^[a-z]{2}$"
-        - name: audioLanguage
-          in: query
-          description: Keep the media holding at least one file with an audio track in one of these languages (ISO 639-1 codes).
-          schema:
-            type: array
-            maxItems: 50
-            items:
-              type: string
-              pattern: "^[a-z]{2}$"
-        - name: addedFrom
-          in: query
-          description: Keep the media added at this time or later.
-          schema:
-            type: string
-            format: date-time
-        - name: addedTo
-          in: query
-          description: Keep the media added before this time.
-          schema:
-            type: string
-            format: date-time
-        - name: addedWithinDays
-          in: query
-          description: Keep the media added in the last this many days, counted from the time of the call.
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 36500
-        - name: runtimeMin
-          in: query
-          description: Keep the media whose film, or episode, lasts at least this many minutes; an unknown runtime is left out.
-          schema:
-            type: integer
-            minimum: 0
-            maximum: 10000
-        - name: runtimeMax
-          in: query
-          description: Keep the media whose film, or episode, lasts at most this many minutes; an unknown runtime is left out.
-          schema:
-            type: integer
-            minimum: 0
-            maximum: 10000
-        - name: sort
-          in: query
-          description: |
-            How the page is ordered (see `LibrarySort`); the order of addition
-            when absent. Unknown values (no year, no file) come last whatever
-            `order` says; the title, then the order of addition, break ties.
-          schema:
-            $ref: "#/components/schemas/LibrarySort"
-        - name: order
-          in: query
-          description: Ascending when absent.
-          schema:
-            $ref: "#/components/schemas/SortOrder"
+        - $ref: "#/components/parameters/CriterionKind"
+        - $ref: "#/components/parameters/CriterionQ"
+        - $ref: "#/components/parameters/CriterionTmdbId"
+        - $ref: "#/components/parameters/CriterionTvdbId"
+        - $ref: "#/components/parameters/CriterionImdbId"
+        - $ref: "#/components/parameters/CriterionMonitored"
+        - $ref: "#/components/parameters/CriterionState"
+        - $ref: "#/components/parameters/CriterionQualityProfileId"
+        - $ref: "#/components/parameters/CriterionQuality"
+        - $ref: "#/components/parameters/CriterionRootFolderId"
+        - $ref: "#/components/parameters/CriterionSizeMin"
+        - $ref: "#/components/parameters/CriterionSizeMax"
+        - $ref: "#/components/parameters/CriterionYearFrom"
+        - $ref: "#/components/parameters/CriterionYearTo"
+        - $ref: "#/components/parameters/CriterionOriginalLanguage"
+        - $ref: "#/components/parameters/CriterionAudioLanguage"
+        - $ref: "#/components/parameters/CriterionAddedFrom"
+        - $ref: "#/components/parameters/CriterionAddedTo"
+        - $ref: "#/components/parameters/CriterionAddedWithinDays"
+        - $ref: "#/components/parameters/CriterionRuntimeMin"
+        - $ref: "#/components/parameters/CriterionRuntimeMax"
+        - $ref: "#/components/parameters/LibrarySortBy"
+        - $ref: "#/components/parameters/LibrarySortOrder"
         - name: limit
           in: query
           description: Maximum number of media in the page.
@@ -322,11 +182,7 @@ paths:
             minimum: 1
             maximum: 200
             default: 50
-        - name: cursor
-          in: query
-          description: The `nextCursor` of the previous page, asked with the same criteria and sort.
-          schema:
-            type: string
+        - $ref: "#/components/parameters/LibraryCursor"
       responses:
         "200":
           description: |
@@ -371,6 +227,85 @@ paths:
         "409":
           $ref: "#/components/responses/Problem"
         "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /library/items:
+    get:
+      operationId: listLibraryItems
+      summary: List the library as its listing shows it
+      description: |
+        One item per media, with its versions and its summary but without
+        its units and files (`GET /media/{mediaId}` has them): the criteria,
+        sort and cursor of `GET /media`, at a fraction of the weight. Pages
+        come from summaries the server keeps until the library changes, and
+        a page the client already has is answered `304 Not Modified`.
+      tags: [media]
+      parameters:
+        - $ref: "#/components/parameters/CriterionKind"
+        - $ref: "#/components/parameters/CriterionQ"
+        - $ref: "#/components/parameters/CriterionTmdbId"
+        - $ref: "#/components/parameters/CriterionTvdbId"
+        - $ref: "#/components/parameters/CriterionImdbId"
+        - $ref: "#/components/parameters/CriterionMonitored"
+        - $ref: "#/components/parameters/CriterionState"
+        - $ref: "#/components/parameters/CriterionQualityProfileId"
+        - $ref: "#/components/parameters/CriterionQuality"
+        - $ref: "#/components/parameters/CriterionRootFolderId"
+        - $ref: "#/components/parameters/CriterionSizeMin"
+        - $ref: "#/components/parameters/CriterionSizeMax"
+        - $ref: "#/components/parameters/CriterionYearFrom"
+        - $ref: "#/components/parameters/CriterionYearTo"
+        - $ref: "#/components/parameters/CriterionOriginalLanguage"
+        - $ref: "#/components/parameters/CriterionAudioLanguage"
+        - $ref: "#/components/parameters/CriterionAddedFrom"
+        - $ref: "#/components/parameters/CriterionAddedTo"
+        - $ref: "#/components/parameters/CriterionAddedWithinDays"
+        - $ref: "#/components/parameters/CriterionRuntimeMin"
+        - $ref: "#/components/parameters/CriterionRuntimeMax"
+        - $ref: "#/components/parameters/LibrarySortBy"
+        - $ref: "#/components/parameters/LibrarySortOrder"
+        - name: limit
+          in: query
+          description: Maximum number of items in the page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+        - $ref: "#/components/parameters/LibraryCursor"
+        - name: If-None-Match
+          in: header
+          description: The `ETag` of a page received before; the page is not sent again while it is the same.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: |
+            One page of the library, oldest addition first unless `sort` says
+            otherwise.
+          headers:
+            ETag:
+              description: A weak tag of this page, to send back as `If-None-Match`.
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryItemPage"
+        "304":
+          description: The page is the one the client has.
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+        "400":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -3788,6 +3723,198 @@ paths:
           $ref: "#/components/responses/Problem"
 components:
   parameters:
+    CriterionKind:
+      name: kind
+      in: query
+      description: Keep one kind of media; every kind when absent.
+      schema:
+        $ref: "#/components/schemas/MediaKind"
+    CriterionQ:
+      name: q
+      in: query
+      description: Keep the media whose title or original title contains this text, whatever the case.
+      schema:
+        type: string
+    CriterionTmdbId:
+      name: tmdbId
+      in: query
+      description: Keep the media with this TMDb number (with `kind`, since films and series are numbered apart).
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    CriterionTvdbId:
+      name: tvdbId
+      in: query
+      description: Keep the media with this TVDB number.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    CriterionImdbId:
+      name: imdbId
+      in: query
+      description: Keep the media with this IMDb number.
+      schema:
+        type: string
+        pattern: "^tt[0-9]{7,10}$"
+    CriterionMonitored:
+      name: monitored
+      in: query
+      description: Keep the monitored media (true) or the others (false); both when absent.
+      schema:
+        type: boolean
+    CriterionState:
+      name: state
+      in: query
+      description: Keep the media in one of these states (see `LibraryState`).
+      schema:
+        type: array
+        maxItems: 5
+        items:
+          $ref: "#/components/schemas/LibraryState"
+    CriterionQualityProfileId:
+      name: qualityProfileId
+      in: query
+      description: Keep the media a version of which follows one of these quality profiles (its own, or the default of its kind).
+      schema:
+        type: array
+        maxItems: 100
+        items:
+          type: integer
+          format: int64
+          minimum: 1
+    CriterionQuality:
+      name: quality
+      in: query
+      description: Keep the media holding at least one file of one of these qualities (the `id` of a `Quality`).
+      schema:
+        type: array
+        maxItems: 30
+        items:
+          type: string
+    CriterionRootFolderId:
+      name: rootFolderId
+      in: query
+      description: Keep the media a version of which is kept under one of these root folders.
+      schema:
+        type: array
+        maxItems: 100
+        items:
+          type: integer
+          format: int64
+          minimum: 1
+    CriterionSizeMin:
+      name: sizeMin
+      in: query
+      description: Keep the media whose files take at least this many bytes.
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
+    CriterionSizeMax:
+      name: sizeMax
+      in: query
+      description: Keep the media whose files take at most this many bytes.
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
+    CriterionYearFrom:
+      name: yearFrom
+      in: query
+      description: Keep the media released this year or later; a media of unknown year is left out.
+      schema:
+        type: integer
+        minimum: 1800
+        maximum: 3000
+    CriterionYearTo:
+      name: yearTo
+      in: query
+      description: Keep the media released this year or earlier; a media of unknown year is left out.
+      schema:
+        type: integer
+        minimum: 1800
+        maximum: 3000
+    CriterionOriginalLanguage:
+      name: originalLanguage
+      in: query
+      description: Keep the media made in one of these languages (ISO 639-1 codes).
+      schema:
+        type: array
+        maxItems: 50
+        items:
+          type: string
+          pattern: "^[a-z]{2}$"
+    CriterionAudioLanguage:
+      name: audioLanguage
+      in: query
+      description: Keep the media holding at least one file with an audio track in one of these languages (ISO 639-1 codes).
+      schema:
+        type: array
+        maxItems: 50
+        items:
+          type: string
+          pattern: "^[a-z]{2}$"
+    CriterionAddedFrom:
+      name: addedFrom
+      in: query
+      description: Keep the media added at this time or later.
+      schema:
+        type: string
+        format: date-time
+    CriterionAddedTo:
+      name: addedTo
+      in: query
+      description: Keep the media added before this time.
+      schema:
+        type: string
+        format: date-time
+    CriterionAddedWithinDays:
+      name: addedWithinDays
+      in: query
+      description: Keep the media added in the last this many days, counted from the time of the call.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 36500
+    CriterionRuntimeMin:
+      name: runtimeMin
+      in: query
+      description: Keep the media whose film, or episode, lasts at least this many minutes; an unknown runtime is left out.
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 10000
+    CriterionRuntimeMax:
+      name: runtimeMax
+      in: query
+      description: Keep the media whose film, or episode, lasts at most this many minutes; an unknown runtime is left out.
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 10000
+    LibrarySortBy:
+      name: sort
+      in: query
+      description: |
+        How the page is ordered (see `LibrarySort`); the order of addition
+        when absent. Unknown values (no year, no file) come last whatever
+        `order` says; the title, then the order of addition, break ties.
+      schema:
+        $ref: "#/components/schemas/LibrarySort"
+    LibrarySortOrder:
+      name: order
+      in: query
+      description: Ascending when absent.
+      schema:
+        $ref: "#/components/schemas/SortOrder"
+    LibraryCursor:
+      name: cursor
+      in: query
+      description: The `nextCursor` of the previous page, asked with the same criteria and sort.
+      schema:
+        type: string
     RemoteShareId:
       name: remoteShareId
       in: path
@@ -8222,6 +8349,68 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SkippedFile"
+    LibraryItem:
+      type: object
+      description: |
+        A media as the listing of the library shows it: its own fields, its
+        versions and its summary, without its units and files.
+      required: [id, kind, title, originalTitle, overview, posterPath, tmdbId, monitored, addedAt, versions, summary]
+      properties:
+        id:
+          type: integer
+          format: int64
+        kind:
+          $ref: "#/components/schemas/MediaKind"
+        title:
+          type: string
+        originalTitle:
+          type: string
+        originalLanguage:
+          type: string
+          description: The ISO 639-1 code of the language the title was made in; absent when unknown.
+        year:
+          type: integer
+          description: The release year; absent when unknown.
+        overview:
+          type: string
+        posterPath:
+          type: string
+          description: The path of the poster at the metadata source, served at `/posters{posterPath}`; empty when there is none.
+        tmdbId:
+          type: integer
+          format: int64
+        tvdbId:
+          type: integer
+          format: int64
+          description: The number of the series at TVDB; absent while unknown.
+        imdbId:
+          type: string
+          description: The number of the title at IMDb; absent while unknown.
+        monitored:
+          type: boolean
+        addedAt:
+          type: string
+          format: date-time
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Version"
+        summary:
+          $ref: "#/components/schemas/MediaSummary"
+    LibraryItemPage:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LibraryItem"
+        nextCursor:
+          type: string
+          description: Pass as `cursor` to get the next page; absent on the last page.
+        total:
+          type: integer
+          description: How many media the criteria keep, over every page.
     MediaPage:
       type: object
       required: [items]

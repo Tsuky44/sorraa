@@ -1,4 +1,4 @@
-import type { LibraryCriteria, LibrarySort, LibraryState, Media, MediaSummary, MetadataChange, SortOrder, Unit } from './api/client'
+import type { LibraryCriteria, LibrarySort, LibraryState, MediaSummary, MetadataChange, SortOrder, Unit } from './api/client'
 import { fill } from './decision'
 import { language, t } from './i18n'
 
@@ -426,21 +426,4 @@ export function qualityText(summary: Pick<MediaSummary, 'qualities'>, nameOf: (i
   if (best === undefined) return ''
 
   return others.length > 0 ? `${nameOf(best.quality)} +${others.length}` : nameOf(best.quality)
-}
-
-/** What a media holds at a glance; a media read without its summary counts as holding nothing. */
-export function summaryOf(media: Media): MediaSummary {
-  return (
-    media.summary ?? {
-      seasons: 0,
-      units: 0,
-      released: 0,
-      held: 0,
-      files: 0,
-      sizeOnDisk: 0,
-      qualities: [],
-      audioLanguages: [],
-      belowCutoff: 0,
-    }
-  )
 }

@@ -1,14 +1,15 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { type InfiniteData, keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import {
   type LibraryCriteria,
   type LibraryFilter,
-  type Media,
+  type LibraryItem,
+  type LibraryItemPage,
   type MediaSummary,
   listLibraryFilters,
-  listMedia,
+  listLibraryItems,
   listQualities,
   listQualityProfiles,
   listRootFolders,
@@ -20,6 +21,7 @@ import { Icon, type IconName } from '../layout/Icon'
 import { Page } from '../layout/Layout'
 import { Monitored } from '../layout/Monitored'
 import { Poster } from '../layout/Poster'
+import { useRowWindow } from '../layout/rowWindow'
 import {
   FACT_SORT,
   type Fact,
@@ -39,10 +41,10 @@ import {
   qualityText,
   sameCriteria,
   saveDisplay,
-  summaryOf,
   withoutCriterion,
   writeCriteria,
 } from '../library'
+import { type KeptList, keepList, keptList } from '../libraryCache'
 import { LibraryFiltersPanel, LIBRARY_FILTERS } from './LibraryFilters'
 import { LibraryOptions } from './LibraryOptions'
 import { QUALITY_PROFILES } from './QualityProfilesSection'
@@ -51,8 +53,25 @@ import { ROOT_FOLDERS } from './SettingsPage'
 /** How long the search waits for the next keystroke before asking the server. */
 const SEARCH_DELAY_MS = 250
 
-/** How many media a page of the library brings; the next comes while scrolling. */
-const PAGE_SIZE = 100
+/**
+ * How many media the first page of the library brings, enough to fill the screen at once; the rest of the library
+ * follows in pages of NEXT_PAGE_SIZE, without waiting for the scroll (ADR 0044).
+ */
+const FIRST_PAGE_SIZE = 100
+const NEXT_PAGE_SIZE = 500
+
+/** How long a list of the library stays in memory once the page is left. */
+const LIST_MEMORY_MS = 30 * 60_000
+
+/** How long the lists wait, once nothing more arrives, before being kept on this device. */
+const KEEP_DELAY_MS = 500
+
+/** A list kept on this device, as the query of the library holds its pages. */
+function asPages(kept: KeptList | undefined): InfiniteData<LibraryItemPage, string | undefined> | undefined {
+  if (kept === undefined) return undefined
+
+  return { pages: kept.pages, pageParams: kept.pages.map((_, i) => (i === 0 ? undefined : kept.pages[i - 1]?.nextCursor)) }
+}
 
 const VIEW_ICONS: Record<LibraryView, IconName> = { posters: 'grid', table: 'table', compact: 'compact' }
 
@@ -118,17 +137,36 @@ export function LibraryPage() {
   }, [search, q, params, criteria, setParams])
 
   const normal = normalizeCriteria(criteria)
+  // The list kept on this device under these criteria, read once and only when the query is not in memory.
+  const keptKey = JSON.stringify([normal, order])
+  const kept = useMemo(() => {
+    let read: { list: KeptList | undefined } | undefined
+
+    return () => (read ??= { list: keptList(keptKey) }).list
+  }, [keptKey])
   const library = useInfiniteQuery({
     queryKey: [...LIBRARY, 'list', normal, order],
-    queryFn: ({ pageParam }) => listMedia({ ...normal, sort: order.sort, order: order.order, limit: PAGE_SIZE, cursor: pageParam }),
+    queryFn: ({ pageParam }) =>
+      listLibraryItems({
+        ...normal,
+        sort: order.sort,
+        order: order.order,
+        limit: pageParam === undefined ? FIRST_PAGE_SIZE : NEXT_PAGE_SIZE,
+        cursor: pageParam,
+      }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: last => last.nextCursor,
+    initialData: () => asPages(kept()),
+    initialDataUpdatedAt: () => kept()?.savedAt,
+    placeholderData: keepPreviousData,
+    gcTime: LIST_MEMORY_MS,
   })
   const filtered = Object.keys(normal).length > 0
   const whole = useQuery({
     queryKey: [...LIBRARY, 'list', 'total'],
-    queryFn: () => listMedia({ limit: 1 }),
+    queryFn: () => listLibraryItems({ limit: 1 }),
     enabled: filtered,
+    gcTime: LIST_MEMORY_MS,
   })
   const qualities = useQuery({ queryKey: ['qualities'], queryFn: listQualities, staleTime: Infinity })
   const profiles = useQuery({ queryKey: QUALITY_PROFILES, queryFn: listQualityProfiles })
@@ -140,23 +178,25 @@ export function LibraryPage() {
     rootFolder: id => folders.data?.find(folder => folder.id === id)?.path ?? '',
   }
 
-  const items = library.data?.pages.flatMap(page => page.items) ?? []
+  const items = useMemo(() => library.data?.pages.flatMap(page => page.items) ?? [], [library.data])
   const total = library.data?.pages[0]?.total
-  const sentinel = useRef<HTMLDivElement>(null)
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = library
+  // The rest of the library follows the first page at once: the scroll then never waits for the server.
+  const { hasNextPage, isFetching, isFetchNextPageError, isPlaceholderData, fetchNextPage, data } = library
   useEffect(() => {
-    const node = sentinel.current
-    if (node === null || !hasNextPage || typeof IntersectionObserver === 'undefined') return
-    const observer = new IntersectionObserver(
-      entries => {
-        if (entries.some(entry => entry.isIntersecting) && !isFetchingNextPage) void fetchNextPage()
-      },
-      { rootMargin: '800px' },
-    )
-    observer.observe(node)
+    if (hasNextPage && !isFetching && !isFetchNextPageError && !isPlaceholderData) void fetchNextPage()
+  }, [hasNextPage, isFetching, isFetchNextPageError, isPlaceholderData, fetchNextPage])
+  // What arrived is kept on this device for the next visit, once nothing more is coming. A refresh that changed
+  // nothing gives the same data back, which is not written again.
+  const keptData = useRef<unknown>(undefined)
+  useEffect(() => {
+    if (data === undefined || isFetching || isPlaceholderData || keptData.current === data) return
+    const timer = setTimeout(() => {
+      keepList(keptKey, data.pages)
+      keptData.current = data
+    }, KEEP_DELAY_MS)
 
-    return () => observer.disconnect()
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
+    return () => clearTimeout(timer)
+  }, [data, isFetching, isPlaceholderData, keptKey])
 
   const count =
     total === undefined
@@ -299,8 +339,7 @@ export function LibraryPage() {
         />
       )}
       {items.length > 0 && view === 'compact' && <CompactList items={items} display={display} lookups={lookups} />}
-      <div ref={sentinel} />
-      {library.hasNextPage && (
+      {library.hasNextPage && library.isFetchNextPageError && (
         <p className="more">
           <button
             type="button"
@@ -467,7 +506,7 @@ function CriteriaBar({
 }
 
 /** What a fact says of a media, as text; empty when it says nothing. */
-function factText(fact: Fact, media: Media, summary: MediaSummary, lookups: Lookups): string {
+function factText(fact: Fact, media: LibraryItem, summary: MediaSummary, lookups: Lookups): string {
   switch (fact) {
     case 'kind':
       return t(`library.kind.${media.kind}`)
@@ -514,7 +553,7 @@ function heldText(summary: MediaSummary): string {
 }
 
 /** The facts of a media, one after the other. */
-function Facts({ facts, media, summary, lookups }: { facts: Fact[]; media: Media; summary: MediaSummary; lookups: Lookups }) {
+function Facts({ facts, media, summary, lookups }: { facts: Fact[]; media: LibraryItem; summary: MediaSummary; lookups: Lookups }) {
   const parts: ReactNode[] = []
   for (const fact of facts) {
     const text = factText(fact, media, summary, lookups)
@@ -529,14 +568,19 @@ function Facts({ facts, media, summary, lookups }: { facts: Fact[]; media: Media
   return <>{parts}</>
 }
 
-function PosterGrid({ items, display, lookups }: { items: Media[]; display: LibraryDisplay; lookups: Lookups }) {
+function PosterGrid({ items, display, lookups }: { items: LibraryItem[]; display: LibraryDisplay; lookups: Lookups }) {
+  const list = useRef<HTMLUListElement>(null)
+  // The height of a row follows the size of the posters and what is shown under them.
+  const look = `posters ${display.posterSize} ${display.posterTitle} ${display.posterFacts.length > 0}`
+  const shown = useRowWindow(list, items.length, look, true)
+
   return (
-    <ul className="grid" data-size={display.posterSize}>
-      {items.map(media => {
-        const summary = summaryOf(media)
+    <ul ref={list} className="grid" data-size={display.posterSize} style={{ paddingTop: shown.before, paddingBottom: shown.after }}>
+      {items.slice(shown.start, shown.end).map((media, i) => {
+        const summary = media.summary
 
         return (
-          <li key={media.id} data-monitored={media.monitored}>
+          <li key={media.id} data-row data-monitored={media.monitored} aria-setsize={items.length} aria-posinset={shown.start + i + 1}>
             <Link to={`/media/${media.id}`} className="card" aria-label={display.posterTitle ? undefined : media.title}>
               <span className="poster-frame">
                 <Poster path={media.posterPath} title={media.title} />
@@ -569,13 +613,15 @@ function LibraryTable({
   onSort,
   onColumns,
 }: {
-  items: Media[]
+  items: LibraryItem[]
   display: LibraryDisplay
   order: LibraryOrder
   lookups: Lookups
   onSort: (order: LibraryOrder) => void
   onColumns: () => void
 }) {
+  const body = useRef<HTMLTableSectionElement>(null)
+  const shown = useRowWindow(body, items.length, 'table', false)
   const columns = display.columns.filter(column => column.shown).map(column => column.fact)
   const header = (label: string, sort: LibraryOrder['sort'] | undefined, className?: string) => {
     if (sort === undefined) {
@@ -600,12 +646,19 @@ function LibraryTable({
       </th>
     )
   }
+  // The rows not rendered keep their room, so that the scroll bar says where the view is.
+  const spacer = (height: number) =>
+    height > 0 && (
+      <tr className="spacer" aria-hidden="true">
+        <td colSpan={columns.length + 3} style={{ height }} />
+      </tr>
+    )
 
   return (
     <div className="table-wrap">
-      <table className="library-table">
+      <table className="library-table" aria-rowcount={items.length + 1}>
         <thead>
-          <tr>
+          <tr aria-rowindex={1}>
             <th scope="col" className="narrow">
               <span className="visually-hidden">{t('monitored.yes')}</span>
             </th>
@@ -626,12 +679,13 @@ function LibraryTable({
             </th>
           </tr>
         </thead>
-        <tbody>
-          {items.map(media => {
-            const summary = summaryOf(media)
+        <tbody ref={body}>
+          {spacer(shown.before)}
+          {items.slice(shown.start, shown.end).map((media, i) => {
+            const summary = media.summary
 
             return (
-              <tr key={media.id}>
+              <tr key={media.id} data-row aria-rowindex={shown.start + i + 2}>
                 <td className="narrow">
                   <Monitored monitored={media.monitored} />
                 </td>
@@ -656,6 +710,7 @@ function LibraryTable({
               </tr>
             )
           })}
+          {spacer(shown.after)}
         </tbody>
       </table>
     </div>
@@ -672,14 +727,23 @@ function FactHeader({
   return <>{render(t(`library.column.${fact}`), FACT_SORT[fact], fact === 'size' || fact === 'runtime' ? 'numeric' : undefined)}</>
 }
 
-function CompactList({ items, display, lookups }: { items: Media[]; display: LibraryDisplay; lookups: Lookups }) {
+function CompactList({ items, display, lookups }: { items: LibraryItem[]; display: LibraryDisplay; lookups: Lookups }) {
+  const list = useRef<HTMLUListElement>(null)
+  const look = `compact ${display.compactPoster} ${display.compactOverview} ${display.compactFacts.length > 0}`
+  const shown = useRowWindow(list, items.length, look, false)
+
   return (
-    <ul className="compact-list" data-poster={display.compactPoster}>
-      {items.map(media => {
-        const summary = summaryOf(media)
+    <ul
+      ref={list}
+      className="compact-list"
+      data-poster={display.compactPoster}
+      style={{ paddingTop: shown.before, paddingBottom: shown.after }}
+    >
+      {items.slice(shown.start, shown.end).map((media, i) => {
+        const summary = media.summary
 
         return (
-          <li key={media.id}>
+          <li key={media.id} data-row aria-setsize={items.length} aria-posinset={shown.start + i + 1}>
             {display.compactPoster && (
               <span className="compact-poster">
                 <Poster path={media.posterPath} title={media.title} />
@@ -695,7 +759,8 @@ function CompactList({ items, display, lookups }: { items: Media[]; display: Lib
                   <Facts facts={display.compactFacts} media={media} summary={summary} lookups={lookups} />
                 </div>
               )}
-              {display.compactOverview && media.overview !== '' && <p className="compact-overview">{media.overview}</p>}
+              {/* Present even when empty: every row of the list has one height. */}
+              {display.compactOverview && <p className="compact-overview">{media.overview}</p>}
             </div>
             <span className="list-progress compact-progress">
               <Progress summary={summary} />
