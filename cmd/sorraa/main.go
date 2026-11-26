@@ -239,6 +239,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Calendar:        app.NewCalendar(db, time.Now),
 		Requests:        requests,
 		Webhooks:        webhooks,
+		LibraryFilters:  app.NewLibraryFilters(db),
 		Cleanups:        cleanups,
 		Removal:         app.NewLibraryRemoval(db, files),
 		Trash:           trash,

@@ -41,7 +41,7 @@ type Library interface {
 	AddMediaWithProfile(ctx context.Context, kind core.MediaKind, tmdbID, rootFolderID, qualityProfileID int64) (core.Media, error)
 	ResolveTMDB(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error)
 	LookupTitle(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (core.TitleMetadata, error)
-	FindMedia(ctx context.Context, filter core.MediaFilter, afterID int64, limit int) (app.MediaPage, error)
+	Browse(ctx context.Context, query app.LibraryQuery) (app.LibraryPage, error)
 	Media(ctx context.Context, id int64) (core.Media, error)
 	SetMediaMonitored(ctx context.Context, id int64, monitored bool) (core.Media, error)
 	SetUnitMonitored(ctx context.Context, mediaID, unitID int64, monitored bool) (core.Media, error)
@@ -92,6 +92,7 @@ type Services struct {
 	Calendar        Calendar
 	Requests        Requests
 	Webhooks        Webhooks
+	LibraryFilters  LibraryFilterBook
 	Cleanups        Cleanups
 	Removal         Removal
 	Trash           TrashBin
@@ -407,59 +408,6 @@ func (s *server) ResetVersionQualityProfile(
 	}
 
 	return apigen.ResetVersionQualityProfile200JSONResponse(toMedia(media)), nil
-}
-
-func (s *server) ListMedia(ctx context.Context, request apigen.ListMediaRequestObject) (apigen.ListMediaResponseObject, error) {
-	afterID, err := decodeCursor(request.Params.Cursor)
-	if err != nil {
-		return nil, err
-	}
-	limit := 0
-	if request.Params.Limit != nil {
-		limit = *request.Params.Limit
-		if limit == 0 {
-			return nil, fmt.Errorf("%w: limit must be at least 1", core.ErrInvalid)
-		}
-	}
-
-	var kind core.MediaKind
-	if request.Params.Kind != nil {
-		kind = core.MediaKind(*request.Params.Kind)
-		if kind == "" {
-			return nil, fmt.Errorf("%w: kind is empty", core.ErrInvalid)
-		}
-	}
-
-	var search string
-	if request.Params.Q != nil {
-		search = *request.Params.Q
-	}
-
-	filter := core.MediaFilter{Kind: kind, Search: search}
-	if request.Params.TmdbId != nil {
-		filter.TMDBID = *request.Params.TmdbId
-	}
-	if request.Params.TvdbId != nil {
-		filter.TVDBID = *request.Params.TvdbId
-	}
-	if request.Params.ImdbId != nil {
-		filter.IMDBID = *request.Params.ImdbId
-	}
-	page, err := s.Library.FindMedia(ctx, filter, afterID, limit)
-	if err != nil {
-		return nil, err
-	}
-
-	response := apigen.ListMedia200JSONResponse{Items: make([]apigen.Media, 0, len(page.Items))}
-	for _, media := range page.Items {
-		response.Items = append(response.Items, toMedia(media))
-	}
-	if page.NextAfterID != 0 {
-		cursor := encodeCursor(page.NextAfterID)
-		response.NextCursor = &cursor
-	}
-
-	return response, nil
 }
 
 // A cursor is opaque to clients: the id of the last media of a page, encoded.

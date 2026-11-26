@@ -117,6 +117,11 @@ var (
 	ErrCleanupRuleNotFound = errors.New("cleanup rule not found")
 	// ErrCleanupRuleExists reports a name another cleanup rule has.
 	ErrCleanupRuleExists = errors.New("cleanup rule name already used")
+	// ErrLibraryFilterNotFound reports a saved filter of the library that
+	// does not exist.
+	ErrLibraryFilterNotFound = errors.New("library filter not found")
+	// ErrLibraryFilterExists reports a name another saved filter has.
+	ErrLibraryFilterExists = errors.New("library filter name already used")
 	// ErrDecisionNotFound reports a unit the engine never looked for.
 	ErrDecisionNotFound = errors.New("no decision recorded for the unit")
 	// ErrWebhookDelivery reports a delivery the receiver did not accept or

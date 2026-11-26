@@ -1,65 +1,170 @@
-import { useInfiniteQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
-import { type Media, type MediaKind, listMedia } from '../api/client'
+import {
+  type LibraryCriteria,
+  type LibraryFilter,
+  type Media,
+  type MediaSummary,
+  listLibraryFilters,
+  listMedia,
+  listQualities,
+  listQualityProfiles,
+  listRootFolders,
+} from '../api/client'
 import { fill } from '../decision'
 import { formatDate, plural, t } from '../i18n'
-import { Icon } from '../layout/Icon'
+import { languageName } from '../languages'
+import { Icon, type IconName } from '../layout/Icon'
 import { Page } from '../layout/Layout'
 import { Monitored } from '../layout/Monitored'
 import { Poster } from '../layout/Poster'
-import { LIBRARY, availability, countUnits } from '../library'
-
-const FILTERS = ['all', 'movie', 'series'] as const
-const VIEWS = ['grid', 'list'] as const
-type View = (typeof VIEWS)[number]
-
-function kindOf(value: string | null): MediaKind | undefined {
-  return value === 'movie' || value === 'series' ? value : undefined
-}
+import {
+  FACT_SORT,
+  type Fact,
+  LIBRARY,
+  LIBRARY_SORTS,
+  type LibraryDisplay,
+  type LibraryOrder,
+  type LibraryView,
+  VIEWS,
+  countCriteria,
+  criteriaFromParams,
+  formatRuntime,
+  formatSize,
+  loadDisplay,
+  normalizeCriteria,
+  orderFromParams,
+  qualityText,
+  sameCriteria,
+  saveDisplay,
+  summaryOf,
+  withoutCriterion,
+  writeCriteria,
+} from '../library'
+import { LibraryFiltersPanel, LIBRARY_FILTERS } from './LibraryFilters'
+import { LibraryOptions } from './LibraryOptions'
+import { QUALITY_PROFILES } from './QualityProfilesSection'
+import { ROOT_FOLDERS } from './SettingsPage'
 
 /** How long the search waits for the next keystroke before asking the server. */
 const SEARCH_DELAY_MS = 250
 
-/** The parameters of the library showing one kind of media, matching a search, in one view. */
-function parameters(kind: MediaKind | undefined, view: View, q: string): URLSearchParams {
-  const params = new URLSearchParams()
-  if (kind !== undefined) params.set('kind', kind)
-  if (q !== '') params.set('q', q)
-  if (view !== 'grid') params.set('view', view)
+/** How many media a page of the library brings; the next comes while scrolling. */
+const PAGE_SIZE = 100
 
-  return params
+const VIEW_ICONS: Record<LibraryView, IconName> = { posters: 'grid', table: 'table', compact: 'compact' }
+
+/** The view the address asks for; "grid" and "list" are the names it had before the compact view. */
+function viewOf(value: string | null): LibraryView | undefined {
+  if (value === 'grid') return 'posters'
+  if (value === 'list') return 'table'
+
+  return (VIEWS as readonly (string | null)[]).includes(value) ? (value as LibraryView) : undefined
 }
 
-/** The address of the library showing one kind of media, matching a search, in one view. */
-function address(kind: MediaKind | undefined, view: View, q: string): string {
-  const query = parameters(kind, view, q).toString()
-
-  return query === '' ? '/' : `/?${query}`
+/** The names behind the ids a media carries, from the settings. */
+export interface Lookups {
+  quality: (id: string) => string
+  profile: (id: number | undefined) => string
+  rootFolder: (id: number | undefined) => string
 }
 
 export function LibraryPage() {
   const [params, setParams] = useSearchParams()
-  const kind = kindOf(params.get('kind'))
-  const view: View = params.get('view') === 'list' ? 'list' : 'grid'
-  const q = params.get('q') ?? ''
+  const [display, setDisplay] = useState(loadDisplay)
+  const [panel, setPanel] = useState<'filters' | LibraryView | undefined>()
+  const criteria = useMemo(() => criteriaFromParams(params), [params])
+  const view = viewOf(params.get('view')) ?? display.view
+  const order = orderFromParams(params, display.order)
+  const q = criteria.q ?? ''
   const [text, setText] = useState(q)
+  const [seen, setSeen] = useState(q)
+  // A search changed from elsewhere (a chip, a saved filter) replaces what was typed.
+  if (q !== seen) {
+    setSeen(q)
+    if (q !== text.trim()) setText(q)
+  }
   const search = text.trim()
+
+  const remember = (next: LibraryDisplay) => {
+    setDisplay(next)
+    saveDisplay(next)
+  }
+  const apply = (next: LibraryCriteria) => setParams(writeCriteria(params, next), { replace: true })
+  const reorder = (next: LibraryOrder) => {
+    const out = new URLSearchParams(params)
+    out.delete('sort')
+    out.delete('order')
+    setParams(out, { replace: true })
+    remember({ ...display, order: next })
+  }
+  const choose = (next: LibraryView) => {
+    const out = new URLSearchParams(params)
+    out.delete('view')
+    setParams(out, { replace: true })
+    remember({ ...display, view: next })
+  }
 
   useEffect(() => {
     if (search === q) return
-    const timer = setTimeout(() => setParams(parameters(kind, view, search), { replace: true }), SEARCH_DELAY_MS)
+    const timer = setTimeout(
+      () => setParams(writeCriteria(params, { ...criteria, q: search === '' ? undefined : search }), { replace: true }),
+      SEARCH_DELAY_MS,
+    )
 
     return () => clearTimeout(timer)
-  }, [search, q, kind, view, setParams])
+  }, [search, q, params, criteria, setParams])
+
+  const normal = normalizeCriteria(criteria)
   const library = useInfiniteQuery({
-    queryKey: [...LIBRARY, 'list', kind ?? 'all', q],
-    queryFn: ({ pageParam }) => listMedia({ kind, q: q === '' ? undefined : q, cursor: pageParam }),
+    queryKey: [...LIBRARY, 'list', normal, order],
+    queryFn: ({ pageParam }) => listMedia({ ...normal, sort: order.sort, order: order.order, limit: PAGE_SIZE, cursor: pageParam }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: last => last.nextCursor,
   })
+  const filtered = Object.keys(normal).length > 0
+  const whole = useQuery({
+    queryKey: [...LIBRARY, 'list', 'total'],
+    queryFn: () => listMedia({ limit: 1 }),
+    enabled: filtered,
+  })
+  const qualities = useQuery({ queryKey: ['qualities'], queryFn: listQualities, staleTime: Infinity })
+  const profiles = useQuery({ queryKey: QUALITY_PROFILES, queryFn: listQualityProfiles })
+  const folders = useQuery({ queryKey: ROOT_FOLDERS, queryFn: listRootFolders })
+  const saved = useQuery({ queryKey: LIBRARY_FILTERS, queryFn: listLibraryFilters })
+  const lookups: Lookups = {
+    quality: id => qualities.data?.find(quality => quality.id === id)?.name ?? id,
+    profile: id => profiles.data?.find(profile => profile.id === id)?.name ?? '',
+    rootFolder: id => folders.data?.find(folder => folder.id === id)?.path ?? '',
+  }
+
   const items = library.data?.pages.flatMap(page => page.items) ?? []
+  const total = library.data?.pages[0]?.total
+  const sentinel = useRef<HTMLDivElement>(null)
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = library
+  useEffect(() => {
+    const node = sentinel.current
+    if (node === null || !hasNextPage || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries.some(entry => entry.isIntersecting) && !isFetchingNextPage) void fetchNextPage()
+      },
+      { rootMargin: '800px' },
+    )
+    observer.observe(node)
+
+    return () => observer.disconnect()
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
+
+  const count =
+    total === undefined
+      ? undefined
+      : filtered && whole.data?.total !== undefined
+        ? fill(t('library.count.of'), { shown: String(total), total: String(whole.data.total) })
+        : String(total)
+  const active = countCriteria(criteria)
 
   const toolbar = (
     <div className="toolbar">
@@ -79,29 +184,76 @@ export function LibraryPage() {
         />
       </search>
       <nav className="segmented" aria-label={t('library.filter.label')}>
-        {FILTERS.map(filter => (
+        {(['all', 'movie', 'series'] as const).map(kind => (
           <Link
-            key={filter}
-            to={address(filter === 'all' ? undefined : filter, view, q)}
-            aria-current={(kind ?? 'all') === filter ? 'true' : undefined}
+            key={kind}
+            to={`/?${writeCriteria(params, { ...criteria, kind: kind === 'all' ? undefined : kind }).toString()}`}
+            replace
+            aria-current={(criteria.kind ?? 'all') === kind ? 'true' : undefined}
           >
-            {t(`library.filter.${filter}`)}
+            {t(`library.filter.${kind}`)}
           </Link>
         ))}
       </nav>
-      <nav className="segmented" aria-label={t('library.view.label')}>
+      <button
+        type="button"
+        className={active > 0 ? undefined : 'quiet'}
+        aria-haspopup="dialog"
+        aria-expanded={panel === 'filters'}
+        onClick={() => setPanel('filters')}
+      >
+        <Icon name="filter" size={16} />
+        {t('library.filters')}
+        {active > 0 && <span className="button-count">{active}</span>}
+      </button>
+      <div className="sort-control">
+        <label htmlFor="library-sort">{t('library.sort.label')}</label>
+        <select
+          id="library-sort"
+          value={order.sort}
+          onChange={event => reorder({ ...order, sort: event.target.value as LibraryOrder['sort'] })}
+        >
+          {LIBRARY_SORTS.map(sort => (
+            <option key={sort} value={sort}>
+              {t(`library.sort.${sort}`)}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={t(`library.order.${order.order}`)}
+          title={t(`library.order.${order.order}`)}
+          onClick={() => reorder({ ...order, order: order.order === 'asc' ? 'desc' : 'asc' })}
+        >
+          <Icon name={order.order === 'asc' ? 'arrowUp' : 'arrowDown'} size={16} />
+        </button>
+      </div>
+      <div className="segmented" role="radiogroup" aria-label={t('library.view.label')}>
         {VIEWS.map(option => (
-          <Link
+          <button
             key={option}
-            to={address(kind, option, q)}
-            aria-current={view === option ? 'true' : undefined}
+            type="button"
+            role="radio"
+            aria-checked={view === option}
             aria-label={t(`library.view.${option}`)}
             title={t(`library.view.${option}`)}
+            onClick={() => choose(option)}
           >
-            <Icon name={option} size={16} />
-          </Link>
+            <Icon name={VIEW_ICONS[option]} size={16} />
+          </button>
         ))}
-      </nav>
+      </div>
+      <button
+        type="button"
+        className="quiet icon-only"
+        aria-label={t('library.options')}
+        title={t('library.options')}
+        aria-haspopup="dialog"
+        onClick={() => setPanel(view)}
+      >
+        <Icon name="options" size={16} />
+      </button>
       <Link to="/add" className="button">
         <Icon name="add" size={16} />
         {t('library.add')}
@@ -110,19 +262,23 @@ export function LibraryPage() {
   )
 
   return (
-    <Page
-      title={t('library.title')}
-      count={library.isSuccess && !library.hasNextPage && items.length > 0 ? items.length : undefined}
-      toolbar={toolbar}
-    >
+    <Page title={t('library.title')} count={count} toolbar={toolbar}>
+      <CriteriaBar criteria={criteria} saved={saved.data ?? []} lookups={lookups} onChange={apply} />
       {library.isPending && <p className="meta">{t('library.loading')}</p>}
       {library.isError && (
         <p role="alert" className="error">
           {t('library.error')}
         </p>
       )}
-      {library.isSuccess && items.length === 0 && q !== '' && <p className="empty">{t('library.search.none')}</p>}
-      {library.isSuccess && items.length === 0 && q === '' && (
+      {library.isSuccess && items.length === 0 && filtered && (
+        <div className="empty">
+          <p>{q !== '' && countCriteria(criteria) === 0 ? t('library.search.none') : t('library.empty.filtered')}</p>
+          <button type="button" className="quiet" onClick={() => apply({})}>
+            {t('library.filters.clear')}
+          </button>
+        </div>
+      )}
+      {library.isSuccess && items.length === 0 && !filtered && (
         <div className="empty">
           <p>{t('library.empty')}</p>
           <Link to="/add" className="button">
@@ -131,7 +287,19 @@ export function LibraryPage() {
           </Link>
         </div>
       )}
-      {items.length > 0 && (view === 'grid' ? <Grid items={items} /> : <List items={items} />)}
+      {items.length > 0 && view === 'posters' && <PosterGrid items={items} display={display} lookups={lookups} />}
+      {items.length > 0 && view === 'table' && (
+        <LibraryTable
+          items={items}
+          display={display}
+          order={order}
+          lookups={lookups}
+          onSort={reorder}
+          onColumns={() => setPanel('table')}
+        />
+      )}
+      {items.length > 0 && view === 'compact' && <CompactList items={items} display={display} lookups={lookups} />}
+      <div ref={sentinel} />
       {library.hasNextPage && (
         <p className="more">
           <button
@@ -144,66 +312,248 @@ export function LibraryPage() {
           </button>
         </p>
       )}
+      {panel === 'filters' && (
+        <LibraryFiltersPanel
+          criteria={criteria}
+          saved={saved.data ?? []}
+          qualities={qualities.data ?? []}
+          profiles={profiles.data ?? []}
+          folders={folders.data ?? []}
+          onChange={apply}
+          onClose={() => setPanel(undefined)}
+        />
+      )}
+      {panel !== undefined && panel !== 'filters' && (
+        <LibraryOptions display={display} tab={panel} onChange={remember} onClose={() => setPanel(undefined)} />
+      )}
     </Page>
   )
 }
 
-function content(media: Media): string {
-  if (media.kind !== 'series') return ''
-  const { seasons, episodes } = countUnits(media.units)
-
-  return `${seasons} ${plural(seasons, 'library.seasons')} · ${episodes} ${plural(episodes, 'library.episodes')}`
+/** One criterion as a chip: what it says, and the criteria without it. */
+interface Chip {
+  key: string
+  label: string
+  without: LibraryCriteria
 }
 
-/** How much of a media is on disk, as a bar; nothing while nothing came out. */
-function Progress({ media }: { media: Media }) {
-  const { held, aired } = availability(media.units)
-  if (aired === 0) return null
+function range(low: number | undefined, high: number | undefined, write: (n: number) => string): string {
+  if (low !== undefined && high !== undefined) return fill(t('library.range.both'), { min: write(low), max: write(high) })
+  if (low !== undefined) return fill(t('library.range.min'), { value: write(low) })
+
+  return fill(t('library.range.max'), { value: write(high ?? 0) })
+}
+
+/** The criteria of the filter panel as chips; the kind and the search have their own controls. */
+function chipsOf(criteria: LibraryCriteria, lookups: Lookups): Chip[] {
+  const chips: Chip[] = []
+  const list = <T,>(key: keyof LibraryCriteria, label: string, values: T[] | undefined, name: (value: T) => string) => {
+    if (values !== undefined && values.length > 0) {
+      chips.push({ key, label: `${label} : ${values.map(name).join(', ')}`, without: withoutCriterion(criteria, key) })
+    }
+  }
+  if (criteria.monitored !== undefined) {
+    chips.push({
+      key: 'monitored',
+      label: `${t('library.filter.monitored')} : ${t(criteria.monitored ? 'library.filter.monitored.yes' : 'library.filter.monitored.no')}`,
+      without: withoutCriterion(criteria, 'monitored'),
+    })
+  }
+  list('state', t('library.filter.state'), criteria.state, state => t(`library.state.${state}`))
+  list('qualityProfileId', t('library.filter.profile'), criteria.qualityProfileId, id => lookups.profile(id) || String(id))
+  list('quality', t('library.filter.quality'), criteria.quality, lookups.quality)
+  list('rootFolderId', t('library.filter.root'), criteria.rootFolderId, id => lookups.rootFolder(id) || String(id))
+  if (criteria.sizeMin !== undefined || criteria.sizeMax !== undefined) {
+    chips.push({
+      key: 'size',
+      label: `${t('library.filter.size')} ${range(criteria.sizeMin, criteria.sizeMax, formatSize)}`,
+      without: withoutCriterion(criteria, 'sizeMin', 'sizeMax'),
+    })
+  }
+  if (criteria.yearFrom !== undefined || criteria.yearTo !== undefined) {
+    chips.push({
+      key: 'year',
+      label: `${t('library.filter.year')} ${range(criteria.yearFrom, criteria.yearTo, String)}`,
+      without: withoutCriterion(criteria, 'yearFrom', 'yearTo'),
+    })
+  }
+  list('originalLanguage', t('library.filter.originalLanguage'), criteria.originalLanguage, languageName)
+  list('audioLanguage', t('library.filter.audioLanguage'), criteria.audioLanguage, languageName)
+  if (criteria.addedWithinDays !== undefined) {
+    chips.push({
+      key: 'addedWithinDays',
+      label: `${t('library.filter.added')} : ${fill(t('library.chip.addedWithin'), { days: String(criteria.addedWithinDays) })}`,
+      without: withoutCriterion(criteria, 'addedWithinDays'),
+    })
+  }
+  if (criteria.addedFrom !== undefined || criteria.addedTo !== undefined) {
+    const from = criteria.addedFrom === undefined ? undefined : new Date(criteria.addedFrom).getTime()
+    const to = criteria.addedTo === undefined ? undefined : new Date(criteria.addedTo).getTime()
+    chips.push({
+      key: 'added',
+      label: `${t('library.filter.added')} ${range(from, to, time => formatDate(new Date(time).toISOString()))}`,
+      without: withoutCriterion(criteria, 'addedFrom', 'addedTo'),
+    })
+  }
+  if (criteria.runtimeMin !== undefined || criteria.runtimeMax !== undefined) {
+    chips.push({
+      key: 'runtime',
+      label: `${t('library.filter.runtime')} ${range(criteria.runtimeMin, criteria.runtimeMax, formatRuntime)}`,
+      without: withoutCriterion(criteria, 'runtimeMin', 'runtimeMax'),
+    })
+  }
+
+  return chips
+}
+
+/** The saved filter the criteria are, the criteria as chips, and the way to clear them. */
+function CriteriaBar({
+  criteria,
+  saved,
+  lookups,
+  onChange,
+}: {
+  criteria: LibraryCriteria
+  saved: LibraryFilter[]
+  lookups: Lookups
+  onChange: (criteria: LibraryCriteria) => void
+}) {
+  const chips = chipsOf(criteria, lookups)
+  const current = saved.find(filter => sameCriteria(filter.criteria, criteria))
+  const empty = Object.keys(normalizeCriteria(criteria)).length === 0
+  if (saved.length === 0 && chips.length === 0) return null
 
   return (
-    <span className="bar" data-complete={held === aired} aria-hidden="true">
-      <span style={{ width: `${(held / aired) * 100}%` }} />
+    <div className="criteria-bar">
+      {saved.length > 0 && (
+        <label className="saved-filter">
+          <span>{t('library.filters.saved.label')}</span>
+          <select
+            value={current?.id ?? (empty ? 'none' : 'custom')}
+            onChange={event => {
+              const filter = saved.find(item => String(item.id) === event.target.value)
+              onChange(filter?.criteria ?? {})
+            }}
+          >
+            <option value="none">{t('library.filters.saved.nothing')}</option>
+            {current === undefined && !empty && <option value="custom">{t('library.filters.saved.custom')}</option>}
+            {saved.map(filter => (
+              <option key={filter.id} value={filter.id}>
+                {filter.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {chips.map(chip => (
+        <span key={chip.key} className="criterion">
+          <span>{chip.label}</span>
+          <button
+            type="button"
+            aria-label={fill(t('library.chip.remove'), { criterion: chip.label })}
+            onClick={() => onChange(chip.without)}
+          >
+            <Icon name="close" size={12} />
+          </button>
+        </span>
+      ))}
+      {chips.length > 0 && (
+        <button type="button" className="ghost" onClick={() => onChange({ kind: criteria.kind, q: criteria.q })}>
+          {t('library.filters.clear')}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** What a fact says of a media, as text; empty when it says nothing. */
+function factText(fact: Fact, media: Media, summary: MediaSummary, lookups: Lookups): string {
+  switch (fact) {
+    case 'kind':
+      return t(`library.kind.${media.kind}`)
+    case 'year':
+      return media.year === undefined ? '' : String(media.year)
+    case 'content':
+      return media.kind === 'series'
+        ? `${summary.seasons} ${plural(summary.seasons, 'library.seasons')} · ${summary.units} ${plural(summary.units, 'library.episodes')}`
+        : ''
+    case 'progress':
+      return summary.released > 0 ? `${summary.held}/${summary.released}` : ''
+    case 'quality':
+      return qualityText(summary, lookups.quality)
+    case 'size':
+      return summary.files > 0 ? formatSize(summary.sizeOnDisk) : ''
+    case 'profile':
+      return [...new Set(media.versions.map(version => lookups.profile(version.effectiveQualityProfileId)).filter(Boolean))].join(', ')
+    case 'rootFolder':
+      return [...new Set(media.versions.map(version => lookups.rootFolder(version.rootFolderId)).filter(Boolean))].join(', ')
+    case 'runtime':
+      return summary.runtimeMinutes === undefined ? '' : formatRuntime(summary.runtimeMinutes)
+    case 'language':
+      return media.originalLanguage === undefined ? '' : languageName(media.originalLanguage)
+    case 'added':
+      return formatDate(media.addedAt)
+    case 'nextRelease':
+      return summary.nextRelease === undefined ? '' : formatDate(summary.nextRelease)
+  }
+}
+
+/** How much of what came out is on disk, as a bar; nothing while nothing came out. */
+function Progress({ summary }: { summary: MediaSummary }) {
+  if (summary.released === 0) return null
+
+  return (
+    <span className="bar" data-complete={summary.held === summary.released} aria-hidden="true">
+      <span style={{ width: `${(summary.held / summary.released) * 100}%` }} />
     </span>
   )
 }
 
-/** How much of a media is on disk, in words. */
-function heldText(media: Media): string {
-  const { held, aired } = availability(media.units)
-
-  return fill(t('library.held'), { held: String(held), aired: String(aired) })
+function heldText(summary: MediaSummary): string {
+  return fill(t('library.held'), { held: String(summary.held), aired: String(summary.released) })
 }
 
-function Grid({ items }: { items: Media[] }) {
+/** The facts of a media, one after the other. */
+function Facts({ facts, media, summary, lookups }: { facts: Fact[]; media: Media; summary: MediaSummary; lookups: Lookups }) {
+  const parts: ReactNode[] = []
+  for (const fact of facts) {
+    const text = factText(fact, media, summary, lookups)
+    if (text === '') continue
+    parts.push(
+      <span key={fact} className="fact" title={fact === 'progress' ? heldText(summary) : t(`library.fact.${fact}`)}>
+        {text}
+      </span>,
+    )
+  }
+
+  return <>{parts}</>
+}
+
+function PosterGrid({ items, display, lookups }: { items: Media[]; display: LibraryDisplay; lookups: Lookups }) {
   return (
-    <ul className="grid">
+    <ul className="grid" data-size={display.posterSize}>
       {items.map(media => {
-        const { aired } = availability(media.units)
+        const summary = summaryOf(media)
 
         return (
           <li key={media.id} data-monitored={media.monitored}>
-            <Link to={`/media/${media.id}`} className="card">
+            <Link to={`/media/${media.id}`} className="card" aria-label={display.posterTitle ? undefined : media.title}>
               <span className="poster-frame">
                 <Poster path={media.posterPath} title={media.title} />
-                <Progress media={media} />
-                <span className="poster-flag" data-monitored={media.monitored} aria-hidden="true">
-                  <Icon name="bookmark" size={14} />
-                </span>
-              </span>
-              <span className="title">{media.title}</span>
-            </Link>
-            <span className="meta">
-              <Monitored monitored={media.monitored} />
-              {t(`library.kind.${media.kind}`)} · {media.year ?? '—'}
-              {media.kind === 'series' && aired > 0 && (
-                <span className="ratio" title={heldText(media)}>
-                  <span className="visually-hidden">{heldText(media)}</span>
-                  <span aria-hidden="true">
-                    {availability(media.units).held}/{aired}
+                {display.posterBar && <Progress summary={summary} />}
+                {display.posterFlag && (
+                  <span className="poster-flag" data-monitored={media.monitored} aria-hidden="true">
+                    <Icon name="bookmark" size={14} />
                   </span>
-                </span>
-              )}
-            </span>
+                )}
+              </span>
+              {display.posterTitle && <span className="title">{media.title}</span>}
+            </Link>
+            {display.posterFacts.length > 0 && (
+              <span className="meta poster-facts">
+                <Facts facts={display.posterFacts} media={media} summary={summary} lookups={lookups} />
+              </span>
+            )}
           </li>
         )
       })}
@@ -211,50 +561,153 @@ function Grid({ items }: { items: Media[] }) {
   )
 }
 
-function List({ items }: { items: Media[] }) {
+function LibraryTable({
+  items,
+  display,
+  order,
+  lookups,
+  onSort,
+  onColumns,
+}: {
+  items: Media[]
+  display: LibraryDisplay
+  order: LibraryOrder
+  lookups: Lookups
+  onSort: (order: LibraryOrder) => void
+  onColumns: () => void
+}) {
+  const columns = display.columns.filter(column => column.shown).map(column => column.fact)
+  const header = (label: string, sort: LibraryOrder['sort'] | undefined, className?: string) => {
+    if (sort === undefined) {
+      return (
+        <th scope="col" className={className}>
+          {label}
+        </th>
+      )
+    }
+    const sorted = order.sort === sort
+
+    return (
+      <th scope="col" className={className} aria-sort={sorted ? (order.order === 'asc' ? 'ascending' : 'descending') : undefined}>
+        <button
+          type="button"
+          className="sort"
+          onClick={() => onSort({ sort, order: sorted && order.order === 'asc' ? 'desc' : 'asc' })}
+        >
+          {label}
+          {sorted && <Icon name={order.order === 'asc' ? 'arrowUp' : 'arrowDown'} size={12} />}
+        </button>
+      </th>
+    )
+  }
+
   return (
     <div className="table-wrap">
-      <table>
+      <table className="library-table">
         <thead>
           <tr>
             <th scope="col" className="narrow">
               <span className="visually-hidden">{t('monitored.yes')}</span>
             </th>
-            <th scope="col">{t('library.column.title')}</th>
-            <th scope="col">{t('library.column.kind')}</th>
-            <th scope="col">{t('library.column.year')}</th>
-            <th scope="col">{t('library.column.held')}</th>
-            <th scope="col" className="wide-only">
-              {t('library.column.content')}
-            </th>
-            <th scope="col" className="wide-only">
-              {t('library.column.added')}
+            {header(t('library.column.title'), 'title')}
+            {columns.map(fact => (
+              <FactHeader key={fact} fact={fact} render={header} />
+            ))}
+            <th scope="col" className="narrow">
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={t('library.options.columns')}
+                title={t('library.options.columns')}
+                onClick={onColumns}
+              >
+                <Icon name="table" size={14} />
+              </button>
             </th>
           </tr>
         </thead>
         <tbody>
-          {items.map(media => (
-            <tr key={media.id}>
-              <td className="narrow">
-                <Monitored monitored={media.monitored} />
-              </td>
-              <th scope="row">
-                <Link to={`/media/${media.id}`}>{media.title}</Link>
-              </th>
-              <td>{t(`library.kind.${media.kind}`)}</td>
-              <td>{media.year ?? '—'}</td>
-              <td>
-                <span className="list-progress">
-                  <Progress media={media} />
-                  <span className="ratio">{heldText(media)}</span>
-                </span>
-              </td>
-              <td className="wide-only">{content(media)}</td>
-              <td className="wide-only nowrap">{formatDate(media.addedAt)}</td>
-            </tr>
-          ))}
+          {items.map(media => {
+            const summary = summaryOf(media)
+
+            return (
+              <tr key={media.id}>
+                <td className="narrow">
+                  <Monitored monitored={media.monitored} />
+                </td>
+                <th scope="row">
+                  <Link to={`/media/${media.id}`}>{media.title}</Link>
+                </th>
+                {columns.map(fact => (
+                  <td key={fact} className={fact === 'size' || fact === 'runtime' ? 'numeric nowrap' : 'nowrap'}>
+                    {fact === 'progress' ? (
+                      <span className="list-progress">
+                        <Progress summary={summary} />
+                        <span className="ratio">{factText(fact, media, summary, lookups)}</span>
+                      </span>
+                    ) : fact === 'quality' && summary.qualities.length > 0 ? (
+                      <span className="quality-tag">{factText(fact, media, summary, lookups)}</span>
+                    ) : (
+                      factText(fact, media, summary, lookups) || <span className="faint">—</span>
+                    )}
+                  </td>
+                ))}
+                <td />
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </div>
+  )
+}
+
+function FactHeader({
+  fact,
+  render,
+}: {
+  fact: Fact
+  render: (label: string, sort: LibraryOrder['sort'] | undefined, className?: string) => ReactNode
+}) {
+  return <>{render(t(`library.column.${fact}`), FACT_SORT[fact], fact === 'size' || fact === 'runtime' ? 'numeric' : undefined)}</>
+}
+
+function CompactList({ items, display, lookups }: { items: Media[]; display: LibraryDisplay; lookups: Lookups }) {
+  return (
+    <ul className="compact-list" data-poster={display.compactPoster}>
+      {items.map(media => {
+        const summary = summaryOf(media)
+
+        return (
+          <li key={media.id}>
+            {display.compactPoster && (
+              <span className="compact-poster">
+                <Poster path={media.posterPath} title={media.title} />
+              </span>
+            )}
+            <div className="compact-body">
+              <div className="compact-title">
+                <Monitored monitored={media.monitored} />
+                <Link to={`/media/${media.id}`}>{media.title}</Link>
+              </div>
+              {display.compactFacts.length > 0 && (
+                <div className="meta compact-facts">
+                  <Facts facts={display.compactFacts} media={media} summary={summary} lookups={lookups} />
+                </div>
+              )}
+              {display.compactOverview && media.overview !== '' && <p className="compact-overview">{media.overview}</p>}
+            </div>
+            <span className="list-progress compact-progress">
+              <Progress summary={summary} />
+              {summary.released > 0 && (
+                <span className="ratio" title={heldText(summary)}>
+                  {summary.held}/{summary.released}
+                </span>
+              )}
+            </span>
+          </li>
+        )
+      })}
+    </ul>
   )
 }

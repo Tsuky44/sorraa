@@ -115,6 +115,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/library-filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the saved filters of the library
+         * @description A saved filter is a name given to criteria of `GET /media`, so that
+         *     every device and client finds them again. It holds no sort and no
+         *     choice of what a view shows.
+         */
+        get: operations["listLibraryFilters"];
+        put?: never;
+        /** Save criteria of the library under a name */
+        post: operations["addLibraryFilter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library-filters/{filterId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                filterId: components["parameters"]["LibraryFilterId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Rename a saved filter or change its criteria */
+        put: operations["replaceLibraryFilter"];
+        post?: never;
+        /** Forget a saved filter */
+        delete: operations["removeLibraryFilter"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/media/{mediaId}": {
         parameters: {
             query?: never;
@@ -2236,6 +2279,113 @@ export interface components {
             episodeGroups?: components["schemas"]["EpisodeGroup"][];
             /** @description The episode group releases of the series follow; absent for the aired order. */
             episodeGroupId?: string;
+            /** @description The media at a glance; present in the listing of the library (`GET /media`). */
+            summary?: components["schemas"]["MediaSummary"];
+        };
+        /**
+         * @description What a media is at a glance, counted on its films and episodes,
+         *     specials (season 0) aside, unless said otherwise.
+         */
+        MediaSummary: {
+            /** @description The seasons of a series, specials aside; 0 for a film. */
+            seasons: number;
+            /** @description The films and episodes. */
+            units: number;
+            /** @description Those already out. */
+            released: number;
+            /** @description Those already out that a version holds a file of. */
+            held: number;
+            /** @description The files on disk, specials included; a file holding several episodes counts once. */
+            files: number;
+            /**
+             * Format: int64
+             * @description The bytes those files take.
+             */
+            sizeOnDisk: number;
+            /** @description The qualities held, the best first. */
+            qualities: components["schemas"]["QualityCount"][];
+            /** @description The languages of the audio tracks of the files (ISO 639-1 codes), in alphabetical order. */
+            audioLanguages: string[];
+            /** @description The films and episodes, specials included, held in a quality below the cutoff of the profile of their version. */
+            belowCutoff: number;
+            /** @description The length of the film, or of an episode; absent when unknown. */
+            runtimeMinutes?: number;
+            /**
+             * Format: date
+             * @description When the next film or episode comes out; absent when none is announced.
+             */
+            nextRelease?: string;
+            /**
+             * Format: date
+             * @description When the latest film or episode already out came out; absent when none.
+             */
+            lastRelease?: string;
+        };
+        QualityCount: {
+            /** @description The id of the quality. */
+            quality: string;
+            /** @description How many films or episodes are held in it, specials included. */
+            units: number;
+        };
+        /**
+         * @description Where a media stands, from its films and episodes out, specials aside.
+         *     `complete`: every one of them is held, and at least one is out.
+         *     `incomplete`: at least one is out and not held. `no_file`: no file is
+         *     held at all. `upcoming`: at least one is not out yet (no date known
+         *     counts as not out). `cutoff_unmet`: at least one is held in a quality
+         *     below the cutoff of the profile of its version. A media can be in
+         *     several states.
+         * @enum {string}
+         */
+        LibraryState: "complete" | "incomplete" | "no_file" | "upcoming" | "cutoff_unmet";
+        /**
+         * @description `title`, `year`, `added` (date of addition), `size` (on disk),
+         *     `progress` (share of what is out that is held), `quality` (the best
+         *     held), `runtime`, `last_release` and `next_release`.
+         * @enum {string}
+         */
+        LibrarySort: "title" | "year" | "added" | "size" | "progress" | "quality" | "runtime" | "last_release" | "next_release";
+        /** @enum {string} */
+        SortOrder: "asc" | "desc";
+        /** @description The criteria of `GET /media`, under the names of its parameters; an absent one keeps everything. */
+        LibraryCriteria: {
+            kind?: components["schemas"]["MediaKind"];
+            q?: string;
+            monitored?: boolean;
+            state?: components["schemas"]["LibraryState"][];
+            qualityProfileId?: number[];
+            quality?: string[];
+            rootFolderId?: number[];
+            /** Format: int64 */
+            sizeMin?: number;
+            /** Format: int64 */
+            sizeMax?: number;
+            yearFrom?: number;
+            yearTo?: number;
+            originalLanguage?: string[];
+            audioLanguage?: string[];
+            /** Format: date-time */
+            addedFrom?: string;
+            /** Format: date-time */
+            addedTo?: string;
+            /** @description Counted from the time the criteria are applied, so that a saved filter keeps meaning the last days. */
+            addedWithinDays?: number;
+            runtimeMin?: number;
+            runtimeMax?: number;
+        };
+        LibraryFilterDraft: {
+            /** @description Unique, whatever the case. */
+            name: string;
+            criteria: components["schemas"]["LibraryCriteria"];
+        };
+        LibraryFilter: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            criteria: components["schemas"]["LibraryCriteria"];
+        };
+        LibraryFilterList: {
+            items: components["schemas"]["LibraryFilter"][];
         };
         MediaAlias: {
             title: string;
@@ -4374,6 +4524,8 @@ export interface components {
             items: components["schemas"]["Media"][];
             /** @description Pass as `cursor` to get the next page; absent on the last page. */
             nextCursor?: string;
+            /** @description How many media the criteria keep, over every page. */
+            total?: number;
         };
         /**
          * @description How the last automatic search of a unit ended. `accepted`: the
@@ -4759,7 +4911,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
         };
     };
     responses: {
@@ -4777,6 +4929,7 @@ export interface components {
         RemoteShareId: number;
         DownloadClientId: number;
         WebhookId: number;
+        LibraryFilterId: number;
         CleanupRuleId: number;
         IndexerId: number;
         /** @description Delete the files for good, without the trash. False when absent. */
@@ -4947,9 +5100,49 @@ export interface operations {
                 tvdbId?: number;
                 /** @description Keep the media with this IMDb number. */
                 imdbId?: string;
+                /** @description Keep the monitored media (true) or the others (false); both when absent. */
+                monitored?: boolean;
+                /** @description Keep the media in one of these states (see `LibraryState`). */
+                state?: components["schemas"]["LibraryState"][];
+                /** @description Keep the media a version of which follows one of these quality profiles (its own, or the default of its kind). */
+                qualityProfileId?: number[];
+                /** @description Keep the media holding at least one file of one of these qualities (the `id` of a `Quality`). */
+                quality?: string[];
+                /** @description Keep the media a version of which is kept under one of these root folders. */
+                rootFolderId?: number[];
+                /** @description Keep the media whose files take at least this many bytes. */
+                sizeMin?: number;
+                /** @description Keep the media whose files take at most this many bytes. */
+                sizeMax?: number;
+                /** @description Keep the media released this year or later; a media of unknown year is left out. */
+                yearFrom?: number;
+                /** @description Keep the media released this year or earlier; a media of unknown year is left out. */
+                yearTo?: number;
+                /** @description Keep the media made in one of these languages (ISO 639-1 codes). */
+                originalLanguage?: string[];
+                /** @description Keep the media holding at least one file with an audio track in one of these languages (ISO 639-1 codes). */
+                audioLanguage?: string[];
+                /** @description Keep the media added at this time or later. */
+                addedFrom?: string;
+                /** @description Keep the media added before this time. */
+                addedTo?: string;
+                /** @description Keep the media added in the last this many days, counted from the time of the call. */
+                addedWithinDays?: number;
+                /** @description Keep the media whose film, or episode, lasts at least this many minutes; an unknown runtime is left out. */
+                runtimeMin?: number;
+                /** @description Keep the media whose film, or episode, lasts at most this many minutes; an unknown runtime is left out. */
+                runtimeMax?: number;
+                /**
+                 * @description How the page is ordered (see `LibrarySort`); the order of addition
+                 *     when absent. Unknown values (no year, no file) come last whatever
+                 *     `order` says; the title, then the order of addition, break ties.
+                 */
+                sort?: components["schemas"]["LibrarySort"];
+                /** @description Ascending when absent. */
+                order?: components["schemas"]["SortOrder"];
                 /** @description Maximum number of media in the page. */
                 limit?: number;
-                /** @description The `nextCursor` of the previous page. */
+                /** @description The `nextCursor` of the previous page, asked with the same criteria and sort. */
                 cursor?: string;
             };
             header?: never;
@@ -4958,7 +5151,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description One page of the library, oldest addition first. */
+            /**
+             * @description One page of the library, oldest addition first unless `sort` says
+             *     otherwise. The criteria add up: a media must meet each of them,
+             *     and one of the values of each list.
+             */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4999,6 +5196,108 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listLibraryFilters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved filters, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFilterList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    addLibraryFilter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryFilterDraft"];
+            };
+        };
+        responses: {
+            /** @description The filter was saved. */
+            201: {
+                headers: {
+                    /** @description The URL of the new filter. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFilter"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    replaceLibraryFilter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                filterId: components["parameters"]["LibraryFilterId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryFilterDraft"];
+            };
+        };
+        responses: {
+            /** @description The filter after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFilter"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeLibraryFilter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                filterId: components["parameters"]["LibraryFilterId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The filter was forgotten. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

@@ -217,6 +217,12 @@ type Job struct {
 	LastError string
 }
 
+type LibraryFilter struct {
+	ID       int64
+	Name     string
+	Criteria string
+}
+
 type Media struct {
 	ID                int64
 	Kind              string

@@ -75,6 +75,8 @@ var problems = []struct {
 	{core.ErrWebhookExists, http.StatusConflict, apigen.WebhookExists, "Webhook name already used"},
 	{core.ErrCleanupRuleNotFound, http.StatusNotFound, apigen.CleanupRuleNotFound, "Cleanup rule not found"},
 	{core.ErrCleanupRuleExists, http.StatusConflict, apigen.CleanupRuleExists, "Cleanup rule name already used"},
+	{core.ErrLibraryFilterNotFound, http.StatusNotFound, apigen.LibraryFilterNotFound, "Library filter not found"},
+	{core.ErrLibraryFilterExists, http.StatusConflict, apigen.LibraryFilterExists, "Library filter name already used"},
 	{core.ErrAPIKeyNotFound, http.StatusNotFound, apigen.ApiKeyNotFound, "API key not found"},
 	{core.ErrAPIKeyExists, http.StatusConflict, apigen.ApiKeyExists, "API key name already used"},
 	{core.ErrUnauthorized, http.StatusUnauthorized, apigen.ApiKeyRequired, "API key or sign-in required"},
