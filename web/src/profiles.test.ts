@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest'
 
-import { cutoffOf, editorRows, limitRows, limitsFromRows, moveQuality, toggleQuality, wholeNumber } from './profiles'
+import type { QualityProfile } from './api/client'
+import {
+  cutoffOf,
+  editorRows,
+  limitRows,
+  limitsFromRows,
+  moveQuality,
+  profileDraftOf,
+  profileEditOf,
+  sameDraft,
+  toggleQuality,
+  wholeNumber,
+} from './profiles'
 
 describe('moveQuality', () => {
   it('moves a quality one place up or down', () => {
@@ -76,5 +88,76 @@ describe('size limits', () => {
     expect(wholeNumber('0', 1, 5, 2)).toBe(1)
     expect(wholeNumber('', 1, 5, 2)).toBe(2)
     expect(wholeNumber('1.5', 1, 5, 2)).toBe(2)
+  })
+})
+
+describe('the profile screen', () => {
+  const profile: QualityProfile = {
+    id: 5,
+    name: '4K & HD Séries',
+    qualities: ['webdl-2160p', 'webdl-1080p'],
+    cutoff: 'webdl-2160p',
+    upgradesAllowed: true,
+    languages: ['fr'],
+    subtitleLanguages: ['fr'],
+    languageRequired: true,
+    formatScores: [
+      { formatId: 1, score: 1000 },
+      { formatId: 2, score: 0, forbidden: true },
+    ],
+    minFormatScore: 200,
+    formatScoreCutoff: 2800,
+    minFormatScoreGain: 50,
+    delayHours: 6,
+    rules: {
+      sizeLimits: [{ quality: 'webdl-1080p', minPerMinute: 5, maxPerMinute: 60 }],
+      minSeeders: 3,
+      rejectUndersized: true,
+      packUpgradeMinEpisodes: 2,
+      upgradePauseHours: 24,
+      packForEpisode: 'reject',
+      preferredProtocol: 'torrent',
+    },
+    defaultFor: ['series'],
+  }
+
+  it('saves back what a profile says when nothing is changed, the subtitles kept', () => {
+    const draft = profileDraftOf(profileEditOf(profile), profile)
+
+    expect({ id: profile.id, ...draft }).toEqual(profile)
+  })
+
+  it('starts a new profile empty, with the default rules', () => {
+    const draft = profileDraftOf(profileEditOf(null), null)
+
+    expect(draft).toMatchObject({ name: '', qualities: [], upgradesAllowed: true, languageRequired: false, formatScores: [] })
+    expect(draft).toMatchObject({ minFormatScore: 0, formatScoreCutoff: 0, minFormatScoreGain: 1, delayHours: 0, defaultFor: [] })
+    expect(draft.rules).toEqual({
+      sizeLimits: [],
+      minSeeders: 0,
+      rejectUndersized: false,
+      packUpgradeMinEpisodes: 2,
+      upgradePauseHours: 24,
+      packForEpisode: 'after_episodes',
+    })
+  })
+
+  it('does not wait for a language when none is wanted, and keeps the cutoff among the accepted qualities', () => {
+    const edit = { ...profileEditOf(profile), languages: [], qualities: ['webdl-1080p'] }
+    const draft = profileDraftOf(edit, profile)
+
+    expect(draft.languageRequired).toBe(false)
+    expect(draft.cutoff).toBe('webdl-1080p')
+    expect(draft.rules?.sizeLimits).toEqual([{ quality: 'webdl-1080p', minPerMinute: 5, maxPerMinute: 60 }])
+  })
+
+  it('sees a change, but not a new order of the same languages or kinds', () => {
+    const stored = profileDraftOf(profileEditOf(profile), profile)
+    const edit = profileEditOf(profile)
+
+    expect(sameDraft(stored, profileDraftOf({ ...edit, delayHours: '12' }, profile))).toBe(false)
+    expect(sameDraft(stored, profileDraftOf({ ...edit, effects: { ...edit.effects, 1: { score: '900', forbidden: false } } }, profile))).toBe(false)
+    expect(sameDraft({ ...stored, languages: ['fr', 'en'] }, { ...stored, languages: ['en', 'fr'] })).toBe(true)
+    expect(sameDraft({ ...stored, defaultFor: ['series', 'movie'] }, { ...stored, defaultFor: ['movie', 'series'] })).toBe(true)
   })
 })

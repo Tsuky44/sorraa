@@ -228,6 +228,36 @@ func TestQualityProfilePresets(t *testing.T) {
 	}
 }
 
+// The simulation is told the languages of the held file, as the evaluation
+// of a release is: a file with several audio tracks is not given up for one
+// language alone.
+func TestSimulationWeighsTheLanguagesOfTheHeldFile(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	simulate := func(held string) map[string]any {
+		t.Helper()
+		resp, simulated := call(t, srv, http.MethodPost, "/api/v1/quality-profile-simulations",
+			`{"multiLanguages":["fr"],"heldQuality":"webdl-1080p","heldFormatScore":0`+held+`,
+			  "profiles":[{"name":"French","qualities":["webdl-1080p"],"languages":["fr"]}],
+			  "releases":[{"name":"Show.S01E01.FRENCH.1080p.WEB-DL.x264-GRP"}]}`)
+		items, _ := simulated["items"].([]any)
+		if resp.StatusCode != http.StatusOK || len(items) != 1 {
+			t.Fatalf("simulation: status %d, body %v", resp.StatusCode, simulated)
+		}
+
+		return items[0].(map[string]any)["decisions"].([]any)[0].(map[string]any)
+	}
+
+	if got := simulate(`,"heldLanguages":["fr","multi"]`); got["accepted"] != false ||
+		!reflect.DeepEqual(got["rejections"], []any{map[string]any{"reason": "multilingual_lost", "quality": "webdl-1080p"}}) {
+		t.Errorf("a French release against a held MULTi file: %v; want it refused, the tracks lost", got)
+	}
+	if got := simulate(``); got["accepted"] != true || got["upgrade"] != true {
+		t.Errorf("a French release against a held file of no known language: %v; want it to replace the file", got)
+	}
+}
+
 func TestPreviewCustomFormatImport(t *testing.T) {
 	t.Parallel()
 	srv := newAPI(t)

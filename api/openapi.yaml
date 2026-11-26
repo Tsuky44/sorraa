@@ -5631,6 +5631,15 @@ components:
         heldFormatScore:
           type: integer
           description: The score the custom formats of what is held add up to; 0 when absent.
+        heldLanguages:
+          type: array
+          description: |
+            The audio languages of what is held, as ISO 639-1 codes, and
+            `multi`, as for the evaluation of a release. Without them, what
+            is held is taken to be in the original language of the title.
+          maxItems: 10
+          items:
+            type: string
         originalLanguage:
           type: string
           description: The ISO 639-1 code of the language the title was made in.

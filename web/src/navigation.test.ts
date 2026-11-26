@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { matches, settingsSection } from './navigation'
+import { matches, movedSection, settingsSection } from './navigation'
 
 describe('settingsSection', () => {
   it('keeps a known slug', () => {
@@ -10,6 +10,20 @@ describe('settingsSection', () => {
   it('falls back to the first section', () => {
     expect(settingsSection(undefined)).toBe('folders')
     expect(settingsSection('nothing')).toBe('folders')
+  })
+})
+
+describe('movedSection', () => {
+  it('sends the scores and the release tester to the quality profiles', () => {
+    expect(movedSection('scores')).toBe('profiles')
+    expect(movedSection('tester')).toBe('profiles')
+  })
+
+  it('leaves the other slugs where they are', () => {
+    expect(movedSection('profiles')).toBeUndefined()
+    expect(movedSection('nothing')).toBeUndefined()
+    expect(movedSection('toString')).toBeUndefined()
+    expect(movedSection(undefined)).toBeUndefined()
   })
 })
 

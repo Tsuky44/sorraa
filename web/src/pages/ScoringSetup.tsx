@@ -19,9 +19,9 @@ import { fill } from '../decision'
 import { lookup, t } from '../i18n'
 import { languageName } from '../languages'
 import { FORMAT_LADDERS } from '../scoring'
-import { conditionText } from './CustomFormatsSection'
+import { conditionText } from '../conditions'
+import { CUSTOM_FORMATS, QUALITY_PROFILES } from '../profiles'
 import { problemText } from './problem'
-import { CUSTOM_FORMATS, QUALITY_PROFILES } from './QualityProfilesSection'
 
 const KINDS = ['series', 'movie'] as const satisfies readonly MediaKind[]
 
@@ -33,8 +33,11 @@ function presetText(preset: QualityProfilePreset): { name: string; description: 
   }
 }
 
-/** The quality profiles shipped with sorraa: pick one, see what it says, make a profile of it. */
-export function PresetsPanel({ onApplied }: { onApplied: (profileId: number) => void }) {
+/** What a new profile starts from: a preset, by its identifier, or nothing. */
+const EMPTY = 'empty'
+
+/** The quality profiles shipped with sorraa, and the empty one: pick one, see what it says, make a profile of it. */
+export function PresetsPanel({ onApplied, onEmpty }: { onApplied: (profileId: number) => void; onEmpty: () => void }) {
   const queryClient = useQueryClient()
   const presets = useQuery({ queryKey: ['quality-profile-presets'], queryFn: listQualityProfilePresets, staleTime: Infinity })
   const qualities = useQuery({ queryKey: ['qualities'], queryFn: listQualities, staleTime: Infinity })
@@ -42,7 +45,7 @@ export function PresetsPanel({ onApplied }: { onApplied: (profileId: number) => 
   // What the user typed over the name and the kinds of the picked preset.
   const [name, setName] = useState<string | null>(null)
   const [kinds, setKinds] = useState<MediaKind[] | null>(null)
-  const picked = presets.data?.find(preset => preset.id === pickedId) ?? presets.data?.[0]
+  const picked = pickedId === EMPTY ? undefined : (presets.data?.find(preset => preset.id === pickedId) ?? presets.data?.[0])
   const apply = useMutation({
     mutationFn: applyQualityProfilePreset,
     onSuccess: async applied => {
@@ -63,42 +66,63 @@ export function PresetsPanel({ onApplied }: { onApplied: (profileId: number) => 
       </p>
     )
   }
-  if (picked === undefined) return null
+  if (presets.data === undefined) return null
+
+  const cards = (
+    <div className="presets">
+      {presets.data.map(preset => (
+        <button
+          key={preset.id}
+          type="button"
+          className="preset-card"
+          aria-pressed={preset.id === picked?.id}
+          onClick={() => {
+            setPickedId(preset.id)
+            setName(null)
+            setKinds(null)
+          }}
+        >
+          <strong>{presetText(preset).name}</strong>
+          <span>{presetText(preset).description}</span>
+          <span className="meta">
+            {fill(t('scoring.presets.content'), {
+              qualities: String(preset.qualities.length),
+              ladders: String(preset.ladders.length),
+              formats: String(preset.formats.length),
+            })}
+          </span>
+        </button>
+      ))}
+      <button type="button" className="preset-card" aria-pressed={pickedId === EMPTY} onClick={() => setPickedId(EMPTY)}>
+        <strong>{t('scoring.presets.empty')}</strong>
+        <span>{t('scoring.presets.empty.description')}</span>
+      </button>
+    </div>
+  )
+
+  if (picked === undefined) {
+    return (
+      <div className="preset-setup">
+        <p className="meta">{t('scoring.presets.hint')}</p>
+        {cards}
+        <div className="actions">
+          <button type="button" onClick={onEmpty}>
+            {t('scoring.presets.empty.open')}
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   const text = presetText(picked)
   const profileName = name ?? text.name
   const defaultFor = kinds ?? picked.defaultFor
 
   return (
-    <div className="scoring">
-      <div className="presets">
-        <p className="meta">{t('scoring.presets.hint')}</p>
-        {presets.data?.map(preset => (
-          <button
-            key={preset.id}
-            type="button"
-            className="preset-card"
-            aria-pressed={preset.id === picked.id}
-            onClick={() => {
-              setPickedId(preset.id)
-              setName(null)
-              setKinds(null)
-            }}
-          >
-            <strong>{presetText(preset).name}</strong>
-            <span>{presetText(preset).description}</span>
-            <span className="meta">
-              {fill(t('scoring.presets.content'), {
-                qualities: String(preset.qualities.length),
-                ladders: String(preset.ladders.length),
-                formats: String(preset.formats.length),
-              })}
-            </span>
-          </button>
-        ))}
-      </div>
-
-      <div className="scoring-main card-box score-card">
+    <div className="preset-setup">
+      <p className="meta">{t('scoring.presets.hint')}</p>
+      {cards}
+      <div className="preset-detail">
         <div className="threshold-fields">
           <label className="field">
             <span>{t('settings.profiles.name')}</span>
@@ -157,7 +181,7 @@ export function PresetsPanel({ onApplied }: { onApplied: (profileId: number) => 
         ))}
         {picked.formats.length > 0 && (
           <div>
-            <h3>{t('settings.formats.title')}</h3>
+            <h3>{t('scoring.formats.alone')}</h3>
             <PresetStrip formats={picked.formats} />
           </div>
         )}

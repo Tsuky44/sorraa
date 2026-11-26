@@ -65,16 +65,29 @@ export function scoreOf(effect: Effect | undefined): number | undefined {
   return Number.isInteger(value) ? value : undefined
 }
 
-/** The draft that makes a profile say what the scoring screen shows; the rest of the profile stays. */
-export function draftOf(profile: QualityProfile, edit: ScoringEdit): QualityProfileDraft {
+/** The scores and bans of an edit, as a profile stores them, by format. */
+export function formatScoresOf(effects: Effects): QualityProfileDraft['formatScores'] {
   const formatScores: QualityProfileDraft['formatScores'] = []
-  for (const [id, effect] of Object.entries(edit.effects)) {
+  for (const [id, effect] of Object.entries(effects)) {
     const score = scoreOf(effect)
     if (effect.forbidden) formatScores.push({ formatId: Number(id), score: 0, forbidden: true })
     else if (score !== undefined) formatScores.push({ formatId: Number(id), score })
   }
-  formatScores.sort((a, b) => a.formatId - b.formatId)
 
+  return formatScores.sort((a, b) => a.formatId - b.formatId)
+}
+
+/** The score thresholds as a profile stores them; what is not a whole number keeps its default. */
+export function thresholdsOf(thresholds: Thresholds): Pick<QualityProfileDraft, 'minFormatScore' | 'formatScoreCutoff' | 'minFormatScoreGain'> {
+  return {
+    minFormatScore: whole(thresholds.minimum, 0),
+    formatScoreCutoff: Math.max(whole(thresholds.cutoff, 0), 0),
+    minFormatScoreGain: Math.max(whole(thresholds.gain, 1), 1),
+  }
+}
+
+/** The draft that makes a profile say what the scoring screen shows; the rest of the profile stays. */
+export function draftOf(profile: QualityProfile, edit: ScoringEdit): QualityProfileDraft {
   return {
     name: profile.name,
     qualities: profile.qualities,
@@ -85,10 +98,8 @@ export function draftOf(profile: QualityProfile, edit: ScoringEdit): QualityProf
     languageRequired: profile.languageRequired,
     delayHours: profile.delayHours,
     rules: profile.rules,
-    formatScores,
-    minFormatScore: whole(edit.thresholds.minimum, 0),
-    formatScoreCutoff: Math.max(whole(edit.thresholds.cutoff, 0), 0),
-    minFormatScoreGain: Math.max(whole(edit.thresholds.gain, 1), 1),
+    formatScores: formatScoresOf(edit.effects),
+    ...thresholdsOf(edit.thresholds),
     defaultFor: [...edit.defaultFor],
   }
 }
@@ -135,6 +146,48 @@ export function bestScore(ladders: readonly FormatLadder[], formats: readonly Cu
   )
 }
 
+/** Whether an edit scores or forbids one of the given formats at least: a ladder it does not is folded away. */
+export function isScored(formats: readonly CustomFormat[], effects: Effects): boolean {
+  return formats.some(format => effects[format.id]?.forbidden === true || scoreOf(effects[format.id]) !== undefined)
+}
+
+/** What a stored profile makes of a format: its score, a ban, or nothing when it does not count it. */
+export type Mark = number | 'forbidden'
+
+/** The marks a profile gives to the given formats, in their order, leaving out those it does not count. */
+export function marksOf(profile: QualityProfile, formats: readonly CustomFormat[]): Mark[] {
+  return formats.flatMap(format => {
+    const entry = profile.formatScores.find(score => score.formatId === format.id)
+    if (entry === undefined) return []
+
+    return [entry.forbidden === true ? 'forbidden' : entry.score]
+  })
+}
+
+/** The profiles that count one of the given formats, with what they make of them: who uses a format or a ladder. */
+export function usersOf(profiles: readonly QualityProfile[], formats: readonly CustomFormat[]): { profile: QualityProfile; marks: Mark[] }[] {
+  return profiles.flatMap(profile => {
+    const marks = marksOf(profile, formats)
+
+    return marks.length === 0 ? [] : [{ profile, marks }]
+  })
+}
+
+/** How much of the formats a profile uses: the ladders and the formats on their own it counts, and how many it forbids. */
+export function formatsUsed(
+  profile: QualityProfile,
+  ladders: readonly FormatLadder[],
+  formats: readonly CustomFormat[],
+): { ladders: number; formats: number; forbidden: number } {
+  const effects = editOf(profile).effects
+
+  return {
+    ladders: ladders.filter(ladder => isScored(ladder.tiers, effects)).length,
+    formats: standalone(formats).filter(format => isScored([format], effects)).length,
+    forbidden: profile.formatScores.filter(score => score.forbidden === true).length,
+  }
+}
+
 /** A release of the simulator, as typed. */
 export interface SimulatorRow {
   name: string
@@ -162,6 +215,17 @@ export function simulated(rows: readonly SimulatorRow[]): SimulatedRelease[] {
         ...(Number.isInteger(episodes) && episodes > 0 ? { packEpisodes: episodes } : {}),
       }
     })
+}
+
+/**
+ * The audio languages of the held file, as the simulator sends them: the one
+ * picked, or for MULTi what a MULTi release holds; none when it is not known,
+ * which stands for the original language of the title.
+ */
+export function heldLanguages(choice: string, multiLanguages: readonly string[]): string[] {
+  if (choice === '') return []
+
+  return choice === 'multi' ? ['multi', ...multiLanguages] : [choice]
 }
 
 /** One share of the score of a release: a ladder, or the formats on their own together. */

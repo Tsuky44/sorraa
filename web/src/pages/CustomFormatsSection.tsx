@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useId, useState } from 'react'
+import { Link } from 'react-router'
 
 import {
   type Condition,
@@ -7,19 +8,23 @@ import {
   type CustomFormatDraft,
   type FormatLadder,
   type FormatLadderDraft,
+  type QualityProfile,
   addCustomFormat,
   addFormatLadder,
   listCustomFormats,
   listFormatLadders,
+  listQualityProfiles,
   removeCustomFormat,
   removeFormatLadder,
   replaceCustomFormat,
   replaceFormatLadder,
 } from '../api/client'
+import { conditionText } from '../conditions'
 import { t } from '../i18n'
-import { FORMAT_LADDERS, type SizeTier, isSizeLadder, sizeBounds, sizeConditions, standalone } from '../scoring'
+import { CUSTOM_FORMATS, QUALITY_PROFILES } from '../profiles'
+import { FORMAT_LADDERS, type Mark, type SizeTier, isSizeLadder, sizeBounds, sizeConditions, standalone, usersOf } from '../scoring'
 import { problemText } from './problem'
-import { CUSTOM_FORMATS, QUALITY_PROFILES } from './QualityProfilesSection'
+import { FormatImportPanel } from './ScoringSetup'
 
 const KINDS = [
   'name',
@@ -43,17 +48,66 @@ const KINDS = [
 /** What the editor is open on: a new format, an existing one, or nothing. */
 type Editing = { format: CustomFormat | null } | null
 
-/** One condition as a sentence: "Codec vidéo : h265", "pas Groupe : evo". */
-export function conditionText(condition: Condition): string {
-  const text = `${t(`condition.${condition.kind}`)} : ${condition.value}`
-  if (condition.negate === true) return `${t('settings.formats.not')} ${text}`
+/** A mark as a profile gives it: a signed score, or the ban. */
+function markText(mark: Mark): string {
+  if (mark === 'forbidden') return t('scoring.forbidden')
 
-  return condition.required === true ? `${text} (${t('settings.formats.required')})` : text
+  return mark > 0 ? `+${mark}` : String(mark)
 }
 
+/** The profiles that count a format, or the tiers of a ladder, with what they make of them; each leads to its profile. */
+function UsedBy({ profiles, formats }: { profiles: readonly QualityProfile[] | undefined; formats: readonly CustomFormat[] }) {
+  const users = usersOf(profiles ?? [], formats)
+  if (users.length === 0) return <span className="meta">{t('settings.formats.unused')}</span>
+
+  return (
+    <span className="used-by">
+      {users.map(({ profile, marks }) => {
+        const first = marks[0]
+        const last = marks.at(-1)
+        const range = first === undefined || last === undefined ? '' : marks.length === 1 ? markText(first) : `${markText(first)} → ${markText(last)}`
+
+        return (
+          <Link key={profile.id} className="chip" to={`/settings/profiles?profile=${profile.id}`}>
+            {profile.name} · {range}
+          </Link>
+        )
+      })}
+    </span>
+  )
+}
+
+/** The custom formats and the format ladders: what each recognises, and which profiles count it (ADR 0038). */
 export function CustomFormatsSection() {
+  const [importing, setImporting] = useState(false)
+
+  return (
+    <div className="formats-page">
+      <section aria-labelledby="custom-formats-page-title">
+        <div className="profile-head">
+          <div>
+            <h2 id="custom-formats-page-title">{t('settings.formats.title')}</h2>
+            <p className="meta">{t('settings.formats.hint')}</p>
+          </div>
+          <div className="actions">
+            <button type="button" className="quiet" aria-pressed={importing} onClick={() => setImporting(!importing)}>
+              {t('settings.formats.import')}
+            </button>
+          </div>
+        </div>
+        {importing && <FormatImportPanel />}
+      </section>
+      <FormatLaddersSection />
+      <StandaloneFormatsSection />
+    </div>
+  )
+}
+
+/** The formats that stand on their own: each adds its score when a release has it. */
+function StandaloneFormatsSection() {
   const queryClient = useQueryClient()
   const formats = useQuery({ queryKey: CUSTOM_FORMATS, queryFn: listCustomFormats })
+  const profiles = useQuery({ queryKey: QUALITY_PROFILES, queryFn: listQualityProfiles })
   const [editing, setEditing] = useState<Editing>(null)
   const remove = useMutation({
     mutationFn: removeCustomFormat,
@@ -65,77 +119,78 @@ export function CustomFormatsSection() {
       ]),
   })
   const failure = formats.error ?? remove.error
-  // The tiers of the ladders are edited with their ladder, below.
+  // The tiers of the ladders are edited with their ladder, above.
   const alone = formats.data === undefined ? undefined : standalone(formats.data)
 
   return (
-    <>
-      <section aria-labelledby="custom-formats-title">
-        <h2 id="custom-formats-title">{t('settings.formats.title')}</h2>
-        <p className="meta">{t('settings.formats.hint')}</p>
-        <p role="alert" className="error">
-          {failure === null ? '' : problemText(failure)}
-        </p>
-        {alone?.length === 0 && <p className="empty">{t('settings.formats.none')}</p>}
-        {alone !== undefined && alone.length > 0 && (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">{t('settings.profiles.name')}</th>
-                  <th scope="col">{t('settings.formats.conditions')}</th>
-                  <th scope="col" className="narrow">
-                    <span className="visually-hidden">{t('settings.profiles.edit')}</span>
-                  </th>
+    <section aria-labelledby="custom-formats-title">
+      <h2 id="custom-formats-title">{t('scoring.formats.alone')}</h2>
+      <p className="meta">{t('scoring.formats.hint')}</p>
+      <p role="alert" className="error">
+        {failure === null ? '' : problemText(failure)}
+      </p>
+      {alone?.length === 0 && <p className="empty">{t('settings.formats.none')}</p>}
+      {alone !== undefined && alone.length > 0 && (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{t('settings.profiles.name')}</th>
+                <th scope="col">{t('settings.formats.conditions')}</th>
+                <th scope="col">{t('settings.formats.used_by')}</th>
+                <th scope="col" className="narrow">
+                  <span className="visually-hidden">{t('settings.profiles.edit')}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {alone.map(format => (
+                <tr key={format.id}>
+                  <th scope="row">{format.name}</th>
+                  <td className="meta">
+                    {format.conditions.map(conditionText).join(' ; ')}
+                    {format.inFilename && ` · ${t('settings.formats.in_filename.short')}`}
+                  </td>
+                  <td>
+                    <UsedBy profiles={profiles.data} formats={[format]} />
+                  </td>
+                  <td className="narrow">
+                    <span className="actions">
+                      <button
+                        type="button"
+                        className="quiet"
+                        aria-label={`${t('settings.profiles.edit')} : ${format.name}`}
+                        onClick={() => setEditing({ format })}
+                      >
+                        {t('settings.profiles.edit')}
+                      </button>
+                      <button
+                        type="button"
+                        className="quiet"
+                        disabled={remove.isPending}
+                        aria-label={`${t('settings.folders.remove')} : ${format.name}`}
+                        onClick={() => remove.mutate(format.id)}
+                      >
+                        {t('settings.folders.remove')}
+                      </button>
+                    </span>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {alone.map(format => (
-                  <tr key={format.id}>
-                    <th scope="row">{format.name}</th>
-                    <td className="meta">
-                      {format.conditions.map(conditionText).join(' ; ')}
-                      {format.inFilename && ` · ${t('settings.formats.in_filename.short')}`}
-                    </td>
-                    <td className="narrow">
-                      <span className="actions">
-                        <button
-                          type="button"
-                          className="quiet"
-                          aria-label={`${t('settings.profiles.edit')} : ${format.name}`}
-                          onClick={() => setEditing({ format })}
-                        >
-                          {t('settings.profiles.edit')}
-                        </button>
-                        <button
-                          type="button"
-                          className="quiet"
-                          disabled={remove.isPending}
-                          aria-label={`${t('settings.folders.remove')} : ${format.name}`}
-                          onClick={() => remove.mutate(format.id)}
-                        >
-                          {t('settings.folders.remove')}
-                        </button>
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {editing === null ? (
-          <p>
-            <button type="button" onClick={() => setEditing({ format: null })}>
-              {t('settings.formats.add')}
-            </button>
-          </p>
-        ) : (
-          <FormatEditor key={editing.format?.id ?? 'new'} format={editing.format} onClose={() => setEditing(null)} />
-        )}
-      </section>
-      <FormatLaddersSection />
-    </>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {editing === null ? (
+        <p>
+          <button type="button" onClick={() => setEditing({ format: null })}>
+            {t('settings.formats.add')}
+          </button>
+        </p>
+      ) : (
+        <FormatEditor key={editing.format?.id ?? 'new'} format={editing.format} onClose={() => setEditing(null)} />
+      )}
+    </section>
   )
 }
 
@@ -271,6 +326,7 @@ type EditingLadder = { ladder: FormatLadder | null; sizes: boolean } | null
 function FormatLaddersSection() {
   const queryClient = useQueryClient()
   const ladders = useQuery({ queryKey: FORMAT_LADDERS, queryFn: listFormatLadders })
+  const profiles = useQuery({ queryKey: QUALITY_PROFILES, queryFn: listQualityProfiles })
   const [editing, setEditing] = useState<EditingLadder>(null)
   const refresh = () =>
     Promise.all([
@@ -296,6 +352,7 @@ function FormatLaddersSection() {
               <tr>
                 <th scope="col">{t('settings.profiles.name')}</th>
                 <th scope="col">{t('settings.ladders.tiers')}</th>
+                <th scope="col">{t('settings.formats.used_by')}</th>
                 <th scope="col" className="narrow">
                   <span className="visually-hidden">{t('settings.profiles.edit')}</span>
                 </th>
@@ -308,6 +365,9 @@ function FormatLaddersSection() {
                   <td className="meta">
                     {ladder.tiers.map(tier => tier.name).join(' → ')}
                     {ladder.perEpisode && ` · ${t('settings.ladders.per_episode.short')}`}
+                  </td>
+                  <td>
+                    <UsedBy profiles={profiles.data} formats={ladder.tiers} />
                   </td>
                   <td className="narrow">
                     <span className="actions">

@@ -222,6 +222,9 @@ func (s *server) SimulateQualityProfiles(
 		if request.Body.HeldFormatScore != nil {
 			asked.Held.FormatScore = *request.Body.HeldFormatScore
 		}
+		if request.Body.HeldLanguages != nil {
+			asked.Held.Languages = *request.Body.HeldLanguages
+		}
 	}
 	if request.Body.OriginalLanguage != nil {
 		asked.OriginalLanguage = *request.Body.OriginalLanguage
