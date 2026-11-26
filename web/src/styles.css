@@ -3655,6 +3655,8 @@ button.icon-only {
   line-clamp: 2;
   overflow: hidden;
   font-size: 0.75rem;
+  /* Two lines, even when one is enough: every row of the grid has one height (ADR 0044). */
+  min-height: 2lh;
 }
 
 .poster-facts .fact + .fact::before,
@@ -3678,6 +3680,24 @@ button.icon-only {
 
 .library-table tbody th {
   min-width: 14rem;
+}
+
+/* One line per title: every row of the table has one height (ADR 0044). */
+.library-table tbody th a {
+  display: block;
+  max-width: 28rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-table tr.spacer td {
+  padding: 0;
+  border: 0;
+}
+
+.library-table tr.spacer:hover {
+  background: none;
 }
 
 .library-table th button.sort {
@@ -3746,7 +3766,11 @@ button.icon-only {
 
 .compact-facts {
   margin-top: 0.1rem;
+  overflow: hidden;
   font-size: 0.75rem;
+  text-overflow: ellipsis;
+  /* One line: every row of the list has one height (ADR 0044). */
+  white-space: nowrap;
 }
 
 .compact-overview {
@@ -3758,6 +3782,7 @@ button.icon-only {
   overflow: hidden;
   color: var(--faint);
   font-size: 0.8125rem;
+  min-height: 2lh;
 }
 
 .compact-progress .bar {

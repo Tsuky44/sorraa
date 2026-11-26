@@ -19,6 +19,10 @@ var embedded embed.FS
 
 const notBuilt = "The web interface is not part of this build. Run `go run ./tools/dev build`."
 
+// assetCacheControl lets a browser keep the files of assets/ for good: the
+// build names each after a digest of its content (ADR 0044).
+const assetCacheControl = "public, max-age=31536000, immutable"
+
 // Handler serves the embedded interface.
 func Handler() http.Handler {
 	dist, err := fs.Sub(embedded, "dist")
@@ -39,6 +43,9 @@ func handler(root fs.FS) http.Handler {
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 		if name != "" {
 			if info, err := fs.Stat(root, name); err == nil && !info.IsDir() {
+				if strings.HasPrefix(name, "assets/") {
+					w.Header().Set("Cache-Control", assetCacheControl)
+				}
 				files.ServeHTTP(w, r)
 
 				return

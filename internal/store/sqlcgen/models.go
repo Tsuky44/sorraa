@@ -230,6 +230,11 @@ type LibraryFilter struct {
 	Criteria string
 }
 
+type LibraryRevision struct {
+	ID       int64
+	Revision int64
+}
+
 type Media struct {
 	ID                int64
 	Kind              string

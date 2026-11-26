@@ -777,7 +777,7 @@
         "internal/app/library_test.go",
         "web/src/library.test.ts"
       ],
-      "notes": "ADR 0040 (2026-11-26). Filtres côté serveur sur GET /media, combinables (ET entre critères, OU dans une liste) : type, recherche, suivi, état (complete, incomplete, no_file, upcoming, cutoff_unmet), profil de qualité, qualité des fichiers, dossier racine, taille sur disque, année, langue originale, langue audio des fichiers, date d’ajout (bornes ou derniers jours) et durée ; tri (titre, année, ajout, taille, progression, qualité, durée, dernière et prochaine sortie, croissant ou décroissant) ; total et résumé par titre (MediaSummary). Le serveur résume toute la bibliothèque à chaque page (5 lectures groupées) puis ne lit en entier que la page. Filtres enregistrés sur le serveur (/library-filters, migration 0042). Écran /media (route /) : panneau des filtres, puces des critères, choix d’un filtre enregistré, trois vues (affiches, tableau, compacte), fenêtre d’options (taille et informations des affiches, colonnes du tableau à montrer et ranger, vue compacte) gardée dans le navigateur, chargement au défilement par 100. Constaté le 2026-11-26 sur un serveur local rempli de la bibliothèque réelle (653 titres, 8 816 fichiers). Reste : une page de 100 séries pèse jusqu’à 3 Mo (unités et fichiers de chaque média) ; la durée n’est pas renvoyée par GET /media/{id} ; pas de compte par valeur de filtre."
+      "notes": "ADR 0040 (2026-11-26). Filtres côté serveur sur GET /media, combinables (ET entre critères, OU dans une liste) : type, recherche, suivi, état (complete, incomplete, no_file, upcoming, cutoff_unmet), profil de qualité, qualité des fichiers, dossier racine, taille sur disque, année, langue originale, langue audio des fichiers, date d’ajout (bornes ou derniers jours) et durée ; tri (titre, année, ajout, taille, progression, qualité, durée, dernière et prochaine sortie, croissant ou décroissant) ; total et résumé par titre (MediaSummary). Le serveur résume toute la bibliothèque à chaque page (5 lectures groupées) puis ne lit en entier que la page. Filtres enregistrés sur le serveur (/library-filters, migration 0042). Écran /media (route /) : panneau des filtres, puces des critères, choix d’un filtre enregistré, trois vues (affiches, tableau, compacte), fenêtre d’options (taille et informations des affiches, colonnes du tableau à montrer et ranger, vue compacte) gardée dans le navigateur. Constaté le 2026-11-26 sur un serveur local rempli de la bibliothèque réelle (653 titres, 8 816 fichiers). Depuis l’ADR 0044, l’écran lit GET /library/items (sans unités ni fichiers), charge toute la liste derrière la première page et ne rend que les rangées visibles. Reste : la durée n’est pas renvoyée par GET /media/{id} ; pas de compte par valeur de filtre."
     },
     {
       "id": "UI-04",
@@ -842,10 +842,19 @@
       "id": "NF-01",
       "section": "10",
       "prio": "M",
-      "statut": "a_faire",
+      "statut": "fait",
       "titre": "Performance : 10 000 médias, liste en moins de 2 s",
-      "preuves": [],
-      "notes": "Le cahier ne classe pas les NF en M/S/C : traitées comme M."
+      "preuves": [
+        "internal/app/librarybrowse_test.go",
+        "internal/store/library_test.go",
+        "internal/api/library_test.go",
+        "internal/core/library_test.go",
+        "internal/compress/compress_test.go",
+        "internal/webui/webui_test.go",
+        "web/src/libraryCache.test.ts",
+        "web/src/layout/rowWindow.test.ts"
+      ],
+      "notes": "Le cahier ne classe pas les NF en M/S/C : traitées comme M. ADR 0044 (2026-11-26). GET /library/items : la liste sans unités ni fichiers, mêmes critères, tri et curseur que GET /media (inchangé pour MediaHub), pages de 100 à 500, ETag faible et 304. Résumés gardés en mémoire pour une révision de la bibliothèque (migration 0044 : table library_revision et déclencheurs sur media, units, versions, media_files et les profils) et un jour ; titres repliés une fois pour le tri, curseur cherché par dichotomie. Réponses gzip (internal/compress), fichiers de assets/ gardés pour toujours par le navigateur. Interface : dernières listes gardées dans le navigateur (oubliées à la déconnexion), reste de la bibliothèque chargé derrière la première page, seules les rangées visibles rendues. Mesuré le 2026-11-26, serveur local et Chrome headless : bibliothèque réelle (653 titres) page de 100 en 2 à 6 ms (80 à 107 ms avant), 33 Ko gzip (1,1 à 2,4 Mo avant), nouvelle visite 34 à 62 ms jusqu’aux premières cartes (263 à 843 ms avant), retour d’une fiche 25 à 30 ms ; avec un serveur qui répond en 5 s, premières cartes en 38 à 72 ms (5,2 s avant). 10 448 titres : page en 4 à 11 ms (800 à 850 ms avant), toute la bibliothèque en 319 ms côté serveur (126 s avant), premières cartes en 39 à 221 ms, tout en mémoire du navigateur en moins de 1,1 s. Reste : la première requête après un changement résume encore toute la bibliothèque (35 ms pour 653 titres en local, 0,9 s pour 10 448, plusieurs secondes sur l’instance réelle) ; non mesuré sur l’instance réelle, qui tourne l’ancienne image."
     },
     {
       "id": "NF-02",

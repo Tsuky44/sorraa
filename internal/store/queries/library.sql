@@ -1,14 +1,19 @@
 -- The summaries of the library (ADR 0040): grouped reads of every media,
 -- from which the application filters and sorts the listing.
 
+-- name: GetLibraryRevision :one
+-- The number the triggers of migration 0044 move with every change of
+-- what the summaries are read from (ADR 0044).
+SELECT revision FROM library_revision WHERE id = 1;
+
 -- name: ListMediaSummaryRows :many
 SELECT id, kind, title, original_title, year, original_language, runtime_minutes, monitored, added_at,
-       tmdb_id, tvdb_id, imdb_id
+       tmdb_id, tvdb_id, imdb_id, overview, poster_path
 FROM media
 ORDER BY id;
 
 -- name: ListVersionSummaryRows :many
-SELECT id, media_id, root_folder_id, quality_profile_id
+SELECT id, media_id, name, root_folder_id, quality_profile_id
 FROM versions
 ORDER BY media_id, id;
 

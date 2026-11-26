@@ -268,6 +268,15 @@ func TestLibrarySortCompare(t *testing.T) {
 			if got := ids(items); !slices.Equal(got, tt.want) {
 				t.Errorf("order = %v, want %v", got, tt.want)
 			}
+			sorted := tt.sort.Sorted(tt.items)
+			if got := ids(sorted); !slices.Equal(got, tt.want) {
+				t.Errorf("Sorted() = %v, want %v", got, tt.want)
+			}
+			for i, item := range sorted {
+				if after := tt.sort.After(sorted, item); after != i+1 {
+					t.Errorf("After(media %d) = %d, want %d", item.MediaID, after, i+1)
+				}
+			}
 		})
 	}
 
