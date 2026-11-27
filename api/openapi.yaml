@@ -3729,6 +3729,33 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /notification-samples:
+    get:
+      operationId: listNotificationSamples
+      summary: Show a message of each colour as a person reads it
+      description: |
+        One made-up message per tone of the legend, in its order (ADR 0053),
+        written as the messages of real events are, with the poster and the
+        link a connection that shows posters sends: what the legend of the
+        colours shows as examples. Each service puts a message in its own
+        shape; the tone gives its colour, its mark or its priority.
+      tags: [settings]
+      parameters:
+        - name: language
+          in: query
+          description: The language of the messages; French when absent.
+          schema:
+            type: string
+            enum: [fr, en]
+      responses:
+        "200":
+          description: The messages, in the order of the legend.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationSampleList"
+        default:
+          $ref: "#/components/responses/Problem"
   /notification-tests:
     post:
       operationId: testNotificationDraft
@@ -6997,6 +7024,62 @@ components:
           maxItems: 100
           items:
             $ref: "#/components/schemas/Notification"
+    NotificationSampleList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotificationSample"
+    NotificationSample:
+      type: object
+      description: |
+        A message as a person reads it, before each service puts it in its
+        shape (ADR 0053).
+      required: [tone, headline, fields, at]
+      properties:
+        tone:
+          type: string
+          description: What the message is about, which gives its colour, its mark or its priority.
+          enum: [request, grab, import, available, upgrade, failure, health_problem, health_restored, rename, delete, test, other]
+        headline:
+          type: string
+          description: What happened, such as "Release prise" or "Import · 42 %".
+        subject:
+          type: string
+          description: The title it happened to, with its year, season or episode.
+        episode:
+          type: string
+          description: The title of the episode.
+        release:
+          type: string
+        body:
+          type: string
+          description: The rest of the message, one line per line.
+        progress:
+          type: string
+          description: How far a download followed by its message has come.
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotificationSampleField"
+        posterUrl:
+          type: string
+        link:
+          type: string
+          description: The page of the title, in sorraa or on TMDb.
+        at:
+          type: string
+          format: date-time
+    NotificationSampleField:
+      type: object
+      required: [name, value]
+      properties:
+        name:
+          type: string
+        value:
+          type: string
     NotificationTest:
       type: object
       required: [ok]

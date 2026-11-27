@@ -152,6 +152,21 @@ func (n *Notifications) Providers() []core.NotificationSchema {
 	return schemas
 }
 
+// Samples returns a message of each tone of the legend as a person reads it
+// (ADR 0053): made-up events written as real ones are, with the poster and
+// the link a connection that shows posters sends.
+func (n *Notifications) Samples(language string) []core.NotificationMessage {
+	samples := core.NotificationSamples(language, n.now())
+	messages := make([]core.NotificationMessage, 0, len(samples))
+	for _, sample := range samples {
+		message := sample.Message
+		n.dress(&message, map[string]string{core.FieldKeyPoster: "true"}, sample.Event)
+		messages = append(messages, message)
+	}
+
+	return messages
+}
+
 // List returns the notifications by name.
 func (n *Notifications) List(ctx context.Context) ([]core.Notification, error) {
 	notifications, err := n.store.Notifications(ctx)

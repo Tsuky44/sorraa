@@ -2372,6 +2372,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/notification-samples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show a message of each colour as a person reads it
+         * @description One made-up message per tone of the legend, in its order (ADR 0053),
+         *     written as the messages of real events are, with the poster and the
+         *     link a connection that shows posters sends: what the legend of the
+         *     colours shows as examples. Each service puts a message in its own
+         *     shape; the tone gives its colour, its mark or its priority.
+         */
+        get: operations["listNotificationSamples"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notification-tests": {
         parameters: {
             query?: never;
@@ -4167,6 +4191,41 @@ export interface components {
         };
         NotificationList: {
             items: components["schemas"]["Notification"][];
+        };
+        NotificationSampleList: {
+            items: components["schemas"]["NotificationSample"][];
+        };
+        /**
+         * @description A message as a person reads it, before each service puts it in its
+         *     shape (ADR 0053).
+         */
+        NotificationSample: {
+            /**
+             * @description What the message is about, which gives its colour, its mark or its priority.
+             * @enum {string}
+             */
+            tone: "request" | "grab" | "import" | "available" | "upgrade" | "failure" | "health_problem" | "health_restored" | "rename" | "delete" | "test" | "other";
+            /** @description What happened, such as "Release prise" or "Import · 42 %". */
+            headline: string;
+            /** @description The title it happened to, with its year, season or episode. */
+            subject?: string;
+            /** @description The title of the episode. */
+            episode?: string;
+            release?: string;
+            /** @description The rest of the message, one line per line. */
+            body?: string;
+            /** @description How far a download followed by its message has come. */
+            progress?: string;
+            fields: components["schemas"]["NotificationSampleField"][];
+            posterUrl?: string;
+            /** @description The page of the title, in sorraa or on TMDb. */
+            link?: string;
+            /** Format: date-time */
+            at: string;
+        };
+        NotificationSampleField: {
+            name: string;
+            value: string;
         };
         NotificationTest: {
             ok: boolean;
@@ -9940,6 +9999,30 @@ export interface operations {
                 };
             };
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listNotificationSamples: {
+        parameters: {
+            query?: {
+                /** @description The language of the messages; French when absent. */
+                language?: "fr" | "en";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The messages, in the order of the legend. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSampleList"];
+                };
+            };
             default: components["responses"]["Problem"];
         };
     };

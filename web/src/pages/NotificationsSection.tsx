@@ -37,6 +37,7 @@ import {
 } from '../notifications'
 import { EditorDialog, EnabledSwitch, RowActions, RowNote, SectionHead, TonePill, useRowTests } from './ConnectionParts'
 import { EventChoice, EventDot } from './EventChoice'
+import { NotificationPreview } from './NotificationPreview'
 import { problemText } from './problem'
 import { WebhooksSection } from './WebhooksSection'
 
@@ -238,10 +239,11 @@ function ConnectionsSection() {
   )
 }
 
-/** The window that says the colour and the mark of the messages of each event (ADR 0053). */
+/** The window that says the colour and the mark of the messages of each event, with an example of each (ADR 0053). */
 function Legend({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
+  const [picked, setPicked] = useState<(typeof LEGEND)[number]['tone']>('grab')
 
   useModal(dialog)
   const close = () => dialog.current?.close()
@@ -256,30 +258,41 @@ function Legend({ onClose }: { onClose: () => void }) {
       </header>
       <div className="dialog-body">
         <p className="meta">{t('notifications.legend.hint')}</p>
-        <table className="legend">
-          <thead>
-            <tr>
-              <th scope="col">{t('notifications.legend.event')}</th>
-              <th scope="col" className="narrow">
-                {t('notifications.legend.mark')}
-              </th>
-              <th scope="col">{t('notifications.legend.meaning')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {LEGEND.map(({ tone, mark }) => (
-              <tr key={tone}>
-                <th scope="row">
-                  <span className="legend-chip" data-tone={tone}>
-                    {t(`notifications.tone.${tone}`)}
-                  </span>
+        <div className="legend-layout">
+          <table className="legend">
+            <thead>
+              <tr>
+                <th scope="col">{t('notifications.legend.event')}</th>
+                <th scope="col" className="narrow">
+                  {t('notifications.legend.mark')}
                 </th>
-                <td className="narrow legend-mark">{mark}</td>
-                <td className="meta">{t(`notifications.tone.${tone}.hint`)}</td>
+                <th scope="col">{t('notifications.legend.meaning')}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {LEGEND.map(({ tone, mark }) => (
+                <tr key={tone} data-selected={picked === tone || undefined}>
+                  <th scope="row">
+                    <button
+                      type="button"
+                      className="legend-pick"
+                      aria-pressed={picked === tone}
+                      title={t('notifications.preview.pick')}
+                      onClick={() => setPicked(tone)}
+                    >
+                      <span className="legend-chip" data-tone={tone}>
+                        {t(`notifications.tone.${tone}`)}
+                      </span>
+                    </button>
+                  </th>
+                  <td className="narrow legend-mark">{mark}</td>
+                  <td className="meta">{t(`notifications.tone.${tone}.hint`)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <NotificationPreview tone={picked} />
+        </div>
       </div>
       <footer>
         <span className="grow" />

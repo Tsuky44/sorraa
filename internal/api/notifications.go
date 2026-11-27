@@ -20,6 +20,32 @@ type Notifications interface {
 	Remove(ctx context.Context, id int64) error
 	Test(ctx context.Context, id int64) (app.NotificationTest, error)
 	TestDraft(ctx context.Context, settings app.NotificationSettings, id int64) (app.NotificationTest, error)
+	Samples(language string) []core.NotificationMessage
+}
+
+func (s *server) ListNotificationSamples(
+	_ context.Context, request apigen.ListNotificationSamplesRequestObject,
+) (apigen.ListNotificationSamplesResponseObject, error) {
+	language := core.LanguageFrench
+	if request.Params.Language != nil {
+		language = string(*request.Params.Language)
+	}
+	messages := s.Notifications.Samples(language)
+	response := apigen.ListNotificationSamples200JSONResponse{Items: make([]apigen.NotificationSample, 0, len(messages))}
+	for _, message := range messages {
+		fields := make([]apigen.NotificationSampleField, 0, len(message.Fields))
+		for _, field := range message.Fields {
+			fields = append(fields, apigen.NotificationSampleField{Name: field.Name, Value: field.Value})
+		}
+		response.Items = append(response.Items, apigen.NotificationSample{
+			Tone: apigen.NotificationSampleTone(message.Tone), Headline: message.Headline, Subject: optional(message.Subject),
+			Episode: optional(message.Episode), Release: optional(message.Release), Body: optional(message.Body),
+			Progress: optional(message.Progress), Fields: fields, PosterUrl: optional(message.PosterURL),
+			Link: optional(message.Link), At: message.At,
+		})
+	}
+
+	return response, nil
 }
 
 func (s *server) ListNotificationProviders(

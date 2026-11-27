@@ -38,6 +38,7 @@ export type Notification = components['schemas']['Notification']
 export type NotificationDraft = components['schemas']['NotificationDraft']
 export type NotificationField = components['schemas']['NotificationField']
 export type NotificationProvider = components['schemas']['NotificationProvider']
+export type NotificationSample = components['schemas']['NotificationSample']
 export type NotificationTest = components['schemas']['NotificationTest']
 export type CleanupRule = components['schemas']['CleanupRule']
 export type CleanupRuleDraft = components['schemas']['CleanupRuleDraft']
@@ -711,6 +712,14 @@ export async function testWebhookSettings(trial: { webhookId?: number | undefine
   if (error) throw new ApiError(error)
 
   return data
+}
+
+/** A message of each colour as a person reads it, in the order of the legend (ADR 0053). */
+export async function listNotificationSamples(language: 'fr' | 'en'): Promise<NotificationSample[]> {
+  const { data, error } = await api.GET('/notification-samples', { params: { query: { language } } })
+  if (error) throw new ApiError(error)
+
+  return data.items
 }
 
 /** What each service a notification can speak to takes, in the order they are offered. */

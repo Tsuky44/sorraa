@@ -97,3 +97,30 @@ func TestNotificationLifecycleNeverReturnsASecret(t *testing.T) {
 		t.Errorf("test of a forgotten notification status = %d, want 404", code)
 	}
 }
+
+func TestNotificationSamplesShowEachColour(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	resp, samples := call(t, srv, http.MethodGet, "/api/v1/notification-samples?language=en", "")
+	items, _ := samples["items"].([]any)
+	if resp.StatusCode != http.StatusOK || len(items) != 12 {
+		t.Fatalf("GET /notification-samples = %d %v, want 12 messages", resp.StatusCode, samples)
+	}
+	var tones []string
+	for _, item := range items {
+		tones = append(tones, item.(map[string]any)["tone"].(string))
+	}
+	if want := "request grab import import available upgrade failure health_problem health_restored rename delete test"; strings.Join(tones, " ") != want {
+		t.Errorf("tones = %v, want %s", tones, want)
+	}
+	grab := items[1].(map[string]any)
+	if grab["subject"] != "Dune : Deuxième partie (2024)" || grab["release"] == nil || len(grab["fields"].([]any)) == 0 ||
+		!strings.Contains(grab["link"].(string), "themoviedb.org") {
+		t.Errorf("sample of a grab = %v, want its title, release, fields and a link to TMDb", grab)
+	}
+
+	if _, french := call(t, srv, http.MethodGet, "/api/v1/notification-samples", ""); french["items"].([]any)[1].(map[string]any)["headline"] != "Release prise" {
+		t.Errorf("samples without a language = %v, want French", french["items"].([]any)[1])
+	}
+}
