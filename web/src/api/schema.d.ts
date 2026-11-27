@@ -2123,8 +2123,35 @@ export interface paths {
          * @description Proves the address and the secret of a webhook with an event named
          *     `test`. A receiver that refuses it is an outcome, answered with 200:
          *     `detail` says why.
+         *
+         *     With a body, the settings it states are tried instead of the saved
+         *     ones, signed with the stored secret when it states none. Nothing is
+         *     saved.
          */
         post: operations["testWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a webhook not declared yet a test delivery
+         * @description Tries the settings of a webhook before it is declared, with an event
+         *     named `test` signed with the secret they state, which is required. A
+         *     receiver that refuses it is an outcome, answered with 200: `detail`
+         *     says why. Nothing is saved.
+         */
+        post: operations["testWebhookSettings"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9240,7 +9267,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WebhookDraft"];
+            };
+        };
         responses: {
             /** @description The outcome of the test. */
             200: {
@@ -9251,7 +9282,34 @@ export interface operations {
                     "application/json": components["schemas"]["WebhookTest"];
                 };
             };
+            400: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    testWebhookSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookDraft"];
+            };
+        };
+        responses: {
+            /** @description The outcome of the test. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookTest"];
+                };
+            };
+            400: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

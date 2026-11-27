@@ -3361,7 +3361,17 @@ paths:
         Proves the address and the secret of a webhook with an event named
         `test`. A receiver that refuses it is an outcome, answered with 200:
         `detail` says why.
+
+        With a body, the settings it states are tried instead of the saved
+        ones, signed with the stored secret when it states none. Nothing is
+        saved.
       tags: [settings]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookDraft"
       responses:
         "200":
           description: The outcome of the test.
@@ -3369,7 +3379,36 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WebhookTest"
+        "400":
+          $ref: "#/components/responses/Problem"
         "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /webhooks/test:
+    post:
+      operationId: testWebhookSettings
+      summary: Send a webhook not declared yet a test delivery
+      description: |
+        Tries the settings of a webhook before it is declared, with an event
+        named `test` signed with the secret they state, which is required. A
+        receiver that refuses it is an outcome, answered with 200: `detail`
+        says why. Nothing is saved.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookDraft"
+      responses:
+        "200":
+          description: The outcome of the test.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookTest"
+        "400":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"

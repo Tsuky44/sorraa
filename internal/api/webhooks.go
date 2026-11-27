@@ -17,6 +17,8 @@ type Webhooks interface {
 	Replace(ctx context.Context, id int64, settings app.WebhookSettings) (core.Webhook, error)
 	Remove(ctx context.Context, id int64) error
 	Test(ctx context.Context, id int64) (app.WebhookTest, error)
+	// TestSettings tries settings not saved yet: a new webhook's when id is 0.
+	TestSettings(ctx context.Context, id int64, settings app.WebhookSettings) (app.WebhookTest, error)
 }
 
 func (s *server) ListWebhooks(ctx context.Context, _ apigen.ListWebhooksRequestObject) (apigen.ListWebhooksResponseObject, error) {
@@ -72,17 +74,41 @@ func (s *server) RemoveWebhook(ctx context.Context, request apigen.RemoveWebhook
 }
 
 func (s *server) TestWebhook(ctx context.Context, request apigen.TestWebhookRequestObject) (apigen.TestWebhookResponseObject, error) {
-	outcome, err := s.Webhooks.Test(ctx, request.WebhookId)
+	var outcome app.WebhookTest
+	var err error
+	if request.Body == nil {
+		outcome, err = s.Webhooks.Test(ctx, request.WebhookId)
+	} else {
+		outcome, err = s.Webhooks.TestSettings(ctx, request.WebhookId, toWebhookSettings(*request.Body))
+	}
 	if err != nil {
 		return nil, err
 	}
-	response := apigen.TestWebhook200JSONResponse{Ok: outcome.OK}
+
+	return apigen.TestWebhook200JSONResponse(toWebhookTest(outcome)), nil
+}
+
+func (s *server) TestWebhookSettings(ctx context.Context, request apigen.TestWebhookSettingsRequestObject) (apigen.TestWebhookSettingsResponseObject, error) {
+	if request.Body == nil {
+		return nil, fmt.Errorf("%w: no body", core.ErrInvalid)
+	}
+
+	outcome, err := s.Webhooks.TestSettings(ctx, 0, toWebhookSettings(*request.Body))
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.TestWebhookSettings200JSONResponse(toWebhookTest(outcome)), nil
+}
+
+func toWebhookTest(outcome app.WebhookTest) apigen.WebhookTest {
+	response := apigen.WebhookTest{Ok: outcome.OK}
 	if outcome.Detail != "" {
 		detail := outcome.Detail
 		response.Detail = &detail
 	}
 
-	return response, nil
+	return response
 }
 
 func toWebhookSettings(draft apigen.WebhookDraft) app.WebhookSettings {

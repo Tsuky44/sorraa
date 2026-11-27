@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 
 import {
   type Notification,
@@ -15,11 +15,14 @@ import {
   testNotification,
   testNotificationDraft,
 } from '../api/client'
+import type { TestOutcome } from '../connections'
+import { fill } from '../decision'
 import { lookup, t } from '../i18n'
+import { Icon } from '../layout/Icon'
 import { useModal } from '../layout/modal'
 import {
-  EVENT_GROUPS,
   type NotificationForm,
+  deliveryTone,
   fieldShown,
   isRecommended,
   missingFields,
@@ -29,6 +32,8 @@ import {
   orderedEvents,
   servicesOf,
 } from '../notifications'
+import { EditorDialog, EnabledSwitch, RowActions, RowNote, SectionHead, TonePill, useRowTests } from './ConnectionParts'
+import { EventChoice } from './EventChoice'
 import { problemText } from './problem'
 import { WebhooksSection } from './WebhooksSection'
 
@@ -38,8 +43,8 @@ const PROVIDERS = ['notification-providers'] as const
 
 const CATEGORIES = ['chat', 'push', 'email', 'machine'] as const satisfies readonly NotificationProvider['category'][]
 
-/** What the editor is open on: a service for a new connection, or a connection to change. */
-type Editing = { provider: NotificationProvider; notification: Notification | null } | null
+/** What is open over the list: the choice of a service, or the settings of a connection. */
+type Open = { step: 'pick' } | { step: 'edit'; provider: NotificationProvider; notification: Notification | null } | null
 
 /** Settings → Notifications and webhooks: the webhook of MediaHub, then the connections to the services. */
 export function NotificationsSection() {
@@ -61,11 +66,11 @@ function choiceLabel(key: string, value: string): string {
   return lookup(`notifications.choice.${key}.${value}`) ?? value
 }
 
-/** The outcome of a test, as a sentence. */
-function testText(name: string, test: NotificationTest): string {
-  if (test.ok) return `${name} : ${t('notifications.test.ok')}`
+/** The outcome of a test, written to follow the words that announce it on a row. */
+function outcomeOf(test: NotificationTest): TestOutcome {
+  if (test.ok) return { ok: true, text: t('notifications.test.ok') }
 
-  return `${name} : ${t('notifications.test.failed')}${test.detail === undefined ? '' : ` (${test.detail})`}`
+  return { ok: false, text: `${t('notifications.test.failed')}${test.detail === undefined ? '' : ` (${test.detail})`}` }
 }
 
 /** The events a connection is given, as a line; none chosen is every one. */
@@ -81,138 +86,91 @@ function ConnectionsSection() {
   const queryClient = useQueryClient()
   const providers = useQuery({ queryKey: PROVIDERS, queryFn: listNotificationProviders, staleTime: Infinity })
   const notifications = useQuery({ queryKey: NOTIFICATIONS, queryFn: listNotifications })
-  const [picking, setPicking] = useState(false)
-  const [editing, setEditing] = useState<Editing>(null)
-  const [removing, setRemoving] = useState<Notification | null>(null)
-  const [tested, setTested] = useState('')
+  const [open, setOpen] = useState<Open>(null)
   const refresh = () => queryClient.invalidateQueries({ queryKey: NOTIFICATIONS })
-  const remove = useMutation({
-    mutationFn: removeNotification,
-    onSuccess: () => {
-      setRemoving(null)
-      setTested('')
-
-      return refresh()
-    },
-  })
+  const tests = useRowTests(async (notification: Notification) => outcomeOf(await testNotification(notification.id)))
   const toggle = useMutation({
     mutationFn: (notification: Notification) =>
       replaceNotification({ notificationId: notification.id, draft: notificationToggled(notification) }),
     onSuccess: refresh,
   })
-  const test = useMutation({
-    mutationFn: (notification: Notification) => testNotification(notification.id),
-    onMutate: () => setTested(''),
-    onSuccess: (outcome, notification) => setTested(testText(notification.name, outcome)),
-  })
-  const failure = providers.error ?? notifications.error ?? remove.error ?? toggle.error ?? test.error
+  const failure = providers.error ?? notifications.error ?? toggle.error ?? tests.error
   const providerOf = (notification: Notification) => providers.data?.find(provider => provider.provider === notification.provider)
 
   return (
-    <section aria-labelledby="notifications-title" className="connections">
-      <div className="toolbar section-head">
-        <div className="grow">
-          <h2 id="notifications-title">{t('notifications.title')}</h2>
-          <p className="meta">{t('notifications.hint')}</p>
-        </div>
-        <button type="button" disabled={providers.data === undefined} onClick={() => setPicking(true)}>
-          {t('notifications.add')}
-        </button>
-      </div>
+    <section aria-labelledby="notifications-title" className="notification-connections">
+      <SectionHead
+        id="notifications-title"
+        title={t('notifications.title')}
+        hint={t('notifications.hint')}
+        add={t('notifications.add')}
+        onAdd={() => setOpen({ step: 'pick' })}
+      />
       <p role="alert" className="error">
         {failure === null ? '' : problemText(failure)}
       </p>
       {notifications.data?.length === 0 && <p className="empty">{t('notifications.none')}</p>}
       {notifications.data !== undefined && notifications.data.length > 0 && (
         <div className="table-wrap">
-          <table className="connections-table">
+          <table className="connections">
             <thead>
               <tr>
+                <th scope="col" className="narrow">
+                  {t('connection.enabled')}
+                </th>
                 <th scope="col">{t('notifications.name')}</th>
+                <th scope="col">{t('notifications.state')}</th>
                 <th scope="col">{t('notifications.service')}</th>
                 <th scope="col">{t('notifications.events')}</th>
-                <th scope="col">{t('notifications.state')}</th>
                 <th scope="col" className="narrow">
-                  <span className="visually-hidden">{t('notifications.edit')}</span>
+                  <span className="visually-hidden">{t('connection.actions')}</span>
                 </th>
               </tr>
             </thead>
             <tbody>
               {notifications.data.map(notification => {
                 const provider = providerOf(notification)
+                const outcome = tests.outcomes[notification.id]
+                const events = eventsText(notification)
+                const problem =
+                  notification.enabled && notification.lastError !== undefined
+                    ? `${t('notifications.lastError')} ${notification.lastError}`
+                    : undefined
 
                 return (
-                  <tr key={notification.id}>
+                  <tr key={notification.id} data-off={!notification.enabled}>
+                    <td className="narrow">
+                      <EnabledSwitch
+                        checked={notification.enabled}
+                        label={`${t('notifications.enabled')} : ${notification.name}`}
+                        disabled={toggle.isPending && toggle.variables?.id === notification.id}
+                        onChange={() => toggle.mutate(notification)}
+                      />
+                    </td>
                     <th scope="row">
-                      {notification.name}
-                      {notification.provider === 'webhook' && notification.settings.url !== undefined && (
-                        <>
-                          <br />
-                          <span className="meta path">{notification.settings.url}</span>
-                        </>
-                      )}
+                      <span className="row-name">{notification.name}</span>
+                      <RowNote
+                        outcome={outcome}
+                        problem={problem}
+                        where={notification.provider === 'webhook' ? (notification.settings.url ?? '') : ''}
+                      />
                     </th>
-                    <td>{provider?.name ?? notification.provider}</td>
-                    <td>{eventsText(notification)}</td>
                     <td>
-                      {!notification.enabled ? (
-                        <span className="status">{t('notifications.enabled.off')}</span>
-                      ) : notification.lastError === undefined ? (
-                        <span className="status" data-health="healthy">
-                          {t('notifications.enabled.on')}
-                        </span>
-                      ) : (
-                        <span className="status" data-severity="error">
-                          {t('notifications.failing')}
-                        </span>
-                      )}
-                      {notification.lastError !== undefined && (
-                        <>
-                          <br />
-                          <span className="meta error-text">
-                            {t('notifications.lastError')} {notification.lastError}
-                          </span>
-                        </>
-                      )}
+                      <TonePill tone={deliveryTone({ enabled: notification.enabled, lastError: notification.lastError, outcome })} />
+                    </td>
+                    <td>{provider?.name ?? notification.provider}</td>
+                    <td>
+                      <span className="row-events" title={events}>
+                        {events}
+                      </span>
                     </td>
                     <td className="narrow">
-                      <span className="actions">
-                        <button
-                          type="button"
-                          className="quiet"
-                          disabled={test.isPending}
-                          aria-label={`${t('notifications.test.list')} : ${notification.name}`}
-                          onClick={() => test.mutate(notification)}
-                        >
-                          {t('notifications.test.list')}
-                        </button>
-                        <button
-                          type="button"
-                          className="quiet"
-                          disabled={toggle.isPending}
-                          aria-label={`${t(notification.enabled ? 'notifications.disable' : 'notifications.enable')} : ${notification.name}`}
-                          onClick={() => toggle.mutate(notification)}
-                        >
-                          {t(notification.enabled ? 'notifications.disable' : 'notifications.enable')}
-                        </button>
-                        <button
-                          type="button"
-                          className="quiet"
-                          disabled={provider === undefined}
-                          aria-label={`${t('notifications.edit')} : ${notification.name}`}
-                          onClick={() => provider !== undefined && setEditing({ provider, notification })}
-                        >
-                          {t('notifications.edit')}
-                        </button>
-                        <button
-                          type="button"
-                          className="quiet"
-                          aria-label={`${t('notifications.remove')} : ${notification.name}`}
-                          onClick={() => setRemoving(notification)}
-                        >
-                          {t('notifications.remove')}
-                        </button>
-                      </span>
+                      <RowActions
+                        name={notification.name}
+                        testing={tests.testing(notification)}
+                        onTest={() => tests.test(notification)}
+                        onEdit={() => provider !== undefined && setOpen({ step: 'edit', provider, notification })}
+                      />
                     </td>
                   </tr>
                 )
@@ -221,46 +179,28 @@ function ConnectionsSection() {
           </table>
         </div>
       )}
-      <p role="status">{test.isPending ? t('notifications.testing') : tested}</p>
-      {removing !== null && (
-        <section className="summary" aria-labelledby="notification-remove-title">
-          <h3 id="notification-remove-title">{t('notifications.remove.title').replace('{name}', removing.name)}</h3>
-          <p className="meta">{t('notifications.remove.hint')}</p>
-          <div className="toolbar">
-            <button type="button" className="danger" disabled={remove.isPending} onClick={() => remove.mutate(removing.id)}>
-              {t('notifications.remove.confirm')}
-            </button>
-            <button type="button" className="quiet" disabled={remove.isPending} onClick={() => setRemoving(null)}>
-              {t('notifications.cancel')}
-            </button>
-          </div>
-        </section>
-      )}
-      {picking && providers.data !== undefined && (
-        <ProviderPicker
+      {open?.step === 'pick' && providers.data !== undefined && (
+        <ServicePicker
           providers={providers.data}
-          onPick={provider => setEditing({ provider, notification: null })}
-          onClose={() => setPicking(false)}
+          onPick={provider => setOpen({ step: 'edit', provider, notification: null })}
+          onClose={() => setOpen(null)}
         />
       )}
-      {editing !== null && (
+      {open?.step === 'edit' && (
         <NotificationEditor
-          key={editing.notification?.id ?? `new-${editing.provider.provider}`}
-          provider={editing.provider}
-          notification={editing.notification}
-          onChange={() => {
-            setEditing(null)
-            setPicking(true)
-          }}
-          onClose={() => setEditing(null)}
+          key={open.notification?.id ?? `new-${open.provider.provider}`}
+          provider={open.provider}
+          notification={open.notification}
+          onRechoose={() => setOpen({ step: 'pick' })}
+          onClose={() => setOpen(null)}
         />
       )}
     </section>
   )
 }
 
-/** The window that lists the services, by family, for a new connection. */
-function ProviderPicker({
+/** The window that offers the services, by family: the kinds a connection is added by. */
+function ServicePicker({
   providers,
   onPick,
   onClose,
@@ -279,15 +219,19 @@ function ProviderPicker({
   const groups = CATEGORIES.map(category => ({ category, services: servicesOf(providers, category, query) })).filter(
     group => group.services.length > 0,
   )
+  const close = () => dialog.current?.close()
 
   return (
-    <dialog ref={dialog} className="search-dialog picker-dialog" aria-labelledby={titleId} onClose={onClose}>
+    <dialog ref={dialog} className="search-dialog connection-dialog service-picker" aria-labelledby={titleId} onClose={onClose}>
       <header>
-        <div>
-          <h2 id={titleId}>{t('notifications.pick.title')}</h2>
+        <h2 id={titleId}>{t('notifications.pick.title')}</h2>
+        <button type="button" className="icon-button" aria-label={t('connection.close')} onClick={close}>
+          <Icon name="close" />
+        </button>
+      </header>
+      <div className="dialog-body">
+        <div className="service-search">
           <p className="meta">{t('notifications.pick.hint')}</p>
-        </div>
-        <div className="actions">
           <label htmlFor={searchId} className="visually-hidden">
             {t('notifications.pick.search')}
           </label>
@@ -299,40 +243,38 @@ function ProviderPicker({
             value={query}
             onChange={event => setQuery(event.target.value)}
           />
-          <button type="button" className="quiet" onClick={() => dialog.current?.close()}>
-            {t('notifications.pick.close')}
-          </button>
         </div>
-      </header>
-      <div className="dialog-body">
         {groups.length === 0 && <p className="empty">{t('notifications.pick.none')}</p>}
         {groups.map(group => (
-          <section key={group.category} className="provider-group" aria-label={t(`notifications.category.${group.category}`)}>
+          <section key={group.category} className="service-group" aria-label={t(`notifications.category.${group.category}`)}>
             <h3 className="group-label">{t(`notifications.category.${group.category}`)}</h3>
-            <div className="providers">
+            <div className="kinds">
               {group.services.map(provider => (
                 <button
                   key={provider.provider}
                   type="button"
-                  className="provider-tile"
+                  className="kind"
                   data-recommended={isRecommended(provider) ? 'true' : undefined}
-                  onClick={() => {
-                    onPick(provider)
-                    dialog.current?.close()
-                  }}
+                  onClick={() => onPick(provider)}
                 >
-                  <span className="provider-name">
+                  <strong>
                     {provider.name}
                     {isRecommended(provider) && <span className="tag">{t('notifications.recommended')}</span>}
-                  </span>
-                  <span className="meta">{lookup(`notifications.provider.${provider.provider}`) ?? ''}</span>
+                  </strong>
+                  <span>{lookup(`notifications.provider.${provider.provider}`) ?? ''}</span>
                 </button>
               ))}
             </div>
           </section>
         ))}
-        <p className="meta picker-later">{t('notifications.pick.later')}</p>
+        <p className="kinds-note">{t('notifications.pick.later')}</p>
       </div>
+      <footer>
+        <span className="grow" />
+        <button type="button" className="quiet" onClick={close}>
+          {t('connection.cancel')}
+        </button>
+      </footer>
     </dialog>
   )
 }
@@ -340,65 +282,63 @@ function ProviderPicker({
 function NotificationEditor({
   provider,
   notification,
-  onChange,
+  onRechoose,
   onClose,
 }: {
   provider: NotificationProvider
   notification: Notification | null
-  onChange: () => void
+  onRechoose: () => void
   onClose: () => void
 }) {
   const [form, setForm] = useState<NotificationForm>(() => notificationFormOf(provider, notification))
-  const [tested, setTested] = useState('')
+  const [outcome, setOutcome] = useState<TestOutcome>()
   const id = useId()
   const queryClient = useQueryClient()
+  const done = () => {
+    onClose()
+
+    return queryClient.invalidateQueries({ queryKey: NOTIFICATIONS })
+  }
   const save = useMutation({
     mutationFn: (draft: NotificationDraft) =>
       notification === null ? addNotification(draft) : replaceNotification({ notificationId: notification.id, draft }),
-    onSuccess: () => {
-      onClose()
-
-      return queryClient.invalidateQueries({ queryKey: NOTIFICATIONS })
-    },
+    onSuccess: done,
   })
+  const remove = useMutation({ mutationFn: removeNotification, onSuccess: done })
   const test = useMutation({
     mutationFn: (draft: NotificationDraft) =>
       testNotificationDraft(notification === null ? { draft } : { draft, notificationId: notification.id }),
-    onMutate: () => setTested(''),
-    onSuccess: outcome => setTested(testText(form.name.trim() === '' ? provider.name : form.name.trim(), outcome)),
+    onMutate: () => setOutcome(undefined),
+    onSuccess: result => setOutcome(outcomeOf(result)),
   })
   const change = (patch: Partial<NotificationForm>) => setForm({ ...form, ...patch })
   const missing = missingFields(provider, form, notification)
-  const events = EVENT_GROUPS.map(group => ({ ...group, events: group.events.filter(kind => provider.events.includes(kind)) })).filter(
-    group => group.events.length > 0,
-  )
-  const title =
-    notification === null
-      ? t('notifications.editing.new').replace('{service}', provider.name)
-      : t('notifications.editing.edit').replace('{name}', notification.name).replace('{service}', provider.name)
-  const blocked = form.name.trim() === '' || missing.length > 0
-
-  function tick(kind: (typeof provider.events)[number], on: boolean) {
-    change({ events: on ? [...form.events, kind] : form.events.filter(other => other !== kind) })
-  }
-
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    save.mutate(notificationDraftOf(provider, form))
-  }
+  // None ticked would be sent as every event.
+  const complete = form.name.trim() !== '' && missing.length === 0 && form.events.length > 0
 
   return (
-    <form className="editor" onSubmit={submit} aria-labelledby={`${id}-title`}>
-      <div className="toolbar">
-        <h3 id={`${id}-title`} className="grow">
-          {title}
-        </h3>
-        {notification === null && (
-          <button type="button" className="ghost" onClick={onChange}>
-            {t('notifications.change')}
-          </button>
-        )}
-      </div>
+    <EditorDialog
+      title={notification === null ? t('notifications.editing.new') : fill(t('notifications.editing.edit'), { name: notification.name })}
+      kind={provider.name}
+      draft={form}
+      complete={complete}
+      saving={save.isPending}
+      saveError={save.error}
+      test={{ run: () => test.mutate(notificationDraftOf(provider, form)), pending: test.isPending, outcome, error: test.error }}
+      removal={
+        notification === null
+          ? undefined
+          : {
+              question: fill(t('notifications.remove.question'), { name: notification.name }),
+              run: () => remove.mutate(notification.id),
+              pending: remove.isPending,
+              error: remove.error,
+            }
+      }
+      rechoose={notification === null ? { label: t('notifications.change'), run: onRechoose } : undefined}
+      onSave={() => save.mutate(notificationDraftOf(provider, form))}
+      onClose={onClose}
+    >
       {provider.provider === 'webhook' && <p className="meta">{t('notifications.webhook.body')}</p>}
       <div className="field">
         <label htmlFor={`${id}-name`}>{t('notifications.name')}</label>
@@ -417,23 +357,12 @@ function NotificationEditor({
         .map(field => (
           <FieldInput key={field.key} provider={provider} field={field} form={form} notification={notification} change={change} />
         ))}
-      <fieldset>
-        <legend>{t('notifications.events')}</legend>
-        {events.map(group => (
-          <div key={group.label} className="event-group">
-            <h4 className="group-label">{t(group.label)}</h4>
-            <span className="checks">
-              {group.events.map(kind => (
-                <label key={kind}>
-                  <input type="checkbox" checked={form.events.includes(kind)} onChange={event => tick(kind, event.target.checked)} />
-                  {t(`event.${kind}`)}
-                </label>
-              ))}
-            </span>
-          </div>
-        ))}
-        <p className="meta">{t(provider.wholeHistory ? 'notifications.events.machine' : 'notifications.events.person')}</p>
-      </fieldset>
+      <EventChoice
+        offered={provider.events}
+        ticked={form.events}
+        hint={t(provider.wholeHistory ? 'notifications.events.machine' : 'notifications.events.person')}
+        onChange={events => change({ events })}
+      />
       <span className="checks">
         <label>
           <input type="checkbox" checked={form.enabled} onChange={event => change({ enabled: event.target.checked })} />
@@ -445,30 +374,7 @@ function NotificationEditor({
           {t('notifications.missing')} {missing.map(key => fieldLabel(provider.provider, key)).join(', ')}
         </p>
       )}
-      <p role="alert" className="error">
-        {save.isError ? problemText(save.error) : test.isError ? problemText(test.error) : ''}
-      </p>
-      <p role="status" className={test.data?.ok === false ? 'error-text' : 'meta'}>
-        {test.isPending ? t('notifications.testing') : tested}
-      </p>
-      <div className="actions">
-        <button type="submit" disabled={blocked || save.isPending}>
-          {t('notifications.save')}
-        </button>
-        <button
-          type="button"
-          className="quiet"
-          disabled={blocked || test.isPending}
-          onClick={() => test.mutate(notificationDraftOf(provider, form))}
-        >
-          {test.isPending ? t('notifications.testing') : t('notifications.test')}
-        </button>
-        <button type="button" className="quiet" onClick={onClose}>
-          {t('notifications.cancel')}
-        </button>
-        <span className="meta">{t('notifications.test.hint')}</span>
-      </div>
-    </form>
+    </EditorDialog>
   )
 }
 

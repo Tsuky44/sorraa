@@ -61,6 +61,15 @@ export function webhookDraftOf(form: WebhookForm): WebhookDraft {
   return draft
 }
 
+/**
+ * Whether a form can be tested and saved: a name, an address, a secret to
+ * sign with (typed, or the one the webhook holds) and at least one event, as
+ * none sent would ask for all of them.
+ */
+export function webhookComplete(form: WebhookForm, webhook: Webhook | null): boolean {
+  return form.name.trim() !== '' && form.url.trim() !== '' && (form.secret !== '' || webhook?.hasSecret === true) && form.events.length > 0
+}
+
 /** The draft that changes only whether a webhook is on, leaving its other settings and its secret as they are. */
 export function webhookToggled(webhook: Webhook): WebhookDraft {
   return { name: webhook.name, url: webhook.url, events: webhook.events, enabled: !webhook.enabled }

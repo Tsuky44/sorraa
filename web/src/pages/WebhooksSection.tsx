@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type FormEvent, useId, useState } from 'react'
+import { useId, useState } from 'react'
 
 import {
   type Webhook,
@@ -10,202 +10,180 @@ import {
   removeWebhook,
   replaceWebhook,
   testWebhook,
+  testWebhookSettings,
 } from '../api/client'
+import type { TestOutcome } from '../connections'
+import { fill } from '../decision'
 import { t } from '../i18n'
-import { type WebhookForm, WEBHOOK_EVENTS, webhookDraftOf, webhookFormOf, webhookToggled } from '../webhooks'
+import { deliveryTone, orderedEvents } from '../notifications'
+import { type WebhookForm, WEBHOOK_EVENTS, webhookComplete, webhookDraftOf, webhookFormOf, webhookToggled } from '../webhooks'
+import { EditorDialog, EnabledSwitch, RowActions, RowNote, SectionHead, TonePill, useRowTests } from './ConnectionParts'
+import { EventChoice } from './EventChoice'
 import { problemText } from './problem'
 
 /** The query key of the webhooks. */
 export const WEBHOOKS = ['webhooks'] as const
 
-/** What the editor is open on: a new webhook, an existing one, or nothing. */
-type Editing = { webhook: Webhook | null } | null
+/** What is open over the list: the settings of a webhook, a new one or not. */
+type Open = { webhook: Webhook | null } | null
 
-/** The outcome of the last test, as a sentence. */
-function testText(name: string, test: WebhookTest): string {
-  if (test.ok) return `${name} : ${t('settings.webhooks.test.ok')}`
+/** The outcome of a test, written to follow the words that announce it on a row. */
+function outcomeOf(test: WebhookTest): TestOutcome {
+  if (test.ok) return { ok: true, text: t('settings.webhooks.test.ok') }
 
-  return `${name} : ${t('settings.webhooks.test.failed')}${test.detail === undefined ? '' : ` (${test.detail})`}`
+  return { ok: false, text: `${t('settings.webhooks.test.failed')}${test.detail === undefined ? '' : ` (${test.detail})`}` }
 }
 
 /** The events a webhook delivers, as a line; an empty list is every event. */
 function eventsText(webhook: Webhook): string {
   if (webhook.events.length === 0) return t('settings.webhooks.events.all')
 
-  return webhook.events.map(kind => t(`event.${kind}`)).join(', ')
+  return orderedEvents(webhook.events)
+    .map(kind => t(`event.${kind}`))
+    .join(', ')
 }
 
+/** Settings → Notifications and webhooks, first block: the signed webhooks MediaHub follows the history by. */
 export function WebhooksSection() {
   const queryClient = useQueryClient()
   const webhooks = useQuery({ queryKey: WEBHOOKS, queryFn: listWebhooks })
-  const [editing, setEditing] = useState<Editing>(null)
-  // The webhook whose removal is being confirmed, if any.
-  const [removing, setRemoving] = useState<Webhook | null>(null)
-  const [tested, setTested] = useState('')
+  const [open, setOpen] = useState<Open>(null)
   const refresh = () => queryClient.invalidateQueries({ queryKey: WEBHOOKS })
-  const remove = useMutation({
-    mutationFn: removeWebhook,
-    onSuccess: () => {
-      setRemoving(null)
-      setTested('')
-
-      return refresh()
-    },
-  })
+  const tests = useRowTests(async (webhook: Webhook) => outcomeOf(await testWebhook(webhook.id)))
   const toggle = useMutation({
     mutationFn: (webhook: Webhook) => replaceWebhook({ webhookId: webhook.id, draft: webhookToggled(webhook) }),
     onSuccess: refresh,
   })
-  const test = useMutation({
-    mutationFn: (webhook: Webhook) => testWebhook(webhook.id),
-    onMutate: () => setTested(''),
-    onSuccess: (outcome, webhook) => setTested(testText(webhook.name, outcome)),
-  })
-  const failure = webhooks.error ?? remove.error ?? toggle.error ?? test.error
+  const failure = webhooks.error ?? toggle.error ?? tests.error
 
   return (
     <section aria-labelledby="webhooks-title">
-      <h2 id="webhooks-title">{t('settings.webhooks.title')}</h2>
-      <p className="meta">{t('settings.webhooks.hint')}</p>
-      <p className="meta">{t('settings.webhooks.mediahub')}</p>
+      <SectionHead
+        id="webhooks-title"
+        title={t('settings.webhooks.title')}
+        hint={t('settings.webhooks.hint')}
+        add={t('settings.webhooks.add')}
+        onAdd={() => setOpen({ webhook: null })}
+      />
+      <details className="connection-help">
+        <summary>{t('settings.webhooks.help')}</summary>
+        <p>{t('settings.webhooks.mediahub')}</p>
+        <p>{t('settings.webhooks.delivery')}</p>
+      </details>
       <p role="alert" className="error">
         {failure === null ? '' : problemText(failure)}
       </p>
       {webhooks.data?.length === 0 && <p className="empty">{t('settings.webhooks.none')}</p>}
       {webhooks.data !== undefined && webhooks.data.length > 0 && (
         <div className="table-wrap">
-          <table>
+          <table className="connections">
             <thead>
               <tr>
-                <th scope="col">{t('settings.profiles.name')}</th>
-                <th scope="col">{t('settings.webhooks.events')}</th>
-                <th scope="col">{t('settings.indexers.state')}</th>
                 <th scope="col" className="narrow">
-                  <span className="visually-hidden">{t('settings.profiles.edit')}</span>
+                  {t('connection.enabled')}
+                </th>
+                <th scope="col">{t('settings.profiles.name')}</th>
+                <th scope="col">{t('settings.indexers.state')}</th>
+                <th scope="col">{t('settings.webhooks.events')}</th>
+                <th scope="col" className="narrow">
+                  <span className="visually-hidden">{t('connection.actions')}</span>
                 </th>
               </tr>
             </thead>
             <tbody>
-              {webhooks.data.map(webhook => (
-                <tr key={webhook.id}>
-                  <th scope="row">
-                    {webhook.name}
-                    <br />
-                    <span className="meta path">{webhook.url}</span>
-                  </th>
-                  <td>{eventsText(webhook)}</td>
-                  <td>
-                    {t(webhook.enabled ? 'settings.indexers.enabled' : 'settings.indexers.disabled')}
-                    {webhook.lastError !== undefined && (
-                      <>
-                        <br />
-                        <span className="meta error">
-                          {t('settings.webhooks.lastError')} {webhook.lastError}
-                        </span>
-                      </>
-                    )}
-                  </td>
-                  <td className="narrow">
-                    <span className="actions">
-                      <button
-                        type="button"
-                        className="quiet"
-                        disabled={test.isPending}
-                        aria-label={`${t('settings.indexers.test')} : ${webhook.name}`}
-                        onClick={() => test.mutate(webhook)}
-                      >
-                        {t('settings.indexers.test')}
-                      </button>
-                      <button
-                        type="button"
-                        className="quiet"
-                        disabled={toggle.isPending}
-                        aria-label={`${t(webhook.enabled ? 'settings.webhooks.disable' : 'settings.webhooks.enable')} : ${webhook.name}`}
-                        onClick={() => toggle.mutate(webhook)}
-                      >
-                        {t(webhook.enabled ? 'settings.webhooks.disable' : 'settings.webhooks.enable')}
-                      </button>
-                      <button
-                        type="button"
-                        className="quiet"
-                        aria-label={`${t('settings.profiles.edit')} : ${webhook.name}`}
-                        onClick={() => setEditing({ webhook })}
-                      >
-                        {t('settings.profiles.edit')}
-                      </button>
-                      <button
-                        type="button"
-                        className="quiet"
-                        aria-label={`${t('settings.folders.remove')} : ${webhook.name}`}
-                        onClick={() => setRemoving(webhook)}
-                      >
-                        {t('settings.folders.remove')}
-                      </button>
-                    </span>
-                  </td>
-                </tr>
-              ))}
+              {webhooks.data.map(webhook => {
+                const outcome = tests.outcomes[webhook.id]
+                const events = eventsText(webhook)
+                const problem =
+                  webhook.enabled && webhook.lastError !== undefined ? `${t('settings.webhooks.lastError')} ${webhook.lastError}` : undefined
+
+                return (
+                  <tr key={webhook.id} data-off={!webhook.enabled}>
+                    <td className="narrow">
+                      <EnabledSwitch
+                        checked={webhook.enabled}
+                        label={`${t('settings.webhooks.enabled')} : ${webhook.name}`}
+                        disabled={toggle.isPending && toggle.variables?.id === webhook.id}
+                        onChange={() => toggle.mutate(webhook)}
+                      />
+                    </td>
+                    <th scope="row">
+                      <span className="row-name">{webhook.name}</span>
+                      <RowNote outcome={outcome} problem={problem} where={webhook.url} />
+                    </th>
+                    <td>
+                      <TonePill tone={deliveryTone({ enabled: webhook.enabled, lastError: webhook.lastError, outcome })} />
+                    </td>
+                    <td>
+                      <span className="row-events" title={events}>
+                        {events}
+                      </span>
+                    </td>
+                    <td className="narrow">
+                      <RowActions
+                        name={webhook.name}
+                        testing={tests.testing(webhook)}
+                        onTest={() => tests.test(webhook)}
+                        onEdit={() => setOpen({ webhook })}
+                      />
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
       )}
-      <p role="status">{test.isPending ? t('settings.indexers.testing') : tested}</p>
-      {removing !== null && (
-        <section className="summary" aria-labelledby="webhook-remove-title">
-          <h3 id="webhook-remove-title">{t('settings.webhooks.remove.title').replace('{name}', removing.name)}</h3>
-          <p className="meta">{t('settings.webhooks.remove.hint')}</p>
-          <div className="toolbar">
-            <button type="button" className="danger" disabled={remove.isPending} onClick={() => remove.mutate(removing.id)}>
-              {remove.isPending ? t('media.remove.pending') : t('settings.webhooks.remove.confirm')}
-            </button>
-            <button type="button" className="quiet" disabled={remove.isPending} onClick={() => setRemoving(null)}>
-              {t('settings.profiles.cancel')}
-            </button>
-          </div>
-        </section>
-      )}
-      {editing === null ? (
-        <p>
-          <button type="button" onClick={() => setEditing({ webhook: null })}>
-            {t('settings.webhooks.add')}
-          </button>
-        </p>
-      ) : (
-        <WebhookEditor key={editing.webhook?.id ?? 'new'} webhook={editing.webhook} onClose={() => setEditing(null)} />
-      )}
+      {open !== null && <WebhookEditor key={open.webhook?.id ?? 'new'} webhook={open.webhook} onClose={() => setOpen(null)} />}
     </section>
   )
 }
 
 function WebhookEditor({ webhook, onClose }: { webhook: Webhook | null; onClose: () => void }) {
   const [form, setForm] = useState<WebhookForm>(() => webhookFormOf(webhook))
+  const [outcome, setOutcome] = useState<TestOutcome>()
   const id = useId()
   const queryClient = useQueryClient()
-  const save = useMutation({
-    mutationFn: (draft: WebhookDraft) =>
-      webhook === null ? addWebhook(draft) : replaceWebhook({ webhookId: webhook.id, draft }),
-    onSuccess: () => {
-      onClose()
+  const done = () => {
+    onClose()
 
-      return queryClient.invalidateQueries({ queryKey: WEBHOOKS })
-    },
+    return queryClient.invalidateQueries({ queryKey: WEBHOOKS })
+  }
+  const save = useMutation({
+    mutationFn: (draft: WebhookDraft) => (webhook === null ? addWebhook(draft) : replaceWebhook({ webhookId: webhook.id, draft })),
+    onSuccess: done,
+  })
+  const remove = useMutation({ mutationFn: removeWebhook, onSuccess: done })
+  const test = useMutation({
+    mutationFn: (draft: WebhookDraft) => testWebhookSettings({ webhookId: webhook?.id, draft }),
+    onMutate: () => setOutcome(undefined),
+    onSuccess: result => setOutcome(outcomeOf(result)),
   })
   const change = (patch: Partial<WebhookForm>) => setForm({ ...form, ...patch })
   const hasSecret = webhook?.hasSecret === true
-  // A new webhook is signed from its first delivery: its secret is not optional.
-  const needsSecret = webhook === null && form.secret === ''
-
-  function tick(kind: (typeof WEBHOOK_EVENTS)[number], on: boolean) {
-    change({ events: on ? [...form.events, kind] : form.events.filter(other => other !== kind) })
-  }
-
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    save.mutate(webhookDraftOf(form))
-  }
 
   return (
-    <form className="editor" onSubmit={submit} aria-label={t('settings.webhooks.editing')}>
+    <EditorDialog
+      title={webhook === null ? t('settings.webhooks.new') : fill(t('settings.webhooks.edit'), { name: webhook.name })}
+      kind={t('settings.webhooks.kind')}
+      draft={form}
+      complete={webhookComplete(form, webhook)}
+      saving={save.isPending}
+      saveError={save.error}
+      test={{ run: () => test.mutate(webhookDraftOf(form)), pending: test.isPending, outcome, error: test.error }}
+      removal={
+        webhook === null
+          ? undefined
+          : {
+              question: fill(t('settings.webhooks.remove.question'), { name: webhook.name }),
+              run: () => remove.mutate(webhook.id),
+              pending: remove.isPending,
+              error: remove.error,
+            }
+      }
+      onSave={() => save.mutate(webhookDraftOf(form))}
+      onClose={onClose}
+    >
       <div className="field">
         <label htmlFor={`${id}-name`}>{t('settings.profiles.name')}</label>
         <input
@@ -241,10 +219,10 @@ function WebhookEditor({ webhook, onClose }: { webhook: Webhook | null; onClose:
         <input
           id={`${id}-secret`}
           type="password"
-          required={webhook === null}
+          required={!hasSecret}
           maxLength={200}
           autoComplete="new-password"
-          placeholder={hasSecret ? t('settings.indexers.key.kept') : ''}
+          placeholder={hasSecret ? t('notifications.secret.kept') : ''}
           aria-describedby={`${id}-secret-hint`}
           value={form.secret}
           onChange={event => change({ secret: event.target.value })}
@@ -253,38 +231,18 @@ function WebhookEditor({ webhook, onClose }: { webhook: Webhook | null; onClose:
           {t(hasSecret ? 'settings.webhooks.secret.kept' : 'settings.webhooks.secret.hint')}
         </p>
       </div>
-      <fieldset>
-        <legend>{t('settings.webhooks.events')}</legend>
-        <p className="meta">{t('settings.webhooks.events.hint')}</p>
-        <span className="checks">
-          {WEBHOOK_EVENTS.map(kind => (
-            <label key={kind}>
-              <input type="checkbox" checked={form.events.includes(kind)} onChange={event => tick(kind, event.target.checked)} />
-              {t(`event.${kind}`)}
-            </label>
-          ))}
-        </span>
-      </fieldset>
+      <EventChoice
+        offered={WEBHOOK_EVENTS}
+        ticked={form.events}
+        hint={t('settings.webhooks.events.hint')}
+        onChange={events => change({ events })}
+      />
       <span className="checks">
         <label>
           <input type="checkbox" checked={form.enabled} onChange={event => change({ enabled: event.target.checked })} />
           {t('settings.webhooks.enabled')}
         </label>
       </span>
-      <p role="alert" className="error">
-        {save.isError ? problemText(save.error) : ''}
-      </p>
-      <div className="actions">
-        <button
-          type="submit"
-          disabled={form.name.trim() === '' || form.url.trim() === '' || needsSecret || form.events.length === 0 || save.isPending}
-        >
-          {t('settings.profiles.save')}
-        </button>
-        <button type="button" className="quiet" onClick={onClose}>
-          {t('settings.profiles.cancel')}
-        </button>
-      </div>
-    </form>
+    </EditorDialog>
   )
 }

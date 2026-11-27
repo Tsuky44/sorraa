@@ -4941,15 +4941,11 @@ button.icon-only {
   }
 }
 
-/* ───────────── Notifications (EF-42): the choice of a service, the form of a connection. ───────────── */
+/* ───────────── Notifications (EF-42): the webhooks of MediaHub, the connections, the choice of a service. ───────────── */
 
 /* The connections come under the block of MediaHub, as a section of a page does. */
-.settings-panel > section.connections {
+.settings-panel > section.notification-connections {
   margin-top: 2.25rem;
-}
-
-.connections-table td.narrow .actions {
-  flex-wrap: nowrap;
 }
 
 .section-head {
@@ -4958,6 +4954,7 @@ button.icon-only {
   margin-bottom: 0.75rem;
 }
 
+/* The folder picker of the server takes these too. */
 .picker-dialog {
   width: min(60rem, calc(100vw - 2rem));
 }
@@ -4965,6 +4962,91 @@ button.icon-only {
 .picker-dialog .dialog-body {
   display: grid;
   gap: 1.1rem;
+}
+
+/* How MediaHub is connected, folded under the head of its block. */
+details.connection-help {
+  max-width: 46rem;
+  margin: -0.25rem 0 0.75rem;
+  font-size: 0.8125rem;
+}
+
+details.connection-help > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--accent);
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+
+details.connection-help > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.connection-help > summary::before {
+  content: '▸';
+  font-size: 0.7rem;
+}
+
+details.connection-help[open] > summary::before {
+  content: '▾';
+}
+
+details.connection-help p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+/* The events of a row: two lines at most, the whole list on hover. */
+.row-events {
+  display: -webkit-box;
+  max-width: 22rem;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* A new connection may go back to the choice of its service. */
+.connection-dialog header .kind-change {
+  height: auto;
+  padding: 0.1rem 0.45rem;
+  font-size: 0.75rem;
+}
+
+.service-picker {
+  width: min(52rem, calc(100vw - 2rem));
+}
+
+.service-picker .dialog-body {
+  display: grid;
+  gap: 1.1rem;
+}
+
+.service-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.service-search .meta {
+  margin: 0;
+}
+
+.service-search input {
+  width: min(16rem, 100%);
+}
+
+/* A family of one service keeps tiles of the width of the others. */
+.service-group .kinds {
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  margin-top: 0;
 }
 
 .group-label {
@@ -4976,60 +5058,27 @@ button.icon-only {
   text-transform: uppercase;
 }
 
-.providers {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
-  gap: 0.625rem;
-}
-
-button.provider-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: 0.35rem;
-  height: auto;
-  min-height: 5.75rem;
-  padding: 0.85rem 1rem;
-  background: var(--surface);
-  border-color: var(--border);
-  color: var(--text);
-  text-align: left;
-  white-space: normal;
-}
-
-button.provider-tile:hover {
-  background: var(--hover);
-  border-color: var(--border-strong);
-}
-
-button.provider-tile[data-recommended='true'] {
+button.kind[data-recommended='true'] {
   border-color: var(--accent);
 }
 
-.provider-tile .provider-name {
+button.kind strong {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.95rem;
+}
+
+button.kind .tag {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.6875rem;
   font-weight: 600;
 }
 
-.provider-tile .meta {
-  font-size: 0.8125rem;
-  font-weight: 400;
-  line-height: 1.4;
-}
-
-.provider-tile .tag {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.picker-later {
+.service-picker .kinds-note {
+  margin: 0;
   padding-top: 0.9rem;
   border-top: 1px solid var(--border);
-  font-size: 0.8125rem;
 }
 
 .event-group + .event-group {

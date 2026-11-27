@@ -686,6 +686,21 @@ export async function testWebhook(webhookId: number): Promise<WebhookTest> {
   return data
 }
 
+/**
+ * Sends a test delivery with settings not saved yet: those of a new webhook,
+ * or those a webhook is being changed to, signed with its own secret when the
+ * draft states none. Nothing is saved.
+ */
+export async function testWebhookSettings(trial: { webhookId?: number | undefined; draft: WebhookDraft }): Promise<WebhookTest> {
+  const { data, error } =
+    trial.webhookId === undefined
+      ? await api.POST('/webhooks/test', { body: trial.draft })
+      : await api.POST('/webhooks/{webhookId}/test', { params: { path: { webhookId: trial.webhookId } }, body: trial.draft })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
 /** What each service a notification can speak to takes, in the order they are offered. */
 export async function listNotificationProviders(): Promise<NotificationProvider[]> {
   const { data, error } = await api.GET('/notification-providers')

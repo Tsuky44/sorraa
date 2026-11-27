@@ -195,6 +195,7 @@ export function EditorDialog({
   saveError,
   test,
   removal,
+  rechoose,
   onSave,
   onClose,
   children,
@@ -209,6 +210,8 @@ export function EditorDialog({
   saveError: unknown
   test: DialogTest
   removal?: DialogRemoval | undefined
+  /** Goes back to the choice of a kind, for something new whose kind decides its settings. */
+  rechoose?: { label: string; run: () => void } | undefined
   onSave: () => void
   onClose: () => void
   children: ReactNode
@@ -239,6 +242,11 @@ export function EditorDialog({
         <header>
           <h2 id={titleId}>{title}</h2>
           <span className="kind-chip">{kind}</span>
+          {rechoose !== undefined && (
+            <button type="button" className="ghost kind-change" onClick={rechoose.run}>
+              {rechoose.label}
+            </button>
+          )}
           <button type="button" className="icon-button" aria-label={t('connection.close')} onClick={close}>
             <Icon name="close" />
           </button>
