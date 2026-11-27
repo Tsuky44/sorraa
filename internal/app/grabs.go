@@ -206,14 +206,33 @@ func (g *Grabs) Grab(ctx context.Context, releaseID string) (core.Grab, error) {
 		return core.Grab{}, fmt.Errorf("grab release: %w", err)
 	}
 
-	return g.take(ctx, found, choiceFor(core.TriggerManual, found, nil))
+	grab, err := g.take(ctx, found, choiceFor(core.TriggerManual, found, nil))
+	if errors.Is(err, errUnderWay) {
+		// Taken already: the grab it is under way with is what was asked.
+		return grab, nil
+	}
+
+	return grab, err
 }
 
+// errUnderWay is what take says of a release already under way: no grab is
+// made, the one it is under way with is returned along with it.
+var errUnderWay = errors.New("release already under way")
+
 // take hands a found release to a download client and records the grab,
-// with why it was taken.
+// with why it was taken. A release already under way for the same version,
+// by its name or its torrent, is not taken again: take returns its grab and
+// errUnderWay.
 func (g *Grabs) take(ctx context.Context, found FoundRelease, choice core.Choice) (core.Grab, error) {
 	release := found.Release
 
+	underWay, err := g.underWay(ctx, found)
+	if err != nil {
+		return core.Grab{}, fmt.Errorf("grab %q: %w", release.Name, err)
+	}
+	if grab, taken := sameRelease(underWay, release.Name, ""); taken {
+		return grab, g.kept(ctx, grab)
+	}
 	if err := g.checkRoom(ctx, found); err != nil {
 		return core.Grab{}, fmt.Errorf("grab %q: %w", release.Name, err)
 	}
@@ -232,6 +251,9 @@ func (g *Grabs) take(ctx context.Context, found FoundRelease, choice core.Choice
 	hash, err := file.InfoHash()
 	if err != nil {
 		return core.Grab{}, fmt.Errorf("grab %q: %w: %w", release.Name, core.ErrIndexerInvalidResponse, err)
+	}
+	if grab, taken := sameRelease(underWay, "", hash); taken {
+		return grab, g.kept(ctx, grab)
 	}
 
 	download := core.Download{Name: release.Name, File: file, Category: client.CategoryFor(found.MediaKind)}
@@ -266,6 +288,39 @@ func (g *Grabs) take(ctx context.Context, found FoundRelease, choice core.Choice
 	g.record(ctx, event)
 
 	return grab, nil
+}
+
+// underWay returns the grabs of the version a release is found for whose
+// download is under way or done and waiting for its import.
+func (g *Grabs) underWay(ctx context.Context, found FoundRelease) ([]core.Grab, error) {
+	grabs, err := g.store.Grabs(ctx, found.MediaID, 0, false, maxTracked)
+	if err != nil {
+		return nil, err
+	}
+
+	return slices.DeleteFunc(grabs, func(grab core.Grab) bool {
+		return grab.VersionID != found.VersionID || !grab.Status.Active() && grab.Status != core.GrabCompleted
+	}), nil
+}
+
+// sameRelease returns the grab among those under way whose release has the
+// name (whatever its case) or the torrent given; an empty one is not looked at.
+func sameRelease(underWay []core.Grab, name, downloadID string) (core.Grab, bool) {
+	for _, grab := range underWay {
+		if name != "" && strings.EqualFold(grab.ReleaseName, name) || downloadID != "" && strings.EqualFold(grab.DownloadID, downloadID) {
+			return grab, true
+		}
+	}
+
+	return core.Grab{}, false
+}
+
+// kept says that a release was not taken again, as the grab it is under way
+// with, and returns errUnderWay.
+func (g *Grabs) kept(ctx context.Context, grab core.Grab) error {
+	g.logger.InfoContext(ctx, "release already under way, not taken again", "grab_id", grab.ID, "unit_id", grab.UnitID, "release", grab.ReleaseName)
+
+	return fmt.Errorf("grab %q: %w", grab.ReleaseName, errUnderWay)
 }
 
 // choiceFor is why a found release is taken (ADR 0039), among the releases
@@ -644,7 +699,8 @@ func (g *Grabs) RetryJob(ctx context.Context, key string) error {
 }
 
 // TakeBest searches the indexers and takes the release the engine prefers
-// among those it accepts; nil when it accepts none. With preferPacks, a
+// among those it accepts; nil when it accepts none, or when that release is
+// already under way for the version. With preferPacks, a
 // release that holds whole seasons comes before one that holds episodes:
 // what a search for a season is after.
 func (g *Grabs) TakeBest(ctx context.Context, request ReleaseSearchRequest, preferPacks bool) (*core.Grab, error) {
@@ -688,7 +744,10 @@ func (g *Grabs) takeBest(
 	choice := choiceFor(trigger, *best, search.Releases)
 	choice.RetryOf = retryOf
 	grab, err := g.take(ctx, *best, choice)
-	if err != nil {
+	switch {
+	case errors.Is(err, errUnderWay):
+		return nil, nil //nolint:nilnil // no grab made and no error: it is under way already
+	case err != nil:
 		return nil, err
 	}
 
@@ -928,6 +987,9 @@ func (g *Grabs) SyncFeeds(ctx context.Context) ([]core.Grab, error) {
 			return taken, nil
 		case ctx.Err() != nil:
 			return taken, ctx.Err()
+		case errors.Is(err, errUnderWay):
+			// Nothing new: take said so.
+			continue
 		case err != nil:
 			g.logger.WarnContext(ctx, "release of a feed not taken", "release", release.Release.Name, "error", err)
 		default:

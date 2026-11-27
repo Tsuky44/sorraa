@@ -108,6 +108,7 @@ func QueueUnitSearch(ctx context.Context, queue JobQueue, mediaID, unitID int64,
 type candidate struct {
 	mediaID, versionID int64
 	target             core.ActiveTarget
+	media              core.Media
 }
 
 // SweepJob is the handler of JobSweepSearches.
@@ -146,6 +147,13 @@ func (s *Sweeper) Sweep(ctx context.Context, trigger string) error {
 			queues[i] = queues[i][1:]
 			progressed = true
 
+			taken, err := s.takenSince(ctx, next)
+			if err != nil {
+				return fmt.Errorf("sweep searches: %w", err)
+			}
+			if taken {
+				continue
+			}
 			counted, err := s.search(ctx, next, trigger)
 			if err != nil {
 				return err
@@ -224,10 +232,27 @@ func (s *Sweeper) candidates(ctx context.Context, media core.Media, profiles map
 
 	var queue []candidate
 	for _, target := range media.ActiveTargets(version.ID, profile, busy, searches, now) {
-		queue = append(queue, candidate{mediaID: media.ID, versionID: version.ID, target: target})
+		queue = append(queue, candidate{mediaID: media.ID, versionID: version.ID, target: target, media: media})
 	}
 
 	return queue, nil
+}
+
+// takenSince tells whether a download is under way for the unit of a
+// candidate since the pass listed it: the season pack taken for an earlier
+// episode, or a release the feeds brought meanwhile.
+func (s *Sweeper) takenSince(ctx context.Context, c candidate) (bool, error) {
+	busy, err := s.grabs.busyUnits(ctx, c.media, c.versionID)
+	if err != nil {
+		return false, err
+	}
+	for _, unit := range c.media.Units {
+		if unit.ID == c.target.UnitID {
+			return c.media.Busy(unit, busy), nil
+		}
+	}
+
+	return false, nil
 }
 
 // profiles returns the quality profiles by identifier.
@@ -297,6 +322,10 @@ func (s *Sweeper) search(ctx context.Context, c candidate, trigger string) (bool
 			return false, nil
 		case ctx.Err() != nil:
 			return false, ctx.Err()
+		case errors.Is(err, errUnderWay):
+			// What it found is under way already, taken for another unit:
+			// this one waits as after a search that found nothing.
+			s.failed(ctx, c, reason, "la release trouvée est déjà en cours de téléchargement")
 		case err != nil:
 			s.logger.WarnContext(ctx, "release not taken", "media_id", c.mediaID, "unit_id", c.target.UnitID, "error", err)
 			s.failed(ctx, c, reason, "la release n'a pas pu être prise")
