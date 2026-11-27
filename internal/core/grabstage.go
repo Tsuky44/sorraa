@@ -32,6 +32,9 @@ const (
 	ImportNoRoom ImportFailure = "no_room"
 	// ImportNotVerified: the file placed is not the one downloaded.
 	ImportNotVerified ImportFailure = "not_verified"
+	// ImportNotAnUpgrade: the version holds a file the profile does not
+	// replace by any of the download (ADR 0057).
+	ImportNotAnUpgrade ImportFailure = "not_an_upgrade"
 	// ImportError: anything else, unexpected.
 	ImportError ImportFailure = "error"
 )

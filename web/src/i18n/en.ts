@@ -240,6 +240,7 @@ export const en = {
   'existing.skip.extra': 'extra / bonus',
   'existing.skip.no_unit': 'episode or film not recognised',
   'existing.skip.already_held': 'already in the library',
+  'existing.skip.not_an_upgrade': 'not better than the file held',
   'system.title': 'System',
   'system.status': 'Status',
   'system.status.ok': 'Running',

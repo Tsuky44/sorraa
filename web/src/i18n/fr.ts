@@ -241,6 +241,7 @@ export const fr: Messages = {
   'existing.skip.extra': 'bonus / annexe',
   'existing.skip.no_unit': 'épisode ou film non reconnu',
   'existing.skip.already_held': 'déjà dans la bibliothèque',
+  'existing.skip.not_an_upgrade': 'pas mieux que le fichier présent',
   'system.title': 'Système',
   'system.status': 'État',
   'system.status.ok': 'En marche',

@@ -115,6 +115,33 @@ func TestAGrabIsOneMessageThatFollowsItsDownload(t *testing.T) {
 		}
 	})
 
+	t.Run("a failed import is said, and relaunched it is followed again", func(t *testing.T) {
+		f.note(ctx, t, grab.Event(core.EventImportFailed, "nothing at /data/The.Matrix.1999.1080p", now))
+		grab.Status, grab.Progress, grab.Left = core.GrabImportFailed, 1, 0
+		if err := f.db.UpdateGrabState(ctx, grab); err != nil {
+			t.Fatal(err)
+		}
+		f.deliver(ctx, t)
+		last := service.edits[len(service.edits)-1]
+		if len(service.sent) != 2 || len(service.edits) != 2 || last.Headline != "Import échoué" || last.Tone != core.ToneFailure ||
+			!containsField(last.Fields, "Raison", "nothing at /data/The.Matrix.1999.1080p") {
+			t.Fatalf("sent %d, edits %d, last change = %+v; want the failure said in the message of the grab", len(service.sent), len(service.edits), last)
+		}
+		if followed, err := f.db.LiveMessages(ctx, 1); err != nil || len(followed) != 1 {
+			t.Fatalf("followed = %+v, %v; want the message kept: the import can be relaunched", followed, err)
+		}
+
+		grab.Status = core.GrabCompleted
+		if err := f.db.UpdateGrabState(ctx, grab); err != nil {
+			t.Fatal(err)
+		}
+		f.deliver(ctx, t)
+		last = service.edits[len(service.edits)-1]
+		if len(service.edits) != 3 || last.Headline != "En attente d'import" || last.Tone != core.ToneImport {
+			t.Fatalf("edits %d, last change = %+v; want the wait for the import said", len(service.edits), last)
+		}
+	})
+
 	t.Run("its import is folded into it, then it is left", func(t *testing.T) {
 		imported := grab.Event(core.EventImported, "The Matrix (1999)/The Matrix (1999) - Bluray-1080p.mkv", now)
 		imported.Quality = core.QualityBluray1080p

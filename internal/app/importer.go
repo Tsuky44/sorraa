@@ -766,6 +766,12 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 	if err != nil {
 		return result, failure, err
 	}
+	alone := len(matches) == 1
+	matches, left, why := worthPlacing(grab, media, version, target, release, matches)
+	result.Skipped = append(result.Skipped, left...)
+	if len(matches) == 0 {
+		return result, failed(core.ImportNotAnUpgrade, why+"; take the release by hand to replace it anyway"), nil
+	}
 	settings.Mode, result.Seeding = i.modeFor(ctx, grab, settings)
 	if i.space != nil {
 		if err := i.space.check(ctx, root.Path, i.space.needed(settings.Mode, root, matches)); err != nil {
@@ -780,7 +786,7 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 	for _, match := range matches {
 		progress.Current = path.Base(match.File.Path)
 		i.saveProgress(ctx, grab.ID, progress)
-		imported, err := i.place(ctx, remote, grab, media, version, root, settings, target, release, match, len(matches) == 1)
+		imported, err := i.place(ctx, remote, grab, media, version, root, settings, target, release, match, alone)
 		if err != nil {
 			progress.Current = ""
 			i.saveProgress(ctx, grab.ID, progress)
@@ -862,14 +868,9 @@ func scoreTarget(ctx context.Context, profiles ProfileReader, lister FormatListe
 	return target, nil
 }
 
-// place brings one matched file into the library and records what the
-// version now holds.
-func (i *Importer) place(
-	ctx context.Context, remote core.RemoteFS, grab core.Grab, media core.Media, version core.Version, root core.RootFolder,
-	settings ImportSettings, target core.Target, release core.ReleaseInfo, match core.FileMatch, alone bool,
-) (ImportedFile, error) {
-	// What the file says of itself counts; what it is silent about is
-	// what its release says.
+// readFile is what a file of a download is: what the file says of itself
+// counts; what it is silent about is what its release says.
+func readFile(match core.FileMatch, release core.ReleaseInfo, releaseName string) core.ReleaseInfo {
 	info := match.File.Info
 	if info.Quality() == core.QualityUnknown {
 		info.Source, info.Resolution, info.Remux, info.Light = release.Source, release.Resolution, release.Remux, release.Light
@@ -901,7 +902,68 @@ func (i *Importer) place(
 		info.Edition = release.Edition
 	}
 	info.Revision = max(info.Revision, release.Revision, 1)
-	info.Name = grab.ReleaseName
+	info.Name = releaseName
+
+	return info
+}
+
+// worthPlacing leaves out the files of a download that would take the place
+// of a file the version is better off with (ADR 0057), and says why the
+// first of them is. A release taken by hand is placed whatever it replaces;
+// so is a file weighed, when its release was taken, against the very file
+// held now, and one that brings a unit the version does not hold.
+func worthPlacing(
+	grab core.Grab, media core.Media, version core.Version, target core.Target, release core.ReleaseInfo, matches []core.FileMatch,
+) (worth []core.FileMatch, left []core.SkippedFile, why string) {
+	choice := grab.Choice
+	if target.Profile.ID == 0 || (choice != nil && choice.Trigger == core.TriggerManual) {
+		return matches, nil, ""
+	}
+	for _, match := range matches {
+		info := readFile(match, release, grab.ReleaseName)
+		arriving := core.HeldFile{
+			Quality: info.Quality(), Revision: info.Revision, Languages: info.Languages, SubtitleLanguages: info.SubtitleLanguages,
+			FormatScore: core.Decide(target, info).FormatScore,
+		}
+		reason, lesser, brings := "", false, false
+		for _, unit := range match.Units {
+			file, found := media.FileOf(unit.ID, version.ID)
+			if !found {
+				brings = true
+
+				break
+			}
+			held := file.Held()
+			if choice != nil && choice.Held != nil && held.Same(*choice.Held) {
+				continue
+			}
+			if !target.Profile.Betters(held, arriving, target.OriginalLanguage) && !lesser {
+				lesser = true
+				reason = fmt.Sprintf("the library holds a file (%s, formats %d) that %s (%s, formats %d) is not better than",
+					held.Quality, held.FormatScore, path.Base(match.File.Path), arriving.Quality, arriving.FormatScore)
+			}
+		}
+		if lesser && !brings {
+			left = append(left, core.SkippedFile{Path: match.File.Path, Reason: core.SkipNotAnUpgrade})
+			if why == "" {
+				why = reason
+			}
+
+			continue
+		}
+		worth = append(worth, match)
+	}
+
+	return worth, left, why
+}
+
+// place brings one matched file into the library and records what the
+// version now holds.
+func (i *Importer) place(
+	ctx context.Context, remote core.RemoteFS, grab core.Grab, media core.Media, version core.Version, root core.RootFolder,
+	settings ImportSettings, target core.Target, release core.ReleaseInfo, match core.FileMatch, alone bool,
+) (ImportedFile, error) {
+	info := readFile(match, release, grab.ReleaseName)
 
 	facts := factsOf(info, path.Ext(match.File.Path))
 	facts.Formats = core.FilenameFormats(target.Formats, info)

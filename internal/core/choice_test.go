@@ -143,3 +143,39 @@ func TestAlternativesKeepTheTwoNextAndTheClosestRefused(t *testing.T) {
 		}
 	})
 }
+
+func TestBettersKeepsTheOrderOfTheEngine(t *testing.T) {
+	t.Parallel()
+	plain := core.QualityProfile{Qualities: []core.Quality{core.QualityBluray2160p, core.QualityBluray1080p, core.QualityWebDL1080p}, Cutoff: core.QualityBluray1080p}
+	french, err := plain.WithLanguages([]string{"fr"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := func(quality core.Quality, score, revision int, languages ...string) core.HeldFile {
+		return core.HeldFile{Quality: quality, FormatScore: score, Revision: revision, Languages: languages}
+	}
+	tests := []struct {
+		name       string
+		profile    core.QualityProfile
+		held, file core.HeldFile
+		want       bool
+	}{
+		{"a quality more wanted, past the cutoff", plain, file(core.QualityBluray1080p, 0, 1), file(core.QualityBluray2160p, 0, 1), true},
+		{"a quality less wanted with more formats", plain, file(core.QualityBluray2160p, 1000, 1), file(core.QualityBluray1080p, 1700, 2), false},
+		{"a quality the profile does not accept", plain, file(core.QualityWebDL1080p, 0, 1), file(core.QualityWebDL720p, 500, 1), false},
+		{"the same quality, any better score", plain, file(core.QualityBluray1080p, 100, 1), file(core.QualityBluray1080p, 101, 1), true},
+		{"the same quality, a lower score", plain, file(core.QualityWebDL1080p, 1000, 1), file(core.QualityWebDL1080p, 900, 1), false},
+		{"the same file", plain, file(core.QualityBluray1080p, 100, 1), file(core.QualityBluray1080p, 100, 1), false},
+		{"a proper of the same", plain, file(core.QualityBluray1080p, 100, 1), file(core.QualityBluray1080p, 100, 2), true},
+		{"the wanted language, at a lesser quality", french, file(core.QualityBluray2160p, 0, 1, "en"), file(core.QualityWebDL1080p, 0, 1, "fr"), true},
+		{"the wanted language lost for a better quality", french, file(core.QualityWebDL1080p, 0, 1, "fr"), file(core.QualityBluray2160p, 0, 1, "en"), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := tt.profile.Betters(tt.held, tt.file, "en"); got != tt.want {
+				t.Errorf("Betters(%+v, %+v) = %v, want %v", tt.held, tt.file, got, tt.want)
+			}
+		})
+	}
+}

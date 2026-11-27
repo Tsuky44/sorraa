@@ -112,14 +112,33 @@ func (f importFixture) media(t *testing.T, meta core.TitleMetadata) core.Media {
 }
 
 // completed records a grab whose download the client says is complete at
-// the remote path given.
+// the remote path given, taken as the engine takes one: weighed against the
+// file the version holds for its unit now.
 func (f importFixture) completed(t *testing.T, media core.Media, unitID int64, release, remotePath string) core.Grab {
+	t.Helper()
+
+	choice := core.Choice{Trigger: core.TriggerSearch}
+	now, err := storedLibrary{f.db}.Media(context.Background(), media.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if file, found := now.FileOf(unitID, media.Versions[0].ID); found {
+		held := file.Held()
+		choice.Held = &held
+	}
+
+	return f.taken(t, media, unitID, release, remotePath, &choice)
+}
+
+// taken is completed for a grab that kept the choice given; none for a grab
+// made before a choice was kept.
+func (f importFixture) taken(t *testing.T, media core.Media, unitID int64, release, remotePath string, choice *core.Choice) core.Grab {
 	t.Helper()
 	ctx := context.Background()
 
 	grab, err := f.db.CreateGrab(ctx, core.Grab{
 		MediaID: media.ID, UnitID: unitID, VersionID: media.Versions[0].ID, IndexerID: 1, Indexer: "Tracker", DownloadClientID: 1, DownloadClient: "qBit",
-		ReleaseName: release, Protocol: core.DownloadTorrent, DownloadID: release, Status: core.GrabSent, GrabbedAt: f.now,
+		ReleaseName: release, Protocol: core.DownloadTorrent, DownloadID: release, Status: core.GrabSent, GrabbedAt: f.now, Choice: choice,
 	})
 	if err != nil {
 		t.Fatal(err)

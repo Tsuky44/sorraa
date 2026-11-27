@@ -35,6 +35,9 @@ const (
 	StageDownloaded  DownloadStage = "downloaded"
 	StageImported    DownloadStage = "imported"
 	StageFailed      DownloadStage = "failed"
+	// StageImportFailed is a download whose import failed: the import can
+	// be relaunched, so the message is not over (ADR 0057).
+	StageImportFailed DownloadStage = "import_failed"
 )
 
 // Over reports a stage after which the message no longer changes.
@@ -126,7 +129,9 @@ func (s GrabProgress) Stage() DownloadStage {
 	switch s.Status {
 	case GrabImported:
 		return StageImported
-	case GrabFailed, GrabImportFailed, GrabMissing:
+	case GrabImportFailed:
+		return StageImportFailed
+	case GrabFailed, GrabMissing:
 		return StageFailed
 	case GrabCompleted:
 		return StageDownloaded
@@ -172,7 +177,7 @@ func LiveNotification(grabbed DeliveredEvent, live LiveMessage, state GrabProgre
 		case live.File != "":
 			message.Fields = append(message.Fields, MessageField{Name: w["file"], Value: fileName(live.File)})
 		}
-	case StageFailed:
+	case StageFailed, StageImportFailed:
 		message.Tone, message.Headline = ToneFailure, w[string(EventDownloadFailed)]
 		if state.Status == GrabImportFailed {
 			message.Headline = w[string(EventImportFailed)]

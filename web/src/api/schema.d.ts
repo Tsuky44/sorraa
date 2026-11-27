@@ -3715,10 +3715,11 @@ export interface components {
              *     release. `extra`: a video beside the film. `no_unit`: a video
              *     that is no film or episode the media has. `already_held`: a
              *     video of a film or of episodes the library already holds
-             *     another file of.
+             *     another file of. `not_an_upgrade`: a video that is not better
+             *     than the file the version holds (ADR 0057).
              * @enum {string}
              */
-            reason: "not_video" | "sample" | "extra" | "no_unit" | "already_held";
+            reason: "not_video" | "sample" | "extra" | "no_unit" | "already_held" | "not_an_upgrade";
         };
         ImportResult: {
             grab: components["schemas"]["Grab"];
@@ -4100,11 +4101,13 @@ export interface components {
          *     remote share of the download cannot be opened), `path_not_found`
          *     (nothing where the client says the download is: a path mapping is
          *     likely missing), `no_matching_file` (no video of the download is a
-         *     film or an episode of the media), `no_room`, `not_verified` (the
-         *     file placed is not the one downloaded), `error` (anything else).
+         *     film or an episode of the media), `not_an_upgrade` (the version
+         *     holds a file none of the download is better than; it is kept),
+         *     `no_room`, `not_verified` (the file placed is not the one
+         *     downloaded), `error` (anything else).
          * @enum {string}
          */
-        ImportFailure: "media_gone" | "version_gone" | "no_root_folder" | "root_folder_gone" | "no_download_path" | "share_unreachable" | "path_not_found" | "no_matching_file" | "no_room" | "not_verified" | "error";
+        ImportFailure: "media_gone" | "version_gone" | "no_root_folder" | "root_folder_gone" | "no_download_path" | "share_unreachable" | "path_not_found" | "no_matching_file" | "not_an_upgrade" | "no_room" | "not_verified" | "error";
         /** @description On the first page of the grabs, how many imports run now, how many wait for a place, and how many run at once. */
         ImportLoad: {
             running: number;

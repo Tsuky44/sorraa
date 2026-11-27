@@ -293,6 +293,11 @@ func TestALiveMessageFollowsItsDownload(t *testing.T) {
 			state: core.GrabProgress{Status: core.GrabFailed}, stage: core.StageFailed, tone: core.ToneFailure, headline: "Téléchargement échoué",
 			field: core.MessageField{Name: "Raison", Value: "marked as failed by the user"},
 		},
+		{
+			name: "import failed", live: core.LiveMessage{GrabID: 466, Reason: "no room"},
+			state: core.GrabProgress{Status: core.GrabImportFailed, Progress: 1}, stage: core.StageImportFailed, tone: core.ToneFailure, headline: "Import échoué",
+			field: core.MessageField{Name: "Raison", Value: "no room"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -204,6 +204,10 @@ func TestABatchActsOnEachGrabOnItsOwn(t *testing.T) {
 	if err != nil || outcomes[0].Err != nil || !errors.Is(outcomes[1].Err, core.ErrGrabNotImportable) {
 		t.Errorf("Act(import) = %+v, %v; want the failed import queued alone", outcomes, err)
 	}
+	// Relaunched, it is a downloaded grab that waits for its import again (ADR 0057).
+	if relaunched, err := f.db.Grab(ctx, importFailed.ID); err != nil || relaunched.Status != core.GrabCompleted || relaunched.ImportFailure != "" {
+		t.Errorf("relaunched grab = %+v, %v; want it completed, its failure gone", relaunched, err)
+	}
 
 	// Forgetting removes the grabs, the events stay.
 	outcomes, err = f.grabs.Act(ctx, app.GrabAction{Kind: app.GrabActionForget, IDs: []int64{downloading.ID, imported.ID}})

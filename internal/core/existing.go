@@ -20,6 +20,10 @@ type DiskEntry struct {
 // already holds another file of that film or of those episodes.
 const SkipHeld SkipReason = "already_held"
 
+// SkipNotAnUpgrade is the reason a file of a download is not imported: the
+// version holds a file the profile does not replace by it (ADR 0057).
+const SkipNotAnUpgrade SkipReason = "not_an_upgrade"
+
 // ImportMonitoring is what is done by itself, from then on, for a media
 // brought in from a folder the library already had (EF-32).
 type ImportMonitoring string

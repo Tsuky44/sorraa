@@ -637,3 +637,10 @@ func Decide(target Target, release ReleaseInfo) Decision {
 
 	return decision
 }
+
+// Same reports two held files that are worth the same to a profile: their
+// quality, revision, languages and score.
+func (h HeldFile) Same(other HeldFile) bool {
+	return h.Quality == other.Quality && max(h.Revision, 1) == max(other.Revision, 1) && h.FormatScore == other.FormatScore &&
+		SameLanguages(h.Languages, other.Languages) && SameLanguages(h.SubtitleLanguages, other.SubtitleLanguages)
+}

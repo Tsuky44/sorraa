@@ -112,6 +112,39 @@ func (p QualityProfile) Gains(from, to HeldFile, originalLanguage string) []Upgr
 	return gains
 }
 
+// Betters reports whether, by the profile, a file is better than the one a
+// version holds, in the order Decide weighs a release: the wanted language,
+// then the quality, then the score of the custom formats, then the
+// revision. Several tracks are worth more than the wanted language alone at
+// a quality that is not lower, and are given up only for a better quality.
+//
+// It knows neither the cutoff nor the gain a profile asks for: those say
+// what is worth fetching, not which of two files to keep (ADR 0057).
+func (p QualityProfile) Betters(held, file HeldFile, originalLanguage string) bool {
+	tierOf := func(f HeldFile) int {
+		return p.languageTier(withOriginal(f.Languages, originalLanguage), f.SubtitleLanguages)
+	}
+	before, after := tierOf(held), tierOf(file)
+	// A quality the profile does not accept comes after all the others.
+	wanted, wantedMore := p.rank(file.Quality) <= p.rank(held.Quality), p.rank(file.Quality) < p.rank(held.Quality)
+	switch {
+	case before == tierOtherLanguage && after > before:
+		return true
+	case after == tierOtherLanguage && before > after:
+		return false
+	case after < before:
+		return wantedMore
+	case after > before:
+		return wanted
+	case file.Quality != held.Quality:
+		return wantedMore
+	case file.FormatScore != held.FormatScore:
+		return file.FormatScore > held.FormatScore
+	}
+
+	return max(file.Revision, 1) > max(held.Revision, 1)
+}
+
 // ProfileTerms is what a quality profile asked for when a release was taken:
 // the thresholds an explanation names.
 type ProfileTerms struct {
