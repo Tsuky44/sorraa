@@ -182,9 +182,9 @@ export interface DialogRemoval {
 /**
  * The window a connection is set in. Its foot is always the same: Delete and
  * Test on the left, Cancel and Save on the right; Delete asks in the foot
- * before it acts. Once something typed differs from what it opened with, a
- * click beside it or Escape shakes it instead of losing what was typed;
- * Cancel still closes it.
+ * before it acts, and what has nothing to test has no Test. Once something
+ * typed differs from what it opened with, a click beside it or Escape shakes
+ * it instead of losing what was typed; Cancel still closes it.
  */
 export function EditorDialog({
   title,
@@ -207,7 +207,7 @@ export function EditorDialog({
   complete: boolean
   saving: boolean
   saveError: unknown
-  test: DialogTest
+  test?: DialogTest | undefined
   removal?: DialogRemoval | undefined
   onSave: () => void
   onClose: () => void
@@ -230,7 +230,7 @@ export function EditorDialog({
     onSave()
   }
 
-  const failure = saveError ?? test.error ?? removal?.error ?? null
+  const failure = saveError ?? test?.error ?? removal?.error ?? null
   const close = () => dialog.current?.close()
 
   return (
@@ -245,9 +245,11 @@ export function EditorDialog({
         </header>
         <div className="dialog-body editor-body">{children}</div>
         <div className="dialog-outcome">
-          <p role="status" className="test-outcome" data-ok={test.pending ? undefined : test.outcome?.ok}>
-            {test.pending ? t('connection.testing') : test.outcome === undefined ? '' : sentence(test.outcome.text)}
-          </p>
+          {test !== undefined && (
+            <p role="status" className="test-outcome" data-ok={test.pending ? undefined : test.outcome?.ok}>
+              {test.pending ? t('connection.testing') : test.outcome === undefined ? '' : sentence(test.outcome.text)}
+            </p>
+          )}
           <p role="alert" className="error">
             {failure === null ? '' : problemText(failure)}
           </p>
@@ -272,10 +274,12 @@ export function EditorDialog({
                   {t('connection.remove')}
                 </button>
               )}
-              <button type="button" className="quiet" disabled={!complete || test.pending} onClick={test.run}>
-                <Icon name="refresh" size={15} />
-                {t('connection.test')}
-              </button>
+              {test !== undefined && (
+                <button type="button" className="quiet" disabled={!complete || test.pending} onClick={test.run}>
+                  <Icon name="refresh" size={15} />
+                  {t('connection.test')}
+                </button>
+              )}
               <span className="grow" />
               <button type="button" className="quiet" onClick={close}>
                 {t('connection.cancel')}

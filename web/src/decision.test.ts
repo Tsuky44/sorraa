@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { fill, rankingNotes, rejectionValues, releaseFacts } from './decision'
+import { fill, fillParts, rankingNotes, rejectionValues, releaseFacts } from './decision'
 
 describe('fill', () => {
   it('puts each value in its place', () => {
@@ -11,6 +11,20 @@ describe('fill', () => {
 
   it('leaves a place without a value as it is', () => {
     expect(fill('{quality} is held', {})).toBe('{quality} is held')
+  })
+})
+
+describe('fillParts', () => {
+  const link = { to: '/settings/naming' }
+
+  it('cuts the text around each value', () => {
+    expect(fillParts('Set in {naming}.', { naming: link })).toEqual(['Set in ', link, '.'])
+    expect(fillParts('{naming} sets it', { naming: link })).toEqual([link, ' sets it'])
+  })
+
+  it('leaves a place without a value in the text', () => {
+    expect(fillParts('{title} in {naming}', { naming: link })).toEqual(['{title} in ', link])
+    expect(fillParts('{toString}', { naming: link })).toEqual(['{toString}'])
   })
 })
 

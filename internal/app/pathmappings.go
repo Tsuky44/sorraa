@@ -11,9 +11,12 @@ import (
 type PathMappingStore interface {
 	// CreatePathMapping returns core.ErrPathMappingExists for a remote
 	// path the client already maps, and core.ErrDownloadClientNotFound for
-	// an unknown client., and
-	// core.ErrRemoteShareNotFound for an unknown remote share.
+	// an unknown client, and core.ErrRemoteShareNotFound for an unknown
+	// remote share.
 	CreatePathMapping(ctx context.Context, mapping core.PathMapping) (core.PathMapping, error)
+	// ReplacePathMapping returns core.ErrPathMappingNotFound for an
+	// unknown id, and the errors of CreatePathMapping.
+	ReplacePathMapping(ctx context.Context, mapping core.PathMapping) (core.PathMapping, error)
 	PathMappings(ctx context.Context) ([]core.PathMapping, error)
 	DeletePathMapping(ctx context.Context, id int64) error
 }
@@ -41,10 +44,7 @@ func (p *PathMappings) List(ctx context.Context) ([]core.PathMapping, error) {
 
 // Add declares a path mapping for a download client.
 func (p *PathMappings) Add(ctx context.Context, clientID int64, remote, local string, remoteShareID int64) (core.PathMapping, error) {
-	mapping, err := core.NewPathMapping(clientID, remote, local)
-	if err == nil && remoteShareID != 0 {
-		mapping, err = mapping.OnShare(remoteShareID)
-	}
+	mapping, err := pathMapping(clientID, remote, local, remoteShareID)
 	if err != nil {
 		return core.PathMapping{}, fmt.Errorf("add path mapping: %w", err)
 	}
@@ -54,6 +54,33 @@ func (p *PathMappings) Add(ctx context.Context, clientID int64, remote, local st
 	}
 
 	return created, nil
+}
+
+// Replace changes what the path mapping id says: its client, its two
+// folders and its share.
+func (p *PathMappings) Replace(ctx context.Context, id, clientID int64, remote, local string, remoteShareID int64) (core.PathMapping, error) {
+	mapping, err := pathMapping(clientID, remote, local, remoteShareID)
+	if err != nil {
+		return core.PathMapping{}, fmt.Errorf("replace path mapping %d: %w", id, err)
+	}
+	mapping.ID = id
+	replaced, err := p.store.ReplacePathMapping(ctx, mapping)
+	if err != nil {
+		return core.PathMapping{}, fmt.Errorf("replace path mapping %d: %w", id, err)
+	}
+
+	return replaced, nil
+}
+
+// pathMapping checks a path mapping as typed: on the disk of sorraa, or on
+// a remote share when remoteShareID is not 0.
+func pathMapping(clientID int64, remote, local string, remoteShareID int64) (core.PathMapping, error) {
+	mapping, err := core.NewPathMapping(clientID, remote, local)
+	if err == nil && remoteShareID != 0 {
+		mapping, err = mapping.OnShare(remoteShareID)
+	}
+
+	return mapping, err
 }
 
 // Remove forgets a path mapping.

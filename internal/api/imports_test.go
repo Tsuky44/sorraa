@@ -248,6 +248,55 @@ func TestPathMappingsAreListedAndRemoved(t *testing.T) {
 	}
 }
 
+func TestAPathMappingIsReplaced(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	if resp, created := call(t, srv, http.MethodPost, "/api/v1/download-clients", `{"name":"qBit","kind":"qbittorrent","url":"http://127.0.0.1:1"}`); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("POST client: status %d, body %v", resp.StatusCode, created)
+	}
+	for _, body := range []string{
+		`{"downloadClientId":1,"remotePath":"/data","localPath":"/downloads"}`,
+		`{"downloadClientId":1,"remotePath":"/series","localPath":"/tv"}`,
+	} {
+		if resp, created := call(t, srv, http.MethodPost, "/api/v1/path-mappings", body); resp.StatusCode != http.StatusCreated {
+			t.Fatalf("POST mapping: status %d, body %v", resp.StatusCode, created)
+		}
+	}
+
+	resp, replaced := call(t, srv, http.MethodPut, "/api/v1/path-mappings/1", `{"downloadClientId":1,"remotePath":"/data/complete/","localPath":"/mnt/downloads"}`)
+	want := map[string]any{"id": 1.0, "downloadClientId": 1.0, "remotePath": "/data/complete", "localPath": "/mnt/downloads"}
+	if resp.StatusCode != http.StatusOK || !reflect.DeepEqual(replaced, want) {
+		t.Errorf("PUT: status %d, body %v\nwant %v", resp.StatusCode, replaced, want)
+	}
+	if _, list := call(t, srv, http.MethodGet, "/api/v1/path-mappings", ""); !reflect.DeepEqual(list["items"].([]any)[0], want) {
+		t.Errorf("GET after the change = %v, want the mapping changed in place", list["items"])
+	}
+
+	tests := []struct {
+		name       string
+		path       string
+		body       string
+		wantStatus int
+		wantCode   string
+	}{
+		{"the remote path of another mapping", "/path-mappings/1", `{"downloadClientId":1,"remotePath":"/series","localPath":"/x"}`, http.StatusConflict, "path_mapping_exists"},
+		{"an unknown mapping", "/path-mappings/42", `{"downloadClientId":1,"remotePath":"/a","localPath":"/b"}`, http.StatusNotFound, "path_mapping_not_found"},
+		{"an unknown client", "/path-mappings/1", `{"downloadClientId":42,"remotePath":"/a","localPath":"/b"}`, http.StatusNotFound, "download_client_not_found"},
+		{"a relative path", "/path-mappings/1", `{"downloadClientId":1,"remotePath":"data","localPath":"/b"}`, http.StatusBadRequest, "invalid_request"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			resp, problem := call(t, srv, http.MethodPut, "/api/v1"+tt.path, tt.body)
+			if resp.StatusCode != tt.wantStatus || problem["code"] != tt.wantCode {
+				t.Errorf("status %d, body %v; want %d %s", resp.StatusCode, problem, tt.wantStatus, tt.wantCode)
+			}
+		})
+	}
+}
+
 func TestImportSettings(t *testing.T) {
 	t.Parallel()
 	srv := newAPI(t)

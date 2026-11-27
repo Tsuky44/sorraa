@@ -177,6 +177,62 @@ func TestPathMappingsAndSettings(t *testing.T) {
 	}
 }
 
+func TestAPathMappingIsReplaced(t *testing.T) {
+	t.Parallel()
+	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
+	ctx := context.Background()
+
+	client, err := s.CreateDownloadClient(ctx, downloadClient(t, core.DownloadClientDraft{Name: "qBit", Kind: core.DownloadClientQBittorrent, URL: "http://localhost:8080"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mapping := func(remote, local string) core.PathMapping {
+		t.Helper()
+
+		made, err := core.NewPathMapping(client.ID, remote, local)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return made
+	}
+	data, err := s.CreatePathMapping(ctx, mapping("/data", "/downloads"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	series, err := s.CreatePathMapping(ctx, mapping("/series", "/tv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	changed := mapping("/data/complete", "/mnt/downloads")
+	changed.ID = data.ID
+	got, err := s.ReplacePathMapping(ctx, changed)
+	if err != nil || got != changed {
+		t.Fatalf("ReplacePathMapping() = %+v, %v; want %+v", got, err, changed)
+	}
+	if all, err := s.PathMappings(ctx); err != nil || !reflect.DeepEqual(all, []core.PathMapping{changed, series}) {
+		t.Errorf("PathMappings() = %+v, %v; want the changed one and the other", all, err)
+	}
+
+	taken := mapping("/series", "/elsewhere")
+	taken.ID = data.ID
+	if _, err := s.ReplacePathMapping(ctx, taken); !errors.Is(err, core.ErrPathMappingExists) {
+		t.Errorf("ReplacePathMapping(remote of another) error = %v, want %v", err, core.ErrPathMappingExists)
+	}
+	stray := mapping("/x", "/y")
+	stray.ID = data.ID
+	stray.DownloadClientID = 4242
+	if _, err := s.ReplacePathMapping(ctx, stray); !errors.Is(err, core.ErrDownloadClientNotFound) {
+		t.Errorf("ReplacePathMapping(unknown client) error = %v, want %v", err, core.ErrDownloadClientNotFound)
+	}
+	unknown := mapping("/x", "/y")
+	unknown.ID = 4242
+	if _, err := s.ReplacePathMapping(ctx, unknown); !errors.Is(err, core.ErrPathMappingNotFound) {
+		t.Errorf("ReplacePathMapping(unknown id) error = %v, want %v", err, core.ErrPathMappingNotFound)
+	}
+}
+
 func TestMediaFoldersAreWhereARootFolderHoldsFiles(t *testing.T) {
 	t.Parallel()
 	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))

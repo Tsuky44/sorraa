@@ -1282,7 +1282,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /**
+         * Change a path mapping
+         * @description The client, the two folders and the share of the mapping are replaced by those sent.
+         */
+        put: operations["replacePathMapping"];
         post?: never;
         /** Forget a path mapping */
         delete: operations["removePathMapping"];
@@ -7897,6 +7901,36 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    replacePathMapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pathMappingId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PathMappingDraft"];
+            };
+        };
+        responses: {
+            /** @description The path mapping as it now is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PathMapping"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

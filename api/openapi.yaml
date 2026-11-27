@@ -1971,6 +1971,32 @@ paths:
           type: integer
           format: int64
           minimum: 1
+    put:
+      operationId: replacePathMapping
+      summary: Change a path mapping
+      description: The client, the two folders and the share of the mapping are replaced by those sent.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PathMappingDraft"
+      responses:
+        "200":
+          description: The path mapping as it now is.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PathMapping"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
     delete:
       operationId: removePathMapping
       summary: Forget a path mapping

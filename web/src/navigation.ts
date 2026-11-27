@@ -34,7 +34,6 @@ export const SETTINGS_SECTIONS = [
   { slug: 'shares', label: 'settings.shares.title' },
   { slug: 'import', label: 'settings.import.title' },
   { slug: 'naming', label: 'settings.naming.section' },
-  { slug: 'metadata', label: 'settings.metadata.title' },
   { slug: 'apikeys', label: 'settings.apikeys.title' },
   { slug: 'notifications', label: 'settings.notifications.title' },
   { slug: 'cleanup', label: 'settings.cleanup.title' },
@@ -49,6 +48,8 @@ const MOVED: ReadonlyMap<string, SettingsSlug> = new Map([
   ['tester', 'profiles'],
   // The webhooks are one part of the notifications.
   ['webhooks', 'notifications'],
+  // The language of titles is set at the top of the naming.
+  ['metadata', 'naming'],
 ])
 
 /** The section an old slug now belongs to; undefined for a slug that did not move. */

@@ -6,6 +6,26 @@ export function fill(text: string, values: Readonly<Record<string, string>>): st
   return text.replace(/\{(\w+)\}/g, (place, name: string) => values[name] ?? place)
 }
 
+/**
+ * A text cut at each `{name}` that has a value, with the value in its place:
+ * fill for values that are not text, such as a link. A name without a value
+ * stays in the text.
+ */
+export function fillParts<T>(text: string, values: Readonly<Record<string, T>>): (string | T)[] {
+  const parts: (string | T)[] = []
+  let last = 0
+  for (const place of text.matchAll(/\{(\w+)\}/g)) {
+    const name = place[1]
+    if (name === undefined || !Object.hasOwn(values, name)) continue
+    if (place.index > last) parts.push(text.slice(last, place.index))
+    parts.push(values[name] as T)
+    last = place.index + place[0].length
+  }
+  if (last < text.length) parts.push(text.slice(last))
+
+  return parts
+}
+
 /** The facts read in a release name that are worth a line each. */
 export type FactName =
   | 'title'
