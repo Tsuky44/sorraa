@@ -123,6 +123,9 @@ type eventDetailJSON struct {
 	Choice      *choiceJSON      `json:"choice,omitempty"`
 	Replacement *replacementJSON `json:"replacement,omitempty"`
 	Failure     *failureJSON     `json:"failure,omitempty"`
+	// Grab and Size are the grab of the release and its size (ADR 0053).
+	Grab int64 `json:"grab,omitempty"`
+	Size int64 `json:"size,omitempty"`
 }
 
 // encodeChoice writes a choice as kept by a grab; empty for none.
@@ -155,7 +158,7 @@ func decodeChoice(stored string) *core.Choice {
 
 // encodeEventDetail writes what an event keeps; empty for nothing.
 func encodeEventDetail(event core.Event) (string, error) {
-	var detail eventDetailJSON
+	detail := eventDetailJSON{Grab: event.GrabID, Size: event.Size}
 	if event.Choice != nil {
 		choice := toChoiceJSON(*event.Choice)
 		detail.Choice = &choice
@@ -190,6 +193,7 @@ func decodeEventDetail(stored string, event *core.Event) {
 	if err := json.Unmarshal([]byte(stored), &detail); err != nil {
 		return
 	}
+	event.GrabID, event.Size = detail.Grab, detail.Size
 	if detail.Choice != nil {
 		choice := fromChoiceJSON(*detail.Choice)
 		event.Choice = &choice

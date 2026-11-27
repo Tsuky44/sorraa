@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,7 +28,75 @@ const maxDetail = 200
 const (
 	KeyLanguage = core.FieldKeyLanguage
 	KeyPoster   = core.FieldKeyPoster
+	KeyAddress  = core.FieldKeyAddress
+	KeyLive     = core.FieldKeyLive
 )
+
+// Style is how a service shows a tone (ADR 0053): the colour of the
+// service that has one, the mark put before the title of one that has not,
+// and the short code of that mark for ntfy.
+type Style struct {
+	// Colour is the colour of the tone, in RGB; Ink a dark shade of its hue,
+	// for words written on it.
+	Colour int
+	Ink    int
+	Mark   string
+	Tag    string
+}
+
+// styles are those of the tones: the colours of sorraa's dark theme where
+// it has them (--success, --info, --danger, --accent, --muted), four more at
+// the same lightness.
+var styles = map[core.MessageTone]Style{
+	core.ToneRequest:        {Colour: 0xA78BFA, Ink: 0x2E1A6B, Mark: "🟣", Tag: "purple_circle"},
+	core.ToneGrab:           {Colour: 0xF2C94C, Ink: 0x4A3A00, Mark: "🟡", Tag: "yellow_circle"},
+	core.ToneImport:         {Colour: 0xF2994A, Ink: 0x4A2500, Mark: "🟠", Tag: "orange_circle"},
+	core.ToneAvailable:      {Colour: 0x4CC38A, Ink: 0x0B3B24, Mark: "🟢", Tag: "green_circle"},
+	core.ToneUpgrade:        {Colour: 0x7EA7F6, Ink: 0x0F2A5C, Mark: "🔵", Tag: "large_blue_circle"},
+	core.ToneFailure:        {Colour: 0xF4796D, Ink: 0x4F120C, Mark: "🔴", Tag: "red_circle"},
+	core.ToneHealthProblem:  {Colour: 0xF06BA8, Ink: 0x4F0F2E, Mark: "🚨", Tag: "rotating_light"},
+	core.ToneHealthRestored: {Colour: 0x4CC38A, Ink: 0x0B3B24, Mark: "✅", Tag: "white_check_mark"},
+	core.ToneRename:         {Colour: 0x3FC6B1, Ink: 0x073D35, Mark: "✏️", Tag: "pencil2"},
+	core.ToneDelete:         {Colour: 0x9DA1AA, Ink: 0x24272C, Mark: "🗑️", Tag: "wastebasket"},
+	core.ToneTest:           {Colour: 0xE9EAEC, Ink: 0x15171A, Mark: "🔔", Tag: "bell"},
+	core.ToneOther:          {Colour: 0x9DA1AA, Ink: 0x24272C, Mark: "▪️"},
+}
+
+// StyleOf returns the style of a tone; that of ToneOther for an unknown one.
+func StyleOf(tone core.MessageTone) Style {
+	if style, ok := styles[tone]; ok {
+		return style
+	}
+
+	return styles[core.ToneOther]
+}
+
+// Hex writes a colour as CSS and Slack read it: #F2994A.
+func Hex(colour int) string {
+	return fmt.Sprintf("#%06X", colour)
+}
+
+// MarkedTitle is the title of a message after the mark of its tone, for a
+// service that has no colour.
+func MarkedTitle(message core.NotificationMessage) string {
+	return StyleOf(message.Tone).Mark + " " + message.Title()
+}
+
+// Priority is the priority of a tone on a service: its place in table, for
+// a connection left at base, shifted by as much as the priority of the
+// connection (setting) is from base, within low and high.
+func Priority(table map[core.MessageTone]int, setting string, base, low, high int, tone core.MessageTone) int {
+	shift := 0
+	if value, err := strconv.Atoi(setting); err == nil {
+		shift = value - base
+	}
+	priority, ok := table[tone]
+	if !ok {
+		priority = base
+	}
+
+	return min(high, max(low, priority+shift))
+}
 
 // LanguageField is the language messages are written in.
 func LanguageField() core.NotificationField {
@@ -39,6 +108,18 @@ func LanguageField() core.NotificationField {
 // PosterField asks for the poster of the title in the messages.
 func PosterField() core.NotificationField {
 	return core.NotificationField{Key: KeyPoster, Kind: core.FieldBoolean, Default: "false"}
+}
+
+// AddressField is the address sorraa is opened at, which the titles of the
+// messages link to; the title links to TMDb without it.
+func AddressField() core.NotificationField {
+	return core.NotificationField{Key: KeyAddress, Kind: core.FieldURL, MaxLength: 300}
+}
+
+// LiveField asks that a grab be one message that follows its download, for
+// a service that can change a message (ADR 0053).
+func LiveField(on bool) core.NotificationField {
+	return core.NotificationField{Key: KeyLive, Kind: core.FieldBoolean, Default: strconv.FormatBool(on)}
 }
 
 // Client returns an HTTP client for a service: with the timeout of a message
@@ -92,6 +173,11 @@ func Do(ctx context.Context, client *http.Client, service, method, address strin
 
 // PostJSON sends value as JSON.
 func PostJSON(ctx context.Context, client *http.Client, service, address string, headers map[string]string, value any) (Answer, error) {
+	return SendJSON(ctx, client, service, http.MethodPost, address, headers, value)
+}
+
+// SendJSON sends value as JSON with a method.
+func SendJSON(ctx context.Context, client *http.Client, service, method, address string, headers map[string]string, value any) (Answer, error) {
 	body, err := json.Marshal(value)
 	if err != nil {
 		return Answer{}, fmt.Errorf("encode the message for %s: %w", service, err)
@@ -101,7 +187,7 @@ func PostJSON(ctx context.Context, client *http.Client, service, address string,
 		all[name] = header
 	}
 
-	return Do(ctx, client, service, http.MethodPost, address, all, body)
+	return Do(ctx, client, service, method, address, all, body)
 }
 
 // Refused is the error of a service that did not take a message: its status

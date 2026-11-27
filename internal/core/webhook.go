@@ -25,8 +25,8 @@ const (
 // a webhook can be given.
 func EventKinds() []EventKind {
 	return []EventKind{
-		EventSearched, EventGrabbed, EventImported, EventUpgraded, EventDownloadFailed, EventImportFailed, EventRequestChanged,
-		EventHealthDegraded, EventHealthRestored, EventRenamed, EventDeleted,
+		EventSearched, EventGrabbed, EventImported, EventUpgraded, EventDownloadFailed, EventImportFailed, EventRequested,
+		EventRequestChanged, EventHealthDegraded, EventHealthRestored, EventRenamed, EventDeleted,
 	}
 }
 
@@ -140,4 +140,7 @@ type DeliveredEvent struct {
 	// it; PosterPath is the path of its poster at the source.
 	Year       int
 	PosterPath string
+	// RequesterName is who made the request the event is about, for the
+	// events of a request; empty otherwise.
+	RequesterName string
 }

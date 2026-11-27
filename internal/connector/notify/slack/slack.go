@@ -53,6 +53,7 @@ func (c *Client) Schema() core.NotificationSchema {
 			{Key: KeyIconURL, Kind: core.FieldURL},
 			notify.LanguageField(),
 			notify.PosterField(),
+			notify.AddressField(),
 		},
 	}
 }
@@ -72,28 +73,54 @@ type block struct {
 	Type      string     `json:"type"`
 	Text      *text      `json:"text,omitempty"`
 	Fields    []text     `json:"fields,omitempty"`
+	Elements  []text     `json:"elements,omitempty"`
 	Accessory *accessory `json:"accessory,omitempty"`
 }
 
-type payload struct {
-	Text     string  `json:"text"`
-	Username string  `json:"username,omitempty"`
-	IconURL  string  `json:"icon_url,omitempty"`
+// attachment holds the blocks of a message, its border in the colour of
+// its tone (ADR 0053).
+type attachment struct {
+	Color    string  `json:"color"`
+	Fallback string  `json:"fallback"`
 	Blocks   []block `json:"blocks"`
 }
 
-// Send posts a section with the title in bold and the body, the poster
-// beside it, and the fields below.
+type payload struct {
+	Text        string       `json:"text"`
+	Username    string       `json:"username,omitempty"`
+	IconURL     string       `json:"icon_url,omitempty"`
+	Attachments []attachment `json:"attachments"`
+}
+
+// Send posts the message as an attachment in the colour of its tone: the
+// event, then the title it is about linking to its page, the episode, the
+// release, the body and the progress with the poster beside them, then the
+// fields. The title is the text notifications show.
 func (c *Client) Send(ctx context.Context, fields map[string]string, message core.NotificationMessage) error {
-	section := "*" + escape(message.Title) + "*"
-	if message.Body != "" {
-		section += "\n" + escape(message.Body)
+	var lines []string
+	blocks := []block{}
+	if message.Subject != "" {
+		blocks = append(blocks, block{Type: "context", Elements: []text{{Type: "mrkdwn", Text: "*" + escape(message.Headline) + "*"}}})
+		lines = append(lines, "*"+linked(message.Subject, message.Link)+"*")
+	} else {
+		lines = append(lines, "*"+linked(message.Headline, message.Link)+"*")
 	}
-	head := block{Type: "section", Text: &text{Type: "mrkdwn", Text: notify.Truncate(section, maxSection)}}
+	if message.Episode != "" {
+		lines = append(lines, "_"+escape(message.Episode)+"_")
+	}
+	if message.Release != "" {
+		lines = append(lines, "`"+escape(strings.ReplaceAll(message.Release, "`", "'"))+"`")
+	}
+	for _, line := range []string{message.Body, message.Progress} {
+		if line != "" {
+			lines = append(lines, escape(line))
+		}
+	}
+	head := block{Type: "section", Text: &text{Type: "mrkdwn", Text: notify.Truncate(strings.Join(lines, "\n"), maxSection)}}
 	if message.PosterURL != "" {
-		head.Accessory = &accessory{Type: "image", ImageURL: message.PosterURL, AltText: message.Title}
+		head.Accessory = &accessory{Type: "image", ImageURL: message.PosterURL, AltText: message.Title()}
 	}
-	blocks := []block{head}
+	blocks = append(blocks, head)
 	if len(message.Fields) > 0 {
 		details := block{Type: "section"}
 		for _, field := range message.Fields {
@@ -107,7 +134,8 @@ func (c *Client) Send(ctx context.Context, fields map[string]string, message cor
 
 	address := fields[KeyWebhookURL]
 	answer, err := notify.PostJSON(ctx, c.http, service, address, nil, payload{
-		Text: escape(message.Text()), Username: fields[KeyUsername], IconURL: fields[KeyIconURL], Blocks: blocks,
+		Text: escape(message.Title()), Username: fields[KeyUsername], IconURL: fields[KeyIconURL],
+		Attachments: []attachment{{Color: notify.Hex(notify.StyleOf(message.Tone).Colour), Fallback: escape(message.Text()), Blocks: blocks}},
 	})
 	if err != nil {
 		return err
@@ -117,6 +145,15 @@ func (c *Client) Send(ctx context.Context, fields map[string]string, message cor
 	}
 
 	return nil
+}
+
+// linked writes a text as a link to an address, or alone without one.
+func linked(label, address string) string {
+	if address == "" || strings.ContainsAny(address, "|<> ") {
+		return escape(label)
+	}
+
+	return "<" + address + "|" + escape(label) + ">"
 }
 
 // escape keeps a text from being read as markup or a mention.

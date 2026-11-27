@@ -5,7 +5,6 @@ package gotify
 import (
 	"context"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/Tsuky44/sorraa/internal/connector/notify"
@@ -23,6 +22,17 @@ const (
 )
 
 const service = "Gotify"
+
+// basePriority is the priority of a connection left as it is.
+const basePriority = 5
+
+// priorities are those of the tones for a connection at basePriority (ADR
+// 0053): 1 to 3 shows an icon, 4 to 7 adds a sound, 8 to 10 a vibration.
+var priorities = map[core.MessageTone]int{
+	core.ToneRequest: 3, core.ToneGrab: 3, core.ToneImport: 5, core.ToneAvailable: 7, core.ToneUpgrade: 3,
+	core.ToneFailure: 8, core.ToneHealthProblem: 8, core.ToneHealthRestored: 5, core.ToneRename: 1, core.ToneDelete: 3,
+	core.ToneTest: 5, core.ToneOther: 5,
+}
 
 // Client sends to Gotify servers.
 type Client struct {
@@ -48,6 +58,7 @@ func (c *Client) Schema() core.NotificationSchema {
 			{Key: KeyPriority, Kind: core.FieldNumber, Min: 0, Max: 10, Default: "5"},
 			notify.LanguageField(),
 			notify.PosterField(),
+			notify.AddressField(),
 		},
 	}
 }
@@ -59,31 +70,41 @@ type request struct {
 	Extras   map[string]any `json:"extras"`
 }
 
-// Send writes the message in Markdown, with the poster as its big image.
+// Send writes the message in Markdown under the mark of its tone, with the
+// poster as its big image and the page of its title opened by a tap.
 func (c *Client) Send(ctx context.Context, fields map[string]string, message core.NotificationMessage) error {
-	priority, err := strconv.Atoi(fields[KeyPriority])
-	if err != nil {
-		priority = 5
+	priority := notify.Priority(priorities, fields[KeyPriority], basePriority, 0, 10, message.Tone)
+	var lines []string
+	if message.Episode != "" {
+		lines = append(lines, "*"+escape(message.Episode)+"*")
 	}
-	var body strings.Builder
-	if message.Body != "" {
-		body.WriteString(escape(message.Body))
+	if message.Release != "" {
+		lines = append(lines, "`"+strings.ReplaceAll(message.Release, "`", "'")+"`")
+	}
+	for _, text := range []string{message.Body, message.Progress} {
+		if text != "" {
+			lines = append(lines, strings.ReplaceAll(escape(text), "\n", "  \n"))
+		}
 	}
 	for _, field := range message.Fields {
-		if body.Len() > 0 {
-			body.WriteString("  \n")
-		}
-		body.WriteString("**" + escape(field.Name) + "** " + escape(field.Value))
+		lines = append(lines, "**"+escape(field.Name)+"**"+message.Separator()+escape(field.Value))
 	}
 	extras := map[string]any{"client::display": map[string]string{"contentType": "text/markdown"}}
+	notification := map[string]any{}
 	if message.PosterURL != "" {
-		extras["client::notification"] = map[string]string{"bigImageUrl": message.PosterURL}
+		notification["bigImageUrl"] = message.PosterURL
+	}
+	if message.Link != "" {
+		notification["click"] = map[string]string{"url": message.Link}
+	}
+	if len(notification) > 0 {
+		extras["client::notification"] = notification
 	}
 
 	token := fields[KeyToken]
 	answer, err := notify.PostJSON(ctx, c.http, service, strings.TrimSuffix(fields[KeyServer], "/")+"/message",
 		map[string]string{"X-Gotify-Key": token},
-		request{Title: message.Title, Message: body.String(), Priority: priority, Extras: extras})
+		request{Title: notify.MarkedTitle(message), Message: strings.Join(lines, "  \n"), Priority: priority, Extras: extras})
 	if err != nil {
 		return err
 	}

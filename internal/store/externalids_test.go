@@ -131,8 +131,11 @@ func TestARequestChangeIsRecordedWithItsDigestAndKeptOutOfTheHistory(t *testing.
 		t.Errorf("Request() = %+v, %v; want the new digest", got, err)
 	}
 	after, err := s.EventsAfter(ctx, 0, 10)
-	if err != nil || len(after) != 1 || after[0].Kind != core.EventRequestChanged || after[0].RequestID != request.ID || after[0].TMDBID != 603 {
-		t.Fatalf("EventsAfter() = %+v, %v; want the change, with its request and the media's number", after, err)
+	if err != nil || len(after) != 2 || after[0].Kind != core.EventRequested || after[0].RequesterName != "Ana" {
+		t.Fatalf("EventsAfter() = %+v, %v; want the request made first, with who made it", after, err)
+	}
+	if change := after[1]; change.Kind != core.EventRequestChanged || change.RequestID != request.ID || change.TMDBID != 603 || change.RequesterName != "Ana" {
+		t.Fatalf("EventsAfter() = %+v; want the change, with its request and the media's number", change)
 	}
 	if listed, err := s.Events(ctx, film.ID, 0, 10); err != nil || len(listed) != 0 {
 		t.Errorf("Events() = %+v, %v; want the history of the media to leave the change out", listed, err)

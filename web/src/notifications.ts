@@ -2,8 +2,10 @@ import type { Notification, NotificationDraft, NotificationField, NotificationPr
 import type { ConnectionTone, TestOutcome } from './connections'
 import type { MessageKey } from './i18n'
 
-/** The events a new connection to a person's service is given: what is done to downloads, and the health. */
+/** The events a new connection to a person's service is given: the requests, what is done to downloads, and the health. */
 export const DEFAULT_EVENTS = [
+  'requested',
+  'request_changed',
   'grabbed',
   'imported',
   'upgraded',
@@ -18,8 +20,60 @@ export const EVENT_GROUPS: readonly { label: MessageKey; events: readonly Webhoo
   { label: 'notifications.events.downloads', events: ['grabbed', 'imported', 'upgraded', 'download_failed', 'import_failed'] },
   { label: 'notifications.events.library', events: ['renamed', 'deleted'] },
   { label: 'notifications.events.health', events: ['health_degraded', 'health_restored'] },
-  { label: 'notifications.events.companion', events: ['searched', 'request_changed'] },
+  { label: 'notifications.events.requests', events: ['requested', 'request_changed'] },
+  { label: 'notifications.events.companion', events: ['searched'] },
 ]
+
+/** What a message is about, which its service shows as a colour or a mark (ADR 0053). */
+export type EventTone =
+  | 'request'
+  | 'grab'
+  | 'import'
+  | 'available'
+  | 'upgrade'
+  | 'failure'
+  | 'health_problem'
+  | 'health_restored'
+  | 'rename'
+  | 'delete'
+  | 'test'
+  | 'other'
+
+/** The tone of the messages of each event, for a person: a change of a request is told once it is served. */
+export const EVENT_TONES: Readonly<Record<WebhookEventKind, EventTone>> = {
+  searched: 'other',
+  requested: 'request',
+  grabbed: 'grab',
+  imported: 'import',
+  upgraded: 'upgrade',
+  download_failed: 'failure',
+  import_failed: 'failure',
+  request_changed: 'available',
+  health_degraded: 'health_problem',
+  health_restored: 'health_restored',
+  renamed: 'rename',
+  deleted: 'delete',
+}
+
+/** The legend of the colours: each tone and the mark a service without colour puts before the title, along the way of a title. */
+export const LEGEND: readonly { tone: Exclude<EventTone, 'other'>; mark: string }[] = [
+  { tone: 'request', mark: '🟣' },
+  { tone: 'grab', mark: '🟡' },
+  { tone: 'import', mark: '🟠' },
+  { tone: 'available', mark: '🟢' },
+  { tone: 'upgrade', mark: '🔵' },
+  { tone: 'failure', mark: '🔴' },
+  { tone: 'health_problem', mark: '🚨' },
+  { tone: 'health_restored', mark: '✅' },
+  { tone: 'rename', mark: '✏️' },
+  { tone: 'delete', mark: '🗑️' },
+  { tone: 'test', mark: '🔔' },
+]
+
+/** How an event is called: for a person, a change of a request is the request served. */
+export function eventKey(kind: WebhookEventKind, person: boolean): MessageKey {
+  return person && kind === 'request_changed' ? 'notifications.event.request_available' : `event.${kind}`
+}
 
 /** Events in the order of the form, the way a list of them is read. */
 export function orderedEvents(kinds: readonly WebhookEventKind[]): WebhookEventKind[] {

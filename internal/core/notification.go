@@ -23,10 +23,14 @@ const (
 )
 
 // The keys of the fields a service of a person may have: the language of
-// its messages, and whether they show the poster of the title.
+// its messages, whether they show the poster of the title, the address of
+// sorraa their titles link to, and whether a grab is one message that
+// follows its download (ADR 0053).
 const (
 	FieldKeyLanguage = "language"
 	FieldKeyPoster   = "poster"
+	FieldKeyAddress  = "sorraaUrl"
+	FieldKeyLive     = "live"
 )
 
 // NotificationProvider names the service a notification speaks to.
@@ -101,13 +105,24 @@ func (s NotificationSchema) Field(key string) (NotificationField, bool) {
 }
 
 // PersonEvents are the events a person's service can be given: what is done
-// to the library and its health, not the searches that found nothing nor the
-// requests, which are for a companion.
+// to the library and its health, and the requests made and served (ADR
+// 0053); not the searches that found nothing, which are for a companion.
 func PersonEvents() []EventKind {
 	return []EventKind{
-		EventGrabbed, EventImported, EventUpgraded, EventDownloadFailed, EventImportFailed,
-		EventRenamed, EventDeleted, EventHealthDegraded, EventHealthRestored,
+		EventRequested, EventGrabbed, EventImported, EventUpgraded, EventDownloadFailed, EventImportFailed,
+		EventRequestChanged, EventRenamed, EventDeleted, EventHealthDegraded, EventHealthRestored,
 	}
+}
+
+// Tells reports whether the service tells an event it is given: a person is
+// told a change of a request only once the request is wholly served (ADR
+// 0053); a machine is told every change.
+func (s NotificationSchema) Tells(event DeliveredEvent) bool {
+	if s.WholeHistory || event.Kind != EventRequestChanged {
+		return true
+	}
+
+	return RequestStateOf(event.Message) == RequestAvailable
 }
 
 // Notification is a connection to a service (EF-42).

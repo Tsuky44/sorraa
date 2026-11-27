@@ -260,3 +260,25 @@ func (p Progress) Digest() string {
 
 	return digest.String()
 }
+
+// RequestChangeMessage is the message of an EventRequestChanged: which
+// request, and the state it is now in.
+func RequestChangeMessage(id int64, state RequestState) string {
+	return fmt.Sprintf("request %d is now %s", id, state)
+}
+
+// RequestMadeMessage is the message of an EventRequested.
+func RequestMadeMessage(id int64) string {
+	return fmt.Sprintf("request %d was made", id)
+}
+
+// RequestStateOf reads the state the message of an EventRequestChanged
+// says; empty for a message that says none.
+func RequestStateOf(message string) RequestState {
+	_, state, found := strings.Cut(message, " is now ")
+	if !found {
+		return ""
+	}
+
+	return RequestState(state)
+}

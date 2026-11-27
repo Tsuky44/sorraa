@@ -36,7 +36,15 @@ func newFakeService(t *testing.T) *fakeService {
 	t.Helper()
 	f := &fakeService{status: http.StatusNoContent}
 	f.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
+		// A message with files is a multipart form: its JSON is payload_json.
+		var body []byte
+		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+			if err := r.ParseMultipartForm(1 << 20); err == nil {
+				body = []byte(r.FormValue("payload_json"))
+			}
+		} else {
+			body, _ = io.ReadAll(r.Body)
+		}
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		if f.status < 300 {
@@ -179,7 +187,8 @@ func TestDiscordIsToldFromTheTestToTheHistory(t *testing.T) {
 			t.Fatalf("received %d messages, want the test and the import only", len(got))
 		}
 		embed := got[1]["embeds"].([]any)[0].(map[string]any)
-		if embed["title"] != "Importé : "+media.Title+" ("+itoa(media.Year)+")" || embed["description"] != "The.Matrix.1999.1080p" {
+		if embed["author"].(map[string]any)["name"] != "Importé" || embed["title"] != media.Title+" ("+itoa(media.Year)+")" ||
+			embed["description"] != "`The.Matrix.1999.1080p`" || embed["url"] != "https://www.themoviedb.org/movie/603" {
 			t.Errorf("import embed = %v", embed)
 		}
 		if media.PosterPath != "" {
@@ -219,7 +228,8 @@ func TestDiscordIsToldFromTheTestToTheHistory(t *testing.T) {
 
 		got := service.received(t)
 		embed := got[len(got)-1]["embeds"].([]any)[0].(map[string]any)
-		if embed["title"] != "Supprimé : "+media.Title+" ("+itoa(media.Year)+")" {
+		if embed["author"].(map[string]any)["name"] != "Supprimé" || embed["title"] != media.Title+" ("+itoa(media.Year)+")" ||
+			embed["color"].(float64) != 0x9DA1AA {
 			t.Errorf("removal embed = %v", embed)
 		}
 	})
@@ -365,11 +375,14 @@ func TestTheGenericWebhookReceivesTheDeliveryBody(t *testing.T) {
 	f.deliver(ctx, t)
 
 	got := service.received(t)
-	if len(got) != 2 || got[0]["event"] != "test" {
+	if len(got) != 3 || got[0]["event"] != "test" {
 		t.Fatalf("received = %v", got)
 	}
-	media := got[1]["media"].(map[string]any)
-	if got[1]["event"] != "searched" || media["tmdbId"].(float64) != 603 || len(got[1]["requests"].([]any)) != 1 {
-		t.Errorf("delivery = %v", got[1])
+	if got[1]["event"] != "requested" || got[1]["requestId"].(float64) != float64(view.ID) {
+		t.Errorf("the request made is delivered with its number: %v", got[1])
+	}
+	media := got[2]["media"].(map[string]any)
+	if got[2]["event"] != "searched" || media["tmdbId"].(float64) != 603 || len(got[2]["requests"].([]any)) != 1 {
+		t.Errorf("delivery = %v", got[2])
 	}
 }

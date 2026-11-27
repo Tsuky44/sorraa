@@ -309,6 +309,21 @@ type Notification struct {
 	LastError string
 }
 
+type NotificationLive struct {
+	NotificationID int64
+	GrabID         int64
+	EventID        int64
+	Ref            string
+	Stage          string
+	Progress       float64
+	Files          int64
+	Upgraded       int64
+	File           string
+	Reason         string
+	Since          int64
+	UpdatedAt      int64
+}
+
 type PathMapping struct {
 	ID               int64
 	DownloadClientID int64

@@ -14,7 +14,7 @@ const countEventKinds = `-- name: CountEventKinds :many
 SELECT events.kind, COUNT(*) AS events
 FROM events
 JOIN media ON media.id = events.media_id
-WHERE events.kind <> 'request_changed'
+WHERE events.kind NOT IN ('request_changed', 'requested')
   AND (CAST(?1 AS INTEGER) = 0 OR events.media_id = CAST(?1 AS INTEGER))
   -- unit_id 0 lists the events of every unit; an episode takes those of
   -- its season along (ADR 0046).
@@ -199,7 +199,7 @@ SELECT events.id, events.media_id, events.unit_id, events.kind, events.release_n
 FROM events
 JOIN media ON media.id = events.media_id
 WHERE events.id < ?1
-  AND events.kind <> 'request_changed'
+  AND events.kind NOT IN ('request_changed', 'requested')
   AND (CAST(?2 AS INTEGER) = 0 OR events.media_id = CAST(?2 AS INTEGER))
   -- unit_id 0 lists the events of every unit; an episode takes those of
   -- its season along (ADR 0046).

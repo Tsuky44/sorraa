@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Notification, NotificationProvider } from './api/client'
+import { t } from './i18n'
 import {
   DEFAULT_EVENTS,
+  EVENT_GROUPS,
+  EVENT_TONES,
+  LEGEND,
   deliveryTone,
+  eventKey,
   fieldShown,
   missingFields,
   notificationDraftOf,
@@ -14,11 +19,13 @@ import {
 } from './notifications'
 
 const personEvents = [
+  'requested',
   'grabbed',
   'imported',
   'upgraded',
   'download_failed',
   'import_failed',
+  'request_changed',
   'renamed',
   'deleted',
   'health_degraded',
@@ -44,7 +51,7 @@ const webhook: NotificationProvider = {
   name: 'Webhook',
   category: 'machine',
   wholeHistory: true,
-  events: ['searched', ...personEvents, 'request_changed'],
+  events: ['searched', ...personEvents],
   fields: [
     { key: 'url', kind: 'url', secret: false, required: true, multiline: false },
     { key: 'auth', kind: 'choice', secret: false, required: false, multiline: false, choices: ['none', 'basic', 'bearer'], default: 'none' },
@@ -176,6 +183,21 @@ describe('orderedEvents', () => {
       'deleted',
       'health_degraded',
     ])
+  })
+})
+
+describe('the colours of the events', () => {
+  it('gives every event of the form a tone, and the legend every tone a person reads', () => {
+    for (const kind of EVENT_GROUPS.flatMap(group => group.events)) expect(EVENT_TONES[kind]).toBeDefined()
+    const read = new Set(personEvents.map(kind => EVENT_TONES[kind]))
+    expect([...read].filter(tone => !LEGEND.some(entry => entry.tone === tone))).toEqual([])
+    expect(new Set(LEGEND.map(entry => entry.mark)).size).toBe(LEGEND.length)
+  })
+
+  it('calls a change of a request served for a person, and as it is for a webhook', () => {
+    expect(t(eventKey('request_changed', true))).toBe(t('notifications.event.request_available'))
+    expect(eventKey('request_changed', false)).toBe('event.request_changed')
+    expect(eventKey('requested', true)).toBe('event.requested')
   })
 })
 

@@ -5913,6 +5913,140 @@ button.kind .tag {
   color: var(--danger);
 }
 
+/*
+ * The colours of the messages (ADR 0053): those of sorraa where it has them,
+ * four more at the same lightness. Discord, Slack and the e-mail take the
+ * dark ones; the light theme draws a deeper shade of each hue.
+ */
+:root {
+  --tone-request: light-dark(#6d4ed6, #a78bfa);
+  --tone-grab: light-dark(#a07a00, #f2c94c);
+  --tone-import: light-dark(#c0600f, #f2994a);
+  --tone-available: var(--success);
+  --tone-upgrade: var(--info);
+  --tone-failure: var(--danger);
+  --tone-health_problem: light-dark(#b4306f, #f06ba8);
+  --tone-health_restored: var(--success);
+  --tone-rename: var(--accent);
+  --tone-delete: var(--muted);
+  --tone-test: light-dark(#3b4047, #e9eaec);
+  --tone-other: var(--muted);
+}
+
+:is(.event-dot, .legend-chip)[data-tone='request'] {
+  --tone: var(--tone-request);
+}
+:is(.event-dot, .legend-chip)[data-tone='grab'] {
+  --tone: var(--tone-grab);
+}
+:is(.event-dot, .legend-chip)[data-tone='import'] {
+  --tone: var(--tone-import);
+}
+:is(.event-dot, .legend-chip)[data-tone='available'] {
+  --tone: var(--tone-available);
+}
+:is(.event-dot, .legend-chip)[data-tone='upgrade'] {
+  --tone: var(--tone-upgrade);
+}
+:is(.event-dot, .legend-chip)[data-tone='failure'] {
+  --tone: var(--tone-failure);
+}
+:is(.event-dot, .legend-chip)[data-tone='health_problem'] {
+  --tone: var(--tone-health_problem);
+}
+:is(.event-dot, .legend-chip)[data-tone='health_restored'] {
+  --tone: var(--tone-health_restored);
+}
+:is(.event-dot, .legend-chip)[data-tone='rename'] {
+  --tone: var(--tone-rename);
+}
+:is(.event-dot, .legend-chip)[data-tone='delete'] {
+  --tone: var(--tone-delete);
+}
+:is(.event-dot, .legend-chip)[data-tone='test'] {
+  --tone: var(--tone-test);
+}
+:is(.event-dot, .legend-chip)[data-tone='other'] {
+  --tone: var(--tone-other);
+}
+
+/* An event shows the colour of its messages as a dot before its name. */
+.event-dot {
+  display: inline-block;
+  flex: none;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  background: var(--tone, var(--muted));
+  vertical-align: 0.05rem;
+}
+
+.event-tag {
+  white-space: nowrap;
+}
+
+/* The button of the legend shows a few of the colours it explains. */
+.legend-swatch {
+  display: inline-flex;
+  margin-right: 0.15rem;
+}
+
+.legend-swatch .event-dot {
+  margin-right: -0.15rem;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+.legend-dialog {
+  width: min(40rem, calc(100vw - 2rem));
+}
+
+table.legend {
+  width: 100%;
+  margin-top: 0.75rem;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+table.legend th,
+table.legend td {
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+table.legend thead th {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+table.legend tbody th {
+  font-weight: 500;
+}
+
+/* The event on the colour its messages carry, as a band of an e-mail. */
+.legend-chip {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border-left: 0.25rem solid var(--tone);
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+  white-space: nowrap;
+}
+
+.legend-mark {
+  font-size: 1.05rem;
+  text-align: center;
+}
+
+/* A box of a service says what it does under it, beside its box. */
+.field-check p.meta {
+  margin: 0.15rem 0 0 1.6rem;
+  line-height: 1.45;
+}
+
 /* ───────────── Filtering the activity (ADR 0045). ───────────── */
 
 /* The release or the detail of a row keeps room beside a long message. */

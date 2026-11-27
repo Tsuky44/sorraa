@@ -57,6 +57,7 @@ func (c *Client) Schema() core.NotificationSchema {
 			{Key: KeyUsername, Kind: core.FieldText, MaxLength: 200},
 			{Key: KeyPassword, Kind: core.FieldText, Secret: true, MaxLength: 200},
 			notify.LanguageField(),
+			notify.AddressField(),
 		},
 	}
 }
@@ -76,7 +77,8 @@ type request struct {
 	Recipients []string `json:"recipients"`
 }
 
-// Send writes the message as plain text to every recipient.
+// Send writes the message as plain text to every recipient: the mark of its
+// tone and its title, its details, then the page of its title.
 func (c *Client) Send(ctx context.Context, fields map[string]string, message core.NotificationMessage) error {
 	headers := map[string]string{}
 	password := fields[KeyPassword]
@@ -86,7 +88,7 @@ func (c *Client) Send(ctx context.Context, fields map[string]string, message cor
 	address := strings.TrimSuffix(fields[KeyAPIURL], "/") + "/v2/send"
 
 	answer, err := notify.PostJSON(ctx, c.http, service, address, headers, request{
-		Message: message.Text(), Number: fields[KeyNumber], Recipients: notify.Lines(fields[KeyRecipients]),
+		Message: text(message), Number: fields[KeyNumber], Recipients: notify.Lines(fields[KeyRecipients]),
 	})
 	if err != nil {
 		return err
@@ -96,4 +98,14 @@ func (c *Client) Send(ctx context.Context, fields map[string]string, message cor
 	}
 
 	return nil
+}
+
+// text is a message as Signal shows it.
+func text(message core.NotificationMessage) string {
+	lines := append([]string{notify.MarkedTitle(message)}, message.Details()...)
+	if message.Link != "" {
+		lines = append(lines, message.Link)
+	}
+
+	return strings.Join(lines, "\n")
 }

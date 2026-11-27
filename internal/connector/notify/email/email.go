@@ -8,7 +8,9 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"html"
 	"mime"
+	"mime/multipart"
 	"mime/quotedprintable"
 	"net"
 	"net/mail"
@@ -79,6 +81,8 @@ func (c *Client) Schema() core.NotificationSchema {
 			{Key: KeyFrom, Kind: core.FieldText, Required: true, MaxLength: 254},
 			{Key: KeyTo, Kind: core.FieldText, Required: true, Multiline: true, MaxLength: 2600},
 			notify.LanguageField(),
+			notify.PosterField(),
+			notify.AddressField(),
 		},
 	}
 }
@@ -197,33 +201,119 @@ func (c *Client) dial(ctx context.Context, fields map[string]string) (*smtp.Clie
 	return client, nil
 }
 
-// compose writes the message with its headers. The subject is encoded, so a
-// release name cannot add a header.
+// compose writes the message with its headers: its title as subject, then
+// two versions of it, plain text and HTML (ADR 0053). The subject is
+// encoded, so a release name cannot add a header.
 func (c *Client) compose(from *mail.Address, to []*mail.Address, message core.NotificationMessage) ([]byte, error) {
 	recipients := make([]string, 0, len(to))
 	for _, address := range to {
 		recipients = append(recipients, address.String())
 	}
+	var parts bytes.Buffer
+	alternatives := multipart.NewWriter(&parts)
+	if err := writePart(alternatives, "text/plain", lineEnds.Replace(message.Text())+"\n\n-- \nsorraa"); err != nil {
+		return nil, err
+	}
+	if err := writePart(alternatives, "text/html", htmlOf(message)); err != nil {
+		return nil, err
+	}
+	if err := alternatives.Close(); err != nil {
+		return nil, fmt.Errorf("write the e-mail: %w", err)
+	}
+
 	var content bytes.Buffer
 	fmt.Fprintf(&content, "From: %s\r\n", from.String())
 	fmt.Fprintf(&content, "To: %s\r\n", strings.Join(recipients, ", "))
-	fmt.Fprintf(&content, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", oneLine.Replace(message.Title)))
+	fmt.Fprintf(&content, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", oneLine.Replace(message.Title())))
 	fmt.Fprintf(&content, "Date: %s\r\n", c.now().Format(time.RFC1123Z))
 	content.WriteString("MIME-Version: 1.0\r\n")
-	content.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
-	content.WriteString("Content-Transfer-Encoding: quoted-printable\r\n")
+	fmt.Fprintf(&content, "Content-Type: multipart/alternative; boundary=%q\r\n", alternatives.Boundary())
 	content.WriteString("Auto-Submitted: auto-generated\r\n\r\n")
-
-	body := quotedprintable.NewWriter(&content)
-	text := lineEnds.Replace(message.Text()) + "\n\n-- \nsorraa"
-	if _, err := body.Write([]byte(strings.ReplaceAll(text, "\n", "\r\n"))); err != nil {
-		return nil, fmt.Errorf("write the e-mail: %w", err)
-	}
-	if err := body.Close(); err != nil {
-		return nil, fmt.Errorf("write the e-mail: %w", err)
-	}
+	content.Write(parts.Bytes())
 
 	return content.Bytes(), nil
+}
+
+// writePart writes one version of the message, in quoted-printable.
+func writePart(alternatives *multipart.Writer, contentType, text string) error {
+	part, err := alternatives.CreatePart(textproto.MIMEHeader{
+		"Content-Type":              {contentType + "; charset=utf-8"},
+		"Content-Transfer-Encoding": {"quoted-printable"},
+	})
+	if err != nil {
+		return fmt.Errorf("write the e-mail: %w", err)
+	}
+	body := quotedprintable.NewWriter(part)
+	if _, err := body.Write([]byte(strings.ReplaceAll(text, "\n", "\r\n"))); err != nil {
+		return fmt.Errorf("write the e-mail: %w", err)
+	}
+	if err := body.Close(); err != nil {
+		return fmt.Errorf("write the e-mail: %w", err)
+	}
+
+	return nil
+}
+
+// linkWords name the button to the page of a title, per language.
+var linkWords = map[string]string{core.LanguageFrench: "Ouvrir la fiche", core.LanguageEnglish: "Open the page"}
+
+// htmlOf writes a message as an e-mail reads it: a band in the colour of its
+// tone that says the event, the poster beside the title it is about, the
+// episode, the release, the body, the progress and the fields, then a
+// button to the page of the title. Styles are inline: mail clients drop the
+// others.
+func htmlOf(message core.NotificationMessage) string {
+	style := notify.StyleOf(message.Tone)
+	esc := html.EscapeString
+	var page strings.Builder
+	page.WriteString(`<!doctype html><html><body style="margin:0;padding:24px 12px;background:#f6f7f8;` +
+		`font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#15171a">`)
+	page.WriteString(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;` +
+		`background:#ffffff;border:1px solid #e4e6e9;border-radius:8px;border-collapse:separate;overflow:hidden">`)
+	fmt.Fprintf(&page, `<tr><td colspan="2" style="background:%s;color:%s;padding:10px 16px;font-size:14px;font-weight:600">%s</td></tr>`,
+		notify.Hex(style.Colour), notify.Hex(style.Ink), esc(message.Headline))
+	page.WriteString(`<tr>`)
+	if message.PosterURL != "" {
+		fmt.Fprintf(&page, `<td width="92" valign="top" style="padding:16px 0 16px 16px"><img src="%s" width="92" alt="" `+
+			`style="display:block;border-radius:4px;border:1px solid #e4e6e9"></td>`, esc(message.PosterURL))
+	}
+	page.WriteString(`<td valign="top" style="padding:16px;font-size:14px;line-height:1.5">`)
+	if message.Subject != "" {
+		subject := esc(message.Subject)
+		if message.Link != "" {
+			subject = `<a href="` + esc(message.Link) + `" style="color:#15171a;text-decoration:none">` + subject + `</a>`
+		}
+		fmt.Fprintf(&page, `<div style="font-size:17px;font-weight:600;margin-bottom:2px">%s</div>`, subject)
+	}
+	if message.Episode != "" {
+		fmt.Fprintf(&page, `<div style="font-style:italic;color:#5b5f68">%s</div>`, esc(message.Episode))
+	}
+	if message.Release != "" {
+		fmt.Fprintf(&page, `<div style="margin-top:6px"><code style="font-family:Consolas,Menlo,monospace;font-size:12px;`+
+			`background:#f1f2f4;padding:2px 6px;border-radius:4px;word-break:break-all">%s</code></div>`, esc(message.Release))
+	}
+	for _, text := range []string{message.Body, message.Progress} {
+		if text != "" {
+			fmt.Fprintf(&page, `<div style="margin-top:6px;color:#3b4047">%s</div>`, strings.ReplaceAll(esc(text), "\n", "<br>"))
+		}
+	}
+	if len(message.Fields) > 0 {
+		page.WriteString(`<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:10px;font-size:13px;width:100%">`)
+		for _, field := range message.Fields {
+			fmt.Fprintf(&page, `<tr><td valign="top" style="color:#5b5f68;padding:2px 12px 2px 0;white-space:nowrap">%s</td>`+
+				`<td style="padding:2px 0;word-break:break-word">%s</td></tr>`, esc(field.Name), esc(field.Value))
+		}
+		page.WriteString(`</table>`)
+	}
+	if message.Link != "" {
+		fmt.Fprintf(&page, `<div style="margin-top:14px"><a href="%s" style="display:inline-block;padding:6px 14px;border-radius:6px;`+
+			`border:1px solid #c4c8ce;color:#15171a;text-decoration:none;font-size:13px">%s</a></div>`, esc(message.Link), esc(linkWords[message.Language]))
+	}
+	page.WriteString(`</td></tr></table>`)
+	page.WriteString(`<p style="max-width:560px;margin:10px auto 0;font-size:12px;color:#9da1aa;text-align:center">sorraa</p>`)
+	page.WriteString(`</body></html>`)
+
+	return page.String()
 }
 
 // oneLine puts a text on one line, lineEnds writes every end of line as

@@ -1,12 +1,12 @@
 // Package ntfy publishes messages to a topic of an ntfy server, ntfy.sh or
-// one of its own (EF-42, ADR 0043).
+// one of its own (EF-42, ADR 0043), and replaces the notification of a grab
+// as its download moves (ADR 0053).
 package ntfy
 
 import (
 	"context"
 	"encoding/base64"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/Tsuky44/sorraa/internal/connector/notify"
@@ -31,9 +31,21 @@ const (
 	service = "ntfy"
 	// DefaultServer is the public server.
 	DefaultServer = "https://ntfy.sh"
-	// urgent is the least priority of a failure or a health problem.
-	urgent = 4
+	// basePriority is the priority of a connection left as it is, urgent
+	// the least priority of a failure or a health problem, and quiet that
+	// of a notification replaced as its download moves.
+	basePriority = 3
+	urgent       = 4
+	quiet        = 2
 )
+
+// priorities are those of the tones for a connection at basePriority (ADR
+// 0053): from 1 (min) to 5 (max).
+var priorities = map[core.MessageTone]int{
+	core.ToneRequest: 2, core.ToneGrab: 2, core.ToneImport: 3, core.ToneAvailable: 4, core.ToneUpgrade: 2,
+	core.ToneFailure: 4, core.ToneHealthProblem: 4, core.ToneHealthRestored: 3, core.ToneRename: 1, core.ToneDelete: 2,
+	core.ToneTest: 3, core.ToneOther: 3,
+}
 
 // Client publishes to ntfy servers.
 type Client struct {
@@ -63,34 +75,58 @@ func (c *Client) Schema() core.NotificationSchema {
 			{Key: KeyTags, Kind: core.FieldText, MaxLength: 200},
 			notify.LanguageField(),
 			notify.PosterField(),
+			notify.AddressField(),
+			// Off by default: an ntfy server too old to replace a notification
+			// by its sequence id sends a new one for each change.
+			notify.LiveField(false),
 		},
 	}
 }
 
 type request struct {
-	Topic    string   `json:"topic"`
-	Title    string   `json:"title"`
-	Message  string   `json:"message"`
-	Priority int      `json:"priority"`
-	Tags     []string `json:"tags,omitempty"`
-	Attach   string   `json:"attach,omitempty"`
+	Topic      string   `json:"topic"`
+	Title      string   `json:"title"`
+	Message    string   `json:"message"`
+	Priority   int      `json:"priority"`
+	Tags       []string `json:"tags,omitempty"`
+	Click      string   `json:"click,omitempty"`
+	Attach     string   `json:"attach,omitempty"`
+	SequenceID string   `json:"sequence_id,omitempty"`
 }
 
-// Send publishes the message as JSON. A failure or a health problem is
-// urgent: its priority is at least 4.
+// Send publishes the message as JSON, the tag of its tone first, which ntfy
+// shows as its mark. A failure or a health problem is urgent: its priority
+// is at least 4.
 func (c *Client) Send(ctx context.Context, fields map[string]string, message core.NotificationMessage) error {
-	priority, err := strconv.Atoi(fields[KeyPriority])
-	if err != nil {
-		priority = 3
+	return c.publish(ctx, fields, message, "", false)
+}
+
+// SendLive publishes the message under a sequence id, which Edit replaces it
+// by, and returns that id.
+func (c *Client) SendLive(ctx context.Context, fields map[string]string, message core.NotificationMessage) (string, error) {
+	sequence := "sorraa-" + message.LiveKey
+
+	return sequence, c.publish(ctx, fields, message, sequence, false)
+}
+
+// Edit replaces the notification of a sequence id, quietly unless it says a
+// failure.
+func (c *Client) Edit(ctx context.Context, fields map[string]string, ref string, message core.NotificationMessage) error {
+	return c.publish(ctx, fields, message, ref, true)
+}
+
+func (c *Client) publish(ctx context.Context, fields map[string]string, message core.NotificationMessage, sequence string, change bool) error {
+	priority := notify.Priority(priorities, fields[KeyPriority], basePriority, 1, 5, message.Tone)
+	if message.Tone == core.ToneFailure || message.Tone == core.ToneHealthProblem {
+		priority = max(priority, urgent)
+	} else if change {
+		priority = min(priority, quiet)
 	}
-	if (message.Tone == core.ToneFailure || message.Event == core.EventHealthDegraded) && priority < urgent {
-		priority = urgent
+	var tags []string
+	if tag := notify.StyleOf(message.Tone).Tag; tag != "" {
+		tags = append(tags, tag)
 	}
-	body := message.Text()
-	if _, rest, found := strings.Cut(body, "\n"); found {
-		// The title has its own field.
-		body = rest
-	}
+	tags = append(tags, notify.Lines(fields[KeyTags])...)
 
 	headers := map[string]string{}
 	token, password := fields[KeyToken], fields[KeyPassword]
@@ -106,8 +142,8 @@ func (c *Client) Send(ctx context.Context, fields map[string]string, message cor
 	}
 
 	answer, err := notify.PostJSON(ctx, c.http, service, strings.TrimSuffix(server, "/")+"/", headers, request{
-		Topic: fields[KeyTopic], Title: message.Title, Message: body, Priority: priority,
-		Tags: notify.Lines(fields[KeyTags]), Attach: message.PosterURL,
+		Topic: fields[KeyTopic], Title: message.Title(), Message: strings.Join(message.Details(), "\n"), Priority: priority,
+		Tags: tags, Click: message.Link, Attach: message.PosterURL, SequenceID: sequence,
 	})
 	if err != nil {
 		return err

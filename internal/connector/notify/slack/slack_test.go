@@ -25,25 +25,38 @@ func TestSendPostsBlocksToTheWebhook(t *testing.T) {
 
 	err := slack.New(server.Client()).Send(context.Background(), map[string]string{slack.KeyWebhookURL: server.URL + "/services/T/B/x"},
 		core.NotificationMessage{
-			Title: "Importé : Dune <!channel>", Body: "Dune.2021", Language: core.LanguageFrench,
+			Tone: core.ToneAvailable, Headline: "Disponible", Subject: "Dune <!channel>", Body: "La demande est satisfaite.", Language: core.LanguageFrench,
 			Fields: []core.MessageField{{Name: "Qualité", Value: "Bluray-2160p"}}, PosterURL: "https://image.tmdb.org/p.jpg",
+			Link: "http://sorraa.lan/media/9",
 		})
 	if err != nil {
 		t.Fatalf("Send() error = %v", err)
 	}
-	blocks := got["blocks"].([]any)
-	head := blocks[0].(map[string]any)
-	if head["text"].(map[string]any)["text"] != "*Importé : Dune &lt;!channel&gt;*\nDune.2021" {
-		t.Errorf("section = %v: a mention must not get through", head["text"])
+	t.Logf("posted: %v", got)
+	attachment := got["attachments"].([]any)[0].(map[string]any)
+	if attachment["color"] != "#4CC38A" {
+		t.Errorf("colour = %v, want the green of a request served", attachment["color"])
+	}
+	blocks := attachment["blocks"].([]any)
+	headline := blocks[0].(map[string]any)["elements"].([]any)[0].(map[string]any)
+	if headline["text"] != "*Disponible*" {
+		t.Errorf("headline = %v", headline)
+	}
+	head := blocks[1].(map[string]any)
+	if head["text"].(map[string]any)["text"] != "*<http://sorraa.lan/media/9|Dune &lt;!channel&gt;>*\nLa demande est satisfaite." {
+		t.Errorf("section = %v: the title links to its page, a mention must not get through", head["text"])
 	}
 	if head["accessory"].(map[string]any)["image_url"] != "https://image.tmdb.org/p.jpg" {
 		t.Errorf("accessory = %v", head["accessory"])
 	}
-	if fields := blocks[1].(map[string]any)["fields"].([]any); fields[0].(map[string]any)["text"] != "*Qualité*\nBluray-2160p" {
+	if fields := blocks[2].(map[string]any)["fields"].([]any); fields[0].(map[string]any)["text"] != "*Qualité*\nBluray-2160p" {
 		t.Errorf("fields = %v", fields)
 	}
-	if fallback := got["text"].(string); !strings.HasPrefix(fallback, "Importé : Dune &lt;!channel&gt;") {
-		t.Errorf("fallback text = %q", fallback)
+	if text := got["text"].(string); text != "Disponible · Dune &lt;!channel&gt;" {
+		t.Errorf("text of the notification = %q", text)
+	}
+	if fallback := attachment["fallback"].(string); !strings.HasPrefix(fallback, "Disponible · Dune &lt;!channel&gt;\n") {
+		t.Errorf("fallback = %q", fallback)
 	}
 }
 
@@ -55,7 +68,7 @@ func TestSendSaysWhySlackRefused(t *testing.T) {
 	defer server.Close()
 
 	err := slack.New(server.Client()).Send(context.Background(), map[string]string{slack.KeyWebhookURL: server.URL + "/services/T/B/s3cr3tpart"},
-		core.NotificationMessage{Title: "t"})
+		core.NotificationMessage{Headline: "t"})
 	if !errors.Is(err, core.ErrNotificationDelivery) || !strings.Contains(err.Error(), "HTTP 404: no_service") || strings.Contains(err.Error(), "s3cr3t") {
 		t.Fatalf("error = %v", err)
 	}

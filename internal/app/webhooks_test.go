@@ -151,7 +151,9 @@ func TestWebhookDeliversSignedEventsInOrder(t *testing.T) {
 		if len(f.receiver.deliveries) != 2 {
 			t.Errorf("deliveries = %d after a second pass, want still 2", len(f.receiver.deliveries))
 		}
-		if got, _ := f.db.Webhook(ctx, hook.ID); got.Cursor != 4 || got.LastError != "" {
+		// The request made, the search before the webhook, then the three
+		// events after it.
+		if got, _ := f.db.Webhook(ctx, hook.ID); got.Cursor != 5 || got.LastError != "" {
 			t.Errorf("webhook = %+v, want its cursor after the last event and no error", got)
 		}
 	})

@@ -34,7 +34,19 @@ const (
 	service    = "Pushover"
 	maxTitle   = 250
 	maxMessage = 1024
+	maxURL     = 512
 )
+
+// priorities are those of the tones for a connection at 0, its default (ADR
+// 0053): -1 is quiet, 0 normal, 1 passes the quiet hours.
+var priorities = map[core.MessageTone]int{
+	core.ToneRequest: -1, core.ToneGrab: -1, core.ToneImport: 0, core.ToneAvailable: 0, core.ToneUpgrade: -1,
+	core.ToneFailure: 0, core.ToneHealthProblem: 1, core.ToneHealthRestored: 0, core.ToneRename: -1, core.ToneDelete: -1,
+	core.ToneTest: 0, core.ToneOther: 0,
+}
+
+// linkTitles name the link of a message, per language.
+var linkTitles = map[string]string{core.LanguageFrench: "Ouvrir la fiche", core.LanguageEnglish: "Open the page"}
 
 // Client sends through the message API.
 type Client struct {
@@ -67,36 +79,46 @@ func (c *Client) Schema() core.NotificationSchema {
 			{Key: KeyPriority, Kind: core.FieldNumber, Min: -2, Max: 1, Default: "0"},
 			{Key: KeySound, Kind: core.FieldText, MaxLength: 50},
 			notify.LanguageField(),
+			notify.AddressField(),
 		},
 	}
 }
 
-// Send posts the message as a form, in the HTML Pushover reads.
+// Send posts the message as a form, in the HTML Pushover reads: its title
+// after the mark of its tone, the names of its fields in the colour of its
+// tone, and a link to the page of its title.
 func (c *Client) Send(ctx context.Context, fields map[string]string, message core.NotificationMessage) error {
-	var body strings.Builder
-	body.WriteString(html.EscapeString(message.Body))
-	for _, field := range message.Fields {
-		if body.Len() > 0 {
-			body.WriteString("\n")
-		}
-		body.WriteString("<b>" + html.EscapeString(field.Name) + "</b> " + html.EscapeString(field.Value))
+	colour := notify.Hex(notify.StyleOf(message.Tone).Colour)
+	var lines []string
+	if message.Episode != "" {
+		lines = append(lines, "<i>"+html.EscapeString(message.Episode)+"</i>")
 	}
-	text := body.String()
+	for _, text := range []string{message.Release, message.Body, message.Progress} {
+		if text != "" {
+			lines = append(lines, html.EscapeString(text))
+		}
+	}
+	for _, field := range message.Fields {
+		lines = append(lines, `<font color="`+colour+`"><b>`+html.EscapeString(field.Name)+"</b></font> "+html.EscapeString(field.Value))
+	}
+	text := strings.Join(lines, "\n")
 	if text == "" {
 		// Pushover refuses a message without text.
-		text = html.EscapeString(message.Title)
+		text = html.EscapeString(message.Title())
 	}
 
 	token, user := fields[KeyAppToken], fields[KeyUserKey]
 	form := url.Values{
 		"token":   {token},
 		"user":    {user},
-		"title":   {notify.Truncate(message.Title, maxTitle)},
+		"title":   {notify.Truncate(notify.MarkedTitle(message), maxTitle)},
 		"message": {notify.Truncate(text, maxMessage)},
 		"html":    {"1"},
 	}
-	if priority, err := strconv.Atoi(fields[KeyPriority]); err == nil {
-		form.Set("priority", strconv.Itoa(priority))
+	form.Set("priority", strconv.Itoa(notify.Priority(priorities, fields[KeyPriority], 0, -2, 1, message.Tone)))
+	if message.Link != "" && len(message.Link) <= maxURL {
+		form.Set("url", message.Link)
+		form.Set("url_title", linkTitles[message.Language])
 	}
 	if devices := notify.Lines(fields[KeyDevices]); len(devices) > 0 {
 		form.Set("device", strings.Join(devices, ","))
