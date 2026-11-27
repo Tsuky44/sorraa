@@ -1933,6 +1933,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trash/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the files of the trash of the root folders
+         * @description Every file the trash of every root folder holds until midnight,
+         *     at most 1000 of them, by root folder, day and name (ADR 0056).
+         */
+        get: operations["listTrashFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trash/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put a file of the trash back as the file of a media
+         * @description The file goes beside the one the first version of the media holds
+         *     for its units, under the name it had, and is registered as their
+         *     file: its name tells its units, its quality and its languages. The
+         *     file it takes the place of goes to the trash in its turn, unless
+         *     another unit still holds it. A video that is no episode of the
+         *     series named is refused (`invalid_request`) before anything moves.
+         */
+        post: operations["restoreTrashedFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/root-folders": {
         parameters: {
             query?: never;
@@ -2725,6 +2771,44 @@ export interface components {
             /** @enum {string} */
             status: "ok";
             version: string;
+        };
+        TrashedFile: {
+            /** Format: int64 */
+            rootFolderId: number;
+            /** @description The path of its root folder. */
+            rootFolder: string;
+            /** @description Where the file is, from its root folder; what a restore names. */
+            path: string;
+            /** @description The day it was trashed, as `2026-11-28`; it is deleted at the midnight that follows. */
+            day: string;
+            /** Format: int64 */
+            size: number;
+        };
+        TrashedFileList: {
+            items: components["schemas"]["TrashedFile"][];
+        };
+        TrashRestore: {
+            /** Format: int64 */
+            rootFolderId: number;
+            /** @description The path of the file as the trash lists it. */
+            path: string;
+            /**
+             * Format: int64
+             * @description The media the file is of.
+             */
+            mediaId: number;
+        };
+        TrashRestored: {
+            /** Format: int64 */
+            mediaId: number;
+            /** @description Where the file is now, from its root folder. */
+            path: string;
+            /** @description The units it is now the file of. */
+            unitIds: number[];
+            /** @description The quality its name tells. */
+            quality: string;
+            /** @description Where the files it took the place of went, in the trash, from their root folder. */
+            displaced: string[];
         };
         TrashContents: {
             /** @description How many files. */
@@ -6304,7 +6388,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "notification_not_found" | "notification_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "activity_filter_not_found" | "activity_filter_exists" | "api_key_not_found" | "tidy_scan_not_found" | "tidy_ignore_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "trashed_file_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "notification_not_found" | "notification_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "activity_filter_not_found" | "activity_filter_exists" | "api_key_not_found" | "tidy_scan_not_found" | "tidy_ignore_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
         };
     };
     responses: {
@@ -9485,6 +9569,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrashContents"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listTrashFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The files of the trash. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashedFileList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    restoreTrashedFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrashRestore"];
+            };
+        };
+        responses: {
+            /** @description The file put back. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashRestored"];
                 };
             };
             default: components["responses"]["Problem"];

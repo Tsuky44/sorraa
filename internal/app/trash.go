@@ -24,6 +24,9 @@ type TrashFolders interface {
 type TrashBin interface {
 	TrashContents(ctx context.Context, root string) (core.TrashContents, error)
 	EmptyTrash(ctx context.Context, root string, keepFrom time.Time) (core.TrashContents, error)
+	// TrashFiles lists the files the trash of a root folder holds, their
+	// path from the root folder.
+	TrashFiles(ctx context.Context, root string) ([]core.TrashedFile, error)
 }
 
 // Trash is the use cases of the trash of the root folders: what it holds,
@@ -33,6 +36,11 @@ type Trash struct {
 	bin     TrashBin
 	now     func() time.Time
 	logger  *slog.Logger
+
+	// What putting a file back needs (ADR 0056); nil until WithRestore.
+	library  TrashLibrary
+	mover    TrashMover
+	importer *FolderImporter
 }
 
 // NewTrash wires the trash use cases to their ports.

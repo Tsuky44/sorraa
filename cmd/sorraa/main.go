@@ -237,7 +237,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		WithScoring(db).WithIgnores(db).WithReplacement(db, renamer)
 	defer tidy.Wait()
 	runner.Every(app.JobTidySchedule, app.TidyScheduleInterval, tidy.ScheduleJob)
-	trash := app.NewTrash(db, files, time.Now, logger)
+	trash := app.NewTrash(db, files, time.Now, logger).WithRestore(db, files, folderImporter)
 	runner.Daily(app.JobEmptyTrash, trash.EmptyJob)
 	// What decides which release is taken runs one job at a time, or two
 	// jobs could take the same release for the same unit.

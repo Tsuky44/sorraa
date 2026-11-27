@@ -107,6 +107,9 @@ var (
 	ErrVersionNotFound = errors.New("version not found")
 	// ErrQualityProfileExists reports a name another quality profile has.
 	ErrQualityProfileExists = errors.New("quality profile name already used")
+	// ErrTrashedFileNotFound reports a path the trash of a root folder does
+	// not hold (ADR 0056).
+	ErrTrashedFileNotFound = errors.New("file not found in the trash")
 	// ErrFolderNotFound reports a path that is not a directory on disk.
 	ErrFolderNotFound = errors.New("folder not found on disk")
 	// ErrFolderNotBrowsable reports a folder of the server the folder

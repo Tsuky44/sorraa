@@ -252,6 +252,7 @@ export const fr: Messages = {
   'problem.media_not_found': 'Ce média n’est pas dans la bibliothèque.',
   'problem.media_exists': 'Ce titre est déjà dans la bibliothèque.',
   'problem.root_folder_not_found': 'Ce dossier racine n’existe plus.',
+  'problem.trashed_file_not_found': 'La corbeille ne contient plus ce fichier.',
   'problem.root_folder_exists': 'Ce dossier est déjà un dossier racine.',
   'problem.root_folder_in_use': 'Ce dossier racine contient encore des titres de la bibliothèque.',
   'problem.folder_not_found': 'Le serveur ne trouve aucun dossier à ce chemin.',

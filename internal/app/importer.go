@@ -1140,6 +1140,17 @@ func inFolderOf(media core.Media, rootID int64, destination string) string {
 		return destination
 	}
 
+	folder := folderOf(media, rootID)
+	if folder == "" {
+		return destination
+	}
+
+	return folder + "/" + rest
+}
+
+// folderOf is the folder a media lives in under a root folder: where most
+// of its files are; empty when it has none in a folder there.
+func folderOf(media core.Media, rootID int64) string {
 	counts := map[string]int{}
 	var folder string
 	for _, file := range media.Files {
@@ -1152,9 +1163,6 @@ func inFolderOf(media core.Media, rootID int64, destination string) string {
 			folder = name
 		}
 	}
-	if folder == "" {
-		return destination
-	}
 
-	return folder + "/" + rest
+	return folder
 }

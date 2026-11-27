@@ -11,3 +11,15 @@ type TrashContents struct {
 func (t TrashContents) Add(other TrashContents) TrashContents {
 	return TrashContents{Files: t.Files + other.Files, Bytes: t.Bytes + other.Bytes}
 }
+
+// TrashedFile is a file the trash of a root folder holds until midnight
+// (ADR 0056).
+type TrashedFile struct {
+	RootFolderID int64
+	RootFolder   string
+	// Path is where the file is, from its root folder.
+	Path string
+	// Day is the day it was trashed, as its folder of the trash is named.
+	Day  string
+	Size int64
+}

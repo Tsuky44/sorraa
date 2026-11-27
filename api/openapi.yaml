@@ -3004,6 +3004,50 @@ paths:
                 $ref: "#/components/schemas/TrashContents"
         default:
           $ref: "#/components/responses/Problem"
+  /trash/files:
+    get:
+      operationId: listTrashFiles
+      summary: List the files of the trash of the root folders
+      description: |
+        Every file the trash of every root folder holds until midnight,
+        at most 1000 of them, by root folder, day and name (ADR 0056).
+      tags: [settings]
+      responses:
+        "200":
+          description: The files of the trash.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrashedFileList"
+        default:
+          $ref: "#/components/responses/Problem"
+  /trash/restore:
+    post:
+      operationId: restoreTrashedFile
+      summary: Put a file of the trash back as the file of a media
+      description: |
+        The file goes beside the one the first version of the media holds
+        for its units, under the name it had, and is registered as their
+        file: its name tells its units, its quality and its languages. The
+        file it takes the place of goes to the trash in its turn, unless
+        another unit still holds it. A video that is no episode of the
+        series named is refused (`invalid_request`) before anything moves.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrashRestore"
+      responses:
+        "200":
+          description: The file put back.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrashRestored"
+        default:
+          $ref: "#/components/responses/Problem"
   /root-folders:
     get:
       operationId: listRootFolders
@@ -4613,6 +4657,76 @@ components:
           enum: [ok]
         version:
           type: string
+    TrashedFile:
+      type: object
+      required: [rootFolderId, rootFolder, path, day, size]
+      properties:
+        rootFolderId:
+          type: integer
+          format: int64
+        rootFolder:
+          type: string
+          description: The path of its root folder.
+        path:
+          type: string
+          description: Where the file is, from its root folder; what a restore names.
+        day:
+          type: string
+          description: The day it was trashed, as `2026-11-28`; it is deleted at the midnight that follows.
+        size:
+          type: integer
+          format: int64
+    TrashedFileList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/TrashedFile"
+    TrashRestore:
+      type: object
+      required: [rootFolderId, path, mediaId]
+      properties:
+        rootFolderId:
+          type: integer
+          format: int64
+        path:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: The path of the file as the trash lists it.
+        mediaId:
+          type: integer
+          format: int64
+          description: The media the file is of.
+    TrashRestored:
+      type: object
+      required: [mediaId, path, unitIds, quality, displaced]
+      properties:
+        mediaId:
+          type: integer
+          format: int64
+        path:
+          type: string
+          description: Where the file is now, from its root folder.
+        unitIds:
+          type: array
+          maxItems: 100
+          description: The units it is now the file of.
+          items:
+            type: integer
+            format: int64
+        quality:
+          type: string
+          description: The quality its name tells.
+        displaced:
+          type: array
+          maxItems: 100
+          description: Where the files it took the place of went, in the trash, from their root folder.
+          items:
+            type: string
     TrashContents:
       type: object
       required: [files, bytes]
@@ -10465,6 +10579,7 @@ components:
             - media_not_found
             - unit_not_found
             - root_folder_not_found
+            - trashed_file_not_found
             - root_folder_exists
             - root_folder_in_use
             - folder_not_found

@@ -220,7 +220,9 @@ func newAPIOn(t *testing.T, places ...core.ServerPlace) (*httptest.Server, metad
 		Rescan:   app.NewLibraryRescan(db, folders, fileops.Dirs{}, nil, nil, nil),
 		Tidy:     app.NewLibraryTidy(db, db, fileops.Dirs{}, fileops.New(db, clock), clock, nil).WithScoring(db).WithIgnores(db),
 		Renamer:  app.NewLibraryRenamer(db, fileops.Dirs{}, fileops.New(db, clock), nil, slog.New(slog.NewTextHandler(io.Discard, nil))),
-		Trash:    app.NewTrash(db, fileops.New(db, clock), clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
+		Trash: app.NewTrash(db, fileops.New(db, clock), clock, slog.New(slog.NewTextHandler(io.Discard, nil))).WithRestore(db, fileops.New(db, clock), app.NewFolderImporter(
+			db, fileops.Dirs{}, fileops.New(db, clock), source, library, db, db, clock, slog.New(slog.NewTextHandler(io.Discard, nil)),
+		)),
 
 		Files: app.NewFileDetails(library, db, db, db),
 		Names: app.NewNameReader(db, db, library, db, db, slog.New(slog.NewTextHandler(io.Discard, nil))),

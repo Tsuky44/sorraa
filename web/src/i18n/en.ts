@@ -251,6 +251,7 @@ export const en = {
   'problem.media_not_found': 'This media is not in the library.',
   'problem.media_exists': 'This title is already in the library.',
   'problem.root_folder_not_found': 'This root folder no longer exists.',
+  'problem.trashed_file_not_found': 'The trash no longer holds this file.',
   'problem.root_folder_exists': 'This folder is already a root folder.',
   'problem.root_folder_in_use': 'This root folder still holds titles of the library.',
   'problem.folder_not_found': 'The server finds no folder at this path.',

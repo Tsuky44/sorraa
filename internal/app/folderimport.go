@@ -758,3 +758,44 @@ func (f *FolderImporter) register(
 
 	return registered, nil
 }
+
+// read tells which units of a media the video at location is, as the name
+// of the video says. It returns an error wrapping core.ErrInvalid for
+// what is not one video, or one that is no film or episode of the media.
+func (f *FolderImporter) read(media core.Media, location string) (core.ReleaseInfo, core.FileMatch, error) {
+	listed, err := f.files.List(location)
+	if err != nil {
+		return core.ReleaseInfo{}, core.FileMatch{}, err
+	}
+	if len(listed) != 1 || listed[0].Source != location {
+		return core.ReleaseInfo{}, core.FileMatch{}, fmt.Errorf("%w: %q is not a video file", core.ErrInvalid, filepath.Base(location))
+	}
+	base := filepath.Base(location)
+	named := ReadReleaseName(strings.TrimSuffix(base, filepath.Ext(base)))
+	matches, _ := core.MatchFiles(media, 0, named, candidateFiles(listed))
+	if len(matches) != 1 || len(matches[0].Units) == 0 {
+		return core.ReleaseInfo{}, core.FileMatch{}, fmt.Errorf("%w: %q is no film or episode of %s", core.ErrInvalid, base, media.Title)
+	}
+
+	return named, matches[0], nil
+}
+
+// hold registers a video read by read, now at relative under a root folder,
+// as the file the first version of its media holds for its units; a unit
+// that holds another file keeps it.
+func (f *FolderImporter) hold(ctx context.Context, mediaID int64, root core.RootFolder, named core.ReleaseInfo, match core.FileMatch, relative string) (RegisteredFile, error) {
+	media, err := f.media.Media(ctx, mediaID)
+	if err != nil {
+		return RegisteredFile{}, err
+	}
+	if len(media.Versions) == 0 {
+		return RegisteredFile{}, fmt.Errorf("media %d has no version", mediaID)
+	}
+	version := media.Versions[0]
+	target, err := scoreTarget(ctx, f.profiles, f.formats, version, media)
+	if err != nil {
+		return RegisteredFile{}, err
+	}
+
+	return f.register(ctx, media, version, root, target, named, match, relative)
+}

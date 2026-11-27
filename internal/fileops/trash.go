@@ -32,6 +32,43 @@ func (f *Files) TrashContents(ctx context.Context, root string) (core.TrashConte
 	return contents, nil
 }
 
+// TrashFiles lists the files the trash of root holds, by day then by name;
+// their path is from root (ADR 0056). A root without a trash holds none.
+func (f *Files) TrashFiles(ctx context.Context, root string) ([]core.TrashedFile, error) {
+	var files []core.TrashedFile
+	err := f.eachTrashDay(root, func(day string) error {
+		folder := filepath.Join(root, TrashFolder, day)
+
+		return filepath.WalkDir(folder, func(file string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if entry.IsDir() {
+				return nil
+			}
+			info, err := entry.Info()
+			if err != nil {
+				return err
+			}
+			relative, err := filepath.Rel(root, file)
+			if err != nil {
+				return err
+			}
+			files = append(files, core.TrashedFile{RootFolder: root, Path: filepath.ToSlash(relative), Day: day, Size: info.Size()})
+
+			return nil
+		})
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list the trash of %s: %w", root, err)
+	}
+
+	return files, nil
+}
+
 // EmptyTrash deletes for good the days of the trash of root that came
 // before the day of keepFrom, and the trash itself once nothing is left in
 // it. At midnight keepFrom is now: the day under way stays, so that an import
