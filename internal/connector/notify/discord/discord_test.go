@@ -179,7 +179,7 @@ func TestALiveMessageIsPostedThenChanged(t *testing.T) {
 		t.Fatalf("SendLive() = %q, %v", ref, err)
 	}
 	importing := grab
-	importing.Tone, importing.Headline, importing.Progress = core.ToneImport, "Import · 42 %", "████░░░░░░ · 1,7 Go / 4,0 Go · 12 min restantes"
+	importing.Tone, importing.Headline, importing.Progress = core.ToneImport, "Téléchargement · 42 %", "████░░░░░░ · 1,7 Go / 4,0 Go · 12 min restantes"
 	if err := client.Edit(context.Background(), fields, ref, importing); err != nil {
 		t.Fatalf("Edit() error = %v", err)
 	}
@@ -197,7 +197,7 @@ func TestALiveMessageIsPostedThenChanged(t *testing.T) {
 		t.Errorf("the message is changed where it is: %+v", edit)
 	}
 	embed := edit.body["embeds"].([]any)[0].(map[string]any)
-	if embed["color"].(float64) != 0xF2994A || embed["author"].(map[string]any)["name"] != "Import · 42 %" ||
+	if embed["color"].(float64) != 0xF2994A || embed["author"].(map[string]any)["name"] != "Téléchargement · 42 %" ||
 		!strings.HasSuffix(embed["description"].(string), "\n████░░░░░░ · 1,7 Go / 4,0 Go · 12 min restantes") {
 		t.Errorf("the change turns the message orange with its progress: %v", embed)
 	}

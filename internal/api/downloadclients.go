@@ -280,6 +280,13 @@ func (s *server) ListGrabs(ctx context.Context, request apigen.ListGrabsRequestO
 		total := page.Total
 		response.Total, response.Statuses = &total, statusCounts(page.Statuses)
 		response.Imports = &apigen.ImportLoad{Running: page.Imports.Running, Waiting: page.Imports.Waiting, AtOnce: page.Imports.AtOnce}
+		downloads := make([]apigen.DownloadLoad, 0, len(page.Downloads))
+		for _, load := range page.Downloads {
+			downloads = append(downloads, apigen.DownloadLoad{
+				DownloadClientId: load.ClientID, DownloadClient: load.Client, UnderWay: load.UnderWay, Limit: load.Limit,
+			})
+		}
+		response.Downloads = &downloads
 	}
 	for _, grab := range page.Items {
 		response.Items = append(response.Items, toGrabWith(grab, page.Next[grab.ID]))
@@ -325,6 +332,7 @@ func toDownloadClientSettings(draft apigen.DownloadClientDraft) app.DownloadClie
 	if draft.SeriesCategory != nil {
 		settings.SeriesCategory = *draft.SeriesCategory
 	}
+	settings.MaxActiveDownloads = draft.MaxActiveDownloads
 
 	return settings
 }
@@ -333,17 +341,18 @@ func toDownloadClientSettings(draft apigen.DownloadClientDraft) app.DownloadClie
 // one is set.
 func toDownloadClient(client core.DownloadClient) apigen.DownloadClient {
 	return apigen.DownloadClient{
-		Id:             client.ID,
-		Name:           client.Name,
-		Kind:           apigen.DownloadClientKind(client.Kind),
-		Protocol:       apigen.DownloadProtocol(client.Protocol()),
-		Url:            client.URL,
-		Username:       client.Username,
-		HasPassword:    client.Password != "",
-		Enabled:        client.Enabled,
-		Priority:       client.Priority,
-		MovieCategory:  client.MovieCategory,
-		SeriesCategory: client.SeriesCategory,
+		Id:                 client.ID,
+		Name:               client.Name,
+		Kind:               apigen.DownloadClientKind(client.Kind),
+		Protocol:           apigen.DownloadProtocol(client.Protocol()),
+		Url:                client.URL,
+		Username:           client.Username,
+		HasPassword:        client.Password != "",
+		Enabled:            client.Enabled,
+		Priority:           client.Priority,
+		MovieCategory:      client.MovieCategory,
+		SeriesCategory:     client.SeriesCategory,
+		MaxActiveDownloads: client.MaxActiveDownloads,
 	}
 }
 

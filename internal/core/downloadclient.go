@@ -28,6 +28,12 @@ const (
 	DefaultDownloadClientPriority = 1
 	MaxDownloadClientPriority     = 50
 
+	// DefaultMaxActiveDownloads is the limit of downloads under way of a
+	// client that states none, MaxActiveDownloadsLimit the highest one it can
+	// state; 0 is no limit (ADR 0055).
+	DefaultMaxActiveDownloads = 50
+	MaxActiveDownloadsLimit   = 10000
+
 	maxDownloadClientNameLength = 100
 	maxCredentialLength         = 200
 	maxCategoryLength           = 100
@@ -52,6 +58,25 @@ type DownloadClient struct {
 	// releases of each kind of media under (EF-22).
 	MovieCategory  string
 	SeriesCategory string
+	// MaxActiveDownloads bounds the downloads under way (sent, queued in the
+	// client, downloading) past which sorraa hands it nothing by itself; 0
+	// for no limit (ADR 0055).
+	MaxActiveDownloads int
+}
+
+// DownloadLoad is how many downloads a client has under way against its
+// limit (ADR 0055).
+type DownloadLoad struct {
+	ClientID int64
+	Client   string
+	// UnderWay counts the downloads sent, queued in the client or
+	// downloading; Limit is 0 for none.
+	UnderWay, Limit int
+}
+
+// Full reports a client that is handed nothing more by itself.
+func (l DownloadLoad) Full() bool {
+	return l.Limit > 0 && l.UnderWay >= l.Limit
 }
 
 // DownloadClientDraft is the settings of a download client as its
@@ -68,6 +93,8 @@ type DownloadClientDraft struct {
 	// An empty category means the default one of its kind of media.
 	MovieCategory  string
 	SeriesCategory string
+	// MaxActiveDownloads nil means DefaultMaxActiveDownloads.
+	MaxActiveDownloads *int
 }
 
 // NewDownloadClient validates a draft. It returns an error wrapping
@@ -104,17 +131,25 @@ func NewDownloadClient(draft DownloadClientDraft) (DownloadClient, error) {
 	if err != nil {
 		return DownloadClient{}, err
 	}
+	limit := DefaultMaxActiveDownloads
+	if draft.MaxActiveDownloads != nil {
+		limit = *draft.MaxActiveDownloads
+	}
+	if limit < 0 || limit > MaxActiveDownloadsLimit {
+		return DownloadClient{}, fmt.Errorf("%w: a limit of downloads under way is between 0 (none) and %d", ErrInvalid, MaxActiveDownloadsLimit)
+	}
 
 	return DownloadClient{
-		Name:           name,
-		Kind:           draft.Kind,
-		URL:            address,
-		Username:       username,
-		Password:       draft.Password,
-		Enabled:        draft.Enabled,
-		Priority:       priority,
-		MovieCategory:  movies,
-		SeriesCategory: series,
+		Name:               name,
+		Kind:               draft.Kind,
+		URL:                address,
+		Username:           username,
+		Password:           draft.Password,
+		Enabled:            draft.Enabled,
+		Priority:           priority,
+		MovieCategory:      movies,
+		SeriesCategory:     series,
+		MaxActiveDownloads: limit,
 	}, nil
 }
 

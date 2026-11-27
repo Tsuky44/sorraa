@@ -271,17 +271,17 @@ func TestALiveMessageFollowsItsDownload(t *testing.T) {
 		{
 			name: "downloading", live: live,
 			state: core.GrabProgress{Status: core.GrabDownloading, Progress: 0.42, Size: 4324986318, Left: 2508492064, ETA: 12 * time.Minute},
-			stage: core.StageDownloading, tone: core.ToneImport, headline: "Import · 42 %",
+			stage: core.StageDownloading, tone: core.ToneImport, headline: "Téléchargement · 42 %",
 			progress: "████░░░░░░ · 1,7 Go / 4,0 Go · 12 min restantes",
 		},
 		{
 			name: "stalled", live: live, state: core.GrabProgress{Status: core.GrabStalled, Progress: 0.8, Size: 4324986318, Left: 864997263},
-			stage: core.StageDownloading, tone: core.ToneImport, headline: "Import · 80 %", progress: "████████░░ · 3,2 Go / 4,0 Go · bloqué",
+			stage: core.StageDownloading, tone: core.ToneImport, headline: "Téléchargement · 80 %", progress: "████████░░ · 3,2 Go / 4,0 Go · bloqué",
 		},
 		{
 			name: "downloaded", live: live, state: core.GrabProgress{Status: core.GrabCompleted, Progress: 1, Size: 4324986318},
-			stage: core.StageDownloaded, tone: core.ToneImport, headline: "Import · 100 %",
-			progress: "██████████ · 4,0 Go / 4,0 Go · téléchargé, import en cours",
+			stage: core.StageDownloaded, tone: core.ToneImport, headline: "En attente d'import",
+			progress: "██████████ · 4,0 Go / 4,0 Go · téléchargé",
 		},
 		{
 			name: "imported, replacing a file", live: core.LiveMessage{GrabID: 466, Files: 1, Upgraded: true, File: "Saison 01/Daredevil - S01 E05.mkv"},

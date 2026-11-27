@@ -18,7 +18,7 @@ func TestNewDownloadClient(t *testing.T) {
 	})
 	want := core.DownloadClient{
 		Name: "qBittorrent", Kind: core.DownloadClientQBittorrent, URL: "http://localhost:8080", Username: "admin", Password: " pass word ", Enabled: true,
-		Priority: 1, MovieCategory: "sorraa-movies", SeriesCategory: "sorraa-series",
+		Priority: 1, MovieCategory: "sorraa-movies", SeriesCategory: "sorraa-series", MaxActiveDownloads: core.DefaultMaxActiveDownloads,
 	}
 	if err != nil || got != want {
 		t.Fatalf("NewDownloadClient() = %+v, %v\nwant %+v", got, err, want)
@@ -38,9 +38,14 @@ func TestNewDownloadClient(t *testing.T) {
 		t.Errorf("NewDownloadClient(pasted address) = %q, %v; want https://qbit.example", pasted.URL, err)
 	}
 
-	valid := core.DownloadClientDraft{Name: "qBit", Kind: core.DownloadClientQBittorrent, URL: "https://qbit.example", MovieCategory: "films", SeriesCategory: "séries tv", Priority: 3}
-	if client, err := core.NewDownloadClient(valid); err != nil || client.MovieCategory != "films" || client.SeriesCategory != "séries tv" || client.Priority != 3 {
-		t.Errorf("NewDownloadClient(valid) = %+v, %v; want the stated categories and priority", client, err)
+	none := 0
+	valid := core.DownloadClientDraft{
+		Name: "qBit", Kind: core.DownloadClientQBittorrent, URL: "https://qbit.example", MovieCategory: "films", SeriesCategory: "séries tv", Priority: 3,
+		MaxActiveDownloads: &none,
+	}
+	if client, err := core.NewDownloadClient(valid); err != nil || client.MovieCategory != "films" || client.SeriesCategory != "séries tv" || client.Priority != 3 ||
+		client.MaxActiveDownloads != 0 {
+		t.Errorf("NewDownloadClient(valid) = %+v, %v; want the stated categories, priority and no limit", client, err)
 	}
 
 	tests := []struct {
@@ -58,6 +63,8 @@ func TestNewDownloadClient(t *testing.T) {
 		{"a category with a path", func(d *core.DownloadClientDraft) { d.MovieCategory = "../films" }},
 		{"a category with a control character", func(d *core.DownloadClientDraft) { d.SeriesCategory = "tv\nseries" }},
 		{"a category too long", func(d *core.DownloadClientDraft) { d.SeriesCategory = strings.Repeat("c", 101) }},
+		{"a negative limit of downloads", func(d *core.DownloadClientDraft) { limit := -1; d.MaxActiveDownloads = &limit }},
+		{"a limit of downloads too high", func(d *core.DownloadClientDraft) { limit := 10001; d.MaxActiveDownloads = &limit }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

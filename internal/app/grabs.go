@@ -87,6 +87,10 @@ type GrabStore interface {
 	// QueuedJobs returns at most limit jobs of a kind waiting in the queue,
 	// in the order they were queued.
 	QueuedJobs(ctx context.Context, kind string, limit int) ([]core.QueuedJob, error)
+	// DownloadsUnderWay counts the downloads a client has under way, and
+	// DownloadLoads those of each enabled client with a limit (ADR 0055).
+	DownloadsUnderWay(ctx context.Context, clientID int64) (int, error)
+	DownloadLoads(ctx context.Context) ([]core.DownloadLoad, error)
 }
 
 // ImportWatch is the port to the imports under way.
@@ -167,6 +171,9 @@ type GrabPage struct {
 	// the first page, how the imports stand.
 	Next    map[int64]GrabNext
 	Imports ImportLoad
+	// Downloads is, on the first page, how full each client with a limit is
+	// (ADR 0055).
+	Downloads []core.DownloadLoad
 }
 
 // GrabNext is what a grab waits for next, read at the time it is listed
@@ -317,6 +324,11 @@ func (g *Grabs) take(ctx context.Context, found FoundRelease, choice core.Choice
 	if release.Protocol != core.DownloadTorrent {
 		return core.Grab{}, fmt.Errorf("grab %q: %w: %s", release.Name, core.ErrNoDownloadClient, release.Protocol)
 	}
+	if choice.Trigger != core.TriggerManual {
+		if err := g.checkLoad(ctx, client); err != nil {
+			return core.Grab{}, fmt.Errorf("grab %q: %w", release.Name, err)
+		}
+	}
 
 	file, err := g.fetcher.FetchTorrent(ctx, release.DownloadURL)
 	if err != nil {
@@ -448,6 +460,44 @@ func (g *Grabs) checkRoom(ctx context.Context, found FoundRelease) error {
 	return g.space.checkRoot(ctx, media, found.VersionID, found.Release.Size)
 }
 
+// checkLoad refuses, with core.ErrDownloadClientFull, to hand a client a
+// download by itself once it has as many under way as its limit allows
+// (ADR 0055). A release taken by hand does not ask.
+func (g *Grabs) checkLoad(ctx context.Context, client core.DownloadClient) error {
+	if client.MaxActiveDownloads <= 0 {
+		return nil
+	}
+	underWay, err := g.store.DownloadsUnderWay(ctx, client.ID)
+	if err != nil {
+		return err
+	}
+	if load := (core.DownloadLoad{ClientID: client.ID, Client: client.Name, UnderWay: underWay, Limit: client.MaxActiveDownloads}); load.Full() {
+		return fmt.Errorf("%w: %s has %d of %d", core.ErrDownloadClientFull, client.Name, underWay, client.MaxActiveDownloads)
+	}
+
+	return nil
+}
+
+// Full reports whether the client that takes torrents has as many downloads
+// under way as its limit allows: an automatic search would take nothing, it
+// is not worth asking the indexers (ADR 0055). Without such a client, take
+// says so on its own.
+func (g *Grabs) Full(ctx context.Context) (bool, error) {
+	client, err := g.clients.For(ctx, core.DownloadTorrent)
+	if errors.Is(err, core.ErrNoDownloadClient) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	err = g.checkLoad(ctx, client)
+	if errors.Is(err, core.ErrDownloadClientFull) {
+		return true, nil
+	}
+
+	return false, err
+}
+
 // record adds an event to the history. The history is an account of what
 // happened: failing to write it never undoes what happened.
 func (g *Grabs) record(ctx context.Context, event core.Event) {
@@ -499,6 +549,9 @@ func (g *Grabs) List(ctx context.Context, query GrabQuery) (GrabPage, error) {
 			return GrabPage{}, fmt.Errorf("count grabs: %w", err)
 		}
 		page.Counted, page.Statuses, page.Total = true, statuses, countOf(statuses, selection.Criteria.GrabStatuses)
+		if page.Downloads, err = g.store.DownloadLoads(ctx); err != nil {
+			return GrabPage{}, fmt.Errorf("list grabs: %w", err)
+		}
 	}
 	page.Next, page.Imports, err = g.nextOf(ctx, page.Items, page.Counted)
 	if err != nil {
@@ -891,6 +944,18 @@ func (g *Grabs) RetryJob(ctx context.Context, key string) error {
 		return fmt.Errorf("retry grab %d: %w", grabID, err)
 	}
 
+	full, err := g.Full(ctx)
+	if err != nil {
+		return fmt.Errorf("retry grab %d: %w", grabID, err)
+	}
+	if full {
+		// The unit is still wanted and was not looked for: the scheduled
+		// search takes it once a place frees (ADR 0055).
+		g.logger.InfoContext(ctx, "retry left to the scheduled search: download client at its limit", "grab_id", grabID)
+
+		return nil
+	}
+
 	request := ReleaseSearchRequest{MediaID: failed.MediaID, UnitID: failed.UnitID, VersionID: failed.VersionID}
 	taken, err := g.takeBest(ctx, request, false, core.TriggerRetry, &core.GrabRef{ID: failed.ID, ReleaseName: failed.ReleaseName})
 	switch {
@@ -900,6 +965,12 @@ func (g *Grabs) RetryJob(ctx context.Context, key string) error {
 		return nil
 	case errors.Is(err, core.ErrNoDownloadClient):
 		g.logger.WarnContext(ctx, "no download client to try again with", "grab_id", grabID)
+
+		return nil
+	case errors.Is(err, core.ErrDownloadClientFull):
+		// The unit is still wanted and was not looked for: the scheduled
+		// search takes it once a place frees (ADR 0055).
+		g.logger.InfoContext(ctx, "retry left to the scheduled search: download client at its limit", "grab_id", grabID, "error", err)
 
 		return nil
 	case err != nil:
@@ -1097,6 +1168,11 @@ func (g *Grabs) searchSeasons(ctx context.Context, mediaID int64, seasons []int)
 			g.logger.WarnContext(ctx, "automatic search given up", "media_id", mediaID, "error", err)
 
 			return taken, nil
+		case errors.Is(err, core.ErrDownloadClientFull):
+			// The rest waits for the scheduled search (ADR 0055).
+			g.logger.InfoContext(ctx, "automatic search stopped: download client at its limit", "media_id", mediaID, "error", err)
+
+			return taken, nil
 		case ctx.Err() != nil:
 			return taken, ctx.Err()
 		case err != nil:
@@ -1198,6 +1274,11 @@ func (g *Grabs) SyncFeeds(ctx context.Context) ([]core.Grab, error) {
 		switch {
 		case errors.Is(err, core.ErrNoDownloadClient):
 			g.logger.WarnContext(ctx, "feeds read, nothing taken: no download client", "releases", len(found))
+
+			return taken, nil
+		case errors.Is(err, core.ErrDownloadClientFull):
+			// What is left is found again by the scheduled search (ADR 0055).
+			g.logger.InfoContext(ctx, "feeds read, the rest left: download client at its limit", "taken", len(taken), "error", err)
 
 			return taken, nil
 		case ctx.Err() != nil:

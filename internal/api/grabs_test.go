@@ -172,7 +172,7 @@ func TestGrabARelease(t *testing.T) {
 		`{"name":"qBit","kind":"qbittorrent","url":"`+client.URL+`","username":"admin","password":"wrong"}`)
 	wantClient := map[string]any{
 		"id": 1.0, "name": "qBit", "kind": "qbittorrent", "protocol": "torrent", "url": client.URL, "username": "admin", "hasPassword": true,
-		"enabled": true, "priority": 1.0, "movieCategory": "sorraa-movies", "seriesCategory": "sorraa-series",
+		"enabled": true, "priority": 1.0, "movieCategory": "sorraa-movies", "seriesCategory": "sorraa-series", "maxActiveDownloads": 50.0,
 	}
 	if resp.StatusCode != http.StatusCreated || !reflect.DeepEqual(created, wantClient) || resp.Header.Get("Location") != "/api/v1/download-clients/1" {
 		t.Fatalf("POST client: status %d, body %v\nwant %v", resp.StatusCode, created, wantClient)

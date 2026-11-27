@@ -60,7 +60,8 @@ describe('groupGrabs', () => {
     ]
 
     expect(groupGrabs(grabs).map(({ group, grabs }) => [group, grabs.map(item => item.id)])).toEqual([
-      ['import', [7, 3]],
+      ['importing', [3]],
+      ['import_waiting', [7]],
       ['import_failed', [4]],
       ['downloading', [8]],
       ['waiting', [6, 2]],

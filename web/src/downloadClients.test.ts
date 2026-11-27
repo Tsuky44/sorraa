@@ -17,6 +17,7 @@ const client: DownloadClient = {
   priority: 2,
   movieCategory: 'films',
   seriesCategory: 'sorraa-series',
+  maxActiveDownloads: 0,
 }
 
 describe('clientFormOf', () => {
@@ -42,6 +43,7 @@ describe('clientDraftOf', () => {
       priority: 2,
       movieCategory: 'films',
       seriesCategory: 'sorraa-series',
+      maxActiveDownloads: 0,
     })
   })
 
@@ -55,6 +57,12 @@ describe('clientDraftOf', () => {
 
   it('falls back on the first priority for a number left empty', () => {
     expect(clientDraftOf({ ...clientFormOf(null), priority: '' }).priority).toBe(1)
+  })
+
+  it('starts a new client at 50 downloads under way, and falls back on it for a number left empty', () => {
+    expect(clientFormOf(null).maxActiveDownloads).toBe('50')
+    expect(clientDraftOf({ ...clientFormOf(client), maxActiveDownloads: '' }).maxActiveDownloads).toBe(50)
+    expect(clientDraftOf({ ...clientFormOf(client), maxActiveDownloads: '12' }).maxActiveDownloads).toBe(12)
   })
 })
 

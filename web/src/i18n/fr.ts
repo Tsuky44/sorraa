@@ -496,6 +496,10 @@ export const fr: Messages = {
   'settings.clients.categories.movie': 'Catégorie des films',
   'settings.clients.categories.series': 'Catégorie des séries',
   'settings.clients.priority.hint': 'De 1 à 50 : parmi les clients actifs, celui de priorité 1 reçoit les releases.',
+  'settings.clients.limit': 'Téléchargements simultanés',
+  'settings.clients.limit.hint':
+    'Téléchargements en cours (envoyés, en file, en téléchargement) au-delà desquels sorraa ne prend plus rien de lui-même. Les bloqués ne comptent pas, et une release prise à la main passe toujours. 0 pour aucune limite.',
+  'settings.clients.limit.none': 'Aucune',
   'settings.clients.test.ok': 'connexion réussie ({version}).',
   'client.kind.qbittorrent': 'qBittorrent',
   'client.failure.unreachable': 'le client ne répond pas',

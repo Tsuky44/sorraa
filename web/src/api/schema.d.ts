@@ -3226,6 +3226,13 @@ export interface components {
             movieCategory: string;
             /** @description What the client files series under. */
             seriesCategory: string;
+            /**
+             * @description How many downloads under way (sent, queued in the client,
+             *     downloading) the client may have before sorraa hands it nothing
+             *     by itself; stalled and paused ones do not count, and a release
+             *     taken by hand always goes. 0 for no limit.
+             */
+            maxActiveDownloads: number;
         };
         DownloadClientDraft: {
             name: string;
@@ -3243,6 +3250,8 @@ export interface components {
             movieCategory?: string;
             /** @description `sorraa-series` when absent or empty. */
             seriesCategory?: string;
+            /** @description 50 when absent; 0 for no limit. */
+            maxActiveDownloads?: number;
         };
         DownloadClientList: {
             items: components["schemas"]["DownloadClient"][];
@@ -4056,6 +4065,20 @@ export interface components {
              */
             statuses?: components["schemas"]["GrabStatusCount"][];
             imports?: components["schemas"]["ImportLoad"];
+            /** @description On the first page (no cursor), how full each enabled download client with a limit is, the one used first first. */
+            downloads?: components["schemas"]["DownloadLoad"][];
+        };
+        /**
+         * @description How many downloads a client has under way (sent, queued in the
+         *     client, downloading) against its limit. At the limit sorraa hands it
+         *     nothing by itself; a release taken by hand still goes.
+         */
+        DownloadLoad: {
+            /** Format: int64 */
+            downloadClientId: number;
+            downloadClient: string;
+            underWay: number;
+            limit: number;
         };
         GrabStatusCount: {
             status: components["schemas"]["GrabStatus"];
@@ -4314,7 +4337,7 @@ export interface components {
              * @enum {string}
              */
             tone: "request" | "grab" | "import" | "available" | "upgrade" | "failure" | "health_problem" | "health_restored" | "rename" | "delete" | "test" | "other";
-            /** @description What happened, such as "Release prise" or "Import · 42 %". */
+            /** @description What happened, such as "Release prise" or "Téléchargement · 42 %". */
             headline: string;
             /** @description The title it happened to, with its year, season or episode. */
             subject?: string;

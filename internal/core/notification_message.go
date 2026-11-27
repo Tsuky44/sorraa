@@ -61,7 +61,7 @@ type NotificationMessage struct {
 	// Language is the language the message is written in.
 	Language string
 	Tone     MessageTone
-	// Headline says what happened: "Release prise", "Import · 42 %".
+	// Headline says what happened: "Release prise", "Téléchargement · 42 %".
 	Headline string
 	// Subject names what it happened to: the media, the year of a film, its
 	// season or its episode; empty for an event about no media.
@@ -141,7 +141,8 @@ func labelledIn(language, name, value string) string {
 // The keys of the words that are not events.
 const (
 	wordAvailable     = "available"
-	wordImporting     = "importing"
+	wordDownloading   = "downloading"
+	wordWaitingImport = "waiting.import"
 	wordDownloaded    = "downloaded"
 	wordRequestedBy   = "requested.by"
 	wordRequestedAnon = "requested.anon"
@@ -166,8 +167,9 @@ var messageWords = map[string]map[string]string{
 		string(EventDeleted):                    "Supprimé",
 		string(EventTest):                       "Test de sorraa",
 		wordAvailable:                           "Disponible",
-		wordImporting:                           "Import · %s",
-		wordDownloaded:                          "téléchargé, import en cours",
+		wordDownloading:                         "Téléchargement · %s",
+		wordWaitingImport:                       "En attente d'import",
+		wordDownloaded:                          "téléchargé",
 		wordRequestedBy:                         "Demandé par %s. Une recherche est lancée.",
 		wordRequestedAnon:                       "Une recherche est lancée.",
 		wordAvailableBy:                         "La demande de %s est satisfaite : tout ce qui a été demandé est dans la bibliothèque.",
@@ -250,8 +252,9 @@ var messageWords = map[string]map[string]string{
 		string(EventDeleted):                    "Deleted",
 		string(EventTest):                       "Test from sorraa",
 		wordAvailable:                           "Available",
-		wordImporting:                           "Importing · %s",
-		wordDownloaded:                          "downloaded, being imported",
+		wordDownloading:                         "Downloading · %s",
+		wordWaitingImport:                       "Waiting for import",
+		wordDownloaded:                          "downloaded",
 		wordRequestedBy:                         "Requested by %s. A search is under way.",
 		wordRequestedAnon:                       "A search is under way.",
 		wordAvailableBy:                         "The request of %s is served: everything asked for is in the library.",

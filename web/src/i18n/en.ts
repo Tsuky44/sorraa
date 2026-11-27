@@ -493,6 +493,10 @@ export const en = {
   'settings.clients.categories.movie': 'Category of films',
   'settings.clients.categories.series': 'Category of series',
   'settings.clients.priority.hint': 'From 1 to 50: among the active clients, the one of priority 1 gets the releases.',
+  'settings.clients.limit': 'Downloads at once',
+  'settings.clients.limit.hint':
+    'Downloads under way (sent, queued, downloading) past which sorraa takes nothing more by itself. Stalled ones do not count, and a release taken by hand always goes. 0 for no limit.',
+  'settings.clients.limit.none': 'None',
   'settings.clients.test.ok': 'connected ({version}).',
   'client.kind.qbittorrent': 'qBittorrent',
   'client.failure.unreachable': 'the client does not answer',

@@ -115,7 +115,7 @@ func TestTheNotificationOfAGrabIsReplacedQuietly(t *testing.T) {
 		t.Fatalf("SendLive() = %q, %v", ref, err)
 	}
 	importing := grab
-	importing.Tone, importing.Headline, importing.Progress = core.ToneImport, "Import · 42 %", "████░░░░░░"
+	importing.Tone, importing.Headline, importing.Progress = core.ToneImport, "Téléchargement · 42 %", "████░░░░░░"
 	if err := client.Edit(context.Background(), fields, ref, importing); err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestTheNotificationOfAGrabIsReplacedQuietly(t *testing.T) {
 	if first["sequence_id"] != "sorraa-grab-466" || change["sequence_id"] != "sorraa-grab-466" || failure["sequence_id"] != "sorraa-grab-466" {
 		t.Errorf("every change keeps the sequence id: %v %v %v", first, change, failure)
 	}
-	if change["title"] != "Import · 42 % · Dune (2021)" || change["priority"].(float64) != 2 || change["tags"].([]any)[0] != "orange_circle" {
+	if change["title"] != "Téléchargement · 42 % · Dune (2021)" || change["priority"].(float64) != 2 || change["tags"].([]any)[0] != "orange_circle" {
 		t.Errorf("a change is quiet and orange: %v", change)
 	}
 	if failure["priority"].(float64) != 4 {

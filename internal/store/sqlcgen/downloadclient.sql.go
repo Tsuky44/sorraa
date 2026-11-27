@@ -10,6 +10,22 @@ import (
 	"database/sql"
 )
 
+const countDownloadsUnderWay = `-- name: CountDownloadsUnderWay :one
+SELECT COUNT(*)
+FROM grabs
+WHERE status IN ('sent', 'queued', 'downloading')
+  AND download_client_id = ?
+`
+
+// The downloads handed to a client and not finished (ADR 0055): sent,
+// queued in the client or downloading; stalled and paused ones hold no place.
+func (q *Queries) CountDownloadsUnderWay(ctx context.Context, downloadClientID int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countDownloadsUnderWay, downloadClientID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countGrabStatuses = `-- name: CountGrabStatuses :many
 SELECT grabs.status, COUNT(*) AS grabs
 FROM grabs
@@ -107,7 +123,7 @@ func (q *Queries) DeleteGrab(ctx context.Context, id int64) (int64, error) {
 }
 
 const getDownloadClient = `-- name: GetDownloadClient :one
-SELECT id, name, kind, url, username, password, enabled, priority, movie_category, series_category
+SELECT id, name, kind, url, username, password, enabled, priority, movie_category, series_category, max_active_downloads
 FROM download_clients
 WHERE id = ?
 `
@@ -126,26 +142,28 @@ func (q *Queries) GetDownloadClient(ctx context.Context, id int64) (DownloadClie
 		&i.Priority,
 		&i.MovieCategory,
 		&i.SeriesCategory,
+		&i.MaxActiveDownloads,
 	)
 	return i, err
 }
 
 const insertDownloadClient = `-- name: InsertDownloadClient :one
-INSERT INTO download_clients (name, kind, url, username, password, enabled, priority, movie_category, series_category)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO download_clients (name, kind, url, username, password, enabled, priority, movie_category, series_category, max_active_downloads)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id
 `
 
 type InsertDownloadClientParams struct {
-	Name           string
-	Kind           string
-	Url            string
-	Username       string
-	Password       string
-	Enabled        int64
-	Priority       int64
-	MovieCategory  string
-	SeriesCategory string
+	Name               string
+	Kind               string
+	Url                string
+	Username           string
+	Password           string
+	Enabled            int64
+	Priority           int64
+	MovieCategory      string
+	SeriesCategory     string
+	MaxActiveDownloads int64
 }
 
 func (q *Queries) InsertDownloadClient(ctx context.Context, arg InsertDownloadClientParams) (int64, error) {
@@ -159,6 +177,7 @@ func (q *Queries) InsertDownloadClient(ctx context.Context, arg InsertDownloadCl
 		arg.Priority,
 		arg.MovieCategory,
 		arg.SeriesCategory,
+		arg.MaxActiveDownloads,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -218,7 +237,7 @@ func (q *Queries) InsertGrab(ctx context.Context, arg InsertGrabParams) (int64, 
 }
 
 const listDownloadClients = `-- name: ListDownloadClients :many
-SELECT id, name, kind, url, username, password, enabled, priority, movie_category, series_category
+SELECT id, name, kind, url, username, password, enabled, priority, movie_category, series_category, max_active_downloads
 FROM download_clients
 ORDER BY priority, name, id
 LIMIT ?1
@@ -244,6 +263,57 @@ func (q *Queries) ListDownloadClients(ctx context.Context, pageSize int64) ([]Do
 			&i.Priority,
 			&i.MovieCategory,
 			&i.SeriesCategory,
+			&i.MaxActiveDownloads,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDownloadLoads = `-- name: ListDownloadLoads :many
+SELECT download_clients.id, download_clients.name, download_clients.max_active_downloads,
+    (SELECT COUNT(*)
+     FROM grabs
+     WHERE grabs.status IN ('sent', 'queued', 'downloading')
+       AND grabs.download_client_id = download_clients.id) AS under_way
+FROM download_clients
+WHERE download_clients.enabled = 1
+  AND download_clients.max_active_downloads > 0
+ORDER BY download_clients.priority, download_clients.name, download_clients.id
+LIMIT ?1
+`
+
+type ListDownloadLoadsRow struct {
+	ID                 int64
+	Name               string
+	MaxActiveDownloads int64
+	UnderWay           int64
+}
+
+// The downloads under way of each client with a limit, the one used first
+// first (ADR 0055).
+func (q *Queries) ListDownloadLoads(ctx context.Context, pageSize int64) ([]ListDownloadLoadsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDownloadLoads, pageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDownloadLoadsRow{}
+	for rows.Next() {
+		var i ListDownloadLoadsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.MaxActiveDownloads,
+			&i.UnderWay,
 		); err != nil {
 			return nil, err
 		}
@@ -381,21 +451,23 @@ func (q *Queries) ListGrabs(ctx context.Context, arg ListGrabsParams) ([]ListGra
 
 const updateDownloadClient = `-- name: UpdateDownloadClient :execrows
 UPDATE download_clients
-SET name = ?, kind = ?, url = ?, username = ?, password = ?, enabled = ?, priority = ?, movie_category = ?, series_category = ?
+SET name = ?, kind = ?, url = ?, username = ?, password = ?, enabled = ?, priority = ?, movie_category = ?, series_category = ?,
+    max_active_downloads = ?
 WHERE id = ?
 `
 
 type UpdateDownloadClientParams struct {
-	Name           string
-	Kind           string
-	Url            string
-	Username       string
-	Password       string
-	Enabled        int64
-	Priority       int64
-	MovieCategory  string
-	SeriesCategory string
-	ID             int64
+	Name               string
+	Kind               string
+	Url                string
+	Username           string
+	Password           string
+	Enabled            int64
+	Priority           int64
+	MovieCategory      string
+	SeriesCategory     string
+	MaxActiveDownloads int64
+	ID                 int64
 }
 
 func (q *Queries) UpdateDownloadClient(ctx context.Context, arg UpdateDownloadClientParams) (int64, error) {
@@ -409,6 +481,7 @@ func (q *Queries) UpdateDownloadClient(ctx context.Context, arg UpdateDownloadCl
 		arg.Priority,
 		arg.MovieCategory,
 		arg.SeriesCategory,
+		arg.MaxActiveDownloads,
 		arg.ID,
 	)
 	if err != nil {

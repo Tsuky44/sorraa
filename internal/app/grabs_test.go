@@ -50,11 +50,17 @@ type fakeFinder struct {
 	// recent is what the feeds hold that is worth taking.
 	recent []app.FoundRelease
 	asked  []app.ReleaseSearchRequest
+	// byID is what a search found, for a release taken by hand.
+	byID map[string]app.FoundRelease
 }
 
 func (f *fakeFinder) Recent(context.Context) ([]app.FoundRelease, error) { return f.recent, nil }
 
-func (f *fakeFinder) Found(string) (app.FoundRelease, error) {
+func (f *fakeFinder) Found(id string) (app.FoundRelease, error) {
+	if found, known := f.byID[id]; known {
+		return found, nil
+	}
+
 	return app.FoundRelease{}, core.ErrReleaseExpired
 }
 

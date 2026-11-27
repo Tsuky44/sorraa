@@ -153,8 +153,13 @@ func LiveNotification(grabbed DeliveredEvent, live LiveMessage, state GrabProgre
 	switch state.Stage() {
 	case StageTaken:
 	case StageDownloading, StageDownloaded:
+		// Orange, the colour of the imports (ADR 0053), and said as what it
+		// is: a download, then the wait for its import (ADR 0055).
 		message.Tone = ToneImport
-		message.Headline = fmt.Sprintf(w[wordImporting], fmt.Sprintf(w["percent"], percentOf(downloaded(state))))
+		message.Headline = fmt.Sprintf(w[wordDownloading], fmt.Sprintf(w["percent"], percentOf(downloaded(state))))
+		if state.Stage() == StageDownloaded {
+			message.Headline = w[wordWaitingImport]
+		}
 		message.Progress = progressLine(w, message.Language, state)
 	case StageImported:
 		message.Tone, message.Headline = ToneImport, w[string(EventImported)]

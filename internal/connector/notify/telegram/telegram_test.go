@@ -109,14 +109,14 @@ func TestTheMessageOfAGrabIsAPhotoChangedAsItsDownloadMoves(t *testing.T) {
 	}
 
 	importing := grab
-	importing.Tone, importing.Headline, importing.Progress = core.ToneImport, "Import · 42 %", "████░░░░░░ · 1,7 Go / 4,0 Go"
+	importing.Tone, importing.Headline, importing.Progress = core.ToneImport, "Téléchargement · 42 %", "████░░░░░░ · 1,7 Go / 4,0 Go"
 	if err := client.Edit(context.Background(), fields, ref, importing); err != nil {
 		t.Fatalf("Edit() error = %v", err)
 	}
 	edit := b.bodies[1]
 	t.Logf("caption changed to: %s", edit["caption"])
 	if b.paths[1] != "/bot123:ABC/editMessageCaption" || edit["message_id"].(float64) != 41 || edit["chat_id"] != "-100" ||
-		!strings.HasPrefix(edit["caption"].(string), "🟠 <b>Import · 42 %</b>") || !strings.Contains(edit["caption"].(string), "\n████░░░░░░ · 1,7 Go / 4,0 Go\n") {
+		!strings.HasPrefix(edit["caption"].(string), "🟠 <b>Téléchargement · 42 %</b>") || !strings.Contains(edit["caption"].(string), "\n████░░░░░░ · 1,7 Go / 4,0 Go\n") {
 		t.Errorf("the caption of the photo changes: %v %v", b.paths[1], edit)
 	}
 

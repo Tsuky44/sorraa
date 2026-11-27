@@ -24,7 +24,12 @@ export interface DownloadClientForm {
   priority: string
   movieCategory: string
   seriesCategory: string
+  /** The downloads under way past which sorraa takes nothing by itself; 0 for no limit (ADR 0055). */
+  maxActiveDownloads: string
 }
+
+/** The limit of downloads under way of a client that states none, as the server has it. */
+export const DEFAULT_MAX_ACTIVE_DOWNLOADS = 50
 
 /** The form of a new download client, or of one to change. Its password is never there to show. */
 export function clientFormOf(client: DownloadClient | null): DownloadClientForm {
@@ -39,6 +44,7 @@ export function clientFormOf(client: DownloadClient | null): DownloadClientForm 
     priority: String(client?.priority ?? 1),
     movieCategory: client?.movieCategory ?? '',
     seriesCategory: client?.seriesCategory ?? '',
+    maxActiveDownloads: String(client?.maxActiveDownloads ?? DEFAULT_MAX_ACTIVE_DOWNLOADS),
   }
 }
 
@@ -48,6 +54,7 @@ export function clientFormOf(client: DownloadClient | null): DownloadClientForm 
  */
 export function clientDraftOf(form: DownloadClientForm): DownloadClientDraft {
   const priority = Number.parseInt(form.priority, 10)
+  const limit = Number.parseInt(form.maxActiveDownloads, 10)
   const draft: DownloadClientDraft = {
     name: form.name.trim(),
     kind: form.kind,
@@ -57,6 +64,7 @@ export function clientDraftOf(form: DownloadClientForm): DownloadClientDraft {
     priority: Number.isNaN(priority) ? 1 : priority,
     movieCategory: form.movieCategory.trim(),
     seriesCategory: form.seriesCategory.trim(),
+    maxActiveDownloads: Number.isNaN(limit) ? DEFAULT_MAX_ACTIVE_DOWNLOADS : limit,
   }
   if (form.password !== '') draft.password = form.password
   else if (form.removePassword) draft.password = ''

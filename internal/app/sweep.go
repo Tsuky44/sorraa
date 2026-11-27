@@ -125,15 +125,55 @@ func (s *Sweeper) SweepJob(ctx context.Context, key string) error {
 }
 
 // Sweep looks for the units that are due, at most maxSweepSearches of them,
-// one media after the other so that none starves the rest. It stops early
-// when the indexers cannot be asked.
+// one media after the other so that none starves the rest, what the library
+// misses before what it would upgrade (ADR 0055). It stops early when the
+// indexers cannot be asked or the download client takes nothing more.
 func (s *Sweeper) Sweep(ctx context.Context, trigger string) error {
 	queues, err := s.collect(ctx)
 	if err != nil {
 		return fmt.Errorf("sweep searches: %w", err)
 	}
 
-	searched := 0
+	missing, upgrades := splitUpgrades(queues)
+	searched, stopped, err := s.sweepRound(ctx, missing, trigger, 0)
+	if err == nil && !stopped {
+		searched, _, err = s.sweepRound(ctx, upgrades, trigger, searched)
+	}
+	if searched > 0 {
+		s.logger.InfoContext(ctx, "active search pass done", "trigger", trigger, "units", searched)
+	}
+
+	return err
+}
+
+// splitUpgrades parts the units of each media into those the library misses
+// and those it would upgrade, each in its order.
+func splitUpgrades(queues [][]candidate) (missing, upgrades [][]candidate) {
+	for _, queue := range queues {
+		var lacks, betters []candidate
+		for _, c := range queue {
+			if c.target.Upgrade {
+				betters = append(betters, c)
+			} else {
+				lacks = append(lacks, c)
+			}
+		}
+		if len(lacks) > 0 {
+			missing = append(missing, lacks)
+		}
+		if len(betters) > 0 {
+			upgrades = append(upgrades, betters)
+		}
+	}
+
+	return missing, upgrades
+}
+
+// sweepRound looks for the units of the queues, one media after the other,
+// until searched reaches maxSweepSearches. It returns the units searched so
+// far, and true when a search could not be made: the next ones would not be
+// either.
+func (s *Sweeper) sweepRound(ctx context.Context, queues [][]candidate, trigger string, searched int) (int, bool, error) {
 	for searched < maxSweepSearches {
 		progressed := false
 		for i := range queues {
@@ -149,18 +189,18 @@ func (s *Sweeper) Sweep(ctx context.Context, trigger string) error {
 
 			taken, err := s.takenSince(ctx, next)
 			if err != nil {
-				return fmt.Errorf("sweep searches: %w", err)
+				return searched, true, fmt.Errorf("sweep searches: %w", err)
 			}
 			if taken {
 				continue
 			}
 			counted, err := s.search(ctx, next, trigger)
 			if err != nil {
-				return err
+				return searched, true, err
 			}
 			if !counted {
 				// Nothing could be asked: the next ones would not be either.
-				return nil
+				return searched, true, nil
 			}
 			searched++
 		}
@@ -168,11 +208,8 @@ func (s *Sweeper) Sweep(ctx context.Context, trigger string) error {
 			break
 		}
 	}
-	if searched > 0 {
-		s.logger.InfoContext(ctx, "active search pass done", "trigger", trigger, "units", searched)
-	}
 
-	return nil
+	return searched, false, nil
 }
 
 // collect returns, for each media with something to look for, its units in
@@ -293,6 +330,18 @@ func (g *Grabs) busyUnits(ctx context.Context, media core.Media, versionID int64
 // made at all (no indexer to ask, none answering, no download client): that
 // is not the unit's doing, so it counts as no attempt.
 func (s *Sweeper) search(ctx context.Context, c candidate, trigger string) (bool, error) {
+	full, err := s.grabs.Full(ctx)
+	if err != nil {
+		return false, fmt.Errorf("sweep searches: %w", err)
+	}
+	if full {
+		// Whatever it found would not be taken: the unit waits for a place,
+		// unmarked, as when no indexer answers (ADR 0055).
+		s.logger.InfoContext(ctx, "active search paused: download client at its limit", "trigger", trigger)
+
+		return false, nil
+	}
+
 	request := ReleaseSearchRequest{MediaID: c.mediaID, UnitID: c.target.UnitID, VersionID: c.versionID}
 	found, err := s.grabs.found.Search(ctx, request)
 	switch {
@@ -318,6 +367,10 @@ func (s *Sweeper) search(ctx context.Context, c candidate, trigger string) (bool
 		switch {
 		case errors.Is(err, core.ErrNoDownloadClient):
 			s.logger.WarnContext(ctx, "active search paused: no download client", "trigger", trigger)
+
+			return false, nil
+		case errors.Is(err, core.ErrDownloadClientFull):
+			s.logger.InfoContext(ctx, "active search paused: download client at its limit", "trigger", trigger)
 
 			return false, nil
 		case ctx.Err() != nil:

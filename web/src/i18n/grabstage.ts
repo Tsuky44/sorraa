@@ -114,10 +114,13 @@ export const grabStageEn = {
   'stage.follow.importing': 'the import says how far it is',
 
   'stage.pace.imports': 'Imports: {running} under way, {waiting} waiting ({atOnce} at once at most)',
+  'stage.pace.downloads': '{client}: {underWay} downloads under way out of {limit}',
+  'stage.pace.downloads.full': '{client}: {underWay} downloads under way out of {limit}, the automatic grabs wait for a place',
   'stage.pace.follow': 'The client is asked about downloads every 10 s, about queued and stalled ones every 2 min, about an open row every 5 s.',
 
-  'stage.group.import': 'Import',
-  'stage.group.import.detail': '{running} under way, {waiting} waiting',
+  'stage.group.importing': 'Importing',
+  'stage.group.importing.detail': '{running} of {atOnce} at once',
+  'stage.group.import_waiting': 'Waiting for import',
   'stage.group.import_failed': 'Import failed',
   'stage.group.downloading': 'Downloading',
   'stage.group.waiting': 'Waiting for the client',
@@ -250,11 +253,14 @@ export const grabStageFr: Record<keyof typeof grabStageEn, string> = {
   'stage.follow.importing': 'l’import dit où il en est',
 
   'stage.pace.imports': 'Imports : {running} en cours, {waiting} en attente ({atOnce} à la fois au plus)',
+  'stage.pace.downloads': '{client} : {underWay} téléchargements en cours sur {limit}',
+  'stage.pace.downloads.full': '{client} : {underWay} téléchargements en cours sur {limit}, les prises automatiques attendent une place',
   'stage.pace.follow':
     'Le client est relu toutes les 10 s pour les téléchargements, toutes les 2 min pour ceux en file ou bloqués, toutes les 5 s pour une ligne ouverte.',
 
-  'stage.group.import': 'Import',
-  'stage.group.import.detail': '{running} en cours, {waiting} en attente',
+  'stage.group.importing': 'Import en cours',
+  'stage.group.importing.detail': '{running} sur {atOnce} à la fois',
+  'stage.group.import_waiting': "En attente d'import",
   'stage.group.import_failed': 'Import échoué',
   'stage.group.downloading': 'En téléchargement',
   'stage.group.waiting': 'En attente du client',

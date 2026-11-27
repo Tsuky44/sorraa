@@ -92,16 +92,17 @@ type CustomFormatCondition struct {
 }
 
 type DownloadClient struct {
-	ID             int64
-	Name           string
-	Kind           string
-	Url            string
-	Username       string
-	Password       string
-	Enabled        int64
-	Priority       int64
-	MovieCategory  string
-	SeriesCategory string
+	ID                 int64
+	Name               string
+	Kind               string
+	Url                string
+	Username           string
+	Password           string
+	Enabled            int64
+	Priority           int64
+	MovieCategory      string
+	SeriesCategory     string
+	MaxActiveDownloads int64
 }
 
 type EpisodeGroup struct {

@@ -51,17 +51,18 @@ export function stageOf(grab: Grab): Stage {
 }
 
 /** The groups the queue lists its grabs in, the closest to the library first; each is a segment of its bar. */
-export const QUEUE_GROUPS = ['import', 'import_failed', 'downloading', 'waiting', 'stalled'] as const
+export const QUEUE_GROUPS = ['importing', 'import_waiting', 'import_failed', 'downloading', 'waiting', 'stalled'] as const
 export type QueueGroup = (typeof QUEUE_GROUPS)[number] | 'ended'
 
 /** The group of the queue a stage belongs to. */
 export function groupOf(stage: Stage): QueueGroup {
   switch (stage) {
     case 'importing':
+      return 'importing'
     case 'import_waiting':
     case 'import_retrying':
     case 'import_unplanned':
-      return 'import'
+      return 'import_waiting'
     case 'import_failed':
       return 'import_failed'
     case 'downloading':

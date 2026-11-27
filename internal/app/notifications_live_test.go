@@ -105,7 +105,7 @@ func TestAGrabIsOneMessageThatFollowsItsDownload(t *testing.T) {
 			t.Fatalf("edits = %d, want one", len(service.edits))
 		}
 		edit := service.edits[0]
-		if edit.Headline != "Import · 42 %" || edit.Tone != core.ToneImport || edit.Progress != "████░░░░░░ · 1,7 Go / 4,0 Go" {
+		if edit.Headline != "Téléchargement · 42 %" || edit.Tone != core.ToneImport || edit.Progress != "████░░░░░░ · 1,7 Go / 4,0 Go" {
 			t.Fatalf("edit = %+v", edit)
 		}
 

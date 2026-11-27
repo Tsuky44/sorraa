@@ -84,6 +84,9 @@ export function DownloadClientsSection() {
                 <th scope="col" className="numeric">
                   {t('settings.indexers.priority')}
                 </th>
+                <th scope="col" className="numeric">
+                  {t('settings.clients.limit')}
+                </th>
                 <th scope="col" className="narrow">
                   <span className="visually-hidden">{t('connection.actions')}</span>
                 </th>
@@ -119,6 +122,7 @@ export function DownloadClientsSection() {
                       {client.seriesCategory}
                     </td>
                     <td className="numeric">{client.priority}</td>
+                    <td className="numeric">{client.maxActiveDownloads === 0 ? t('settings.clients.limit.none') : client.maxActiveDownloads}</td>
                     <td className="narrow">
                       <RowActions
                         name={client.name}
@@ -294,6 +298,23 @@ function ClientEditor({ client, kind, onClose }: { client: DownloadClient | null
             {t('settings.clients.enable')}
           </label>
         </span>
+      </div>
+      <div className="field">
+        <label htmlFor={`${id}-limit`}>{t('settings.clients.limit')}</label>
+        <input
+          id={`${id}-limit`}
+          type="number"
+          required
+          step={1}
+          min={0}
+          max={10000}
+          aria-describedby={`${id}-limit-hint`}
+          value={form.maxActiveDownloads}
+          onChange={event => change({ maxActiveDownloads: event.target.value })}
+        />
+        <p id={`${id}-limit-hint`} className="meta">
+          {t('settings.clients.limit.hint')}
+        </p>
       </div>
       <fieldset>
         <legend>{t('settings.clients.categories')}</legend>

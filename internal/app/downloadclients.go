@@ -48,6 +48,8 @@ type DownloadClientSettings struct {
 	Priority       int
 	MovieCategory  string
 	SeriesCategory string
+	// MaxActiveDownloads nil means core.DefaultMaxActiveDownloads (ADR 0055).
+	MaxActiveDownloads *int
 }
 
 // DownloadClientTest is the outcome of logging into a download client.
@@ -247,14 +249,15 @@ func (d *DownloadClients) RemoveTorrents(ctx context.Context, client core.Downlo
 // the client keeps sealedPassword.
 func (d *DownloadClients) build(settings DownloadClientSettings, sealedPassword string) (core.DownloadClient, error) {
 	draft := core.DownloadClientDraft{
-		Name:           settings.Name,
-		Kind:           settings.Kind,
-		URL:            settings.URL,
-		Username:       settings.Username,
-		Enabled:        settings.Enabled,
-		Priority:       settings.Priority,
-		MovieCategory:  settings.MovieCategory,
-		SeriesCategory: settings.SeriesCategory,
+		Name:               settings.Name,
+		Kind:               settings.Kind,
+		URL:                settings.URL,
+		Username:           settings.Username,
+		Enabled:            settings.Enabled,
+		Priority:           settings.Priority,
+		MovieCategory:      settings.MovieCategory,
+		SeriesCategory:     settings.SeriesCategory,
+		MaxActiveDownloads: settings.MaxActiveDownloads,
 	}
 	if settings.Password != nil {
 		draft.Password = *settings.Password

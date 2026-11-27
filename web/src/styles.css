@@ -7130,6 +7130,11 @@ button.file-history:hover {
   font-size: 0.8125rem;
 }
 
+.queue-pace .queue-full {
+  color: var(--warning);
+  font-weight: 600;
+}
+
 /* The head of a group of the queue: its stage and how many it holds. */
 .queue-table tr.group-row > th {
   padding-block: 0.4rem;

@@ -59,6 +59,10 @@ var (
 	// ErrNoDownloadClient reports that no enabled download client speaks
 	// the protocol of a release.
 	ErrNoDownloadClient = errors.New("no download client for this protocol")
+	// ErrDownloadClientFull reports a download client that has as many
+	// downloads under way as its limit allows: nothing more is handed to it
+	// by itself (ADR 0055).
+	ErrDownloadClientFull = errors.New("download client at its limit of downloads under way")
 	// ErrDownloadClientUnreachable reports a download client that did not
 	// answer.
 	ErrDownloadClientUnreachable = errors.New("download client unreachable")

@@ -9,6 +9,7 @@ import {
   type Grab,
   type GrabAction,
   type GrabActionResult,
+  type DownloadLoad,
   type GrabPage,
   type ImportLoad,
   actOnGrabs,
@@ -31,6 +32,7 @@ import {
   Highlight,
   MoreRows,
   ValueButton,
+  formatCount,
   useActivityCriteria,
   useSavedActivityFilters,
 } from './ActivityFilters'
@@ -234,6 +236,9 @@ function QueueSection({ whole }: { whole: number | undefined }) {
             {fill(t('stage.pace.imports'), { running: String(imports.running), waiting: String(imports.waiting), atOnce: String(imports.atOnce) })}
           </span>
         )}
+        {(queue.data?.downloads ?? []).map(load => (
+          <DownloadLoadText key={load.downloadClientId} load={load} />
+        ))}
         <span>{t('stage.pace.follow')}</span>
       </p>
       <p role="alert" className="error">
@@ -290,7 +295,7 @@ function QueueSection({ whole }: { whole: number | undefined }) {
                 <tr className="group-row">
                   <th scope="rowgroup" colSpan={7}>
                     {t(`stage.group.${group}`)} <span className="count">{grabs.length}</span>
-                    {group === 'import' && imports !== undefined && <span className="meta"> · {groupDetail(group, imports)}</span>}
+                    {group === 'importing' && imports !== undefined && <span className="meta"> · {groupDetail(group, imports)}</span>}
                   </th>
                 </tr>
                 {grabs.map(grab => (
@@ -326,7 +331,19 @@ function QueueSection({ whole }: { whole: number | undefined }) {
 
 /** What the head of a group of the queue adds to its count. */
 function groupDetail(group: QueueGroup, imports: ImportLoad): string | undefined {
-  return group === 'import' ? fill(t('stage.group.import.detail'), { running: String(imports.running), waiting: String(imports.waiting) }) : undefined
+  return group === 'importing' ? fill(t('stage.group.importing.detail'), { running: String(imports.running), atOnce: String(imports.atOnce) }) : undefined
+}
+
+/** How full a download client is (ADR 0055): at its limit, sorraa hands it nothing by itself. */
+function DownloadLoadText({ load }: { load: DownloadLoad }) {
+  const full = load.underWay >= load.limit
+  const text = fill(t(full ? 'stage.pace.downloads.full' : 'stage.pace.downloads'), {
+    client: load.downloadClient,
+    underWay: formatCount(load.underWay),
+    limit: formatCount(load.limit),
+  })
+
+  return full ? <strong className="queue-full">{text}</strong> : <span>{text}</span>
 }
 
 /**

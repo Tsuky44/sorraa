@@ -5407,7 +5407,7 @@ components:
       enum: [unreachable, unauthorized, rejected, invalid_response, password_unreadable]
     DownloadClient:
       type: object
-      required: [id, name, kind, protocol, url, username, hasPassword, enabled, priority, movieCategory, seriesCategory]
+      required: [id, name, kind, protocol, url, username, hasPassword, enabled, priority, movieCategory, seriesCategory, maxActiveDownloads]
       properties:
         id:
           type: integer
@@ -5437,6 +5437,13 @@ components:
         seriesCategory:
           type: string
           description: What the client files series under.
+        maxActiveDownloads:
+          type: integer
+          description: |
+            How many downloads under way (sent, queued in the client,
+            downloading) the client may have before sorraa hands it nothing
+            by itself; stalled and paused ones do not count, and a release
+            taken by hand always goes. 0 for no limit.
     DownloadClientDraft:
       type: object
       required: [name, kind, url]
@@ -5476,6 +5483,11 @@ components:
           type: string
           maxLength: 100
           description: "`sorraa-series` when absent or empty."
+        maxActiveDownloads:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          description: 50 when absent; 0 for no limit.
     DownloadClientList:
       type: object
       required: [items]
@@ -6754,6 +6766,30 @@ components:
             $ref: "#/components/schemas/GrabStatusCount"
         imports:
           $ref: "#/components/schemas/ImportLoad"
+        downloads:
+          type: array
+          maxItems: 100
+          description: On the first page (no cursor), how full each enabled download client with a limit is, the one used first first.
+          items:
+            $ref: "#/components/schemas/DownloadLoad"
+    DownloadLoad:
+      type: object
+      description: |
+        How many downloads a client has under way (sent, queued in the
+        client, downloading) against its limit. At the limit sorraa hands it
+        nothing by itself; a release taken by hand still goes.
+      required: [downloadClientId, downloadClient, underWay, limit]
+      properties:
+        downloadClientId:
+          type: integer
+          format: int64
+        downloadClient:
+          type: string
+        underWay:
+          type: integer
+        limit:
+          type: integer
+          minimum: 1
     GrabStatusCount:
       type: object
       required: [status, count]
@@ -7203,7 +7239,7 @@ components:
           enum: [request, grab, import, available, upgrade, failure, health_problem, health_restored, rename, delete, test, other]
         headline:
           type: string
-          description: What happened, such as "Release prise" or "Import · 42 %".
+          description: What happened, such as "Release prise" or "Téléchargement · 42 %".
         subject:
           type: string
           description: The title it happened to, with its year, season or episode.

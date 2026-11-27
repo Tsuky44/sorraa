@@ -1,11 +1,12 @@
 -- name: InsertDownloadClient :one
-INSERT INTO download_clients (name, kind, url, username, password, enabled, priority, movie_category, series_category)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO download_clients (name, kind, url, username, password, enabled, priority, movie_category, series_category, max_active_downloads)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id;
 
 -- name: UpdateDownloadClient :execrows
 UPDATE download_clients
-SET name = ?, kind = ?, url = ?, username = ?, password = ?, enabled = ?, priority = ?, movie_category = ?, series_category = ?
+SET name = ?, kind = ?, url = ?, username = ?, password = ?, enabled = ?, priority = ?, movie_category = ?, series_category = ?,
+    max_active_downloads = ?
 WHERE id = ?;
 
 -- name: GetDownloadClient :one
@@ -17,6 +18,28 @@ WHERE id = ?;
 SELECT *
 FROM download_clients
 ORDER BY priority, name, id
+LIMIT sqlc.arg(page_size);
+
+-- name: CountDownloadsUnderWay :one
+-- The downloads handed to a client and not finished (ADR 0055): sent,
+-- queued in the client or downloading; stalled and paused ones hold no place.
+SELECT COUNT(*)
+FROM grabs
+WHERE status IN ('sent', 'queued', 'downloading')
+  AND download_client_id = ?;
+
+-- name: ListDownloadLoads :many
+-- The downloads under way of each client with a limit, the one used first
+-- first (ADR 0055).
+SELECT download_clients.id, download_clients.name, download_clients.max_active_downloads,
+    (SELECT COUNT(*)
+     FROM grabs
+     WHERE grabs.status IN ('sent', 'queued', 'downloading')
+       AND grabs.download_client_id = download_clients.id) AS under_way
+FROM download_clients
+WHERE download_clients.enabled = 1
+  AND download_clients.max_active_downloads > 0
+ORDER BY download_clients.priority, download_clients.name, download_clients.id
 LIMIT sqlc.arg(page_size);
 
 -- name: DeleteDownloadClient :execrows

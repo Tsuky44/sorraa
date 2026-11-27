@@ -20,15 +20,16 @@ const maxDownloadClients = 100
 func (s *Store) CreateDownloadClient(ctx context.Context, client core.DownloadClient) (core.DownloadClient, error) {
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
 		id, err := sqlcgen.New(tx).InsertDownloadClient(ctx, sqlcgen.InsertDownloadClientParams{
-			Name:           client.Name,
-			Kind:           string(client.Kind),
-			Url:            client.URL,
-			Username:       client.Username,
-			Password:       client.Password,
-			Enabled:        boolToInt(client.Enabled),
-			Priority:       int64(client.Priority),
-			MovieCategory:  client.MovieCategory,
-			SeriesCategory: client.SeriesCategory,
+			Name:               client.Name,
+			Kind:               string(client.Kind),
+			Url:                client.URL,
+			Username:           client.Username,
+			Password:           client.Password,
+			Enabled:            boolToInt(client.Enabled),
+			Priority:           int64(client.Priority),
+			MovieCategory:      client.MovieCategory,
+			SeriesCategory:     client.SeriesCategory,
+			MaxActiveDownloads: int64(client.MaxActiveDownloads),
 		})
 		if isUniqueViolation(err) {
 			return core.ErrDownloadClientExists
@@ -51,16 +52,17 @@ func (s *Store) CreateDownloadClient(ctx context.Context, client core.DownloadCl
 func (s *Store) UpdateDownloadClient(ctx context.Context, client core.DownloadClient) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
 		changed, err := sqlcgen.New(tx).UpdateDownloadClient(ctx, sqlcgen.UpdateDownloadClientParams{
-			Name:           client.Name,
-			Kind:           string(client.Kind),
-			Url:            client.URL,
-			Username:       client.Username,
-			Password:       client.Password,
-			Enabled:        boolToInt(client.Enabled),
-			Priority:       int64(client.Priority),
-			MovieCategory:  client.MovieCategory,
-			SeriesCategory: client.SeriesCategory,
-			ID:             client.ID,
+			Name:               client.Name,
+			Kind:               string(client.Kind),
+			Url:                client.URL,
+			Username:           client.Username,
+			Password:           client.Password,
+			Enabled:            boolToInt(client.Enabled),
+			Priority:           int64(client.Priority),
+			MovieCategory:      client.MovieCategory,
+			SeriesCategory:     client.SeriesCategory,
+			MaxActiveDownloads: int64(client.MaxActiveDownloads),
+			ID:                 client.ID,
 		})
 		if isUniqueViolation(err) {
 			return core.ErrDownloadClientExists
@@ -124,17 +126,44 @@ func (s *Store) DeleteDownloadClient(ctx context.Context, id int64) error {
 
 func toDownloadClient(row sqlcgen.DownloadClient) core.DownloadClient {
 	return core.DownloadClient{
-		ID:             row.ID,
-		Name:           row.Name,
-		Kind:           core.DownloadClientKind(row.Kind),
-		URL:            row.Url,
-		Username:       row.Username,
-		Password:       row.Password,
-		Enabled:        row.Enabled != 0,
-		Priority:       int(row.Priority),
-		MovieCategory:  row.MovieCategory,
-		SeriesCategory: row.SeriesCategory,
+		ID:                 row.ID,
+		Name:               row.Name,
+		Kind:               core.DownloadClientKind(row.Kind),
+		URL:                row.Url,
+		Username:           row.Username,
+		Password:           row.Password,
+		Enabled:            row.Enabled != 0,
+		Priority:           int(row.Priority),
+		MovieCategory:      row.MovieCategory,
+		SeriesCategory:     row.SeriesCategory,
+		MaxActiveDownloads: int(row.MaxActiveDownloads),
 	}
+}
+
+// DownloadsUnderWay counts the downloads a client has under way: sent,
+// queued in the client or downloading (ADR 0055).
+func (s *Store) DownloadsUnderWay(ctx context.Context, clientID int64) (int, error) {
+	count, err := s.reader().CountDownloadsUnderWay(ctx, clientID)
+	if err != nil {
+		return 0, fmt.Errorf("count the downloads under way of client %d: %w", clientID, err)
+	}
+
+	return int(count), nil
+}
+
+// DownloadLoads returns the downloads under way of each enabled client that
+// has a limit, the one used first first (ADR 0055).
+func (s *Store) DownloadLoads(ctx context.Context) ([]core.DownloadLoad, error) {
+	rows, err := s.reader().ListDownloadLoads(ctx, maxDownloadClients)
+	if err != nil {
+		return nil, fmt.Errorf("select the downloads under way: %w", err)
+	}
+	loads := make([]core.DownloadLoad, 0, len(rows))
+	for _, row := range rows {
+		loads = append(loads, core.DownloadLoad{ClientID: row.ID, Client: row.Name, UnderWay: int(row.UnderWay), Limit: int(row.MaxActiveDownloads)})
+	}
+
+	return loads, nil
 }
 
 // CreateGrab records a release handed to a download client. It returns
