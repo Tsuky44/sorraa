@@ -10,19 +10,20 @@ import {
   type GrabAction,
   type GrabActionResult,
   type GrabPage,
+  type ImportLoad,
   actOnGrabs,
   findBlockedReleases,
   findGrabs,
   findQueue,
-  listQueue,
+  getGrab,
   unblockReleases,
 } from '../api/client'
 import type { NameOf } from '../choice'
 import { fill } from '../decision'
+import { type QueueGroup, groupGrabs, stageOf } from '../grabStage'
 import { formatDateTime, plural, t } from '../i18n'
-import { Page, QUEUE } from '../layout/Layout'
+import { Page } from '../layout/Layout'
 import { useModal } from '../layout/modal'
-import { formatDuration, formatSize, percent } from '../search'
 import {
   ActivityChips,
   ActivityFiltersPanel,
@@ -34,11 +35,15 @@ import {
   useSavedActivityFilters,
 } from './ActivityFilters'
 import { ChoiceDetail, ChoiceLine, type Selection, SelectAllBox, SelectBar, SelectBox, useQualityNames, useSelection } from './ChoiceView'
+import { FollowText, StageActions, StageBar, StagePill, StageTimeline, StageWhy, Steps, stageSince, useNow } from './GrabStage'
 import { HistorySection } from './HistorySection'
 import { problemText } from './problem'
 
 /** How often the queue is read again: the server asks the clients every few seconds. */
 const QUEUE_REFRESH = 5000
+
+/** How often an open row is read again: its client is asked about it at every pass, every 5 s (ADR 0054). */
+const WATCH_REFRESH = 3000
 
 /** How many ended grabs or blocked releases a page brings; the next comes while scrolling. */
 const PAGE_SIZE = 100
@@ -62,10 +67,14 @@ interface Act {
 export function ActivityPage() {
   const [params, setParams] = useSearchParams()
   const tab: Tab = TABS.find(name => name === params.get('tab')) ?? 'queue'
-  const queue = useQuery({ queryKey: QUEUE, queryFn: listQueue, refetchInterval: QUEUE_REFRESH })
+  const queue = useQuery({
+    queryKey: ['grabs', 'queue-tab', 'whole'],
+    queryFn: () => findGrabs({ tab: 'queue', criteria: {}, limit: 1 }),
+    refetchInterval: QUEUE_REFRESH,
+  })
   const ended = useQuery({
     queryKey: ['grabs', 'ended', 'whole'],
-    queryFn: () => findGrabs({ ended: true, criteria: {}, limit: 1 }),
+    queryFn: () => findGrabs({ tab: 'ended', criteria: {}, limit: 1 }),
     refetchInterval: QUEUE_REFRESH * 6,
   })
   const blocked = useQuery({
@@ -73,7 +82,7 @@ export function ActivityPage() {
     queryFn: () => findBlockedReleases({ criteria: {}, limit: 1 }),
     refetchInterval: QUEUE_REFRESH * 6,
   })
-  const counts: Partial<Record<Tab, number>> = { queue: queue.data?.length, ended: ended.data?.total, blocklist: blocked.data?.total }
+  const counts: Partial<Record<Tab, number>> = { queue: queue.data?.total, ended: ended.data?.total, blocklist: blocked.data?.total }
 
   return (
     <Page title={t('nav.activity')}>
@@ -91,7 +100,7 @@ export function ActivityPage() {
           </button>
         ))}
       </nav>
-      {tab === 'queue' && <QueueSection whole={queue.data?.length} />}
+      {tab === 'queue' && <QueueSection whole={queue.data?.total} />}
       {tab === 'ended' && <EndedSection whole={ended.data?.total} />}
       {tab === 'blocklist' && <BlocklistSection whole={blocked.data?.total} />}
       {tab === 'history' && <HistorySection />}
@@ -190,20 +199,28 @@ function narrowGrabs(criteria: ActivityCriteria, apply: (criteria: ActivityCrite
   }
 }
 
-/** The downloads under way, whole: every one the criteria keep can be selected. */
+/**
+ * What is not in the library yet, whole, by stage, the closest to the library first (ADR 0054): every grab the
+ * criteria keep can be selected.
+ */
 function QueueSection({ whole }: { whole: number | undefined }) {
   const filters = useTabFilters('queue')
-  const queue = useQuery({ queryKey: [...QUEUE, filters.normal], queryFn: () => findQueue(filters.normal), refetchInterval: QUEUE_REFRESH })
+  const queue = useQuery({ queryKey: ['grabs', 'queue-tab', filters.normal], queryFn: () => findQueue(filters.normal), refetchInterval: QUEUE_REFRESH })
   const nameOf = useQualityNames()
+  const now = useNow()
   const items = queue.data?.items ?? []
   const selection = useSelection(items.map(grab => grab.id))
-  const [giveUp, setGiveUp] = useState(false)
+  const [giveUp, setGiveUp] = useState<number[]>()
   const act = useGrabActions(() => {
     selection.clear()
-    setGiveUp(false)
+    setGiveUp(undefined)
   })
   const narrow = narrowGrabs(filters.criteria, filters.apply)
   const failure = queue.error ?? act.error
+  const imports = queue.data?.imports
+  const chosen = items.filter(grab => selection.selected.has(grab.id))
+  const importable = chosen.filter(grab => (grab.status === 'completed' || grab.status === 'import_failed') && grab.importJob === undefined).map(grab => grab.id)
+  const followed = chosen.filter(grab => ACTIVE.has(grab.status)).map(grab => grab.id)
 
   return (
     <section aria-labelledby="queue-title">
@@ -211,6 +228,14 @@ function QueueSection({ whole }: { whole: number | undefined }) {
         {t('activity.queue')}
       </h2>
       {filters.bar(statusCounts(queue.data), queue.data?.total, whole)}
+      <p className="queue-pace">
+        {imports !== undefined && (
+          <span>
+            {fill(t('stage.pace.imports'), { running: String(imports.running), waiting: String(imports.waiting), atOnce: String(imports.atOnce) })}
+          </span>
+        )}
+        <span>{t('stage.pace.follow')}</span>
+      </p>
       <p role="alert" className="error">
         {failure === null ? '' : problemText(failure)}
       </p>
@@ -218,8 +243,16 @@ function QueueSection({ whole }: { whole: number | undefined }) {
         {act.isSuccess ? outcomeText(act.data) : ''}
       </p>
       <SelectBar selection={selection}>
-        <button type="button" className="danger" disabled={act.isPending} onClick={() => setGiveUp(true)}>
+        <button type="button" className="danger" disabled={act.isPending || followed.length === 0} onClick={() => setGiveUp(followed)}>
           {t('activity.action.giveup')}
+        </button>
+        <button
+          type="button"
+          className="quiet"
+          disabled={act.isPending || importable.length === 0}
+          onClick={() => act.mutate({ action: 'import', ids: importable })}
+        >
+          {fill(t('activity.action.import'), { count: String(importable.length) })}
         </button>
         <button
           type="button"
@@ -236,7 +269,7 @@ function QueueSection({ whole }: { whole: number | undefined }) {
       )}
       {items.length > 0 && (
         <div className="table-wrap">
-          <table className="activity-table">
+          <table className="activity-table queue-table">
             <thead>
               <tr>
                 <th scope="col" className="pick">
@@ -246,55 +279,151 @@ function QueueSection({ whole }: { whole: number | undefined }) {
                   <span className="visually-hidden">{t('choice.why')}</span>
                 </th>
                 <th scope="col">{t('grabs.column.release')}</th>
-                <th scope="col">{t('grabs.column.status')}</th>
+                <th scope="col">{t('stage.column.stage')}</th>
                 <th scope="col">{t('activity.column.progress')}</th>
-                <th scope="col">{t('activity.column.left')}</th>
+                <th scope="col">{t('stage.column.follow')}</th>
                 <th scope="col">{t('grabs.column.client')}</th>
               </tr>
             </thead>
-            <tbody>
-              {items.map(grab => (
-                <GrabRow key={grab.id} grab={grab} nameOf={nameOf} selection={selection} search={narrow.search} columns={5}>
-                  <td>
-                    <GrabStatus grab={grab} onFilter={narrow.status} />
-                  </td>
-                  <td>
-                    <span className="queue-progress">
-                      <progress max={1} value={grab.progress} aria-label={`${grab.releaseName} : ${percent(grab.progress)}`} />
-                      <span className="ratio">{percent(grab.progress)}</span>
-                    </span>
-                  </td>
-                  <td>
-                    {formatSize(grab.sizeLeft)}
-                    {grab.etaSeconds !== undefined && (
-                      <>
-                        <br />
-                        <span className="meta">
-                          {fill(t('activity.eta'), { time: formatDuration(grab.etaSeconds), speed: formatSize(grab.speed) })}
-                        </span>
-                      </>
-                    )}
-                  </td>
-                  <td>
-                    <ValueButton title={fill(t('activity.value.indexer'), { name: grab.downloadClient })} onClick={() => narrow.client(grab.downloadClient)}>
-                      <Highlight text={grab.downloadClient} search={narrow.search} />
-                    </ValueButton>
-                  </td>
-                </GrabRow>
-              ))}
-            </tbody>
+            {groupGrabs(items).map(({ group, grabs }) => (
+              <tbody key={group}>
+                <tr className="group-row">
+                  <th scope="rowgroup" colSpan={7}>
+                    {t(`stage.group.${group}`)} <span className="count">{grabs.length}</span>
+                    {group === 'import' && imports !== undefined && <span className="meta"> · {groupDetail(group, imports)}</span>}
+                  </th>
+                </tr>
+                {grabs.map(grab => (
+                  <QueueRow
+                    key={grab.id}
+                    grab={grab}
+                    nameOf={nameOf}
+                    selection={selection}
+                    narrow={narrow}
+                    imports={imports}
+                    now={now}
+                    pending={act.isPending}
+                    onImport={({ id }) => act.mutate({ action: 'import', ids: [id] })}
+                    onGiveUp={({ id }) => setGiveUp([id])}
+                  />
+                ))}
+              </tbody>
+            ))}
           </table>
         </div>
       )}
-      {giveUp && selection.ids.length > 0 && (
+      {giveUp !== undefined && giveUp.length > 0 && (
         <GiveUpDialog
-          count={selection.ids.length}
+          count={giveUp.length}
           pending={act.isPending}
-          onCancel={() => setGiveUp(false)}
-          onConfirm={options => act.mutate({ action: 'fail', ids: selection.ids, options })}
+          onCancel={() => setGiveUp(undefined)}
+          onConfirm={options => act.mutate({ action: 'fail', ids: giveUp, options })}
         />
       )}
     </section>
+  )
+}
+
+/** What the head of a group of the queue adds to its count. */
+function groupDetail(group: QueueGroup, imports: ImportLoad): string | undefined {
+  return group === 'import' ? fill(t('stage.group.import.detail'), { running: String(imports.running), waiting: String(imports.waiting) }) : undefined
+}
+
+/**
+ * A grab of the queue as a row: its release, its four steps with why it is where it is, its bar, the news of its
+ * client. Open, it says where it stands in full, read again every few seconds while its client is asked about it at
+ * every pass.
+ */
+function QueueRow({
+  grab: listed,
+  nameOf,
+  selection,
+  narrow,
+  imports,
+  now,
+  pending,
+  onImport,
+  onGiveUp,
+}: {
+  grab: Grab
+  nameOf: NameOf
+  selection: Selection
+  narrow: GrabNarrow
+  imports: ImportLoad | undefined
+  now: number
+  pending: boolean
+  onImport: (grab: Grab) => void
+  onGiveUp: (grab: Grab) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const detailId = useId()
+  const watched = open && (ACTIVE.has(listed.status) || listed.importJob !== undefined)
+  const live = useQuery({
+    queryKey: ['grabs', 'one', listed.id],
+    queryFn: () => getGrab(listed.id, ACTIVE.has(listed.status)),
+    enabled: watched,
+    refetchInterval: WATCH_REFRESH,
+  })
+  const grab = watched && live.data !== undefined ? live.data : listed
+  const stage = stageOf(grab)
+  const selected = selection.selected.has(grab.id) || undefined
+  const since = stageSince(grab, stage)
+
+  return (
+    <Fragment>
+      <tr data-selected={selected} data-open={open || undefined}>
+        <td className="pick">
+          <SelectBox selection={selection} id={grab.id} name={grab.releaseName} />
+        </td>
+        <td className="fold">
+          <button
+            type="button"
+            className="ghost fold-button"
+            aria-expanded={open}
+            aria-controls={detailId}
+            aria-label={fill(t('stage.row.open'), { name: grab.releaseName })}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? '▾' : '▸'}
+          </button>
+        </td>
+        <th scope="row" className="path">
+          <Highlight text={grab.releaseName} search={narrow.search} />
+          <br />
+          <Link to={`/media/${grab.mediaId}`} className="meta">
+            <Highlight text={grab.mediaTitle ?? t('library.title')} search={narrow.search} />
+          </Link>
+          {grab.choice !== undefined && <ChoiceLine choice={grab.choice} nameOf={nameOf} />}
+        </th>
+        <td className="stage-cell">
+          <Steps stage={stage} />
+          <StagePill grab={grab} onFilter={narrow.status} /> {since !== undefined && <span className="meta">{since}</span>}
+          <StageWhy grab={grab} stage={stage} imports={imports} now={now} />
+          <StageActions grab={grab} stage={stage} pending={pending} onImport={onImport} onGiveUp={onGiveUp} />
+        </td>
+        <td>
+          <StageBar grab={grab} stage={stage} />
+        </td>
+        <td>
+          <FollowText grab={grab} stage={stage} watched={watched && ACTIVE.has(grab.status)} now={now} />
+        </td>
+        <td>
+          <ValueButton title={fill(t('activity.value.indexer'), { name: grab.downloadClient })} onClick={() => narrow.client(grab.downloadClient)}>
+            <Highlight text={grab.downloadClient} search={narrow.search} />
+          </ValueButton>
+        </td>
+      </tr>
+      {open && (
+        <tr className="why-row" id={detailId} data-selected={selected}>
+          <td />
+          <td />
+          <td colSpan={5}>
+            <StageTimeline grab={grab} now={now} />
+            {grab.choice !== undefined && <ChoiceDetail choice={grab.choice} nameOf={nameOf} />}
+          </td>
+        </tr>
+      )}
+    </Fragment>
   )
 }
 
@@ -303,7 +432,7 @@ function EndedSection({ whole }: { whole: number | undefined }) {
   const filters = useTabFilters('ended')
   const ended = useInfiniteQuery({
     queryKey: ['grabs', 'ended', filters.normal],
-    queryFn: ({ pageParam }) => findGrabs({ ended: true, criteria: filters.normal, cursor: pageParam, limit: PAGE_SIZE }),
+    queryFn: ({ pageParam }) => findGrabs({ tab: 'ended', criteria: filters.normal, cursor: pageParam, limit: PAGE_SIZE }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: last => last.nextCursor,
     refetchInterval: QUEUE_REFRESH * 6,
@@ -315,8 +444,8 @@ function EndedSection({ whole }: { whole: number | undefined }) {
   const narrow = narrowGrabs(filters.criteria, filters.apply)
   const failure = ended.error ?? act.error
 
+  const now = useNow(60000)
   const chosen = items.filter(grab => selection.selected.has(grab.id))
-  const importable = chosen.filter(grab => grab.status === 'import_failed' || grab.status === 'completed').map(grab => grab.id)
   const unblockable = chosen.filter(grab => grab.status === 'failed').map(grab => grab.id)
 
   return (
@@ -332,14 +461,6 @@ function EndedSection({ whole }: { whole: number | undefined }) {
         {act.isSuccess ? outcomeText(act.data) : ''}
       </p>
       <SelectBar selection={selection}>
-        <button
-          type="button"
-          className="quiet"
-          disabled={act.isPending || importable.length === 0}
-          onClick={() => act.mutate({ action: 'import', ids: importable })}
-        >
-          {fill(t('activity.action.import'), { count: String(importable.length) })}
-        </button>
         <button
           type="button"
           className="quiet"
@@ -373,7 +494,7 @@ function EndedSection({ whole }: { whole: number | undefined }) {
                   <span className="visually-hidden">{t('choice.why')}</span>
                 </th>
                 <th scope="col">{t('grabs.column.release')}</th>
-                <th scope="col">{t('grabs.column.status')}</th>
+                <th scope="col">{t('stage.column.stage')}</th>
                 <th scope="col">{t('grabs.column.indexer')}</th>
                 <th scope="col">{t('grabs.column.client')}</th>
                 <th scope="col">{t('grabs.column.date')}</th>
@@ -382,16 +503,11 @@ function EndedSection({ whole }: { whole: number | undefined }) {
             <tbody>
               {items.map(grab => (
                 <GrabRow key={grab.id} grab={grab} nameOf={nameOf} selection={selection} search={narrow.search} columns={5}>
-                  <td>
-                    <GrabStatus grab={grab} onFilter={narrow.status} />
-                    {grab.message !== undefined && (
-                      <>
-                        <br />
-                        <span className="meta">
-                          <Highlight text={grab.message} search={narrow.search} />
-                        </span>
-                      </>
-                    )}
+                  <td className="stage-cell">
+                    <Steps stage={stageOf(grab)} />
+                    <StagePill grab={grab} onFilter={narrow.status} />{' '}
+                    {stageSince(grab, stageOf(grab)) !== undefined && <span className="meta">{stageSince(grab, stageOf(grab))}</span>}
+                    <StageWhy grab={grab} stage={stageOf(grab)} imports={undefined} now={now} />
                   </td>
                   <td>
                     <ValueButton title={fill(t('activity.value.indexer'), { name: grab.indexer })} onClick={() => narrow.indexer(grab.indexer)}>

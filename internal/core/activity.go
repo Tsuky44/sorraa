@@ -15,9 +15,11 @@ type ActivityTab string
 
 // The tabs of the activity.
 const (
-	// ActivityQueue: the grabs still followed in their download client.
+	// ActivityQueue: the grabs not in the library yet and not given up:
+	// followed in their download client, downloaded and waiting for their
+	// import or under it, or whose import failed (ADR 0054).
 	ActivityQueue ActivityTab = "queue"
-	// ActivityEnded: the grabs no longer followed.
+	// ActivityEnded: the others, imported, failed or missing.
 	ActivityEnded ActivityTab = "ended"
 	// ActivityBlocklist: the releases not to be taken again.
 	ActivityBlocklist ActivityTab = "blocklist"
@@ -177,7 +179,8 @@ func (c ActivityCriteria) At(now time.Time) ActivityCriteria {
 // ActivitySelection is what a listing of the activity keeps: the rows of
 // one media, or of all for MediaID 0, that meet criteria read at a time
 // (ActivityCriteria.At). Active keeps the grabs still followed in their
-// download client, Ended the others.
+// download client, Ended the others; Tab, the grabs of a tab of the
+// activity (ADR 0054). GrabScope says which statuses these keep.
 type ActivitySelection struct {
 	MediaID int64
 	// UnitID, with MediaID, keeps the history of one film, season or
@@ -186,6 +189,7 @@ type ActivitySelection struct {
 	UnitID   int64
 	Active   bool
 	Ended    bool
+	Tab      ActivityTab
 	Criteria ActivityCriteria
 }
 

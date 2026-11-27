@@ -84,6 +84,15 @@ type GrabStore interface {
 	// UnblockGrab takes off the blocklist what a failed grab put there and
 	// returns how many entries went.
 	UnblockGrab(ctx context.Context, grab core.Grab) (int, error)
+	// QueuedJobs returns at most limit jobs of a kind waiting in the queue,
+	// in the order they were queued.
+	QueuedJobs(ctx context.Context, kind string, limit int) ([]core.QueuedJob, error)
+}
+
+// ImportWatch is the port to the imports under way.
+type ImportWatch interface {
+	// Importing returns the grabs being imported now.
+	Importing() []int64
 }
 
 // JobRetryGrab looks for another release after the grab whose identifier
@@ -114,16 +123,24 @@ const (
 
 	// maxTracked bounds the grabs followed in one pass.
 	maxTracked = 1000
+
+	// WatchFor is how long a grab read with a watch is asked about at every
+	// pass, whatever the pace of its status; maxWatched bounds the grabs
+	// watched at once (ADR 0054).
+	WatchFor   = time.Minute
+	maxWatched = 20
 )
 
 // GrabQuery says which grabs to list.
 type GrabQuery struct {
 	// MediaID keeps the grabs of one media; 0 means of all.
 	MediaID int64
-	// ActiveOnly keeps the grabs still followed in their download client:
-	// the queue. EndedOnly keeps the others; not both.
+	// ActiveOnly keeps the grabs still followed in their download client,
+	// EndedOnly the others; not both. Tab keeps the grabs of a tab of the
+	// activity (ADR 0054); not with either.
 	ActiveOnly bool
 	EndedOnly  bool
+	Tab        core.ActivityTab
 	// Criteria narrow the grabs further (ADR 0045).
 	Criteria core.ActivityCriteria
 	// BeforeID is the NextBeforeID of the previous page; 0 for the first.
@@ -146,6 +163,53 @@ type GrabPage struct {
 	// Statuses is how many grabs each status would keep with the other
 	// criteria as they are; a status with none is absent.
 	Statuses map[core.GrabStatus]int
+	// Next says, by grab, what each waits for next (ADR 0054); Imports, on
+	// the first page, how the imports stand.
+	Next    map[int64]GrabNext
+	Imports ImportLoad
+}
+
+// GrabNext is what a grab waits for next, read at the time it is listed
+// (ADR 0054).
+type GrabNext struct {
+	// CheckAt is, for a grab followed in its client, when the client is next
+	// asked about it; zero for the others.
+	CheckAt time.Time
+	// Import is where the import of a downloaded grab stands while it is not
+	// done; nil when none is planned.
+	Import *ImportJob
+}
+
+// ImportJobState says where an import that is not done stands.
+type ImportJobState string
+
+// Where an import stands.
+const (
+	// ImportRunning: the importer is placing the files.
+	ImportRunning ImportJobState = "running"
+	// ImportWaiting: its job waits for a place among the imports.
+	ImportWaiting ImportJobState = "waiting"
+	// ImportRetrying: the last try stopped on an unexpected error; the job
+	// waits to be tried again.
+	ImportRetrying ImportJobState = "retrying"
+)
+
+// ImportJob is where the import of a downloaded grab stands, as the job
+// queue and the importer say.
+type ImportJob struct {
+	State ImportJobState
+	// Attempts counts the tries that stopped on an unexpected error.
+	Attempts int
+	// NextTryAt and LastError are, while retrying, when the next try starts
+	// and the error the last one stopped on.
+	NextTryAt time.Time
+	LastError string
+}
+
+// ImportLoad is how many imports run, how many wait for a place, and how
+// many run at once.
+type ImportLoad struct {
+	Running, Waiting, AtOnce int
 }
 
 // Grabs is the use cases around taking releases (ADR 0015).
@@ -159,12 +223,15 @@ type Grabs struct {
 	now     func() time.Time
 	logger  *slog.Logger
 	space   *SpaceGuard
+	imports ImportWatch
 
 	// silent holds, by download client, the clients that did not answer
 	// the last time they were asked. It is only a pace: a restart asks them
-	// at once.
-	mu     sync.Mutex
-	silent map[int64]silence
+	// at once. watched holds, by grab, until when a grab read with a watch
+	// is asked about at every pass.
+	mu      sync.Mutex
+	silent  map[int64]silence
+	watched map[int64]time.Time
 }
 
 // silence is how long a download client has not answered.
@@ -183,6 +250,13 @@ func (g *Grabs) WithSpaceGuard(space *SpaceGuard) *Grabs {
 	return g
 }
 
+// WithImports makes the grabs say which of their imports run (ADR 0054).
+func (g *Grabs) WithImports(imports ImportWatch) *Grabs {
+	g.imports = imports
+
+	return g
+}
+
 // NewGrabs wires the grab use cases to their ports.
 func NewGrabs(
 	found FoundReleases, fetcher TorrentFetcher, clients DownloadSender, store GrabStore, queue JobQueue, media MediaReader,
@@ -190,7 +264,7 @@ func NewGrabs(
 ) *Grabs {
 	return &Grabs{
 		found: found, fetcher: fetcher, clients: clients, store: store, queue: queue, media: media, now: now, logger: logger,
-		silent: map[int64]silence{},
+		silent: map[int64]silence{}, watched: map[int64]time.Time{},
 	}
 }
 
@@ -340,15 +414,18 @@ func (g *Grabs) List(ctx context.Context, query GrabQuery) (GrabPage, error) {
 	if query.ActiveOnly && query.EndedOnly {
 		return GrabPage{}, fmt.Errorf("%w: a grab is either still followed or ended", core.ErrInvalid)
 	}
+	if query.Tab != "" && (query.ActiveOnly || query.EndedOnly || (query.Tab != core.ActivityQueue && query.Tab != core.ActivityEnded)) {
+		return GrabPage{}, fmt.Errorf("%w: the grabs are of the queue or of the ended ones, and a tab goes without active or ended", core.ErrInvalid)
+	}
 	tab := core.ActivityQueue
-	if query.EndedOnly {
+	if query.EndedOnly || query.Tab == core.ActivityEnded {
 		tab = core.ActivityEnded
 	}
 	if err := query.Criteria.ValidateFor(tab); err != nil {
 		return GrabPage{}, err
 	}
 	selection := core.ActivitySelection{
-		MediaID: query.MediaID, Active: query.ActiveOnly, Ended: query.EndedOnly, Criteria: query.Criteria.At(g.now()),
+		MediaID: query.MediaID, Active: query.ActiveOnly, Ended: query.EndedOnly, Tab: query.Tab, Criteria: query.Criteria.At(g.now()),
 	}
 
 	// One more than asked tells whether another page follows.
@@ -368,8 +445,146 @@ func (g *Grabs) List(ctx context.Context, query GrabQuery) (GrabPage, error) {
 		}
 		page.Counted, page.Statuses, page.Total = true, statuses, countOf(statuses, selection.Criteria.GrabStatuses)
 	}
+	page.Next, page.Imports, err = g.nextOf(ctx, page.Items, page.Counted)
+	if err != nil {
+		return GrabPage{}, fmt.Errorf("list grabs: %w", err)
+	}
 
 	return page, nil
+}
+
+// Get returns a grab, with what it waits for next. With watch, a grab
+// followed in its client is asked about at every pass for WatchFor
+// (ADR 0054). It returns core.ErrGrabNotFound for an unknown grab.
+func (g *Grabs) Get(ctx context.Context, id int64, watch bool) (core.Grab, GrabNext, error) {
+	grab, err := g.store.Grab(ctx, id)
+	if err != nil {
+		return core.Grab{}, GrabNext{}, fmt.Errorf("read grab %d: %w", id, err)
+	}
+	if watch && grab.Status.Active() {
+		g.watch(grab.ID, g.now())
+	}
+	next, _, err := g.nextOf(ctx, []core.Grab{grab}, false)
+	if err != nil {
+		return core.Grab{}, GrabNext{}, fmt.Errorf("read grab %d: %w", id, err)
+	}
+
+	return grab, next[grab.ID], nil
+}
+
+// watch has the tracking ask about a grab at every pass until WatchFor
+// from now; past maxWatched, the grab watched the least long gives way.
+func (g *Grabs) watch(id int64, now time.Time) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.watched[id] = now.Add(WatchFor)
+	for len(g.watched) > maxWatched {
+		oldest, first := int64(0), time.Time{}
+		for other, until := range g.watched {
+			if first.IsZero() || until.Before(first) {
+				oldest, first = other, until
+			}
+		}
+		delete(g.watched, oldest)
+	}
+}
+
+// watchedAt tells whether a grab is watched at now, and lets go of the
+// watches that ran out.
+func (g *Grabs) watchedAt(id int64, now time.Time) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	until, known := g.watched[id]
+	if known && !now.Before(until) {
+		delete(g.watched, id)
+
+		return false
+	}
+
+	return known
+}
+
+// nextOf says what each grab waits for next: when its client is next asked
+// about it, and where its import stands. withLoad adds how the imports stand
+// as a whole; the job queue is read only when something needs it.
+func (g *Grabs) nextOf(ctx context.Context, grabs []core.Grab, withLoad bool) (map[int64]GrabNext, ImportLoad, error) {
+	now := g.now()
+	next := make(map[int64]GrabNext, len(grabs))
+	importable := withLoad
+	for _, grab := range grabs {
+		if grab.Status.Active() {
+			next[grab.ID] = GrabNext{CheckAt: g.checkAt(grab, now)}
+		}
+		importable = importable || grab.Status.Importable()
+	}
+	if !importable {
+		return next, ImportLoad{}, nil
+	}
+
+	queued, err := g.store.QueuedJobs(ctx, JobImportGrab, maxTracked)
+	if err != nil {
+		return nil, ImportLoad{}, fmt.Errorf("read the imports: %w", err)
+	}
+	running := map[int64]bool{}
+	if g.imports != nil {
+		for _, id := range g.imports.Importing() {
+			running[id] = true
+		}
+	}
+	jobs := make(map[int64]core.QueuedJob, len(queued))
+	load := ImportLoad{Running: len(running), AtOnce: ImportsAtOnce}
+	for _, job := range queued {
+		id, ok := mediaIDOf(job.Key)
+		if !ok {
+			continue
+		}
+		jobs[id] = job
+		if !running[id] && job.Attempts == 0 {
+			load.Waiting++
+		}
+	}
+	for _, grab := range grabs {
+		if grab.Status.Importable() {
+			next[grab.ID] = GrabNext{Import: importJobOf(jobs[grab.ID], running[grab.ID])}
+		}
+	}
+
+	return next, load, nil
+}
+
+// importJobOf is where the import of a grab stands: running while the
+// importer is on it, waiting or retrying while its job is queued, nil when
+// none is.
+func importJobOf(job core.QueuedJob, running bool) *ImportJob {
+	switch {
+	case running:
+		return &ImportJob{State: ImportRunning, Attempts: job.Attempts}
+	case job.Key == "":
+		return nil
+	case job.Attempts > 0:
+		return &ImportJob{State: ImportRetrying, Attempts: job.Attempts, NextTryAt: job.RunAt, LastError: job.LastError}
+	default:
+		return &ImportJob{State: ImportWaiting}
+	}
+}
+
+// checkAt is when the client of a grab followed is next asked about it: at
+// the pace of its status, at the next pass while it is watched, and not
+// before its client is asked again after a missed answer.
+func (g *Grabs) checkAt(grab core.Grab, now time.Time) time.Time {
+	at := grab.FollowAt()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if until, watched := g.watched[grab.ID]; watched && now.Before(until) {
+		if pass := grab.UpdatedAt.Add(TrackInterval); pass.Before(at) {
+			at = pass
+		}
+	}
+	if quiet, silent := g.silent[grab.DownloadClientID]; silent && quiet.until.After(at) {
+		at = quiet.until
+	}
+
+	return at
 }
 
 // TrackJob is the handler of JobTrackDownloads.
@@ -392,7 +607,7 @@ func (g *Grabs) Track(ctx context.Context) error {
 	now := g.now()
 	byClient := map[int64][]core.Grab{}
 	for _, grab := range active {
-		if grab.FollowDue(now) {
+		if grab.FollowDue(now) || g.watchedAt(grab.ID, now) {
 			byClient[grab.DownloadClientID] = append(byClient[grab.DownloadClientID], grab)
 		}
 	}

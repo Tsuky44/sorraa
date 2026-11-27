@@ -75,7 +75,8 @@ func TestImportRefusesACopyThereIsNoRoomFor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Import() error = %v", err)
 	}
-	if result.Grab.Status != core.GrabImportFailed || !strings.Contains(result.Grab.Message, "not enough room") || len(result.Imported) != 0 {
+	if result.Grab.Status != core.GrabImportFailed || !strings.Contains(result.Grab.Message, "not enough room") || len(result.Imported) != 0 ||
+		result.Grab.ImportFailure != core.ImportNoRoom {
 		t.Errorf("Import() = %+v; want the grab import_failed for want of room, nothing imported", result)
 	}
 	if f.inLibrary("The Matrix (1999) Bluray-1080p.mkv") {

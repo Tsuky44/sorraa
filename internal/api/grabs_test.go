@@ -27,8 +27,10 @@ type fakeClient struct {
 
 	mu    sync.Mutex
 	added []map[string]string
-	// contentPath is where the client says its downloads are.
+	// contentPath is where the client says its downloads are; swarm, the
+	// fields of what it says of the sources, in JSON, when it says any.
 	contentPath string
+	swarm       string
 }
 
 func newFakeClient(t *testing.T) *fakeClient {
@@ -58,7 +60,11 @@ func newFakeClient(t *testing.T) *fakeClient {
 		defer f.mu.Unlock()
 		rows := []string{}
 		for _, hash := range strings.Split(r.URL.Query().Get("hashes"), "|") {
-			rows = append(rows, fmt.Sprintf(`{"hash":%q,"state":"uploading","progress":1,"content_path":%q}`, hash, f.contentPath))
+			swarm := ""
+			if f.swarm != "" {
+				swarm = "," + f.swarm
+			}
+			rows = append(rows, fmt.Sprintf(`{"hash":%q,"state":"uploading","progress":1,"content_path":%q%s}`, hash, f.contentPath, swarm))
 		}
 		_, _ = w.Write([]byte("[" + strings.Join(rows, ",") + "]"))
 	})
@@ -209,6 +215,8 @@ func TestGrabARelease(t *testing.T) {
 		"id": 1.0, "mediaId": 1.0, "versionId": 1.0, "indexerId": 1.0, "indexer": "Tracker", "downloadClientId": 1.0, "downloadClient": "qBit",
 		"releaseName": "The.Matrix.1999.1080p.BluRay.x264-FILE", "protocol": "torrent", "size": 1073741824.0,
 		"status": "sent", "grabbedAt": "2026-10-09T10:00:00Z", "progress": 0.0, "sizeLeft": 0.0, "speed": 0.0,
+		// Sent since it was taken (ADR 0054).
+		"statusSince": "2026-10-09T10:00:00Z",
 	}
 	// The info hash is not worked out here: any 40 hexadecimal digits.
 	hash, _ := grab["downloadId"].(string)
@@ -252,8 +260,9 @@ func TestGrabARelease(t *testing.T) {
 		t.Fatalf("GET grabs = %v, want the latest grab and a cursor", list)
 	}
 	_, next := call(t, srv, http.MethodGet, "/api/v1/grabs?limit=1&cursor="+cursor, "")
-	// A listed grab also says which media it is for.
-	listed := map[string]any{"mediaTitle": "The Matrix"}
+	// A listed grab also says which media it is for, and, never heard of,
+	// that its client is asked about it at once.
+	listed := map[string]any{"mediaTitle": "The Matrix", "nextCheckAt": "2026-10-09T10:00:00Z"}
 	for key, value := range grab {
 		listed[key] = value
 	}

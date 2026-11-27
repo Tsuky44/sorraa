@@ -1,5 +1,6 @@
 import type { Messages } from './index'
 import { activityFr } from './activity'
+import { grabStageFr } from './grabstage'
 import { notificationsFr } from './notifications'
 import { titleStateFr } from './titleState'
 import { visibilityFr } from './visibility'
@@ -9,6 +10,7 @@ export const fr: Messages = {
   ...notificationsFr,
   ...titleStateFr,
   ...activityFr,
+  ...grabStageFr,
   'app.title': 'sorraa',
   'nav.label': 'Menu principal',
   'nav.menu': 'Menu',

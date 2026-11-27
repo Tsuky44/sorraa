@@ -15,9 +15,12 @@ export const EVENT_KINDS = [
   'deleted',
 ] as const satisfies readonly EventKind[]
 
-/** The statuses of the grabs still followed in their download client, and of the others. */
-export const ACTIVE_STATUSES = ['sent', 'queued', 'downloading', 'paused', 'stalled'] as const satisfies readonly GrabStatus[]
-export const ENDED_STATUSES = ['completed', 'imported', 'import_failed', 'failed', 'missing'] as const satisfies readonly GrabStatus[]
+/**
+ * The statuses of the grabs of the queue: what is not in the library yet and not given up, downloaded ones whose
+ * import waits or failed included (ADR 0054); and of the ended grabs, the rest.
+ */
+export const QUEUE_STATUSES = ['sent', 'queued', 'downloading', 'paused', 'stalled', 'completed', 'import_failed'] as const satisfies readonly GrabStatus[]
+export const ENDED_STATUSES = ['imported', 'failed', 'missing'] as const satisfies readonly GrabStatus[]
 
 const LIST_KEYS = ['kind', 'status', 'indexer', 'downloadClient'] as const
 type ListKey = (typeof LIST_KEYS)[number]
@@ -41,7 +44,7 @@ export function hasCriterion(scope: ActivityScope, key: ActivityKey): boolean {
 }
 
 const isKind = (value: string): value is EventKind => (EVENT_KINDS as readonly string[]).includes(value)
-const isStatus = (value: string): value is GrabStatus => ([...ACTIVE_STATUSES, ...ENDED_STATUSES] as readonly string[]).includes(value)
+const isStatus = (value: string): value is GrabStatus => ([...QUEUE_STATUSES, ...ENDED_STATUSES] as readonly string[]).includes(value)
 
 /** The criteria the address holds for a scope, or every one it holds for none; what makes no sense is left out. */
 export function activityFromParams(params: URLSearchParams, scope?: ActivityScope): ActivityCriteria {
@@ -133,19 +136,19 @@ export const HISTORY_SEGMENTS: readonly Segment[] = [
   { id: 'removals', values: ['deleted'] },
 ]
 
+/** The stages of the queue, the closest to the library first, as its list groups them (ADR 0054). */
 export const QUEUE_SEGMENTS: readonly Segment[] = [
   { id: 'all', values: [] },
+  { id: 'import', values: ['completed'] },
+  { id: 'import_failed', values: ['import_failed'] },
   { id: 'downloading', values: ['downloading'] },
   { id: 'waiting', values: ['sent', 'queued'] },
-  { id: 'stalled', values: ['stalled'] },
-  { id: 'paused', values: ['paused'] },
+  { id: 'stalled', values: ['stalled', 'paused'] },
 ]
 
 export const ENDED_SEGMENTS: readonly Segment[] = [
   { id: 'all', values: [] },
   { id: 'imported', values: ['imported'] },
-  { id: 'completed', values: ['completed'] },
-  { id: 'import_failed', values: ['import_failed'] },
   { id: 'failed', values: ['failed'] },
   { id: 'missing', values: ['missing'] },
 ]

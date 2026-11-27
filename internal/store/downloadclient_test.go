@@ -156,3 +156,131 @@ func TestGrabsAreListedLatestFirst(t *testing.T) {
 		t.Errorf("CreateGrab(unknown media) error = %v, want %v", err, core.ErrMediaNotFound)
 	}
 }
+
+func TestAGrabKeepsWhereItStands(t *testing.T) {
+	t.Parallel()
+	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
+	ctx := context.Background()
+
+	film, err := s.CreateMedia(ctx, movie(t, 603, "The Matrix"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	taken := time.Date(2026, 11, 27, 1, 4, 0, 0, time.UTC)
+	grab, err := s.CreateGrab(ctx, core.Grab{
+		MediaID: film.ID, VersionID: film.Versions[0].ID, IndexerID: 1, Indexer: "Tracker", DownloadClientID: 2, DownloadClient: "qBit",
+		ReleaseName: "The.Matrix.1999.1080p", Protocol: core.DownloadTorrent, DownloadID: "0123456789abcdef0123456789abcdef01234567",
+		Status: core.GrabSent, GrabbedAt: taken,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !grab.StatusSince.Equal(taken) {
+		t.Errorf("CreateGrab().StatusSince = %s, want the time it was taken", grab.StatusSince)
+	}
+	read := func() core.Grab {
+		t.Helper()
+
+		got, err := s.Grab(ctx, grab.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return got
+	}
+
+	// A change of status dates it; another write in the same status keeps the
+	// date, while what the client says of the swarm follows each write.
+	started := taken.Add(11 * time.Hour)
+	moved := started.Add(-time.Minute)
+	grab.Status, grab.UpdatedAt, grab.ClientDetail = core.GrabDownloading, started, core.ClientMetadata
+	grab.Swarm = core.Swarm{Known: true, Seeds: 1, SwarmSeeds: 3, Peers: 4, Availability: 1.5}
+	grab.LastActivity = moved
+	if err := s.UpdateGrabState(ctx, grab); err != nil {
+		t.Fatal(err)
+	}
+	got := read()
+	if !got.StatusSince.Equal(started) || got.ClientDetail != core.ClientMetadata || got.Swarm != grab.Swarm || !got.LastActivity.Equal(moved) {
+		t.Errorf("Grab() after it started = since %s, detail %q, swarm %+v, activity %s; want %s, %q, %+v, %s",
+			got.StatusSince, got.ClientDetail, got.Swarm, got.LastActivity, started, core.ClientMetadata, grab.Swarm, moved)
+	}
+	grab.UpdatedAt, grab.Swarm, grab.ClientDetail = started.Add(10*time.Second), core.Swarm{}, ""
+	if err := s.UpdateGrabState(ctx, grab); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); !got.StatusSince.Equal(started) || got.Swarm.Known || got.ClientDetail != "" {
+		t.Errorf("Grab() heard again = since %s, swarm %+v, detail %q; want still %s, no swarm, no detail", got.StatusSince, got.Swarm, got.ClientDetail, started)
+	}
+
+	// The reason an import failed is kept as its code.
+	failed := started.Add(time.Hour)
+	grab.Status, grab.Message, grab.ImportFailure, grab.UpdatedAt = core.GrabImportFailed, "nothing at /data/x", core.ImportPathNotFound, failed
+	if err := s.UpdateGrabState(ctx, grab); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); got.ImportFailure != core.ImportPathNotFound || !got.StatusSince.Equal(failed) {
+		t.Errorf("Grab() after its import failed = %q since %s, want %q since %s", got.ImportFailure, got.StatusSince, core.ImportPathNotFound, failed)
+	}
+
+	// The queue of the activity keeps it until it is imported; the ended
+	// grabs then.
+	inTab := func(tab core.ActivityTab) bool {
+		t.Helper()
+
+		grabs, err := s.FindGrabs(ctx, core.ActivitySelection{Tab: tab}, 0, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		counts, err := s.CountGrabStatuses(ctx, core.ActivitySelection{Tab: tab})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (len(grabs) == 1) != (counts[grab.Status] == 1) {
+			t.Errorf("tab %s lists %d grabs but counts %v", tab, len(grabs), counts)
+		}
+
+		return len(grabs) == 1
+	}
+	if !inTab(core.ActivityQueue) || inTab(core.ActivityEnded) {
+		t.Error("a failed import is in the queue, not among the ended grabs")
+	}
+	grab.Status, grab.ImportFailure, grab.UpdatedAt = core.GrabImported, "", failed.Add(time.Minute)
+	if err := s.UpdateGrabState(ctx, grab); err != nil {
+		t.Fatal(err)
+	}
+	if inTab(core.ActivityQueue) || !inTab(core.ActivityEnded) {
+		t.Error("an imported grab is among the ended grabs, not in the queue")
+	}
+}
+
+func TestTheJobsOfAKindAreListedInTheOrderTheyWereQueued(t *testing.T) {
+	t.Parallel()
+	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
+	ctx := context.Background()
+	noon := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
+
+	for _, key := range []string{"7", "3"} {
+		if err := s.EnqueueJob(ctx, "grab.import", key, noon); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.EnqueueJob(ctx, "media.search", "7", noon); err != nil {
+		t.Fatal(err)
+	}
+	due, err := s.NextDueJob(ctx, noon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RescheduleJob(ctx, due.ID, noon.Add(time.Minute), 1, "database is locked"); err != nil {
+		t.Fatal(err)
+	}
+
+	jobs, err := s.QueuedJobs(ctx, "grab.import", 10)
+	want := []core.QueuedJob{
+		{Key: "7", RunAt: noon.Add(time.Minute), Attempts: 1, LastError: "database is locked"},
+		{Key: "3", RunAt: noon},
+	}
+	if err != nil || !reflect.DeepEqual(jobs, want) {
+		t.Errorf("QueuedJobs(grab.import) = %+v, %v; want %+v", jobs, err, want)
+	}
+}

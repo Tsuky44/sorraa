@@ -1148,13 +1148,16 @@ export interface paths {
         };
         /**
          * List the releases that were grabbed
-         * @description With `active`, the queue: the grabs still followed in their download
-         *     client; with `ended`, the others. What a client says of a grab
-         *     (progress, speed, completion, failure) is read every 10 seconds
-         *     while it is sent or downloading, every 2 minutes while it is
-         *     queued, stalled or paused, and less often while the client does not
-         *     answer (ADR 0050). The criteria add up; a list keeps what meets
-         *     one of its values (ADR 0045).
+         * @description With `active`, the grabs still followed in their download client;
+         *     with `ended`, the others. With `tab`, the grabs as the activity
+         *     shows them (ADR 0054): `queue` holds those followed in their client,
+         *     those downloaded whose import waits or runs, and those whose import
+         *     failed; `ended` the imported, failed and missing ones. What a client
+         *     says of a grab (progress, speed, completion, failure) is read every
+         *     10 seconds while it is sent or downloading, every 2 minutes while it
+         *     is queued, stalled or paused, and less often while the client does
+         *     not answer (ADR 0050); `nextCheckAt` says when. The criteria add up;
+         *     a list keeps what meets one of its values (ADR 0045).
          */
         get: operations["listGrabs"];
         put?: never;
@@ -1182,7 +1185,15 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read a grab
+         * @description With `watch`, the tracking also asks the download client about the
+         *     grab at each of its passes (every 5 seconds) for the next minute,
+         *     whatever the pace of its status (ADR 0054): what a page that shows
+         *     the grab reads again and again. At most 20 grabs are watched at
+         *     once; the oldest gives way.
+         */
+        get: operations["getGrab"];
         put?: never;
         post?: never;
         /**
@@ -3861,6 +3872,40 @@ export interface components {
              */
             updatedAt?: string;
             /**
+             * Format: date-time
+             * @description Since when the grab is in its status; absent for a grab still
+             *     followed that has not changed status since this was kept.
+             */
+            statusSince?: string;
+            /**
+             * Format: date-time
+             * @description While the grab is followed in its client, when the tracking asks
+             *     the client about it next: a time already past means at its next
+             *     pass, within 5 seconds.
+             */
+            nextCheckAt?: string;
+            clientDetail?: components["schemas"]["GrabClientDetail"];
+            /** @description The sources the client is connected to; absent when it does not say. */
+            seeds?: number;
+            /** @description The sources in the swarm, as the trackers count them; absent when unknown. */
+            swarmSeeds?: number;
+            /** @description The other downloaders the client is connected to; absent when unknown. */
+            peers?: number;
+            /**
+             * Format: double
+             * @description How much of the release the peers connected hold between them,
+             *     as the client counts it: under 1, part of it is with none of
+             *     them. Absent when unknown.
+             */
+            availability?: number;
+            /**
+             * Format: date-time
+             * @description When data last moved for the download, in or out; absent when it never did or the client does not say.
+             */
+            lastActivityAt?: string;
+            importJob?: components["schemas"]["ImportJob"];
+            importFailure?: components["schemas"]["ImportFailure"];
+            /**
              * Format: int64
              * @description The film, season or episode the release was searched for; absent for the whole media.
              */
@@ -3888,9 +3933,72 @@ export interface components {
             choice?: components["schemas"]["GrabChoice"];
         };
         /**
+         * @description A tab of the activity that lists grabs (ADR 0054): `queue`, what is
+         *     not in the library yet and not given up (`sent`, `queued`,
+         *     `downloading`, `paused`, `stalled`, `completed`,
+         *     `import_failed`); `ended`, the rest (`imported`, `failed`,
+         *     `missing`).
+         * @enum {string}
+         */
+        GrabTab: "queue" | "ended";
+        /**
+         * @description What the download client is doing with the grab, when its status
+         *     does not tell: `metadata` (looking for what the torrent holds),
+         *     `checking` (checking what it has on disk), `allocating` (making
+         *     room on disk), `moving` (moving the download to another folder).
+         * @enum {string}
+         */
+        GrabClientDetail: "metadata" | "checking" | "allocating" | "moving";
+        /**
+         * @description Where the import of a downloaded grab stands while it is not done,
+         *     as the job queue and the importer say at the time of the request
+         *     (ADR 0054). Absent when no import is planned: nothing will import
+         *     the grab until it is asked for.
+         */
+        ImportJob: {
+            state: components["schemas"]["ImportJobState"];
+            /** @description The tries that stopped on an unexpected error so far. */
+            attempts: number;
+            /**
+             * Format: date-time
+             * @description While `retrying`, when the next try starts.
+             */
+            nextTryAt?: string;
+            /** @description While `retrying`, the error the last try stopped on. */
+            lastError?: string;
+        };
+        /**
+         * @description `running`: the importer is placing the files; `waiting`: the job
+         *     waits for one of the places of the imports; `retrying`: the last
+         *     try stopped on an unexpected error and the job waits to be tried
+         *     again.
+         * @enum {string}
+         */
+        ImportJobState: "running" | "waiting" | "retrying";
+        /**
+         * @description Why an import failed, beside its `message`: `media_gone`,
+         *     `version_gone` (what the release was taken for left the library),
+         *     `no_root_folder`, `root_folder_gone`, `no_download_path` (the
+         *     client did not say where the download is), `share_unreachable` (the
+         *     remote share of the download cannot be opened), `path_not_found`
+         *     (nothing where the client says the download is: a path mapping is
+         *     likely missing), `no_matching_file` (no video of the download is a
+         *     film or an episode of the media), `no_room`, `not_verified` (the
+         *     file placed is not the one downloaded), `error` (anything else).
+         * @enum {string}
+         */
+        ImportFailure: "media_gone" | "version_gone" | "no_root_folder" | "root_folder_gone" | "no_download_path" | "share_unreachable" | "path_not_found" | "no_matching_file" | "no_room" | "not_verified" | "error";
+        /** @description On the first page of the grabs, how many imports run now, how many wait for a place, and how many run at once. */
+        ImportLoad: {
+            running: number;
+            waiting: number;
+            atOnce: number;
+        };
+        /**
          * @description How far the import of a download has come. Absent until an import
          *     began; kept once it ended, to say how far a failed one got. While
-         *     it runs the grab is still `completed`.
+         *     it runs the grab is still `completed` (or `import_failed` when
+         *     it is tried again), and `importJob` says it runs.
          */
         ImportProgress: {
             /** @description How many files the import places in the library. */
@@ -3923,6 +4031,7 @@ export interface components {
              *     out.
              */
             statuses?: components["schemas"]["GrabStatusCount"][];
+            imports?: components["schemas"]["ImportLoad"];
         };
         GrabStatusCount: {
             status: components["schemas"]["GrabStatus"];
@@ -8021,6 +8130,8 @@ export interface operations {
     listGrabs: {
         parameters: {
             query?: {
+                /** @description The grabs of a tab of the activity; not with `active` nor `ended`. */
+                tab?: components["schemas"]["GrabTab"];
                 /** @description Only the grabs still followed in their download client. */
                 active?: boolean;
                 /** @description Only the grabs no longer followed in their download client; not with `active`. */
@@ -8096,6 +8207,32 @@ export interface operations {
             409: components["responses"]["Problem"];
             410: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getGrab: {
+        parameters: {
+            query?: {
+                watch?: boolean;
+            };
+            header?: never;
+            path: {
+                grabId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The grab, as a listing gives it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Grab"];
+                };
+            };
+            404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

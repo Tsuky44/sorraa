@@ -162,6 +162,7 @@ func (s *Store) CreateGrab(ctx context.Context, grab core.Grab) (core.Grab, erro
 			Status:             string(grab.Status),
 			GrabbedAt:          grab.GrabbedAt.Unix(),
 			Choice:             choice,
+			StatusSince:        grab.GrabbedAt.Unix(),
 		})
 		if isForeignKeyViolation(err) {
 			return core.ErrMediaNotFound
@@ -169,7 +170,7 @@ func (s *Store) CreateGrab(ctx context.Context, grab core.Grab) (core.Grab, erro
 		if err != nil {
 			return fmt.Errorf("insert grab: %w", err)
 		}
-		grab.ID = id
+		grab.ID, grab.StatusSince = id, grab.GrabbedAt
 
 		// What was waited for is taken: the delay of the unit is over
 		// (ADR 0035).
@@ -203,18 +204,17 @@ func (s *Store) FindGrabs(ctx context.Context, selection core.ActivitySelection,
 	}
 	c := selection.Criteria
 	rows, err := s.reader().ListGrabs(ctx, sqlcgen.ListGrabsParams{
-		BeforeID:   beforeID,
-		MediaID:    selection.MediaID,
-		ActiveOnly: boolToInt(selection.Active),
-		EndedOnly:  boolToInt(selection.Ended),
-		Statuses:   joinValues(c.GrabStatuses),
-		MediaKind:  string(c.MediaKind),
-		Indexers:   joinValues(c.Indexers),
-		Clients:    joinValues(c.DownloadClients),
-		Since:      unixOrZero(c.Since),
-		Until:      unixOrZero(c.Until),
-		Search:     searchText(c.Search),
-		PageSize:   int64(limit),
+		BeforeID:  beforeID,
+		MediaID:   selection.MediaID,
+		Scope:     joinValues(selection.GrabScope()),
+		Statuses:  joinValues(c.GrabStatuses),
+		MediaKind: string(c.MediaKind),
+		Indexers:  joinValues(c.Indexers),
+		Clients:   joinValues(c.DownloadClients),
+		Since:     unixOrZero(c.Since),
+		Until:     unixOrZero(c.Until),
+		Search:    searchText(c.Search),
+		PageSize:  int64(limit),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("select grabs: %w", err)
@@ -234,15 +234,14 @@ func (s *Store) FindGrabs(ctx context.Context, selection core.ActivitySelection,
 func (s *Store) CountGrabStatuses(ctx context.Context, selection core.ActivitySelection) (map[core.GrabStatus]int, error) {
 	c := selection.Criteria
 	rows, err := s.reader().CountGrabStatuses(ctx, sqlcgen.CountGrabStatusesParams{
-		MediaID:    selection.MediaID,
-		ActiveOnly: boolToInt(selection.Active),
-		EndedOnly:  boolToInt(selection.Ended),
-		MediaKind:  string(c.MediaKind),
-		Indexers:   joinValues(c.Indexers),
-		Clients:    joinValues(c.DownloadClients),
-		Since:      unixOrZero(c.Since),
-		Until:      unixOrZero(c.Until),
-		Search:     searchText(c.Search),
+		MediaID:   selection.MediaID,
+		Scope:     joinValues(selection.GrabScope()),
+		MediaKind: string(c.MediaKind),
+		Indexers:  joinValues(c.Indexers),
+		Clients:   joinValues(c.DownloadClients),
+		Since:     unixOrZero(c.Since),
+		Until:     unixOrZero(c.Until),
+		Search:    searchText(c.Search),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("count grabs: %w", err)
@@ -280,12 +279,41 @@ func toGrab(grab sqlcgen.Grab, mediaTitle string) core.Grab {
 		DownloadPath:     grab.DownloadPath,
 		Message:          grab.Message,
 		UpdatedAt:        timeOrZero(grab.UpdatedAt),
+		StatusSince:      timeOrZero(grab.StatusSince),
+		ClientDetail:     core.ClientDetail(grab.ClientDetail),
+		Swarm:            toSwarm(grab),
+		LastActivity:     timeOrZero(grab.LastActivityAt),
 		Import: core.ImportProgress{
 			Files: int(grab.ImportFiles), FilesDone: int(grab.ImportFilesDone),
 			Bytes: grab.ImportBytes, BytesDone: grab.ImportBytesDone, Current: grab.ImportCurrent,
 		},
-		Choice: decodeChoice(grab.Choice),
+		ImportFailure: core.ImportFailure(grab.ImportFailure),
+		Choice:        decodeChoice(grab.Choice),
 	}
+}
+
+// toSwarm reads what the client said of the sources: -1 is what it did not
+// count, and a swarm of which nothing is counted is not known.
+func toSwarm(grab sqlcgen.Grab) core.Swarm {
+	swarm := core.Swarm{
+		Seeds: int(grab.Seeds), SwarmSeeds: int(grab.SwarmSeeds), Peers: int(grab.Peers), Availability: grab.Availability,
+	}
+	swarm.Known = swarm.Seeds >= 0 || swarm.SwarmSeeds >= 0 || swarm.Peers >= 0 || swarm.Availability >= 0
+	if !swarm.Known {
+		return core.Swarm{}
+	}
+
+	return swarm
+}
+
+// swarmColumns is the reverse of toSwarm: -1 for each count of a swarm not
+// known.
+func swarmColumns(swarm core.Swarm) (seeds, swarmSeeds, peers int64, availability float64) {
+	if !swarm.Known {
+		return -1, -1, -1, -1
+	}
+
+	return int64(swarm.Seeds), int64(swarm.SwarmSeeds), int64(swarm.Peers), swarm.Availability
 }
 
 // ForgetGrab removes a grab, or returns core.ErrGrabNotFound. Its events
@@ -321,7 +349,8 @@ func (s *Store) SaveImportProgress(ctx context.Context, grabID int64, progress c
 }
 
 // UpdateGrabState records what the download client says of a grab. A grab
-// that is gone meanwhile is left gone.
+// that is gone meanwhile is left gone. A change of status moves its
+// StatusSince to its UpdatedAt (ADR 0054).
 func (s *Store) UpdateGrabState(ctx context.Context, grab core.Grab) error {
 	return s.UpdateGrabStates(ctx, []core.Grab{grab})
 }
@@ -337,16 +366,25 @@ func (s *Store) UpdateGrabStates(ctx context.Context, grabs []core.Grab) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
 		queries := sqlcgen.New(tx)
 		for _, grab := range grabs {
+			seeds, swarmSeeds, peers, availability := swarmColumns(grab.Swarm)
 			_, err := queries.UpdateGrabState(ctx, sqlcgen.UpdateGrabStateParams{
-				Status:       string(grab.Status),
-				Progress:     grab.Progress,
-				LeftBytes:    grab.Left,
-				Speed:        grab.Speed,
-				EtaSeconds:   int64(grab.ETA / time.Second),
-				DownloadPath: grab.DownloadPath,
-				Message:      grab.Message,
-				UpdatedAt:    unixOrZero(grab.UpdatedAt),
-				ID:           grab.ID,
+				Status:         string(grab.Status),
+				ChangedAt:      unixOrZero(grab.UpdatedAt),
+				Progress:       grab.Progress,
+				LeftBytes:      grab.Left,
+				Speed:          grab.Speed,
+				EtaSeconds:     int64(grab.ETA / time.Second),
+				DownloadPath:   grab.DownloadPath,
+				Message:        grab.Message,
+				UpdatedAt:      unixOrZero(grab.UpdatedAt),
+				ClientDetail:   string(grab.ClientDetail),
+				Seeds:          seeds,
+				SwarmSeeds:     swarmSeeds,
+				Peers:          peers,
+				Availability:   availability,
+				LastActivityAt: unixOrZero(grab.LastActivity),
+				ImportFailure:  string(grab.ImportFailure),
+				ID:             grab.ID,
 			})
 			if err != nil {
 				return fmt.Errorf("update grab %d: %w", grab.ID, err)

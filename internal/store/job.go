@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Tsuky44/sorraa/internal/core"
 	"github.com/Tsuky44/sorraa/internal/store/sqlcgen"
 )
 
@@ -86,4 +87,22 @@ func (s *Store) DeleteJob(ctx context.Context, id int64) error {
 
 		return nil
 	})
+}
+
+// QueuedJobs returns at most limit jobs of one kind waiting in the queue, in
+// the order they were queued: those that run included, which the queue
+// keeps until they are done.
+func (s *Store) QueuedJobs(ctx context.Context, kind string, limit int) ([]core.QueuedJob, error) {
+	rows, err := s.reader().ListQueuedJobs(ctx, sqlcgen.ListQueuedJobsParams{Kind: kind, PageSize: int64(limit)})
+	if err != nil {
+		return nil, fmt.Errorf("select jobs %s: %w", kind, err)
+	}
+	jobs := make([]core.QueuedJob, 0, len(rows))
+	for _, row := range rows {
+		jobs = append(jobs, core.QueuedJob{
+			Key: row.Key, RunAt: time.Unix(row.RunAt, 0).UTC(), Attempts: int(row.Attempts), LastError: row.LastError,
+		})
+	}
+
+	return jobs, nil
 }

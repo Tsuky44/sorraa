@@ -84,11 +84,11 @@ func newFake(t *testing.T) *fake {
 			return
 		}
 		_, _ = w.Write([]byte(`[
-			{"hash":"AAAA","state":"downloading","progress":0.25,"amount_left":750,"dlspeed":100,"eta":8,"content_path":"/downloads/a/file.mkv","save_path":"/downloads/a"},
+			{"hash":"AAAA","state":"metaDL","progress":0.25,"amount_left":750,"dlspeed":100,"eta":8,"content_path":"/downloads/a/file.mkv","save_path":"/downloads/a"},
 			{"hash":"bbbb","state":"stalledUP","progress":1,"amount_left":0,"dlspeed":0,"eta":8640000,"content_path":"/downloads/b","save_path":"/downloads"},
 			{"hash":"cccc","state":"stoppedDL","progress":0.5,"amount_left":10,"dlspeed":0,"eta":8640000,"save_path":"/downloads"},
 			{"hash":"dddd","state":"missingFiles","progress":1},
-			{"hash":"eeee","state":"stalledDL","progress":0.1},
+			{"hash":"eeee","state":"stalledDL","progress":0.1,"num_seeds":0,"num_complete":2,"num_leechs":3,"availability":0.83,"last_activity":1764200000},
 			{"hash":"ffff","state":"aStateOfTheFuture","progress":1}
 		]`))
 	}))
@@ -406,11 +406,19 @@ func TestStates(t *testing.T) {
 	}
 	// The torrent qBittorrent does not have is simply not there.
 	want := map[string]core.DownloadState{
-		"aaaa": {ID: "aaaa", Status: core.GrabDownloading, Progress: 0.25, Left: 750, Speed: 100, ETA: 8 * time.Second, Path: "/downloads/a/file.mkv"},
+		"aaaa": {
+			ID: "aaaa", Status: core.GrabDownloading, Progress: 0.25, Left: 750, Speed: 100, ETA: 8 * time.Second, Path: "/downloads/a/file.mkv",
+			Detail: core.ClientMetadata,
+		},
 		"bbbb": {ID: "bbbb", Status: core.GrabCompleted, Progress: 1, Path: "/downloads/b"},
 		"cccc": {ID: "cccc", Status: core.GrabPaused, Progress: 0.5, Left: 10, Path: "/downloads"},
 		"dddd": {ID: "dddd", Status: core.GrabFailed, Progress: 1, Message: `qBittorrent reports the state "missingFiles"`},
-		"eeee": {ID: "eeee", Status: core.GrabStalled, Progress: 0.1},
+		// What it says of the swarm tells why nothing arrives.
+		"eeee": {
+			ID: "eeee", Status: core.GrabStalled, Progress: 0.1,
+			Swarm:        core.Swarm{Known: true, Seeds: 0, SwarmSeeds: 2, Peers: 3, Availability: 0.83},
+			LastActivity: time.Unix(1764200000, 0).UTC(),
+		},
 		"ffff": {ID: "ffff", Status: core.GrabCompleted, Progress: 1},
 	}
 	if !reflect.DeepEqual(got, want) {

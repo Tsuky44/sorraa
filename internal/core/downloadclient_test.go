@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -181,5 +182,116 @@ func TestAGrabIsAskedAboutAtThePaceOfItsStatus(t *testing.T) {
 				t.Errorf("FollowDue(+%s) = %v, want %v", tc.after, got, tc.due)
 			}
 		})
+	}
+}
+
+func TestAGrabKeepsWhatItsClientSaysOfTheSwarm(t *testing.T) {
+	t.Parallel()
+	noon := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
+	moved := noon.Add(-6 * time.Hour)
+	swarm := core.Swarm{Known: true, Seeds: 0, SwarmSeeds: 1, Peers: 3, Availability: 0.83}
+	grab := core.Grab{ID: 1, Status: core.GrabDownloading, GrabbedAt: noon.Add(-time.Hour)}
+
+	stalled := grab.Followed(core.DownloadState{Status: core.GrabStalled, Progress: 0.83, Swarm: swarm, LastActivity: moved}, true, noon)
+	if stalled.Swarm != swarm || !stalled.LastActivity.Equal(moved) {
+		t.Errorf("Followed(stalled) = swarm %+v, last activity %s; want %+v, %s", stalled.Swarm, stalled.LastActivity, swarm, moved)
+	}
+
+	// What the client is doing is said while the download is under way, not
+	// once it ended.
+	fetching := grab.Followed(core.DownloadState{Status: core.GrabDownloading, Detail: core.ClientMetadata}, true, noon)
+	if fetching.ClientDetail != core.ClientMetadata {
+		t.Errorf("Followed(metadata) = detail %q, want %q", fetching.ClientDetail, core.ClientMetadata)
+	}
+	completed := fetching.Followed(core.DownloadState{Status: core.GrabCompleted, Progress: 1, Detail: core.ClientChecking}, true, noon)
+	if completed.ClientDetail != "" {
+		t.Errorf("Followed(completed) = detail %q, want none", completed.ClientDetail)
+	}
+	missing := fetching.Followed(core.DownloadState{}, false, noon.Add(time.Hour))
+	if missing.ClientDetail != "" {
+		t.Errorf("Followed(missing) = detail %q, want none", missing.ClientDetail)
+	}
+}
+
+func TestAGrabSaysWhenItsClientIsNextAskedAboutIt(t *testing.T) {
+	t.Parallel()
+	noon := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
+
+	for _, tc := range []struct {
+		name   string
+		status core.GrabStatus
+		heard  time.Time
+		want   time.Time
+	}{
+		{name: "never heard of: at once", status: core.GrabSent, want: noon},
+		{name: "downloading", status: core.GrabDownloading, heard: noon, want: noon.Add(core.FollowMoving)},
+		{name: "stalled", status: core.GrabStalled, heard: noon, want: noon.Add(core.FollowIdle)},
+		{name: "queued", status: core.GrabQueued, heard: noon, want: noon.Add(core.FollowIdle)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			grab := core.Grab{Status: tc.status, GrabbedAt: noon, UpdatedAt: tc.heard}
+			if got := grab.FollowAt(); !got.Equal(tc.want) {
+				t.Errorf("FollowAt() = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestEachTabOfTheActivityKeepsItsGrabs(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name      string
+		selection core.ActivitySelection
+		kept      []core.GrabStatus
+		left      []core.GrabStatus
+	}{
+		{
+			name:      "the queue: what is not in the library yet and not given up",
+			selection: core.ActivitySelection{Tab: core.ActivityQueue},
+			kept: []core.GrabStatus{
+				core.GrabSent, core.GrabQueued, core.GrabDownloading, core.GrabPaused, core.GrabStalled, core.GrabCompleted, core.GrabImportFailed,
+			},
+			left: []core.GrabStatus{core.GrabImported, core.GrabFailed, core.GrabMissing},
+		},
+		{
+			name:      "the ended grabs: the rest",
+			selection: core.ActivitySelection{Tab: core.ActivityEnded},
+			kept:      []core.GrabStatus{core.GrabImported, core.GrabFailed, core.GrabMissing},
+			left:      []core.GrabStatus{core.GrabSent, core.GrabDownloading, core.GrabCompleted, core.GrabImportFailed},
+		},
+		{
+			name:      "still followed in the client",
+			selection: core.ActivitySelection{Active: true},
+			kept:      []core.GrabStatus{core.GrabSent, core.GrabQueued, core.GrabDownloading, core.GrabPaused, core.GrabStalled},
+			left:      []core.GrabStatus{core.GrabCompleted, core.GrabImportFailed, core.GrabImported},
+		},
+		{
+			name:      "no longer followed",
+			selection: core.ActivitySelection{Ended: true},
+			kept:      []core.GrabStatus{core.GrabCompleted, core.GrabImportFailed, core.GrabImported, core.GrabFailed, core.GrabMissing},
+			left:      []core.GrabStatus{core.GrabSent, core.GrabStalled},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			scope := tc.selection.GrabScope()
+			for _, status := range tc.kept {
+				if !slices.Contains(scope, status) {
+					t.Errorf("GrabScope() = %v, want it to keep %s", scope, status)
+				}
+			}
+			for _, status := range tc.left {
+				if slices.Contains(scope, status) {
+					t.Errorf("GrabScope() = %v, want it to leave %s out", scope, status)
+				}
+			}
+		})
+	}
+	if scope := (core.ActivitySelection{}).GrabScope(); scope != nil {
+		t.Errorf("GrabScope() of no tab = %v, want every status", scope)
 	}
 }

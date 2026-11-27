@@ -26,25 +26,24 @@ WHERE id = ?;
 -- name: InsertGrab :one
 INSERT INTO grabs (
     media_id, unit_id, version_id, indexer_id, indexer_name, download_client_id, download_client_name,
-    release_name, guid, protocol, size, download_id, status, grabbed_at, choice
+    release_name, guid, protocol, size, download_id, status, grabbed_at, choice, status_since
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id;
 
 -- name: ListGrabs :many
 -- The criteria of the activity (ADR 0045); an empty one keeps every grab.
--- media_id 0 lists the grabs of every media; active_only 1 keeps those
--- still followed in their download client, ended_only 1 the others.
--- statuses, indexers and clients are their values each between two unit
--- separators (char 31); since and until are Unix seconds, 0 for no bound;
--- search is in lower case.
+-- media_id 0 lists the grabs of every media; scope holds the statuses the
+-- tab or the listing keeps (core.ActivitySelection.GrabScope), empty for
+-- any. scope, statuses, indexers and clients are their values each between
+-- two unit separators (char 31); since and until are Unix seconds, 0 for no
+-- bound; search is in lower case.
 SELECT sqlc.embed(grabs), media.title AS media_title
 FROM grabs
 JOIN media ON media.id = grabs.media_id
 WHERE grabs.id < sqlc.arg(before_id)
   AND (CAST(sqlc.arg(media_id) AS INTEGER) = 0 OR grabs.media_id = CAST(sqlc.arg(media_id) AS INTEGER))
-  AND (CAST(sqlc.arg(active_only) AS INTEGER) = 0 OR grabs.status IN ('sent', 'queued', 'downloading', 'paused', 'stalled'))
-  AND (CAST(sqlc.arg(ended_only) AS INTEGER) = 0 OR grabs.status NOT IN ('sent', 'queued', 'downloading', 'paused', 'stalled'))
+  AND (CAST(sqlc.arg(scope) AS TEXT) = '' OR instr(CAST(sqlc.arg(scope) AS TEXT), char(31) || grabs.status || char(31)) > 0)
   AND (CAST(sqlc.arg(statuses) AS TEXT) = '' OR instr(CAST(sqlc.arg(statuses) AS TEXT), char(31) || grabs.status || char(31)) > 0)
   AND (CAST(sqlc.arg(media_kind) AS TEXT) = '' OR media.kind = CAST(sqlc.arg(media_kind) AS TEXT))
   AND (CAST(sqlc.arg(indexers) AS TEXT) = '' OR instr(CAST(sqlc.arg(indexers) AS TEXT), char(31) || grabs.indexer_name || char(31)) > 0)
@@ -67,8 +66,7 @@ SELECT grabs.status, COUNT(*) AS grabs
 FROM grabs
 JOIN media ON media.id = grabs.media_id
 WHERE (CAST(sqlc.arg(media_id) AS INTEGER) = 0 OR grabs.media_id = CAST(sqlc.arg(media_id) AS INTEGER))
-  AND (CAST(sqlc.arg(active_only) AS INTEGER) = 0 OR grabs.status IN ('sent', 'queued', 'downloading', 'paused', 'stalled'))
-  AND (CAST(sqlc.arg(ended_only) AS INTEGER) = 0 OR grabs.status NOT IN ('sent', 'queued', 'downloading', 'paused', 'stalled'))
+  AND (CAST(sqlc.arg(scope) AS TEXT) = '' OR instr(CAST(sqlc.arg(scope) AS TEXT), char(31) || grabs.status || char(31)) > 0)
   AND (CAST(sqlc.arg(media_kind) AS TEXT) = '' OR media.kind = CAST(sqlc.arg(media_kind) AS TEXT))
   AND (CAST(sqlc.arg(indexers) AS TEXT) = '' OR instr(CAST(sqlc.arg(indexers) AS TEXT), char(31) || grabs.indexer_name || char(31)) > 0)
   AND (CAST(sqlc.arg(clients) AS TEXT) = '' OR instr(CAST(sqlc.arg(clients) AS TEXT), char(31) || grabs.download_client_name || char(31)) > 0)
@@ -83,9 +81,27 @@ WHERE (CAST(sqlc.arg(media_id) AS INTEGER) = 0 OR grabs.media_id = CAST(sqlc.arg
 GROUP BY grabs.status;
 
 -- name: UpdateGrabState :execrows
+-- status_since moves to changed_at when the status changes, and only then,
+-- so that an unknown one stays unknown until then: the status on the right
+-- of SET is the one the row had (ADR 0054).
 UPDATE grabs
-SET status = ?, progress = ?, left_bytes = ?, speed = ?, eta_seconds = ?, download_path = ?, message = ?, updated_at = ?
-WHERE id = ?;
+SET status = sqlc.arg(status),
+    status_since = CASE WHEN status = sqlc.arg(status) THEN status_since ELSE sqlc.arg(changed_at) END,
+    progress = sqlc.arg(progress),
+    left_bytes = sqlc.arg(left_bytes),
+    speed = sqlc.arg(speed),
+    eta_seconds = sqlc.arg(eta_seconds),
+    download_path = sqlc.arg(download_path),
+    message = sqlc.arg(message),
+    updated_at = sqlc.arg(updated_at),
+    client_detail = sqlc.arg(client_detail),
+    seeds = sqlc.arg(seeds),
+    swarm_seeds = sqlc.arg(swarm_seeds),
+    peers = sqlc.arg(peers),
+    availability = sqlc.arg(availability),
+    last_activity_at = sqlc.arg(last_activity_at),
+    import_failure = sqlc.arg(import_failure)
+WHERE id = sqlc.arg(id);
 
 -- name: UpdateGrabImport :execrows
 UPDATE grabs

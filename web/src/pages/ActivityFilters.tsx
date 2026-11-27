@@ -4,7 +4,6 @@ import { useSearchParams } from 'react-router'
 
 import {
   type ActivityScope,
-  ACTIVE_STATUSES,
   ENDED_STATUSES,
   ENDED_SEGMENTS,
   EVENT_KINDS,
@@ -12,6 +11,7 @@ import {
   PERIODS,
   type Segment,
   QUEUE_SEGMENTS,
+  QUEUE_STATUSES,
   activityFromParams,
   countActivity,
   hasCriterion,
@@ -529,7 +529,7 @@ export function ActivityFiltersPanel({
   }, [])
 
   const set = (next: Partial<ActivityCriteria>) => onApply({ ...criteria, ...next })
-  const statuses = scope === 'queue' ? ACTIVE_STATUSES : ENDED_STATUSES
+  const statuses = scope === 'queue' ? QUEUE_STATUSES : ENDED_STATUSES
   const periodHint =
     scope === 'blocklist'
       ? t('activity.filter.period.blocklist')

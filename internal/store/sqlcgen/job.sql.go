@@ -36,6 +36,55 @@ func (q *Queries) InsertJob(ctx context.Context, arg InsertJobParams) error {
 	return err
 }
 
+const listQueuedJobs = `-- name: ListQueuedJobs :many
+SELECT key, run_at, attempts, last_error
+FROM jobs
+WHERE kind = ?
+ORDER BY id
+LIMIT ?2
+`
+
+type ListQueuedJobsParams struct {
+	Kind     string
+	PageSize int64
+}
+
+type ListQueuedJobsRow struct {
+	Key       string
+	RunAt     int64
+	Attempts  int64
+	LastError string
+}
+
+// The jobs of one kind waiting in the queue, in the order they were queued.
+func (q *Queries) ListQueuedJobs(ctx context.Context, arg ListQueuedJobsParams) ([]ListQueuedJobsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listQueuedJobs, arg.Kind, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListQueuedJobsRow{}
+	for rows.Next() {
+		var i ListQueuedJobsRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.RunAt,
+			&i.Attempts,
+			&i.LastError,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nextDueJob = `-- name: NextDueJob :one
 SELECT id, kind, key, run_at, attempts, last_error
 FROM jobs
