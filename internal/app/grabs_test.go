@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -470,6 +471,86 @@ func TestSearchMediaOfSomeSeasonsLeavesTheOthersAlone(t *testing.T) {
 	}
 	if len(finder.asked) != 1 || finder.asked[0].UnitID != last.ID {
 		t.Errorf("SearchJob(season 15) searched %+v, want only the episode of season 15", finder.asked)
+	}
+}
+
+// A release under way is not taken a second time for the same version: not
+// the same torrent, nor a release of the same name. Once it failed, it can be
+// taken again.
+func TestTakeBestLeavesAReleaseAlreadyUnderWay(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "sorraa.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	})
+	noon := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
+	aired := noon.AddDate(-1, 0, 0)
+	media, err := db.CreateMedia(ctx, mustMedia(t, core.TitleMetadata{
+		Kind: core.MediaKindSeries, TMDBID: 1, Title: "Show", ReleaseDate: aired,
+		Seasons: []core.SeasonMetadata{{Number: 1, Title: "Season 1", Episodes: []core.EpisodeMetadata{
+			{Number: 1, Title: "One", ReleaseDate: aired},
+			{Number: 2, Title: "Two", ReleaseDate: aired},
+			{Number: 3, Title: "Three", ReleaseDate: aired},
+		}}},
+	}, noon))
+	if err != nil {
+		t.Fatal(err)
+	}
+	version := media.Versions[0].ID
+	// Units: season 1, then its three episodes.
+	one, two, three := media.Units[1].ID, media.Units[2].ID, media.Units[3].ID
+
+	pack := func(unitID int64, name, hash string) app.ReleaseSearch {
+		return app.ReleaseSearch{Releases: []app.FoundRelease{{
+			ID: name + hash, MediaID: media.ID, MediaKind: core.MediaKindSeries, UnitID: unitID, VersionID: version, Indexer: "Tracker",
+			Release:  core.Release{IndexerID: 1, Protocol: core.DownloadTorrent, Name: name, DownloadURL: "magnet:?xt=urn:btih:" + hash},
+			Decision: core.Decision{Accepted: true},
+		}}}
+	}
+	const name, hash, other = "Show.S01.1080p.WEB-GRP", "1111111111111111111111111111111111111111", "2222222222222222222222222222222222222222"
+	finder := &fakeFinder{byUnit: map[int64]app.ReleaseSearch{
+		one:   pack(one, name, hash),
+		two:   pack(two, "Show.S01.REPACK.1080p.WEB-GRP", hash),
+		three: pack(three, strings.ToLower(name), other),
+	}}
+	clients := &fakeClients{clients: map[int64]core.DownloadClient{1: {ID: 1, Name: "qBit", SeriesCategory: "series"}}}
+	grabs := app.NewGrabs(finder, magnets{}, clients, db, db, storedLibrary{db}, (&clock{at: noon}).now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	take := func(unitID int64) (*core.Grab, error) {
+		return grabs.TakeBest(ctx, app.ReleaseSearchRequest{MediaID: media.ID, UnitID: unitID, VersionID: version}, false)
+	}
+
+	taken, err := take(one)
+	if err != nil || taken == nil {
+		t.Fatalf("TakeBest(first episode) = %+v, %v; want a grab", taken, err)
+	}
+	// The same torrent under another name, then the same name for another
+	// torrent: nothing new is taken.
+	for _, unitID := range []int64{two, three} {
+		if again, err := take(unitID); err != nil || again != nil {
+			t.Errorf("TakeBest(unit %d) = %+v, %v; want nothing, grab %d is under way", unitID, again, err, taken.ID)
+		}
+	}
+	if len(clients.sent) != 1 {
+		t.Errorf("sent %d downloads, want 1", len(clients.sent))
+	}
+	if all, err := db.Grabs(ctx, media.ID, 0, false, 10); err != nil || len(all) != 1 {
+		t.Errorf("grabs = %+v, %v; want one", all, err)
+	}
+
+	// Failed, the release can be taken anew.
+	taken.Status = core.GrabFailed
+	if err := db.UpdateGrabState(ctx, *taken); err != nil {
+		t.Fatal(err)
+	}
+	if anew, err := take(two); err != nil || anew == nil || anew.ID == taken.ID || len(clients.sent) != 2 {
+		t.Errorf("after the failure: %+v, %v, %d sent; want a new grab sent", anew, err, len(clients.sent))
 	}
 }
 

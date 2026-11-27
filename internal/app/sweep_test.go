@@ -134,6 +134,88 @@ func TestSweepLooksForWhatIsOutWithBackoff(t *testing.T) {
 	sweep(0, "")
 }
 
+// A season pack found by the search of one episode holds the others: they
+// are not looked for again, in the same pass or the next ones, and the pack
+// is not taken once per episode.
+func TestSweepTakesASeasonPackOnceForAllItsEpisodes(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "sorraa.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	})
+	noon := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
+	aired := noon.AddDate(-1, 0, 0)
+	show, err := db.CreateMedia(ctx, mustMedia(t, core.TitleMetadata{
+		Kind: core.MediaKindSeries, TMDBID: 1, Title: "Code Lyoko", ReleaseDate: aired,
+		Seasons: []core.SeasonMetadata{{Number: 1, Title: "Season 1", Episodes: []core.EpisodeMetadata{
+			{Number: 1, Title: "One", ReleaseDate: aired},
+			{Number: 2, Title: "Two", ReleaseDate: aired},
+			{Number: 3, Title: "Three", ReleaseDate: aired},
+		}}},
+	}, noon))
+	if err != nil {
+		t.Fatal(err)
+	}
+	version := show.Versions[0].ID
+
+	// Every episode, looked for, finds the pack of its season.
+	const hash = "1111111111111111111111111111111111111111"
+	byUnit := map[int64]app.ReleaseSearch{}
+	var first int64
+	for _, unit := range show.Units {
+		if unit.Kind != core.UnitKindEpisode {
+			continue
+		}
+		if first == 0 {
+			first = unit.ID
+		}
+		byUnit[unit.ID] = answeredSearch(app.FoundRelease{
+			ID: "pack", MediaID: show.ID, MediaKind: core.MediaKindSeries, UnitID: unit.ID, VersionID: version, Indexer: "Tracker",
+			Release: core.Release{
+				IndexerID: 1, Protocol: core.DownloadTorrent, Name: "Code.Lyoko.S01.Complete.1080p.WEB.H264-GRP",
+				DownloadURL: "magnet:?xt=urn:btih:" + hash,
+			},
+			Decision: core.Decision{Accepted: true},
+		})
+	}
+	finder := &fakeFinder{byUnit: byUnit}
+	clients := &fakeClients{clients: map[int64]core.DownloadClient{1: {ID: 1, Name: "qBit", SeriesCategory: "series"}}}
+	now := &clock{at: noon}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	grabs := app.NewGrabs(finder, magnets{}, clients, db, db, storedLibrary{db}, now.now, logger)
+	sweeper := app.NewSweeper(grabs, db, db, now.now, logger)
+
+	// The first episode is looked for; the pack it finds holds the two
+	// others, which the pass then leaves alone.
+	if err := sweeper.SweepJob(ctx, ""); err != nil {
+		t.Fatalf("SweepJob() error = %v", err)
+	}
+	if len(finder.asked) != 1 || finder.asked[0].UnitID != first || len(clients.sent) != 1 {
+		t.Fatalf("first pass searched %+v and sent %d downloads; want the first episode looked for and the pack taken once",
+			finder.asked, len(clients.sent))
+	}
+
+	// While the pack is under way, the next passes leave the season alone.
+	finder.asked = nil
+	now.at = now.at.Add(app.SweepInterval)
+	if err := sweeper.SweepJob(ctx, ""); err != nil {
+		t.Fatalf("SweepJob() error = %v", err)
+	}
+	if len(finder.asked) != 0 {
+		t.Errorf("next pass searched %+v; want nothing, the pack holds every episode", finder.asked)
+	}
+	if active, err := db.Grabs(ctx, show.ID, 0, true, 10); err != nil || len(active) != 1 {
+		t.Errorf("active grabs = %+v, %v; want the pack once", active, err)
+	}
+}
+
 func TestSearchUnitJobLooksForANewEpisodeOnceOut(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
