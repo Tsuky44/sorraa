@@ -1,4 +1,5 @@
 import type { Notification, NotificationDraft, NotificationField, NotificationProvider, WebhookEventKind } from './api/client'
+import type { ConnectionTone, TestOutcome } from './connections'
 import type { MessageKey } from './i18n'
 
 /** The events a new connection to a person's service is given: what is done to downloads, and the health. */
@@ -141,6 +142,18 @@ export function servicesOf(providers: readonly NotificationProvider[], category:
     .filter(provider => provider.category === category)
     .filter(provider => words.every(word => `${provider.name} ${provider.provider}`.toLowerCase().includes(word)))
     .sort((a, b) => Number(isRecommended(b)) - Number(isRecommended(a)))
+}
+
+/**
+ * How a webhook or a connection stands, as its row says it. A disabled one is
+ * only that; the last test made on the page is fresher than the outcome of
+ * its last delivery, which is all the server keeps.
+ */
+export function deliveryTone(facts: { enabled: boolean; lastError?: string | undefined; outcome?: TestOutcome | undefined }): ConnectionTone {
+  if (!facts.enabled) return 'disabled'
+  if (facts.outcome !== undefined) return facts.outcome.ok ? 'ok' : 'failing'
+
+  return facts.lastError === undefined ? 'ok' : 'failing'
 }
 
 /** Whether a service is the one offered first in its category. */

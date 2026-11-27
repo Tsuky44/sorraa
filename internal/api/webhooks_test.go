@@ -95,3 +95,54 @@ func TestWebhookTestReachesTheReceiverSigned(t *testing.T) {
 		t.Errorf("detail %q quotes the address", detail)
 	}
 }
+
+func TestWebhookTestOfSettingsNotSaved(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	var path, signature, timestamp, body string
+	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		path, signature, timestamp, body = r.URL.Path, r.Header.Get("X-Sorraa-Signature"), r.Header.Get("X-Sorraa-Timestamp"), string(raw)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(receiver.Close)
+	signedWith := func(secret string) bool {
+		at, _ := strconv.ParseInt(timestamp, 10, 64)
+
+		return signature == core.SignWebhook(secret, at, []byte(body))
+	}
+
+	resp, outcome := call(t, srv, http.MethodPost, "/api/v1/webhooks/test", `{"name":"MediaHub","url":"`+receiver.URL+`/new","secret":"n3w"}`)
+	if resp.StatusCode != http.StatusOK || outcome["ok"] != true || path != "/new" || !signedWith("n3w") {
+		t.Errorf("POST /webhooks/test: status %d, body %v, receiver got %q; want ok, signed with the secret typed", resp.StatusCode, outcome, path)
+	}
+	if _, list := call(t, srv, http.MethodGet, "/api/v1/webhooks", ""); len(list["items"].([]any)) != 0 {
+		t.Errorf("GET /webhooks after a test = %v, want nothing saved", list)
+	}
+
+	if resp, created := call(t, srv, http.MethodPost, "/api/v1/webhooks", `{"name":"local","url":"`+receiver.URL+`/saved","secret":"s3cret"}`); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("POST /webhooks: status %d, body %v", resp.StatusCode, created)
+	}
+	resp, outcome = call(t, srv, http.MethodPost, "/api/v1/webhooks/1/test", `{"name":"local","url":"`+receiver.URL+`/moved"}`)
+	if resp.StatusCode != http.StatusOK || outcome["ok"] != true || path != "/moved" || !signedWith("s3cret") {
+		t.Errorf("POST /webhooks/1/test with a body: status %d, body %v, receiver got %q; want ok at the address typed, signed with the stored secret", resp.StatusCode, outcome, path)
+	}
+	if _, saved := call(t, srv, http.MethodGet, "/api/v1/webhooks", ""); saved["items"].([]any)[0].(map[string]any)["url"] != receiver.URL+"/saved" {
+		t.Errorf("GET /webhooks after a test = %v, want the address saved untouched", saved)
+	}
+
+	for name, tt := range map[string]struct {
+		path, body, code string
+		status           int
+	}{
+		"a new webhook without a body":     {"/webhooks/test", "", "invalid_request", 400},
+		"a new webhook without a secret":   {"/webhooks/test", `{"name":"b","url":"https://b.example"}`, "invalid_request", 400},
+		"credentials in the address":       {"/webhooks/test", `{"name":"b","url":"https://u:p@b.example","secret":"x"}`, "invalid_request", 400},
+		"an unknown webhook with settings": {"/webhooks/9/test", `{"name":"b","url":"https://b.example"}`, "webhook_not_found", 404},
+	} {
+		if resp, problem := call(t, srv, http.MethodPost, "/api/v1"+tt.path, tt.body); resp.StatusCode != tt.status || problem["code"] != tt.code {
+			t.Errorf("%s: status %d, body %v; want %d %s", name, resp.StatusCode, problem, tt.status, tt.code)
+		}
+	}
+}

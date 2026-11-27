@@ -238,6 +238,59 @@ func TestWebhookTestSaysWhetherTheReceiverAnswers(t *testing.T) {
 	}
 }
 
+func TestWebhookTestSettingsTriesWhatIsTypedAndSavesNothing(t *testing.T) {
+	t.Parallel()
+	f := newWebhooks(t)
+	ctx := context.Background()
+	hook := f.add(t)
+
+	// A new webhook is signed with the secret it states.
+	fresh := app.WebhookSettings{Name: "new", URL: "https://new.example/hook", Secret: secretOf("n3w"), Enabled: true}
+	if outcome, err := f.webhooks.TestSettings(ctx, 0, fresh); err != nil || !outcome.OK {
+		t.Fatalf("TestSettings() of a new webhook = %+v, %v, want a delivery", outcome, err)
+	}
+	first := f.receiver.deliveries[0]
+	at, _ := strconv.ParseInt(first.headers["X-Sorraa-Timestamp"], 10, 64)
+	if first.address != fresh.URL || first.headers["X-Sorraa-Signature"] != core.SignWebhook("n3w", at, first.body) {
+		t.Errorf("delivery = %+v, want one to %s signed with the secret typed", first, fresh.URL)
+	}
+
+	// One being changed keeps its own secret when none is typed.
+	changed := app.WebhookSettings{Name: "onyx", URL: "https://moved.example/hook", Enabled: true}
+	if outcome, err := f.webhooks.TestSettings(ctx, hook.ID, changed); err != nil || !outcome.OK {
+		t.Fatalf("TestSettings() of a changed webhook = %+v, %v, want a delivery", outcome, err)
+	}
+	second := f.receiver.deliveries[1]
+	at, _ = strconv.ParseInt(second.headers["X-Sorraa-Timestamp"], 10, 64)
+	if second.address != changed.URL || second.headers["X-Sorraa-Signature"] != core.SignWebhook("s3cret", at, second.body) {
+		t.Errorf("delivery = %+v, want one to %s signed with the stored secret", second, changed.URL)
+	}
+
+	if hooks, err := f.webhooks.List(ctx); err != nil || len(hooks) != 1 || hooks[0].URL != hook.URL {
+		t.Errorf("List() = %+v, %v, want the one webhook as it was saved", hooks, err)
+	}
+
+	f.receiver.failing = true
+	if outcome, err := f.webhooks.TestSettings(ctx, 0, fresh); err != nil || outcome.OK || !strings.Contains(outcome.Detail, "HTTP 500") {
+		t.Errorf("TestSettings() of a refusing receiver = %+v, %v, want a failure with its reason", outcome, err)
+	}
+
+	for name, tt := range map[string]struct {
+		id       int64
+		settings app.WebhookSettings
+		want     error
+	}{
+		"a new webhook without a secret": {0, app.WebhookSettings{Name: "n", URL: "https://n.example", Enabled: true}, core.ErrInvalid},
+		"an empty secret":                {hook.ID, app.WebhookSettings{Name: "n", URL: "https://n.example", Secret: secretOf(""), Enabled: true}, core.ErrInvalid},
+		"credentials in the address":     {0, app.WebhookSettings{Name: "n", URL: "https://u:p@n.example", Secret: secretOf("x"), Enabled: true}, core.ErrInvalid},
+		"an unknown webhook":             {4242, changed, core.ErrWebhookNotFound},
+	} {
+		if _, err := f.webhooks.TestSettings(ctx, tt.id, tt.settings); !errors.Is(err, tt.want) {
+			t.Errorf("TestSettings() of %s error = %v, want %v", name, err, tt.want)
+		}
+	}
+}
+
 func TestDisabledWebhooksAreLeftAlone(t *testing.T) {
 	t.Parallel()
 	f := newWebhooks(t)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Webhook } from './api/client'
-import { WEBHOOK_EVENTS, webhookDraftOf, webhookFormOf, webhookToggled } from './webhooks'
+import { WEBHOOK_EVENTS, webhookComplete, webhookDraftOf, webhookFormOf, webhookToggled } from './webhooks'
 
 const webhook: Webhook = {
   id: 1,
@@ -43,6 +43,25 @@ describe('webhookDraftOf', () => {
 
   it('sends the events in the order of the list, whatever the order they were ticked in', () => {
     expect(webhookDraftOf({ ...webhookFormOf(null), events: ['upgraded', 'grabbed'] }).events).toEqual(['grabbed', 'upgraded'])
+  })
+})
+
+describe('webhookComplete', () => {
+  it('needs a secret typed for a new webhook, and takes the one a webhook holds', () => {
+    const form = { ...webhookFormOf(null), url: 'http://mediahub:3000/api/webhooks/sorraa' }
+
+    expect(webhookComplete(form, null)).toBe(false)
+    expect(webhookComplete({ ...form, secret: 's3cret' }, null)).toBe(true)
+    expect(webhookComplete(webhookFormOf(webhook), webhook)).toBe(true)
+    expect(webhookComplete(webhookFormOf({ ...webhook, hasSecret: false }), { ...webhook, hasSecret: false })).toBe(false)
+  })
+
+  it('needs a name, an address and an event, since none sent would ask for all of them', () => {
+    const form = webhookFormOf(webhook)
+
+    expect(webhookComplete({ ...form, name: ' ' }, webhook)).toBe(false)
+    expect(webhookComplete({ ...form, url: '' }, webhook)).toBe(false)
+    expect(webhookComplete({ ...form, events: [] }, webhook)).toBe(false)
   })
 })
 

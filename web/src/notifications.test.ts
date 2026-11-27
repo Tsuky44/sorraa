@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Notification, NotificationProvider } from './api/client'
 import {
   DEFAULT_EVENTS,
+  deliveryTone,
   fieldShown,
   missingFields,
   notificationDraftOf,
@@ -175,5 +176,21 @@ describe('orderedEvents', () => {
       'deleted',
       'health_degraded',
     ])
+  })
+})
+
+describe('deliveryTone', () => {
+  it('says a disabled connection is only that, whatever its last delivery', () => {
+    expect(deliveryTone({ enabled: false, lastError: 'HTTP 500' })).toBe('disabled')
+  })
+
+  it('takes the outcome of its last delivery', () => {
+    expect(deliveryTone({ enabled: true })).toBe('ok')
+    expect(deliveryTone({ enabled: true, lastError: 'HTTP 500' })).toBe('failing')
+  })
+
+  it('prefers the test made on the page, which is fresher', () => {
+    expect(deliveryTone({ enabled: true, lastError: 'HTTP 500', outcome: { ok: true, text: 'ok' } })).toBe('ok')
+    expect(deliveryTone({ enabled: true, outcome: { ok: false, text: 'refused' } })).toBe('failing')
   })
 })

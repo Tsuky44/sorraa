@@ -229,12 +229,50 @@ func (w *Webhooks) Test(ctx context.Context, id int64) (WebhookTest, error) {
 	if err != nil {
 		return WebhookTest{}, fmt.Errorf("test webhook %d: %w", id, err)
 	}
+	outcome, err := w.testDelivery(ctx, hook)
+	if err != nil {
+		return WebhookTest{}, fmt.Errorf("test webhook %d: %w", id, err)
+	}
+
+	return outcome, nil
+}
+
+// TestSettings delivers a test event with settings not saved yet: those of a
+// new webhook when id is 0, else those a webhook is being changed to, signed
+// with its own secret when they state none. Nothing is saved.
+func (w *Webhooks) TestSettings(ctx context.Context, id int64, settings WebhookSettings) (WebhookTest, error) {
+	sealed := ""
+	if id != 0 {
+		current, err := w.store.Webhook(ctx, id)
+		if err != nil {
+			return WebhookTest{}, fmt.Errorf("test webhook %d: %w", id, err)
+		}
+		sealed = current.Secret
+	}
+	if (settings.Secret == nil && sealed == "") || (settings.Secret != nil && *settings.Secret == "") {
+		return WebhookTest{}, fmt.Errorf("test webhook: %w: a webhook needs a secret to sign its deliveries with", core.ErrInvalid)
+	}
+	hook, err := w.build(settings, sealed)
+	if err != nil {
+		return WebhookTest{}, fmt.Errorf("test webhook: %w", err)
+	}
+	outcome, err := w.testDelivery(ctx, hook)
+	if err != nil {
+		return WebhookTest{}, fmt.Errorf("test webhook: %w", err)
+	}
+
+	return outcome, nil
+}
+
+// testDelivery sends a webhook an event named test. A receiver that refuses
+// it, or a secret that cannot be opened, is an outcome, not an error.
+func (w *Webhooks) testDelivery(ctx context.Context, hook core.Webhook) (WebhookTest, error) {
 	if err := w.send(ctx, hook, WebhookPayload{Event: core.EventTest, At: w.now().UTC(), Message: "a test delivery from sorraa"}); err != nil {
 		if errors.Is(err, core.ErrWebhookDelivery) || errors.Is(err, core.ErrWebhookSecretUnreadable) {
 			return WebhookTest{Detail: err.Error()}, nil
 		}
 
-		return WebhookTest{}, fmt.Errorf("test webhook %d: %w", id, err)
+		return WebhookTest{}, err
 	}
 
 	return WebhookTest{OK: true}, nil
