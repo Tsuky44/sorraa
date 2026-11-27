@@ -17,6 +17,86 @@ type LibraryTidy interface {
 	Delete(ctx context.Context, req app.TidyDeleteRequest) (app.TidyDeleteReport, error)
 	Schedule(ctx context.Context) (app.TidySchedule, error)
 	SetSchedule(ctx context.Context, every app.TidyEvery) (app.TidySchedule, error)
+	Ignore(ctx context.Context, items []app.TidyIgnoreItem) (int, error)
+	Ignored(ctx context.Context, before int64, limit int) (app.TidyIgnorePage, error)
+	Unignore(ctx context.Context, id int64) error
+	ClearIgnored(ctx context.Context) error
+}
+
+// tidyIgnoresPage is how many ignored findings a page holds when the
+// client does not say.
+const tidyIgnoresPage = 50
+
+func (s *server) ListLibraryTidyIgnores(ctx context.Context, request apigen.ListLibraryTidyIgnoresRequestObject) (apigen.ListLibraryTidyIgnoresResponseObject, error) {
+	before, err := decodeCursor(request.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	limit := tidyIgnoresPage
+	if request.Params.Limit != nil {
+		limit = *request.Params.Limit
+	}
+	page, err := s.Tidy.Ignored(ctx, before, limit)
+	if err != nil {
+		return nil, err
+	}
+
+	out := apigen.ListLibraryTidyIgnores200JSONResponse{Items: make([]apigen.LibraryTidyIgnore, 0, len(page.Items)), Total: page.Total}
+	for _, ignore := range page.Items {
+		out.Items = append(out.Items, apigen.LibraryTidyIgnore{
+			Id: ignore.ID, RootFolderId: ignore.RootFolderID, RootPath: ignore.RootPath, Path: ignore.Path, IsDir: ignore.IsDir,
+			Category: apigen.TidyCategory(ignore.Category), MediaTitle: optional(ignore.MediaTitle), KeptPath: optional(ignore.KeptPath),
+			IgnoredAt: ignore.IgnoredAt,
+		})
+	}
+	if page.Next != 0 {
+		next := encodeCursor(page.Next)
+		out.NextCursor = &next
+	}
+
+	return out, nil
+}
+
+func (s *server) IgnoreLibraryTidyItems(ctx context.Context, request apigen.IgnoreLibraryTidyItemsRequestObject) (apigen.IgnoreLibraryTidyItemsResponseObject, error) {
+	if request.Body == nil {
+		return nil, fmt.Errorf("%w: no body", core.ErrInvalid)
+	}
+	items := make([]app.TidyIgnoreItem, 0, len(request.Body.Items))
+	for _, item := range request.Body.Items {
+		entry := app.TidyIgnoreItem{RootFolderID: item.RootFolderId, Path: item.Path, Category: app.TidyCategory(item.Category)}
+		if item.IsDir != nil {
+			entry.IsDir = *item.IsDir
+		}
+		if item.MediaTitle != nil {
+			entry.MediaTitle = *item.MediaTitle
+		}
+		if item.KeptPath != nil {
+			entry.KeptPath = *item.KeptPath
+		}
+		items = append(items, entry)
+	}
+	ignored, err := s.Tidy.Ignore(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.IgnoreLibraryTidyItems200JSONResponse{Ignored: ignored}, nil
+}
+
+func (s *server) DeleteLibraryTidyIgnore(ctx context.Context, request apigen.DeleteLibraryTidyIgnoreRequestObject) (apigen.DeleteLibraryTidyIgnoreResponseObject, error) {
+	if err := s.Tidy.Unignore(ctx, request.TidyIgnoreId); err != nil {
+		return nil, err
+	}
+
+	return apigen.DeleteLibraryTidyIgnore204Response{}, nil
+}
+
+func (s *server) ClearLibraryTidyIgnores(ctx context.Context, _ apigen.ClearLibraryTidyIgnoresRequestObject) (apigen.ClearLibraryTidyIgnoresResponseObject, error) {
+	if err := s.Tidy.ClearIgnored(ctx); err != nil {
+		return nil, err
+	}
+
+	return apigen.ClearLibraryTidyIgnores204Response{}, nil
 }
 
 // LibraryRenamer is the port to previewing and applying bulk naming changes
@@ -153,6 +233,7 @@ func tidyReportOut(report app.TidyReport) apigen.LibraryTidyReport {
 		if item.NonVideoFiles > 0 {
 			out.NonVideoFiles = &item.NonVideoFiles
 		}
+		tidyFactsOut(&out, item)
 		items = append(items, out)
 	}
 
@@ -164,6 +245,70 @@ func tidyReportOut(report app.TidyReport) apigen.LibraryTidyReport {
 		SkippedRoots: append([]string{}, report.SkippedRoots...),
 		RootsScanned: report.RootsScanned,
 		MediaScanned: report.MediaScanned,
+		Ignored:      report.Ignored,
+	}
+}
+
+// tidyFactsOut adds what a finding says of its two files and why one is kept
+// (ADR 0052); what is not known is left out.
+func tidyFactsOut(out *apigen.LibraryTidyItem, item app.TidyItem) {
+	positive := func(value int) *int {
+		if value <= 0 {
+			return nil
+		}
+
+		return &value
+	}
+	languages := func(list []string) *[]string {
+		if len(list) == 0 {
+			return nil
+		}
+		clone := append([]string{}, list...)
+
+		return &clone
+	}
+
+	if item.UnitID != 0 {
+		out.UnitTitle = optional(item.UnitTitle)
+		if item.EpisodeNumber > 0 {
+			season, episode := item.SeasonNumber, item.EpisodeNumber
+			out.SeasonNumber, out.EpisodeNumber = &season, &episode
+		}
+	}
+	out.CandidateResolution = positive(item.CandidateResolution)
+	out.CandidateLanguages = languages(item.CandidateLanguages)
+	if item.CandidateScored {
+		score := item.CandidateFormatScore
+		out.CandidateFormatScore = &score
+	}
+	out.ProfileName = optional(item.ProfileName)
+
+	if item.KeptPath == "" {
+		return
+	}
+	if item.KeptRootFolderID != 0 {
+		root := item.KeptRootFolderID
+		out.KeptRootFolderId = &root
+		out.KeptRootPath = optional(item.KeptRootPath)
+	}
+	out.KeptResolution = positive(item.KeptResolution)
+	out.KeptLanguages = languages(item.KeptLanguages)
+	if item.KeptMediaFileID != 0 {
+		id, score := item.KeptMediaFileID, item.KeptFormatScore
+		out.KeptMediaFileId, out.KeptFormatScore = &id, &score
+	}
+	if item.KeptBecause != "" {
+		reason := apigen.TidyKeptReason(item.KeptBecause)
+		out.KeptBecause = &reason
+	}
+	if item.KeptBecause == app.TidyKeptLibraryFile && item.CandidateScored {
+		better := item.FoundBetter
+		out.FoundBetter = &better
+		rejections := make([]apigen.Rejection, 0, len(item.FoundRejections))
+		for _, rejection := range item.FoundRejections {
+			rejections = append(rejections, rejectionOut(rejection))
+		}
+		out.FoundRejections = &rejections
 	}
 }
 
@@ -184,6 +329,9 @@ func (s *server) DeleteLibraryTidyItems(ctx context.Context, request apigen.Dele
 		if item.MediaFileId != nil {
 			entry.MediaFileID = *item.MediaFileId
 		}
+		if item.Replacement != nil {
+			entry.Replacement = &app.TidyReplacement{RootFolderID: item.Replacement.RootFolderId, Path: item.Replacement.Path}
+		}
 		asked.Items = append(asked.Items, entry)
 	}
 
@@ -203,6 +351,7 @@ func (s *server) DeleteLibraryTidyItems(ctx context.Context, request apigen.Dele
 
 	return apigen.DeleteLibraryTidyItems200JSONResponse{
 		Deleted:    report.Deleted,
+		Replaced:   report.Replaced,
 		BytesFreed: report.BytesFreed,
 		Failed:     failed,
 	}, nil

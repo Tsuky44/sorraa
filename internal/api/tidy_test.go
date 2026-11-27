@@ -3,6 +3,7 @@ package api_test
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -63,6 +64,99 @@ func TestTidyScanAndDeleteEndpoints(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(films, "The Matrix (1999)", "The.Matrix.1999.720p.avi")); !os.IsNotExist(err) {
 		t.Errorf("deleted duplicate still exists: %v", err)
+	}
+}
+
+// finishedTidyScan starts a tidy scan and returns it once done.
+func finishedTidyScan(t *testing.T, srv *httptest.Server) map[string]any {
+	t.Helper()
+	if resp, started := call(t, srv, http.MethodPost, "/api/v1/library/tidy-scans", `{}`); resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("POST /library/tidy-scans = %d %v", resp.StatusCode, started)
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		resp, scan := call(t, srv, http.MethodGet, "/api/v1/library/tidy-scans/latest", "")
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET /library/tidy-scans/latest = %d %v", resp.StatusCode, scan)
+		}
+		if scan["status"] != "running" {
+			return scan
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the tidy scan did not end")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestTidyFindingsExplainThemselvesAndCanBeIgnored(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+	films := t.TempDir()
+	rootID := int(addRootFolder(t, srv, films, "movie"))
+	writeFile(t, films, "The Matrix (1999)/The Matrix (1999) Bluray-1080p.mkv")
+	if resp, _ := call(t, srv, http.MethodPost, fmt.Sprintf("/api/v1/root-folders/%d/folder-imports", rootID),
+		`{"folder":"The Matrix (1999)/The Matrix (1999) Bluray-1080p.mkv","kind":"movie","tmdbId":603}`); resp.StatusCode != http.StatusOK {
+		t.Fatalf("import movie = %d", resp.StatusCode)
+	}
+	writeFile(t, films, "The Matrix (1999)/The.Matrix.1999.720p.avi")
+
+	report := finishedTidyScan(t, srv)["report"].(map[string]any)
+	items := report["items"].([]any)
+	if len(items) != 1 || report["ignored"] != float64(0) {
+		t.Fatalf("report = %v, want the duplicate alone", report)
+	}
+	duplicate := items[0].(map[string]any)
+	if duplicate["keptBecause"] != "library_file" || duplicate["keptMediaFileId"] == nil || duplicate["keptRootFolderId"] != float64(rootID) ||
+		duplicate["keptRootPath"] != films || duplicate["unitTitle"] == nil {
+		t.Errorf("duplicate = %v, want the library file it is kept against, and why", duplicate)
+	}
+
+	if resp, problem := call(t, srv, http.MethodPost, "/api/v1/library/tidy-ignores",
+		fmt.Sprintf(`{"items":[{"rootFolderId":%d,"path":"x.mkv","category":"nonsense"}]}`, rootID)); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("POST /library/tidy-ignores with an unknown category = %d %v, want 400", resp.StatusCode, problem)
+	}
+	ignore := fmt.Sprintf(`{"items":[{"rootFolderId":%d,"path":"The Matrix (1999)/The.Matrix.1999.720p.avi","category":"duplicate","mediaTitle":"The Matrix"}]}`, rootID)
+	if resp, ignored := call(t, srv, http.MethodPost, "/api/v1/library/tidy-ignores", ignore); resp.StatusCode != http.StatusOK || ignored["ignored"] != float64(1) {
+		t.Fatalf("POST /library/tidy-ignores = %d %v", resp.StatusCode, ignored)
+	}
+	if _, latest := call(t, srv, http.MethodGet, "/api/v1/library/tidy-scans/latest", ""); latest["report"].(map[string]any)["ignored"] != float64(1) {
+		t.Errorf("latest report after ignoring = %v", latest["report"])
+	}
+
+	resp, page := call(t, srv, http.MethodGet, "/api/v1/library/tidy-ignores?limit=10", "")
+	if resp.StatusCode != http.StatusOK || page["total"] != float64(1) || page["nextCursor"] != nil {
+		t.Fatalf("GET /library/tidy-ignores = %d %v", resp.StatusCode, page)
+	}
+	listed := page["items"].([]any)[0].(map[string]any)
+	if listed["path"] != "The Matrix (1999)/The.Matrix.1999.720p.avi" || listed["category"] != "duplicate" || listed["mediaTitle"] != "The Matrix" ||
+		listed["rootPath"] != films || listed["ignoredAt"] == nil {
+		t.Errorf("ignored finding = %v", listed)
+	}
+	id := int(listed["id"].(float64))
+	if code := status(t, srv, http.MethodDelete, fmt.Sprintf("/api/v1/library/tidy-ignores/%d", id)); code != http.StatusNoContent {
+		t.Errorf("DELETE /library/tidy-ignores/%d = %d, want 204", id, code)
+	}
+	if resp, problem := call(t, srv, http.MethodDelete, fmt.Sprintf("/api/v1/library/tidy-ignores/%d", id), ""); resp.StatusCode != http.StatusNotFound ||
+		problem["code"] != "tidy_ignore_not_found" {
+		t.Errorf("DELETE of a finding no longer ignored = %d %v, want 404 tidy_ignore_not_found", resp.StatusCode, problem)
+	}
+
+	call(t, srv, http.MethodPost, "/api/v1/library/tidy-ignores", ignore)
+	if code := status(t, srv, http.MethodDelete, "/api/v1/library/tidy-ignores"); code != http.StatusNoContent {
+		t.Errorf("DELETE /library/tidy-ignores = %d, want 204", code)
+	}
+	if _, page := call(t, srv, http.MethodGet, "/api/v1/library/tidy-ignores", ""); page["total"] != float64(0) {
+		t.Errorf("ignored findings after emptying the list = %v", page)
+	}
+	if report := finishedTidyScan(t, srv)["report"].(map[string]any); len(report["items"].([]any)) != 1 {
+		t.Errorf("a scan after emptying the list = %v, want the duplicate back", report)
+	}
+
+	resp, deleted := call(t, srv, http.MethodPost, "/api/v1/library/tidy-deletions",
+		fmt.Sprintf(`{"items":[{"rootFolderId":%d,"path":"The Matrix (1999)/The Matrix (1999) Bluray-1080p.mkv","mediaFileId":%d,"replacement":{"rootFolderId":%d,"path":"The Matrix (1999)/The.Matrix.1999.720p.avi"}}]}`,
+			rootID, int(duplicate["keptMediaFileId"].(float64)), rootID))
+	if resp.StatusCode != http.StatusOK || deleted["replaced"] != float64(0) || len(deleted["failed"].([]any)) != 1 {
+		t.Errorf("a replacement with no replacing wired = %d %v, want one failure", resp.StatusCode, deleted)
 	}
 }
 
