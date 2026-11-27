@@ -146,6 +146,10 @@ var (
 	// ErrNotificationDelivery reports a message the service did not accept
 	// or that did not reach it. It never quotes an address or a token.
 	ErrNotificationDelivery = errors.New("notification not delivered")
+	// ErrNotificationMessageGone reports a message a service no longer has
+	// and that cannot be changed any more (ADR 0053). It wraps
+	// ErrNotificationDelivery where it is returned.
+	ErrNotificationMessageGone = errors.New("the message no longer exists")
 	// ErrNotificationSecretUnreadable reports a secret of a notification
 	// that can no longer be opened: the secret key changed, and the secret
 	// has to be entered again.

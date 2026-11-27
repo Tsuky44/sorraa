@@ -53,7 +53,7 @@ func (r *Requests) recordChange(ctx context.Context, request core.Request) error
 	return r.store.RecordRequestChange(ctx, request.ID, digest, core.Event{
 		MediaID:   request.MediaID,
 		Kind:      core.EventRequestChanged,
-		Message:   fmt.Sprintf("request %d is now %s", request.ID, view.Progress.State),
+		Message:   core.RequestChangeMessage(request.ID, view.Progress.State),
 		At:        r.now().UTC(),
 		RequestID: request.ID,
 	})

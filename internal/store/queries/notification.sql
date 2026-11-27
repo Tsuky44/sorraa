@@ -27,3 +27,29 @@ WHERE id = ?;
 UPDATE notifications
 SET cursor = ?, last_error = ?
 WHERE id = ?;
+
+-- name: UpsertLiveMessage :exec
+-- A message that follows its download (ADR 0053), written whole.
+INSERT INTO notification_live (notification_id, grab_id, event_id, ref, stage, progress, files, upgraded, file, reason, since, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (notification_id, grab_id) DO UPDATE
+SET event_id = excluded.event_id, ref = excluded.ref, stage = excluded.stage, progress = excluded.progress,
+    files = excluded.files, upgraded = excluded.upgraded, file = excluded.file, reason = excluded.reason,
+    since = excluded.since, updated_at = excluded.updated_at;
+
+-- name: GetLiveMessage :one
+SELECT *
+FROM notification_live
+WHERE notification_id = ? AND grab_id = ?;
+
+-- name: ListLiveMessages :many
+-- The messages a connection follows, the longest unchanged first.
+SELECT *
+FROM notification_live
+WHERE notification_id = ?
+ORDER BY updated_at, grab_id
+LIMIT sqlc.arg(page_size);
+
+-- name: DeleteLiveMessage :exec
+DELETE FROM notification_live
+WHERE notification_id = ? AND grab_id = ?;

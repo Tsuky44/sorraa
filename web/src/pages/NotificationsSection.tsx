@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useId, useRef, useState } from 'react'
+import { Fragment, useId, useRef, useState } from 'react'
 
 import {
   type Notification,
@@ -21,8 +21,11 @@ import { lookup, t } from '../i18n'
 import { Icon } from '../layout/Icon'
 import { useModal } from '../layout/modal'
 import {
+  EVENT_TONES,
+  LEGEND,
   type NotificationForm,
   deliveryTone,
+  eventKey,
   fieldShown,
   isRecommended,
   missingFields,
@@ -33,7 +36,7 @@ import {
   servicesOf,
 } from '../notifications'
 import { EditorDialog, EnabledSwitch, RowActions, RowNote, SectionHead, TonePill, useRowTests } from './ConnectionParts'
-import { EventChoice } from './EventChoice'
+import { EventChoice, EventDot } from './EventChoice'
 import { problemText } from './problem'
 import { WebhooksSection } from './WebhooksSection'
 
@@ -74,12 +77,38 @@ function outcomeOf(test: NotificationTest): TestOutcome {
 }
 
 /** The events a connection is given, as a line; none chosen is every one. */
-function eventsText(notification: Notification): string {
+function eventsText(notification: Notification, person: boolean): string {
   if (notification.events.length === 0) return t('notifications.events.all')
 
   return orderedEvents(notification.events)
-    .map(kind => t(`event.${kind}`))
+    .map(kind => t(eventKey(kind, person)))
     .join(', ')
+}
+
+/** The events a connection is given, each after the colour of its messages for a person. */
+function EventsCell({ notification, person }: { notification: Notification; person: boolean }) {
+  const text = eventsText(notification, person)
+  if (notification.events.length === 0 || !person) {
+    return (
+      <span className="row-events" title={text}>
+        {text}
+      </span>
+    )
+  }
+
+  return (
+    <span className="row-events" title={text}>
+      {orderedEvents(notification.events).map((kind, index) => (
+        <Fragment key={kind}>
+          {index > 0 && ', '}
+          <span className="event-tag">
+            <EventDot tone={EVENT_TONES[kind]} />
+            {t(eventKey(kind, person))}
+          </span>
+        </Fragment>
+      ))}
+    </span>
+  )
 }
 
 function ConnectionsSection() {
@@ -87,6 +116,7 @@ function ConnectionsSection() {
   const providers = useQuery({ queryKey: PROVIDERS, queryFn: listNotificationProviders, staleTime: Infinity })
   const notifications = useQuery({ queryKey: NOTIFICATIONS, queryFn: listNotifications })
   const [open, setOpen] = useState<Open>(null)
+  const [legend, setLegend] = useState(false)
   const refresh = () => queryClient.invalidateQueries({ queryKey: NOTIFICATIONS })
   const tests = useRowTests(async (notification: Notification) => outcomeOf(await testNotification(notification.id)))
   const toggle = useMutation({
@@ -105,6 +135,16 @@ function ConnectionsSection() {
         hint={t('notifications.hint')}
         add={t('notifications.add')}
         onAdd={() => setOpen({ step: 'pick' })}
+        extra={
+          <button type="button" className="quiet" aria-haspopup="dialog" onClick={() => setLegend(true)}>
+            <span className="legend-swatch" aria-hidden="true">
+              {LEGEND.slice(0, 4).map(({ tone }) => (
+                <EventDot key={tone} tone={tone} />
+              ))}
+            </span>
+            {t('notifications.legend')}
+          </button>
+        }
       />
       <p role="alert" className="error">
         {failure === null ? '' : problemText(failure)}
@@ -131,7 +171,7 @@ function ConnectionsSection() {
               {notifications.data.map(notification => {
                 const provider = providerOf(notification)
                 const outcome = tests.outcomes[notification.id]
-                const events = eventsText(notification)
+                const person = provider?.wholeHistory !== true
                 const problem =
                   notification.enabled && notification.lastError !== undefined
                     ? `${t('notifications.lastError')} ${notification.lastError}`
@@ -160,9 +200,7 @@ function ConnectionsSection() {
                     </td>
                     <td>{provider?.name ?? notification.provider}</td>
                     <td>
-                      <span className="row-events" title={events}>
-                        {events}
-                      </span>
+                      <EventsCell notification={notification} person={person} />
                     </td>
                     <td className="narrow">
                       <RowActions
@@ -179,6 +217,7 @@ function ConnectionsSection() {
           </table>
         </div>
       )}
+      {legend && <Legend onClose={() => setLegend(false)} />}
       {open?.step === 'pick' && providers.data !== undefined && (
         <ServicePicker
           providers={providers.data}
@@ -196,6 +235,59 @@ function ConnectionsSection() {
         />
       )}
     </section>
+  )
+}
+
+/** The window that says the colour and the mark of the messages of each event (ADR 0053). */
+function Legend({ onClose }: { onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+
+  useModal(dialog)
+  const close = () => dialog.current?.close()
+
+  return (
+    <dialog ref={dialog} className="search-dialog connection-dialog legend-dialog" aria-labelledby={titleId} onClose={onClose}>
+      <header>
+        <h2 id={titleId}>{t('notifications.legend.title')}</h2>
+        <button type="button" className="icon-button" aria-label={t('connection.close')} onClick={close}>
+          <Icon name="close" />
+        </button>
+      </header>
+      <div className="dialog-body">
+        <p className="meta">{t('notifications.legend.hint')}</p>
+        <table className="legend">
+          <thead>
+            <tr>
+              <th scope="col">{t('notifications.legend.event')}</th>
+              <th scope="col" className="narrow">
+                {t('notifications.legend.mark')}
+              </th>
+              <th scope="col">{t('notifications.legend.meaning')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {LEGEND.map(({ tone, mark }) => (
+              <tr key={tone}>
+                <th scope="row">
+                  <span className="legend-chip" data-tone={tone}>
+                    {t(`notifications.tone.${tone}`)}
+                  </span>
+                </th>
+                <td className="narrow legend-mark">{mark}</td>
+                <td className="meta">{t(`notifications.tone.${tone}.hint`)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <footer>
+        <span className="grow" />
+        <button type="button" className="quiet" onClick={close}>
+          {t('connection.close')}
+        </button>
+      </footer>
+    </dialog>
   )
 }
 
@@ -361,6 +453,7 @@ function NotificationEditor({
         offered={provider.events}
         ticked={form.events}
         hint={t(provider.wholeHistory ? 'notifications.events.machine' : 'notifications.events.person')}
+        person={!provider.wholeHistory}
         onChange={events => change({ events })}
       />
       <span className="checks">
@@ -394,7 +487,7 @@ function FieldInput({
 }) {
   const id = useId()
   const label = fieldLabel(provider.provider, field.key)
-  const hint = lookup(`notifications.hint.${provider.provider}.${field.key}`)
+  const hint = lookup(`notifications.hint.${provider.provider}.${field.key}`) ?? lookup(`notifications.hint.${field.key}`)
   const held = notification?.secrets.includes(field.key) === true
   const hintId = hint === undefined && !held ? undefined : `${id}-hint`
   const setting = form.settings[field.key] ?? ''
@@ -402,12 +495,24 @@ function FieldInput({
 
   if (field.kind === 'boolean') {
     return (
-      <span className="checks">
-        <label>
-          <input type="checkbox" checked={setting === 'true'} onChange={event => setSetting(event.target.checked ? 'true' : 'false')} />
-          {label}
-        </label>
-      </span>
+      <div className="field-check">
+        <span className="checks">
+          <label>
+            <input
+              type="checkbox"
+              aria-describedby={hintId}
+              checked={setting === 'true'}
+              onChange={event => setSetting(event.target.checked ? 'true' : 'false')}
+            />
+            {label}
+          </label>
+        </span>
+        {hint !== undefined && (
+          <p id={hintId} className="meta">
+            {hint}
+          </p>
+        )}
+      </div>
     )
   }
 

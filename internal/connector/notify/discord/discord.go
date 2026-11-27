@@ -1,10 +1,21 @@
 // Package discord posts messages to a Discord channel through the address of
-// one of its webhooks (EF-42, ADR 0043).
+// one of its webhooks (EF-42, ADR 0043), and changes the message of a grab
+// as its download moves (ADR 0053).
 package discord
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/png"
+	"mime/multipart"
 	"net/http"
+	"net/textproto"
+	"net/url"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/Tsuky44/sorraa/internal/connector/notify"
@@ -26,6 +37,7 @@ const service = "Discord"
 // The bounds Discord sets on an embed.
 const (
 	maxTitle       = 256
+	maxAuthor      = 256
 	maxDescription = 4096
 	maxFieldName   = 256
 	maxFieldValue  = 1024
@@ -33,16 +45,6 @@ const (
 	// inlineUpTo is the longest value shown beside others.
 	inlineUpTo = 40
 )
-
-// colours of the tones, as Discord takes them: an RGB number.
-var colours = map[core.MessageTone]int{
-	core.ToneGrab:    0x7EA7F6,
-	core.ToneImport:  0x4CC38A,
-	core.ToneUpgrade: 0x3FC6B1,
-	core.ToneFailure: 0xF4796D,
-	core.ToneHealth:  0xE6A23C,
-	core.ToneOther:   0x9DA1AA,
-}
 
 // Client posts to Discord webhooks.
 type Client struct {
@@ -69,6 +71,8 @@ func (c *Client) Schema() core.NotificationSchema {
 			{Key: KeyAvatarURL, Kind: core.FieldURL},
 			notify.LanguageField(),
 			notify.PosterField(),
+			notify.AddressField(),
+			notify.LiveField(true),
 		},
 	}
 }
@@ -79,8 +83,41 @@ type embedField struct {
 	Inline bool   `json:"inline"`
 }
 
-type image struct {
+type embedImage struct {
 	URL string `json:"url"`
+}
+
+// A thin transparent image, wider than Discord draws an embed, ends every
+// embed: Discord sizes an embed to its image, so that every message has the
+// same width whatever its text (ADR 0053). It goes with each message, which
+// needs no address Discord could reach.
+const (
+	spacerName   = "sorraa-width.png"
+	spacerWidth  = 1200
+	spacerHeight = 2
+)
+
+// spacer is that image, as PNG.
+var spacer = sync.OnceValue(func() []byte {
+	var encoded bytes.Buffer
+	_ = png.Encode(&encoded, image.NewNRGBA(image.Rect(0, 0, spacerWidth, spacerHeight)))
+
+	return encoded.Bytes()
+})
+
+// attachment names a file sent with a message: its index among the files of
+// the request.
+type attachment struct {
+	ID       int    `json:"id"`
+	Filename string `json:"filename"`
+}
+
+// attachments are those of every message: the spacer alone. On a change, the
+// files a message keeps are those listed: the spacer sent again.
+var attachments = []attachment{{ID: 0, Filename: spacerName}}
+
+type author struct {
+	Name string `json:"name"`
 }
 
 type footer struct {
@@ -88,11 +125,14 @@ type footer struct {
 }
 
 type embed struct {
+	Author      *author      `json:"author,omitempty"`
 	Title       string       `json:"title"`
+	URL         string       `json:"url,omitempty"`
 	Description string       `json:"description,omitempty"`
 	Color       int          `json:"color"`
 	Fields      []embedField `json:"fields,omitempty"`
-	Thumbnail   *image       `json:"thumbnail,omitempty"`
+	Thumbnail   *embedImage  `json:"thumbnail,omitempty"`
+	Image       *embedImage  `json:"image,omitempty"`
 	Timestamp   string       `json:"timestamp,omitempty"`
 	Footer      footer       `json:"footer"`
 }
@@ -102,21 +142,160 @@ type mentions struct {
 }
 
 type payload struct {
-	Username  string   `json:"username,omitempty"`
-	AvatarURL string   `json:"avatar_url,omitempty"`
-	Embeds    []embed  `json:"embeds"`
-	Mentions  mentions `json:"allowed_mentions"`
+	Username    string       `json:"username,omitempty"`
+	AvatarURL   string       `json:"avatar_url,omitempty"`
+	Embeds      []embed      `json:"embeds"`
+	Mentions    mentions     `json:"allowed_mentions"`
+	Attachments []attachment `json:"attachments"`
+}
+
+// edit is what a change of a message sends: the embed, the mentions and the
+// spacer, never the name or the avatar, which Discord keeps.
+type edit struct {
+	Embeds      []embed      `json:"embeds"`
+	Mentions    mentions     `json:"allowed_mentions"`
+	Attachments []attachment `json:"attachments"`
+}
+
+// posted is what Discord answers a message sent with wait.
+type posted struct {
+	ID string `json:"id"`
 }
 
 // Send posts a message as one embed, its colour saying its tone. Nobody is
 // mentioned, whatever a release name holds.
 func (c *Client) Send(ctx context.Context, fields map[string]string, message core.NotificationMessage) error {
-	card := embed{
-		Title:       notify.Truncate(message.Title, maxTitle),
-		Description: notify.Truncate(message.Body, maxDescription),
-		Color:       colours[message.Tone],
-		Footer:      footer{Text: "sorraa"},
+	_, err := c.post(ctx, fields, message, false)
+
+	return err
+}
+
+// SendLive posts a message and returns its id, which Edit changes it by.
+func (c *Client) SendLive(ctx context.Context, fields map[string]string, message core.NotificationMessage) (string, error) {
+	return c.post(ctx, fields, message, true)
+}
+
+// Edit changes a message the webhook posted.
+func (c *Client) Edit(ctx context.Context, fields map[string]string, ref string, message core.NotificationMessage) error {
+	address := fields[KeyWebhookURL]
+	target, err := withPath(address, "/messages/"+ref, nil)
+	if err != nil {
+		return err
 	}
+	answer, err := c.call(ctx, http.MethodPatch, target, edit{
+		Embeds: []embed{embedOf(message)}, Mentions: mentions{Parse: []string{}}, Attachments: attachments,
+	})
+	if err != nil {
+		return err
+	}
+	if answer.Status == http.StatusNotFound {
+		return fmt.Errorf("%w: %w", core.ErrNotificationDelivery, core.ErrNotificationMessageGone)
+	}
+	if !answer.OK() {
+		return notify.Refused(service, answer, []string{address}, "message")
+	}
+
+	return nil
+}
+
+// post sends a message; with wait, Discord answers the message, whose id it
+// returns.
+func (c *Client) post(ctx context.Context, fields map[string]string, message core.NotificationMessage, wait bool) (string, error) {
+	address := fields[KeyWebhookURL]
+	target := address
+	if wait {
+		var err error
+		if target, err = withPath(address, "", map[string]string{"wait": "true"}); err != nil {
+			return "", err
+		}
+	}
+	answer, err := c.call(ctx, http.MethodPost, target, payload{
+		Username:    fields[KeyUsername],
+		AvatarURL:   fields[KeyAvatarURL],
+		Embeds:      []embed{embedOf(message)},
+		Mentions:    mentions{Parse: []string{}},
+		Attachments: attachments,
+	})
+	if err != nil {
+		return "", err
+	}
+	if !answer.OK() {
+		return "", notify.Refused(service, answer, []string{address}, "message")
+	}
+	if !wait {
+		return "", nil
+	}
+	var sent posted
+	if json.Unmarshal(answer.Body, &sent) != nil || sent.ID == "" {
+		return "", fmt.Errorf("%w: Discord did not say which message it posted", core.ErrNotificationDelivery)
+	}
+
+	return sent.ID, nil
+}
+
+// call sends value with the spacer, as the multipart form Discord reads
+// files from: the JSON in payload_json, the spacer in files[0].
+func (c *Client) call(ctx context.Context, method, target string, value any) (notify.Answer, error) {
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return notify.Answer{}, fmt.Errorf("encode the message for %s: %w", service, err)
+	}
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	parts := []struct {
+		header  textproto.MIMEHeader
+		content []byte
+	}{
+		{textproto.MIMEHeader{"Content-Disposition": {`form-data; name="payload_json"`}, "Content-Type": {"application/json"}}, encoded},
+		{textproto.MIMEHeader{
+			"Content-Disposition": {`form-data; name="files[0]"; filename="` + spacerName + `"`}, "Content-Type": {"image/png"},
+		}, spacer()},
+	}
+	for _, part := range parts {
+		writer, err := form.CreatePart(part.header)
+		if err != nil {
+			return notify.Answer{}, fmt.Errorf("write the message for %s: %w", service, err)
+		}
+		if _, err := writer.Write(part.content); err != nil {
+			return notify.Answer{}, fmt.Errorf("write the message for %s: %w", service, err)
+		}
+	}
+	if err := form.Close(); err != nil {
+		return notify.Answer{}, fmt.Errorf("write the message for %s: %w", service, err)
+	}
+
+	return notify.Do(ctx, c.http, service, method, target, map[string]string{"Content-Type": form.FormDataContentType()}, body.Bytes())
+}
+
+// embedOf puts a message in an embed: the event as its author, the title it
+// is about linking to its page, the episode, the release, the body and the
+// progress as its description, then the fields, the poster, the spacer that
+// gives it its width, and the time.
+func embedOf(message core.NotificationMessage) embed {
+	card := embed{
+		Title:  notify.Truncate(message.Headline, maxTitle),
+		URL:    message.Link,
+		Color:  notify.StyleOf(message.Tone).Colour,
+		Footer: footer{Text: "sorraa"},
+	}
+	if message.Subject != "" {
+		card.Author = &author{Name: notify.Truncate(message.Headline, maxAuthor)}
+		card.Title = notify.Truncate(message.Subject, maxTitle)
+	}
+	var description []string
+	if message.Episode != "" {
+		description = append(description, "*"+escape(message.Episode)+"*")
+	}
+	if message.Release != "" {
+		description = append(description, "`"+strings.ReplaceAll(message.Release, "`", "'")+"`")
+	}
+	if message.Body != "" {
+		description = append(description, escape(message.Body))
+	}
+	if message.Progress != "" {
+		description = append(description, message.Progress)
+	}
+	card.Description = notify.Truncate(strings.Join(description, "\n"), maxDescription)
 	if !message.At.IsZero() {
 		card.Timestamp = message.At.UTC().Format(time.RFC3339)
 	}
@@ -131,22 +310,33 @@ func (c *Client) Send(ctx context.Context, fields map[string]string, message cor
 		})
 	}
 	if message.PosterURL != "" {
-		card.Thumbnail = &image{URL: message.PosterURL}
+		card.Thumbnail = &embedImage{URL: message.PosterURL}
 	}
+	card.Image = &embedImage{URL: "attachment://" + spacerName}
 
-	address := fields[KeyWebhookURL]
-	answer, err := notify.PostJSON(ctx, c.http, service, address, nil, payload{
-		Username:  fields[KeyUsername],
-		AvatarURL: fields[KeyAvatarURL],
-		Embeds:    []embed{card},
-		Mentions:  mentions{Parse: []string{}},
-	})
+	return card
+}
+
+// withPath adds to the path of the address of a webhook and sets values of
+// its query, keeping those it has (a thread). The error never quotes the
+// address, which is a secret.
+func withPath(address, suffix string, query map[string]string) (string, error) {
+	target, err := url.Parse(address)
 	if err != nil {
-		return err
+		return "", fmt.Errorf("%w: Discord cannot be called at this address", core.ErrNotificationDelivery)
 	}
-	if !answer.OK() {
-		return notify.Refused(service, answer, []string{address}, "message")
+	target.Path = strings.TrimSuffix(target.Path, "/") + suffix
+	target.RawPath = ""
+	values := target.Query()
+	for key, value := range query {
+		values.Set(key, value)
 	}
+	target.RawQuery = values.Encode()
 
-	return nil
+	return target.String(), nil
+}
+
+// escape keeps a text from being read as Markdown.
+func escape(value string) string {
+	return strings.NewReplacer(`\`, `\\`, "*", `\*`, "_", `\_`, "~", `\~`, "`", "\\`", "|", `\|`, ">", `\>`).Replace(value)
 }

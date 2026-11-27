@@ -29,6 +29,21 @@ func (q *Queries) AdvanceNotification(ctx context.Context, arg AdvanceNotificati
 	return result.RowsAffected()
 }
 
+const deleteLiveMessage = `-- name: DeleteLiveMessage :exec
+DELETE FROM notification_live
+WHERE notification_id = ? AND grab_id = ?
+`
+
+type DeleteLiveMessageParams struct {
+	NotificationID int64
+	GrabID         int64
+}
+
+func (q *Queries) DeleteLiveMessage(ctx context.Context, arg DeleteLiveMessageParams) error {
+	_, err := q.db.ExecContext(ctx, deleteLiveMessage, arg.NotificationID, arg.GrabID)
+	return err
+}
+
 const deleteNotification = `-- name: DeleteNotification :execrows
 DELETE FROM notifications
 WHERE id = ?
@@ -40,6 +55,37 @@ func (q *Queries) DeleteNotification(ctx context.Context, id int64) (int64, erro
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const getLiveMessage = `-- name: GetLiveMessage :one
+SELECT notification_id, grab_id, event_id, ref, stage, progress, files, upgraded, file, reason, since, updated_at
+FROM notification_live
+WHERE notification_id = ? AND grab_id = ?
+`
+
+type GetLiveMessageParams struct {
+	NotificationID int64
+	GrabID         int64
+}
+
+func (q *Queries) GetLiveMessage(ctx context.Context, arg GetLiveMessageParams) (NotificationLive, error) {
+	row := q.db.QueryRowContext(ctx, getLiveMessage, arg.NotificationID, arg.GrabID)
+	var i NotificationLive
+	err := row.Scan(
+		&i.NotificationID,
+		&i.GrabID,
+		&i.EventID,
+		&i.Ref,
+		&i.Stage,
+		&i.Progress,
+		&i.Files,
+		&i.Upgraded,
+		&i.File,
+		&i.Reason,
+		&i.Since,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const getNotification = `-- name: GetNotification :one
@@ -94,6 +140,56 @@ func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotification
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const listLiveMessages = `-- name: ListLiveMessages :many
+SELECT notification_id, grab_id, event_id, ref, stage, progress, files, upgraded, file, reason, since, updated_at
+FROM notification_live
+WHERE notification_id = ?
+ORDER BY updated_at, grab_id
+LIMIT ?2
+`
+
+type ListLiveMessagesParams struct {
+	NotificationID int64
+	PageSize       int64
+}
+
+// The messages a connection follows, the longest unchanged first.
+func (q *Queries) ListLiveMessages(ctx context.Context, arg ListLiveMessagesParams) ([]NotificationLive, error) {
+	rows, err := q.db.QueryContext(ctx, listLiveMessages, arg.NotificationID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NotificationLive{}
+	for rows.Next() {
+		var i NotificationLive
+		if err := rows.Scan(
+			&i.NotificationID,
+			&i.GrabID,
+			&i.EventID,
+			&i.Ref,
+			&i.Stage,
+			&i.Progress,
+			&i.Files,
+			&i.Upgraded,
+			&i.File,
+			&i.Reason,
+			&i.Since,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listNotifications = `-- name: ListNotifications :many
@@ -166,4 +262,47 @@ func (q *Queries) UpdateNotification(ctx context.Context, arg UpdateNotification
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const upsertLiveMessage = `-- name: UpsertLiveMessage :exec
+INSERT INTO notification_live (notification_id, grab_id, event_id, ref, stage, progress, files, upgraded, file, reason, since, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (notification_id, grab_id) DO UPDATE
+SET event_id = excluded.event_id, ref = excluded.ref, stage = excluded.stage, progress = excluded.progress,
+    files = excluded.files, upgraded = excluded.upgraded, file = excluded.file, reason = excluded.reason,
+    since = excluded.since, updated_at = excluded.updated_at
+`
+
+type UpsertLiveMessageParams struct {
+	NotificationID int64
+	GrabID         int64
+	EventID        int64
+	Ref            string
+	Stage          string
+	Progress       float64
+	Files          int64
+	Upgraded       int64
+	File           string
+	Reason         string
+	Since          int64
+	UpdatedAt      int64
+}
+
+// A message that follows its download (ADR 0053), written whole.
+func (q *Queries) UpsertLiveMessage(ctx context.Context, arg UpsertLiveMessageParams) error {
+	_, err := q.db.ExecContext(ctx, upsertLiveMessage,
+		arg.NotificationID,
+		arg.GrabID,
+		arg.EventID,
+		arg.Ref,
+		arg.Stage,
+		arg.Progress,
+		arg.Files,
+		arg.Upgraded,
+		arg.File,
+		arg.Reason,
+		arg.Since,
+		arg.UpdatedAt,
+	)
+	return err
 }

@@ -12,8 +12,8 @@ import (
 )
 
 // CreateRequest stores a request with its seasons and returns it with its
-// identifier. It returns core.ErrMediaNotFound for a media that is not in
-// the library.
+// identifier, and writes in the history that it was made (ADR 0053). It
+// returns core.ErrMediaNotFound for a media that is not in the library.
 func (s *Store) CreateRequest(ctx context.Context, request core.Request) (core.Request, error) {
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
 		q := sqlcgen.New(tx)
@@ -36,7 +36,9 @@ func (s *Store) CreateRequest(ctx context.Context, request core.Request) (core.R
 		}
 		request.ID = id
 
-		return nil
+		return insertEvent(ctx, q, core.Event{
+			MediaID: request.MediaID, Kind: core.EventRequested, Message: core.RequestMadeMessage(id), At: request.CreatedAt, RequestID: id,
+		})
 	})
 	if err != nil {
 		return core.Request{}, err

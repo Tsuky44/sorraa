@@ -6660,7 +6660,8 @@ components:
     WebhookEventKind:
       type: string
       description: |
-        The kinds of event a webhook can be given. `request_changed` tells that
+        The kinds of event a webhook can be given. `requested`: a request was
+        made (`requestId` names it; ADR 0053). `request_changed` tells that
         a request is served further or less than it was when last told, with
         no grab or import to say so (a file removed, a rescan, a season that
         came out): `requestId` names it, `requests` says how it stands.
@@ -6677,6 +6678,7 @@ components:
         - upgraded
         - download_failed
         - import_failed
+        - requested
         - request_changed
         - health_degraded
         - health_restored
@@ -7380,7 +7382,7 @@ components:
           description: The event in the history; 0 for a test.
         event:
           type: string
-          enum: [test, searched, grabbed, imported, upgraded, download_failed, import_failed, request_changed, health_degraded, health_restored, renamed, deleted]
+          enum: [test, searched, grabbed, imported, upgraded, download_failed, import_failed, requested, request_changed, health_degraded, health_restored, renamed, deleted]
         at:
           type: string
           format: date-time
@@ -7444,7 +7446,7 @@ components:
         requestId:
           type: integer
           format: int64
-          description: For `request_changed`, the request whose state changed.
+          description: For `requested`, the request made; for `request_changed`, the request whose state changed.
         requests:
           type: array
           items:

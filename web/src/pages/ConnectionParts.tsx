@@ -15,13 +15,29 @@ import { problemText } from './problem'
  */
 
 /** The title of a section, what it is for, and the button that adds to it. */
-export function SectionHead({ id, title, hint, add, onAdd }: { id: string; title: string; hint: string; add: string; onAdd: () => void }) {
+export function SectionHead({
+  id,
+  title,
+  hint,
+  add,
+  onAdd,
+  extra,
+}: {
+  id: string
+  title: string
+  hint: string
+  add: string
+  onAdd: () => void
+  /** What else the head offers, before the button that adds. */
+  extra?: ReactNode
+}) {
   return (
     <div className="section-head">
       <div className="grow">
         <h2 id={id}>{title}</h2>
         <p className="meta">{hint}</p>
       </div>
+      {extra}
       <button type="button" onClick={onAdd}>
         <Icon name="add" size={16} />
         {add}

@@ -12,7 +12,7 @@ SELECT sqlc.embed(events), media.title AS media_title
 FROM events
 JOIN media ON media.id = events.media_id
 WHERE events.id < sqlc.arg(before_id)
-  AND events.kind <> 'request_changed'
+  AND events.kind NOT IN ('request_changed', 'requested')
   AND (CAST(sqlc.arg(media_id) AS INTEGER) = 0 OR events.media_id = CAST(sqlc.arg(media_id) AS INTEGER))
   -- unit_id 0 lists the events of every unit; an episode takes those of
   -- its season along (ADR 0046).
@@ -42,7 +42,7 @@ LIMIT sqlc.arg(page_size);
 SELECT events.kind, COUNT(*) AS events
 FROM events
 JOIN media ON media.id = events.media_id
-WHERE events.kind <> 'request_changed'
+WHERE events.kind NOT IN ('request_changed', 'requested')
   AND (CAST(sqlc.arg(media_id) AS INTEGER) = 0 OR events.media_id = CAST(sqlc.arg(media_id) AS INTEGER))
   -- unit_id 0 lists the events of every unit; an episode takes those of
   -- its season along (ADR 0046).

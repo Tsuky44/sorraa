@@ -3986,7 +3986,8 @@ export interface components {
             nextCursor?: string;
         };
         /**
-         * @description The kinds of event a webhook can be given. `request_changed` tells that
+         * @description The kinds of event a webhook can be given. `requested`: a request was
+         *     made (`requestId` names it; ADR 0053). `request_changed` tells that
          *     a request is served further or less than it was when last told, with
          *     no grab or import to say so (a file removed, a rescan, a season that
          *     came out): `requestId` names it, `requests` says how it stands.
@@ -3998,7 +3999,7 @@ export interface components {
          *     for a whole media, `media` is what it was.
          * @enum {string}
          */
-        WebhookEventKind: "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed" | "request_changed" | "health_degraded" | "health_restored" | "renamed" | "deleted";
+        WebhookEventKind: "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed" | "requested" | "request_changed" | "health_degraded" | "health_restored" | "renamed" | "deleted";
         Webhook: {
             /** Format: int64 */
             id: number;
@@ -4401,7 +4402,7 @@ export interface components {
              */
             id: number;
             /** @enum {string} */
-            event: "test" | "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed" | "request_changed" | "health_degraded" | "health_restored" | "renamed" | "deleted";
+            event: "test" | "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed" | "requested" | "request_changed" | "health_degraded" | "health_restored" | "renamed" | "deleted";
             /** Format: date-time */
             at: string;
             media?: {
@@ -4447,7 +4448,7 @@ export interface components {
             absolutePath?: string;
             /**
              * Format: int64
-             * @description For `request_changed`, the request whose state changed.
+             * @description For `requested`, the request made; for `request_changed`, the request whose state changed.
              */
             requestId?: number;
             requests?: {

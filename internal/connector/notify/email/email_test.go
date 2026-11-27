@@ -6,6 +6,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
+	"mime"
+	"mime/multipart"
 	"net"
 	"strings"
 	"sync"
@@ -118,8 +121,9 @@ func fields(server *fakeSMTP) map[string]string {
 
 func message() core.NotificationMessage {
 	return core.NotificationMessage{
-		Title: "Importé : Amélie\r\nBcc: someone@evil.example", Body: "Amelie.2001.1080p", Language: core.LanguageFrench,
-		Fields: []core.MessageField{{Name: "Qualité", Value: "Bluray-1080p"}},
+		Tone: core.ToneImport, Headline: "Importé", Subject: "Amélie <2001>\r\nBcc: someone@evil.example", Release: "Amelie.2001.1080p",
+		Language: core.LanguageFrench, Fields: []core.MessageField{{Name: "Qualité", Value: "Bluray-1080p"}},
+		PosterURL: "https://image.tmdb.org/t/p/w342/amelie.jpg", Link: "http://sorraa.lan/media/5",
 	}
 }
 
@@ -143,11 +147,61 @@ func TestSendDeliversThePlainTextToEveryRecipient(t *testing.T) {
 	if strings.Contains(headers, "\r\nBcc:") {
 		t.Errorf("a title added a header:\n%s", server.data)
 	}
-	for _, want := range []string{"Subject: =?utf-8?q?Import=C3=A9_:_Am=C3=A9lie", "Date: Thu, 26 Nov 2026 19:12:00 +0000", "Qualit=C3=A9 : Bluray-1080p"} {
-		if !strings.Contains(server.data, want) {
-			t.Errorf("message lacks %q:\n%s", want, server.data)
+	for _, want := range []string{
+		"Subject: =?utf-8?q?Import=C3=A9_=C2=B7_Am=C3=A9lie", "Date: Thu, 26 Nov 2026 19:12:00 +0000", "Content-Type: multipart/alternative; boundary=",
+	} {
+		if !strings.Contains(headers, want) {
+			t.Errorf("headers lack %q:\n%s", want, headers)
 		}
 	}
+
+	parts := readParts(t, headers, server.data)
+	t.Logf("HTML sent:\n%s", parts["text/html"])
+	if text := parts["text/plain"]; !strings.Contains(text, "Qualité : Bluray-1080p") || !strings.HasSuffix(text, "\r\n-- \r\nsorraa") {
+		t.Errorf("plain text = %q", text)
+	}
+	page := parts["text/html"]
+	for _, want := range []string{
+		`background:#F2994A;color:#4A2500`, ">Importé</td>", `<img src="https://image.tmdb.org/t/p/w342/amelie.jpg"`,
+		`<a href="http://sorraa.lan/media/5"`, "Amélie &lt;2001&gt;", ">Amelie.2001.1080p</code>", ">Qualité</td>", ">Ouvrir la fiche</a>",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("HTML lacks %q", want)
+		}
+	}
+}
+
+// readParts reads the versions of a multipart/alternative e-mail, by type,
+// their quoted-printable undone.
+func readParts(t *testing.T, headers, data string) map[string]string {
+	t.Helper()
+	contentType := headers[strings.Index(headers, "Content-Type:")+len("Content-Type:"):]
+	contentType, _, _ = strings.Cut(contentType, "\r\n")
+	_, params, err := mime.ParseMediaType(strings.TrimSpace(contentType))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, body, _ := strings.Cut(data, "\r\n\r\n")
+	reader := multipart.NewReader(strings.NewReader(body), params["boundary"])
+	parts := map[string]string{}
+	for {
+		part, err := reader.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		kind, _, _ := mime.ParseMediaType(part.Header.Get("Content-Type"))
+		// NextPart undoes the quoted-printable of a part that says it.
+		text, _ := io.ReadAll(part)
+		parts[kind] = string(text)
+	}
+	if len(parts) != 2 {
+		t.Fatalf("parts = %v, want plain text and HTML", parts)
+	}
+
+	return parts
 }
 
 func TestSendSaysWhatTheServerRefused(t *testing.T) {

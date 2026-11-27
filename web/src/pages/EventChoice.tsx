@@ -1,21 +1,29 @@
 import type { WebhookEventKind } from '../api/client'
 import { t } from '../i18n'
-import { EVENT_GROUPS } from '../notifications'
+import { EVENT_GROUPS, EVENT_TONES, type EventTone, eventKey } from '../notifications'
+
+/** The colour of the messages of an event, as a dot before its name. */
+export function EventDot({ tone }: { tone: EventTone }) {
+  return <span className="event-dot" data-tone={tone} aria-hidden="true" />
+}
 
 /**
  * The events a webhook or a connection is given, ticked in their groups: only
  * those it can take are offered. None ticked would be sent as every one, so
- * the form says so instead of letting it be saved.
+ * the form says so instead of letting it be saved. For a person's service,
+ * each event shows the colour of its messages.
  */
 export function EventChoice({
   offered,
   ticked,
   hint,
+  person = false,
   onChange,
 }: {
   offered: readonly WebhookEventKind[]
   ticked: readonly WebhookEventKind[]
   hint: string
+  person?: boolean
   onChange: (events: WebhookEventKind[]) => void
 }) {
   const groups = EVENT_GROUPS.map(group => ({ ...group, events: group.events.filter(kind => offered.includes(kind)) })).filter(
@@ -36,7 +44,8 @@ export function EventChoice({
             {group.events.map(kind => (
               <label key={kind}>
                 <input type="checkbox" checked={ticked.includes(kind)} onChange={event => tick(kind, event.target.checked)} />
-                {t(`event.${kind}`)}
+                {person && <EventDot tone={EVENT_TONES[kind]} />}
+                {t(eventKey(kind, person))}
               </label>
             ))}
           </span>

@@ -24,6 +24,10 @@ const (
 	// and messagesPerPass the messages it is sent in one pass.
 	notificationBatch = 50
 	messagesPerPass   = 10
+	// editsPerPass bounds the messages of a connection changed in one pass
+	// as their downloads move (ADR 0053), which keeps under the limits of
+	// the services.
+	editsPerPass = 4
 
 	// posterSize is the width of the poster a message shows.
 	posterSize = "/w342"
@@ -45,6 +49,17 @@ type NotificationStore interface {
 	AdvanceNotification(ctx context.Context, id, cursor int64, lastError string) error
 	// EventsAfter returns at most limit events above afterID, oldest first.
 	EventsAfter(ctx context.Context, afterID int64, limit int) ([]core.DeliveredEvent, error)
+
+	// Grab returns a grab, or core.ErrGrabNotFound.
+	Grab(ctx context.Context, id int64) (core.Grab, error)
+	// The messages that follow their downloads (ADR 0053), by connection
+	// and grab. A message of a connection that is gone is not saved.
+	SaveLiveMessage(ctx context.Context, live core.LiveMessage) error
+	LiveMessage(ctx context.Context, notificationID, grabID int64) (core.LiveMessage, bool, error)
+	// LiveMessages returns those of a connection, the longest unchanged
+	// first.
+	LiveMessages(ctx context.Context, notificationID int64) ([]core.LiveMessage, error)
+	DeleteLiveMessage(ctx context.Context, notificationID, grabID int64) error
 }
 
 // Notifier is the port to one service. fields holds every field of the
@@ -52,6 +67,17 @@ type NotificationStore interface {
 type Notifier interface {
 	Schema() core.NotificationSchema
 	Send(ctx context.Context, fields map[string]string, message core.NotificationMessage) error
+}
+
+// LiveNotifier is a Notifier that can change a message it sent: a grab is
+// then one message that follows its download (ADR 0053).
+type LiveNotifier interface {
+	Notifier
+	// SendLive sends a message and returns what the service knows it by.
+	SendLive(ctx context.Context, fields map[string]string, message core.NotificationMessage) (string, error)
+	// Edit changes the message ref names. Its error wraps
+	// core.ErrNotificationMessageGone when the service no longer has it.
+	Edit(ctx context.Context, fields map[string]string, ref string, message core.NotificationMessage) error
 }
 
 // fieldChecker is a Notifier that checks what its schema cannot say (an
@@ -242,6 +268,7 @@ func outcome(err error) (NotificationTest, error) {
 func (n *Notifications) sendTest(ctx context.Context, notifier Notifier, name string, fields map[string]string) error {
 	at := n.now().UTC()
 	message := core.NotificationTest(name, fields[core.FieldKeyLanguage], at)
+	message.Link = core.TitleLink(fields[core.FieldKeyAddress], core.DeliveredEvent{})
 	if notifier.Schema().WholeHistory {
 		payload, err := json.Marshal(WebhookPayload{Event: core.EventTest, At: at, Message: "a test delivery from sorraa"})
 		if err != nil {
@@ -291,7 +318,9 @@ func (n *Notifications) deliver(ctx context.Context, notification core.Notificat
 		return err
 	}
 
-	cursor, sent := notification.Cursor, 0
+	live, follows := notifier.(LiveNotifier)
+	follows = follows && fields[core.FieldKeyLive] == "true"
+	cursor, sent, caughtUp := notification.Cursor, 0, true
 	now := n.now()
 pass:
 	for {
@@ -300,15 +329,35 @@ pass:
 			return err
 		}
 		for _, event := range events {
-			if !notification.Wants(schema, event.Kind) || (!schema.WholeHistory && now.Sub(event.At) > core.NotificationBacklog) {
+			if follows {
+				folded, err := n.fold(ctx, notification.ID, event)
+				if err != nil {
+					return err
+				}
+				if folded {
+					cursor = event.ID
+
+					continue
+				}
+			}
+			if !notification.Wants(schema, event.Kind) || !schema.Tells(event) ||
+				(!schema.WholeHistory && now.Sub(event.At) > core.NotificationBacklog) {
 				cursor = event.ID
 
 				continue
 			}
 			if sent == messagesPerPass {
+				caughtUp = false
+
 				break pass
 			}
-			if err := notifier.Send(ctx, fields, n.message(ctx, schema, fields, event)); err != nil {
+			var err error
+			if follows && event.Kind == core.EventGrabbed && event.GrabID != 0 {
+				err = n.sendLive(ctx, live, schema, notification.ID, fields, event)
+			} else {
+				err = notifier.Send(ctx, fields, n.message(ctx, schema, fields, event))
+			}
+			if err != nil {
 				// The place is kept, with the reason.
 				if advanceErr := n.store.AdvanceNotification(context.WithoutCancel(ctx), notification.ID, cursor, err.Error()); advanceErr != nil {
 					return advanceErr
@@ -323,6 +372,9 @@ pass:
 			break
 		}
 	}
+	if follows {
+		n.follow(ctx, live, notification.ID, fields, caughtUp)
+	}
 
 	if cursor != notification.Cursor || notification.LastError != "" {
 		return n.store.AdvanceNotification(context.WithoutCancel(ctx), notification.ID, cursor, "")
@@ -332,13 +384,11 @@ pass:
 }
 
 // message makes the message of an event for a connection: its words in the
-// language of the connection, the poster when it asks for it, and the body a
-// machine reads for a service that is one.
+// language of the connection, the poster when it asks for it, the link to
+// the title, and the body a machine reads for a service that is one.
 func (n *Notifications) message(ctx context.Context, schema core.NotificationSchema, fields map[string]string, event core.DeliveredEvent) core.NotificationMessage {
 	message := core.NotificationOf(event, fields[core.FieldKeyLanguage])
-	if fields[core.FieldKeyPoster] == "true" && event.PosterPath != "" && n.posterBase != "" {
-		message.PosterURL = n.posterBase + posterSize + event.PosterPath
-	}
+	n.dress(&message, fields, event)
 	if schema.WholeHistory {
 		payload, err := json.Marshal(n.payloads.Payload(ctx, event))
 		if err != nil {
@@ -348,6 +398,149 @@ func (n *Notifications) message(ctx context.Context, schema core.NotificationSch
 	}
 
 	return message
+}
+
+// dress gives a message the poster of its title, when the connection asks
+// for it, and the link to the title.
+func (n *Notifications) dress(message *core.NotificationMessage, fields map[string]string, event core.DeliveredEvent) {
+	if fields[core.FieldKeyPoster] == "true" && event.PosterPath != "" && n.posterBase != "" {
+		message.PosterURL = n.posterBase + posterSize + event.PosterPath
+	}
+	message.Link = core.TitleLink(fields[core.FieldKeyAddress], event)
+}
+
+// liveMessage is the message of a grab followed, at the state its download
+// is in.
+func (n *Notifications) liveMessage(fields map[string]string, grabbed core.DeliveredEvent, live core.LiveMessage, state core.GrabProgress) core.NotificationMessage {
+	message := core.LiveNotification(grabbed, live, state, fields[core.FieldKeyLanguage])
+	n.dress(&message, fields, grabbed)
+
+	return message
+}
+
+// fold adds an import or a failure of a grab a connection follows to its
+// message, instead of telling it apart. It reports whether it did.
+func (n *Notifications) fold(ctx context.Context, notificationID int64, event core.DeliveredEvent) (bool, error) {
+	switch event.Kind {
+	case core.EventImported, core.EventUpgraded, core.EventDownloadFailed, core.EventImportFailed:
+	default:
+		return false, nil
+	}
+	if event.GrabID == 0 {
+		return false, nil
+	}
+	live, ok, err := n.store.LiveMessage(ctx, notificationID, event.GrabID)
+	if err != nil || !ok {
+		return false, err
+	}
+	live.Fold(event)
+
+	return true, n.store.SaveLiveMessage(ctx, live)
+}
+
+// sendLive tells a grab as a message that follows its download, at the
+// state the download is in now. A grab that is gone is told once.
+func (n *Notifications) sendLive(
+	ctx context.Context, notifier LiveNotifier, schema core.NotificationSchema, notificationID int64, fields map[string]string, event core.DeliveredEvent,
+) error {
+	grab, err := n.store.Grab(ctx, event.GrabID)
+	if errors.Is(err, core.ErrGrabNotFound) {
+		return notifier.Send(ctx, fields, n.message(ctx, schema, fields, event))
+	}
+	if err != nil {
+		return err
+	}
+	now := n.now()
+	state := core.GrabProgressOf(grab)
+	live := core.LiveMessage{NotificationID: notificationID, GrabID: event.GrabID, EventID: event.ID, Since: now, UpdatedAt: now}
+	ref, err := notifier.SendLive(ctx, fields, n.liveMessage(fields, event, live, state))
+	if err != nil {
+		return err
+	}
+	live.Ref, live.Stage, live.Progress = ref, state.Stage(), state.Progress
+
+	// The message was sent: failing to remember it only stops it following
+	// the download.
+	if err := n.store.SaveLiveMessage(context.WithoutCancel(ctx), live); err != nil {
+		n.logger.WarnContext(ctx, "message not followed", "notification_id", notificationID, "grab_id", event.GrabID, "error", err)
+	}
+
+	return nil
+}
+
+// follow changes the messages of a connection whose downloads moved, at most
+// editsPerPass of them, the longest unchanged first. A message whose grab is
+// over gets its last change once the pass told every event, so that its
+// imports were folded into it. A message that cannot be changed is tried
+// again at the next pass; it never stops the delivery.
+func (n *Notifications) follow(ctx context.Context, notifier LiveNotifier, notificationID int64, fields map[string]string, caughtUp bool) {
+	messages, err := n.store.LiveMessages(ctx, notificationID)
+	if err != nil {
+		n.logger.WarnContext(ctx, "followed messages not read", "notification_id", notificationID, "error", err)
+
+		return
+	}
+	edits := 0
+	for _, live := range messages {
+		if edits == editsPerPass || ctx.Err() != nil {
+			return
+		}
+		edited, err := n.followOne(ctx, notifier, fields, live, caughtUp)
+		if edited {
+			edits++
+		}
+		if err != nil {
+			n.logger.WarnContext(ctx, "followed message not changed", "notification_id", notificationID, "grab_id", live.GrabID, "error", err)
+		}
+	}
+}
+
+// followOne changes one message when its download moved, and stops
+// following it once its grab is over or gone, after core.LiveFor, or when
+// the service no longer has it. It reports whether it called the service.
+func (n *Notifications) followOne(ctx context.Context, notifier LiveNotifier, fields map[string]string, live core.LiveMessage, caughtUp bool) (bool, error) {
+	stop := func() error {
+		return n.store.DeleteLiveMessage(context.WithoutCancel(ctx), live.NotificationID, live.GrabID)
+	}
+	now := n.now()
+	if now.Sub(live.Since) > core.LiveFor {
+		return false, stop()
+	}
+	grab, err := n.store.Grab(ctx, live.GrabID)
+	if errors.Is(err, core.ErrGrabNotFound) {
+		return false, stop()
+	}
+	if err != nil {
+		return false, err
+	}
+	events, err := n.store.EventsAfter(ctx, live.EventID-1, 1)
+	if err != nil {
+		return false, err
+	}
+	if len(events) == 0 || events[0].ID != live.EventID {
+		return false, stop()
+	}
+
+	state := core.GrabProgressOf(grab)
+	stage := state.Stage()
+	switch {
+	case stage.Over() && !caughtUp:
+		return false, nil
+	case !stage.Over() && !live.Due(stage, state.Progress, now):
+		return false, nil
+	}
+	err = notifier.Edit(ctx, fields, live.Ref, n.liveMessage(fields, events[0], live, state))
+	switch {
+	case errors.Is(err, core.ErrNotificationMessageGone):
+		return true, stop()
+	case err != nil:
+		return true, err
+	case stage.Over():
+		return true, stop()
+	}
+	live.Stage, live.Progress, live.UpdatedAt = stage, state.Progress, now
+
+	return true, n.store.SaveLiveMessage(context.WithoutCancel(ctx), live)
 }
 
 // built is a notification checked against its service: as stored, its new

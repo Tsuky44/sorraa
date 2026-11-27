@@ -29,6 +29,10 @@ const (
 	// so (a file removed, a rescan, a season that came out). Message says
 	// the new state.
 	EventRequestChanged EventKind = "request_changed"
+	// EventRequested: a request was made for the media (ADR 0053). Like
+	// EventRequestChanged it is for the webhooks and the notifications, not
+	// for the history a person reads; Message says which request.
+	EventRequested EventKind = "requested"
 	// EventRenamed: files of a media were renamed. Message is the new path
 	// when one file was, "<n> files" when several (ADR 0043).
 	EventRenamed EventKind = "renamed"
@@ -79,6 +83,11 @@ type Event struct {
 	// RequestID is the request the event is about, for the events that are
 	// about one; 0 otherwise.
 	RequestID int64
+	// GrabID and Size are the grab the event is about and the size of its
+	// release, for the events a grab writes (ADR 0053); 0 otherwise, and for
+	// the events written before.
+	GrabID int64
+	Size   int64
 
 	// What the event keeps of what happened (ADR 0039), nil when it keeps
 	// nothing: the choice of a grab, the file an import replaced, what a
@@ -102,6 +111,8 @@ func (g Grab) Event(kind EventKind, message string, at time.Time) Event {
 		ReleaseName:    g.ReleaseName,
 		Indexer:        g.Indexer,
 		DownloadClient: g.DownloadClient,
+		GrabID:         g.ID,
+		Size:           g.Size,
 		Message:        message,
 		Choice:         eventChoice(kind, g.Choice),
 		At:             at,

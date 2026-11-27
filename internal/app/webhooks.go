@@ -376,7 +376,7 @@ func (w *Webhooks) Payload(ctx context.Context, event core.DeliveredEvent) Webho
 		payload.Path = event.Message
 		payload.AbsolutePath = w.absolutePath(ctx, event)
 	}
-	if event.Kind == core.EventRequestChanged {
+	if event.Kind == core.EventRequestChanged || event.Kind == core.EventRequested {
 		payload.RequestID = event.RequestID
 	}
 	if event.MediaID == 0 {

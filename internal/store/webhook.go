@@ -156,17 +156,19 @@ func (s *Store) EventsAfter(ctx context.Context, afterID int64, limit int) ([]co
 				At:             time.Unix(row.Event.At, 0).UTC(),
 				RequestID:      row.Event.RequestID.Int64,
 			},
-			MediaKind:  core.MediaKind(row.MediaKind.String),
-			TMDBID:     row.MediaTmdbID.Int64,
-			TVDBID:     row.MediaTvdbID.Int64,
-			IMDBID:     row.MediaImdbID.String,
-			UnitTitle:  row.UnitTitle.String,
-			UnitKind:   core.UnitKind(row.UnitKind.String),
-			Season:     int(row.SeasonNumber.Int64),
-			Episode:    int(row.EpisodeNumber.Int64),
-			Year:       int(row.MediaYear.Int64),
-			PosterPath: row.MediaPosterPath.String,
+			MediaKind:     core.MediaKind(row.MediaKind.String),
+			TMDBID:        row.MediaTmdbID.Int64,
+			TVDBID:        row.MediaTvdbID.Int64,
+			IMDBID:        row.MediaImdbID.String,
+			UnitTitle:     row.UnitTitle.String,
+			UnitKind:      core.UnitKind(row.UnitKind.String),
+			Season:        int(row.SeasonNumber.Int64),
+			Episode:       int(row.EpisodeNumber.Int64),
+			Year:          int(row.MediaYear.Int64),
+			PosterPath:    row.MediaPosterPath.String,
+			RequesterName: row.RequesterName.String,
 		}
+		decodeEventDetail(row.Event.Detail, &event.Event)
 		if row.Event.RemovedMediaID != 0 && !row.Event.MediaID.Valid {
 			// The media is gone: the event says what it was.
 			event.Removed = &core.RemovedMedia{
