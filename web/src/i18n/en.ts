@@ -1,4 +1,5 @@
 import { activityEn } from './activity'
+import { grabStageEn } from './grabstage'
 import { notificationsEn } from './notifications'
 import { titleStateEn } from './titleState'
 import { visibilityEn } from './visibility'
@@ -8,6 +9,7 @@ export const en = {
   ...notificationsEn,
   ...titleStateEn,
   ...activityEn,
+  ...grabStageEn,
   'app.title': 'sorraa',
   'nav.label': 'Main menu',
   'nav.menu': 'Menu',

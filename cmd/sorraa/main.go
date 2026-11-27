@@ -189,6 +189,8 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		WithTrackProber(ffprobe.New(""), db).
 		WithGuards(space, app.ClientSeed{Clients: downloadClients}).
 		WithIndexers(db)
+	// The activity says which imports run (ADR 0054).
+	grabs.WithImports(importer)
 	runner.Handle(app.JobImportGrab, importer.ImportJob)
 	// What the names of the files held say is read again after an upgrade
 	// that reads names better, then each day for those that state no
@@ -196,7 +198,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	names := app.NewNameReader(db, db, library, db, db, logger)
 	runner.Every(app.JobReadNames, app.NameReadingInterval, names.ReadJob)
 	// Imports are long and do not touch what the others decide: two at once.
-	runner.Lane("imports", 2, app.JobImportGrab)
+	runner.Lane("imports", app.ImportsAtOnce, app.JobImportGrab)
 	// The files are probed in a lane of their own (ADR 0046): a first pass
 	// over a large library is long.
 	runner.Every(app.JobProbeLibrary, app.ProbeInterval, importer.ProbeJob)

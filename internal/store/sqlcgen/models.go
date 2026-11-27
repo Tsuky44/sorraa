@@ -192,6 +192,14 @@ type Grab struct {
 	ImportBytesDone    int64
 	ImportCurrent      string
 	Choice             string
+	StatusSince        int64
+	ClientDetail       string
+	Seeds              int64
+	SwarmSeeds         int64
+	Peers              int64
+	Availability       float64
+	LastActivityAt     int64
+	ImportFailure      string
 }
 
 type HealthIssue struct {

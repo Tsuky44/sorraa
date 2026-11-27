@@ -280,8 +280,9 @@ func TestAnImportThatCannotBeDoneSaysWhy(t *testing.T) {
 	f.download(t, release+".mkv", 100)
 	lost := f.completed(t, film, 0, release, "/elsewhere/"+release+".mkv")
 	result, err := f.importer.Import(ctx, lost.ID)
-	if err != nil || result.Grab.Status != core.GrabImportFailed || !strings.Contains(result.Grab.Message, "path mapping") {
-		t.Fatalf("Import(unmapped path) = %+v, %v; want it failed, pointing at the path mappings", result.Grab, err)
+	if err != nil || result.Grab.Status != core.GrabImportFailed || !strings.Contains(result.Grab.Message, "path mapping") ||
+		result.Grab.ImportFailure != core.ImportPathNotFound {
+		t.Fatalf("Import(unmapped path) = %+v, %v; want it failed for %s, pointing at the path mappings", result.Grab, err, core.ImportPathNotFound)
 	}
 	// Once the mapping is there, the same grab is imported.
 	mapping, err := core.NewPathMapping(1, "/elsewhere", f.downloads)
@@ -291,14 +292,15 @@ func TestAnImportThatCannotBeDoneSaysWhy(t *testing.T) {
 	if _, err := f.db.CreatePathMapping(ctx, mapping); err != nil {
 		t.Fatal(err)
 	}
-	if result, err := f.importer.Import(ctx, lost.ID); err != nil || result.Grab.Status != core.GrabImported || result.Grab.Message != "" {
+	if result, err := f.importer.Import(ctx, lost.ID); err != nil || result.Grab.Status != core.GrabImported || result.Grab.Message != "" || result.Grab.ImportFailure != "" {
 		t.Errorf("Import() after the mapping = %+v, %v; want it imported", result.Grab, err)
 	}
 
 	// Nothing in the download is the film.
 	f.download(t, "Empty/readme.txt", 10)
 	empty := f.completed(t, film, 0, "Empty", "/remote/Empty")
-	if result, err := f.importer.Import(ctx, empty.ID); err != nil || result.Grab.Status != core.GrabImportFailed || len(result.Skipped) != 1 {
+	if result, err := f.importer.Import(ctx, empty.ID); err != nil || result.Grab.Status != core.GrabImportFailed || len(result.Skipped) != 1 ||
+		result.Grab.ImportFailure != core.ImportNoMatchingFile {
 		t.Errorf("Import(no video) = %+v, %v; want it failed, the file skipped", result, err)
 	}
 
@@ -312,7 +314,8 @@ func TestAnImportThatCannotBeDoneSaysWhy(t *testing.T) {
 		t.Fatal(err)
 	}
 	nowhere := f.completed(t, stored, 0, release, "/remote/"+release+".mkv")
-	if result, err := f.importer.Import(ctx, nowhere.ID); err != nil || result.Grab.Status != core.GrabImportFailed || !strings.Contains(result.Grab.Message, "root folder") {
+	if result, err := f.importer.Import(ctx, nowhere.ID); err != nil || result.Grab.Status != core.GrabImportFailed || !strings.Contains(result.Grab.Message, "root folder") ||
+		result.Grab.ImportFailure != core.ImportNoRootFolder {
 		t.Errorf("Import(no root folder) = %+v, %v; want it failed for want of a root folder", result.Grab, err)
 	}
 

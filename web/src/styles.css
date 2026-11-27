@@ -7113,3 +7113,322 @@ button.file-history:hover {
   width: 1.25rem;
   height: 1.25rem;
 }
+
+/* ───────────── Where each grab stands (ADR 0054). ───────────── */
+
+/* How the imports stand and how often the client is asked, above the queue. */
+.queue-pace {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--sunken);
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+/* The head of a group of the queue: its stage and how many it holds. */
+.queue-table tr.group-row > th {
+  padding-block: 0.4rem;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.queue-table tr.group-row .count {
+  margin-left: 0.35rem;
+  padding: 0 0.4rem;
+  border-radius: 1rem;
+  background: var(--active);
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.queue-table tr[data-open] > * {
+  background: var(--hover);
+}
+
+.stage-cell {
+  min-width: 18rem;
+}
+
+/* The four steps of a grab: client, download, import, library. */
+.grab-steps {
+  display: flex;
+  align-items: center;
+  margin: 0 0 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+.grab-steps li {
+  display: flex;
+  align-items: center;
+}
+
+.grab-steps li + li::before {
+  content: '';
+  width: 1.25rem;
+  height: 2px;
+  background: var(--border-strong);
+}
+
+.grab-steps li::after {
+  content: '';
+  width: 0.55rem;
+  height: 0.55rem;
+  border: 2px solid var(--border-strong);
+  border-radius: 50%;
+}
+
+.grab-steps li[data-state='done']::after {
+  border-color: var(--success);
+  background: var(--success);
+}
+
+.grab-steps li[data-state='done'] + li::before {
+  background: var(--success);
+}
+
+.grab-steps li[data-state='now']::after {
+  border-color: var(--info);
+  background: var(--info);
+  box-shadow: 0 0 0 3px var(--info-soft);
+}
+
+.grab-steps li[data-state='wait']::after {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.grab-steps li[data-state='run']::after {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.grab-steps li[data-state='stuck']::after {
+  border-color: var(--warning);
+  background: var(--warning);
+  box-shadow: 0 0 0 3px var(--warning-soft);
+}
+
+.grab-steps li[data-state='bad']::after {
+  border-color: var(--danger);
+  background: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+
+.status[data-tone='import'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Why a grab is where it is, under its pill. */
+.stage-why {
+  margin-top: 0.3rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.stage-why b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.stage-why code {
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  word-break: break-all;
+}
+
+.stage-why .faint-detail {
+  color: var(--faint);
+  font-size: 0.75rem;
+  word-break: break-word;
+}
+
+.stage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
+.stage-actions button,
+.stage-actions a.button {
+  height: 1.625rem;
+  padding: 0 0.6rem;
+  font-size: 0.75rem;
+}
+
+/* The bar of a grab: its download, or its import once it runs. */
+.stage-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.stage-bar progress[data-tone='stuck']::-webkit-progress-value {
+  background: var(--warning);
+}
+
+.stage-bar progress[data-tone='stuck']::-moz-progress-bar {
+  background: var(--warning);
+}
+
+.stage-bar progress[data-tone='done']::-webkit-progress-value {
+  background: var(--success);
+}
+
+.stage-bar progress[data-tone='done']::-moz-progress-bar {
+  background: var(--success);
+}
+
+.stage-bar progress[data-tone='bad']::-webkit-progress-value {
+  background: var(--danger);
+}
+
+.stage-bar progress[data-tone='bad']::-moz-progress-bar {
+  background: var(--danger);
+}
+
+.stage-bar progress:not([data-tone])::-webkit-progress-value {
+  background: var(--info);
+}
+
+.stage-bar progress:not([data-tone])::-moz-progress-bar {
+  background: var(--info);
+}
+
+/* When the client was last heard about a grab, and when it is next asked. */
+.follow {
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.follow-close {
+  color: var(--accent);
+  font-size: 0.75rem;
+}
+
+/* Where a grab stands in full, under its open row. */
+.stage-timeline {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.3rem 1.25rem;
+  margin: 0 0 0.75rem;
+  padding-left: 0.85rem;
+  border-left: 2px solid var(--border-strong);
+  font-size: 0.8125rem;
+}
+
+.stage-timeline dt {
+  position: relative;
+  color: var(--muted);
+}
+
+.stage-timeline dt::before {
+  content: '';
+  position: absolute;
+  top: 0.45rem;
+  left: calc(-0.85rem - 6px);
+  width: 0.6rem;
+  height: 0.6rem;
+  border: 2px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--bg);
+}
+
+.stage-timeline dt[data-state='done']::before {
+  border-color: var(--success);
+  background: var(--success);
+}
+
+.stage-timeline dt[data-state='now']::before,
+.stage-timeline dt[data-state='run']::before {
+  border-color: var(--info);
+  background: var(--info);
+}
+
+.stage-timeline dt[data-state='wait']::before {
+  border-color: var(--accent);
+}
+
+.stage-timeline dt[data-state='stuck']::before {
+  border-color: var(--warning);
+  background: var(--warning);
+}
+
+.stage-timeline dt[data-state='bad']::before {
+  border-color: var(--danger);
+  background: var(--danger);
+}
+
+.stage-timeline dd {
+  margin: 0;
+}
+
+.stage-why details.faint-detail summary {
+  cursor: pointer;
+}
+
+.stage-why details.faint-detail[open] summary {
+  margin-bottom: 0.2rem;
+}
+
+/* On a phone, a grab of the queue is a block: its release, then its stage,
+   its bar, the news of its client and the client, one under the other. */
+@media (width < 48rem) {
+  .queue-table,
+  .queue-table tbody {
+    display: block;
+  }
+
+  .queue-table thead {
+    display: none;
+  }
+
+  .queue-table tr {
+    display: grid;
+    grid-template-columns: 2rem 1.75rem minmax(0, 1fr);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .queue-table tr > * {
+    border-bottom: 0;
+  }
+
+  .queue-table tr > :nth-child(n + 4) {
+    grid-column: 1 / -1;
+    padding-block: 0.2rem;
+    padding-left: 3.75rem;
+  }
+
+  .queue-table tr.group-row {
+    display: block;
+  }
+
+  .queue-table tr.why-row > td:empty {
+    display: none;
+  }
+
+  .queue-table tr.why-row > td {
+    grid-column: 1 / -1;
+    padding-left: 1rem;
+  }
+
+  .queue-table .stage-cell,
+  .queue-table tbody th.path {
+    min-width: 0;
+  }
+}

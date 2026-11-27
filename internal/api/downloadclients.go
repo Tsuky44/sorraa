@@ -27,6 +27,7 @@ type DownloadClients interface {
 type Grabs interface {
 	Grab(ctx context.Context, releaseID string) (core.Grab, error)
 	List(ctx context.Context, query app.GrabQuery) (app.GrabPage, error)
+	Get(ctx context.Context, id int64, watch bool) (core.Grab, app.GrabNext, error)
 	GiveUp(ctx context.Context, id int64, options app.GiveUpOptions) (core.Grab, error)
 	Forget(ctx context.Context, id int64) error
 	Act(ctx context.Context, action app.GrabAction) ([]app.GrabActionOutcome, error)
@@ -253,6 +254,9 @@ func (s *server) ListGrabs(ctx context.Context, request apigen.ListGrabsRequestO
 		EndedOnly:  params.Ended != nil && *params.Ended,
 		Criteria:   criteria,
 	}
+	if params.Tab != nil {
+		query.Tab = core.ActivityTab(*params.Tab)
+	}
 	if params.MediaId != nil {
 		query.MediaID = *params.MediaId
 		if query.MediaID <= 0 {
@@ -275,9 +279,10 @@ func (s *server) ListGrabs(ctx context.Context, request apigen.ListGrabsRequestO
 	if page.Counted {
 		total := page.Total
 		response.Total, response.Statuses = &total, statusCounts(page.Statuses)
+		response.Imports = &apigen.ImportLoad{Running: page.Imports.Running, Waiting: page.Imports.Waiting, AtOnce: page.Imports.AtOnce}
 	}
 	for _, grab := range page.Items {
-		response.Items = append(response.Items, toGrab(grab))
+		response.Items = append(response.Items, toGrabWith(grab, page.Next[grab.ID]))
 	}
 	if page.NextBeforeID != 0 {
 		cursor := encodeCursor(page.NextBeforeID)
@@ -285,6 +290,15 @@ func (s *server) ListGrabs(ctx context.Context, request apigen.ListGrabsRequestO
 	}
 
 	return response, nil
+}
+
+func (s *server) GetGrab(ctx context.Context, request apigen.GetGrabRequestObject) (apigen.GetGrabResponseObject, error) {
+	grab, next, err := s.Grabs.Get(ctx, request.GrabId, request.Params.Watch != nil && *request.Params.Watch)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.GetGrab200JSONResponse(toGrabWith(grab, next)), nil
 }
 
 func toDownloadClientSettings(draft apigen.DownloadClientDraft) app.DownloadClientSettings {
@@ -334,6 +348,11 @@ func toDownloadClient(client core.DownloadClient) apigen.DownloadClient {
 }
 
 func toGrab(grab core.Grab) apigen.Grab {
+	return toGrabWith(grab, app.GrabNext{})
+}
+
+// toGrabWith is a grab with what it waits for next (ADR 0054).
+func toGrabWith(grab core.Grab, next app.GrabNext) apigen.Grab {
 	out := apigen.Grab{
 		Id:               grab.ID,
 		MediaId:          grab.MediaID,
@@ -374,6 +393,53 @@ func toGrab(grab core.Grab) apigen.Grab {
 			Current: optional(grab.Import.Current),
 		}
 	}
+	addWhereItStands(&out, grab, next)
 
 	return out
+}
+
+// addWhereItStands adds to a grab since when it is in its status, what its
+// client says of the swarm, and what it waits for next (ADR 0054).
+func addWhereItStands(out *apigen.Grab, grab core.Grab, next app.GrabNext) {
+	out.StatusSince = optionalTime(grab.StatusSince)
+	out.LastActivityAt = optionalTime(grab.LastActivity)
+	out.NextCheckAt = optionalTime(next.CheckAt)
+	if grab.ClientDetail != "" {
+		detail := apigen.GrabClientDetail(grab.ClientDetail)
+		out.ClientDetail = &detail
+	}
+	if grab.ImportFailure != "" && grab.Status == core.GrabImportFailed {
+		failure := apigen.ImportFailure(grab.ImportFailure)
+		out.ImportFailure = &failure
+	}
+	if swarm := grab.Swarm; swarm.Known {
+		out.Seeds, out.SwarmSeeds, out.Peers = counted(swarm.Seeds), counted(swarm.SwarmSeeds), counted(swarm.Peers)
+		if swarm.Availability >= 0 {
+			availability := swarm.Availability
+			out.Availability = &availability
+		}
+	}
+	if job := next.Import; job != nil {
+		out.ImportJob = &apigen.ImportJob{
+			State: apigen.ImportJobState(job.State), Attempts: job.Attempts, NextTryAt: optionalTime(job.NextTryAt), LastError: optional(job.LastError),
+		}
+	}
+}
+
+// counted is a count a client gave, absent when it did not (-1).
+func counted(count int) *int {
+	if count < 0 {
+		return nil
+	}
+
+	return &count
+}
+
+// optionalTime is a time, absent when it is zero.
+func optionalTime(at time.Time) *time.Time {
+	if at.IsZero() {
+		return nil
+	}
+
+	return &at
 }

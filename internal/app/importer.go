@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -179,6 +180,11 @@ type Importer struct {
 	importing  atomic.Int32
 	probePause time.Duration
 	probeYield time.Duration
+
+	// running holds the grabs being imported now, for whoever asks where an
+	// import stands (ADR 0054).
+	mu      sync.Mutex
+	running map[int64]bool
 }
 
 // NewImporter wires the import use cases to their ports.
@@ -188,8 +194,25 @@ func NewImporter(
 ) *Importer {
 	return &Importer{
 		store: store, settings: settings, media: media, profiles: profiles, formats: formats, files: files, now: now, logger: logger,
-		probePause: ProbePause, probeYield: ProbeYield,
+		probePause: ProbePause, probeYield: ProbeYield, running: map[int64]bool{},
 	}
+}
+
+// ImportsAtOnce is how many imports run at the same time: the lane of the
+// job queue they run in holds that many.
+const ImportsAtOnce = 2
+
+// Importing returns the grabs being imported now.
+func (i *Importer) Importing() []int64 {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	ids := make([]int64, 0, len(i.running))
+	for id := range i.running {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+
+	return ids
 }
 
 // IndexerReader is the port to one indexer.
@@ -593,24 +616,24 @@ func (i *Importer) Import(ctx context.Context, grabID int64) (ImportResult, erro
 		return ImportResult{}, fmt.Errorf("import grab %d: %w: it is %s", grabID, core.ErrGrabNotImportable, grab.Status)
 	}
 
-	result, reason, err := i.runCounted(ctx, grab)
+	result, failure, err := i.runCounted(ctx, grab)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ImportResult{}, ctx.Err()
 		}
 		// Unexpected: said on the grab, and returned for the job to be
 		// tried again.
-		reason = "the import failed: " + err.Error()
+		failure = failed(core.ImportError, "the import failed: "+err.Error())
 	}
 
 	grab.UpdatedAt = i.now()
-	if reason != "" {
-		grab.Status, grab.Message = core.GrabImportFailed, reason
-		i.logger.WarnContext(ctx, "import failed", "grab_id", grab.ID, "release", grab.ReleaseName, "reason", reason)
+	if reason := failure.reason; reason != "" {
+		grab.Status, grab.Message, grab.ImportFailure = core.GrabImportFailed, reason, failure.code
+		i.logger.WarnContext(ctx, "import failed", "grab_id", grab.ID, "release", grab.ReleaseName, "reason", reason, "failure", string(failure.code))
 		i.record(ctx, grab.Event(core.EventImportFailed, reason, grab.UpdatedAt))
 		i.pauseFailedUpgrade(ctx, grab)
 	} else {
-		grab.Status, grab.Message = core.GrabImported, ""
+		grab.Status, grab.Message, grab.ImportFailure = core.GrabImported, "", ""
 		i.logger.InfoContext(ctx, "download imported", "grab_id", grab.ID, "release", grab.ReleaseName, "files", len(result.Imported))
 	}
 	for _, imported := range result.Imported {
@@ -648,85 +671,105 @@ func (i *Importer) record(ctx context.Context, event core.Event) {
 
 // runCounted is run, counted among the imports under way for as long as it
 // lasts.
-func (i *Importer) runCounted(ctx context.Context, grab core.Grab) (ImportResult, string, error) {
+func (i *Importer) runCounted(ctx context.Context, grab core.Grab) (ImportResult, importFailure, error) {
 	i.importing.Add(1)
 	defer i.importing.Add(-1)
+	i.mu.Lock()
+	i.running[grab.ID] = true
+	i.mu.Unlock()
+	defer func() {
+		i.mu.Lock()
+		delete(i.running, grab.ID)
+		i.mu.Unlock()
+	}()
 
 	return i.run(ctx, grab)
 }
 
-// run does the import. reason is why it could not be done, for what its
+// importFailure is why an import could not be done, for what its user can
+// act on: a code and the words that say it; zero when it could.
+type importFailure struct {
+	code   core.ImportFailure
+	reason string
+}
+
+func failed(code core.ImportFailure, reason string) importFailure {
+	return importFailure{code: code, reason: reason}
+}
+
+// run does the import. failure is why it could not be done, for what its
 // user can act on; err is for what went wrong unexpectedly.
-func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult, reason string, err error) {
+func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult, failure importFailure, err error) {
 	media, err := i.media.Media(ctx, grab.MediaID)
 	if errors.Is(err, core.ErrMediaNotFound) {
-		return result, "the media is no longer in the library", nil
+		return result, failed(core.ImportMediaGone, "the media is no longer in the library"), nil
 	}
 	if err != nil {
-		return result, "", err
+		return result, failure, err
 	}
 	version, found := versionByID(media, grab.VersionID)
 	if !found {
-		return result, "the version the release was taken for no longer exists", nil
+		return result, failed(core.ImportVersionGone, "the version the release was taken for no longer exists"), nil
 	}
 	if version.RootFolderID == 0 {
-		return result, "the version has no root folder: give the media one, then import again", nil
+		return result, failed(core.ImportNoRootFolder, "the version has no root folder: give the media one, then import again"), nil
 	}
 	root, err := i.store.RootFolder(ctx, version.RootFolderID)
 	if errors.Is(err, core.ErrRootFolderNotFound) {
-		return result, "the root folder of the version no longer exists", nil
+		return result, failed(core.ImportRootFolderGone, "the root folder of the version no longer exists"), nil
 	}
 	if err != nil {
-		return result, "", err
+		return result, failure, err
 	}
 
 	mappings, err := i.store.PathMappings(ctx)
 	if err != nil {
-		return result, "", err
+		return result, failure, err
 	}
 	if grab.DownloadPath == "" {
-		return result, "the download client did not say where the download is", nil
+		return result, failed(core.ImportNoDownloadPath, "the download client did not say where the download is"), nil
 	}
 	local, shareID := core.ResolvePath(mappings, grab.DownloadClientID, grab.DownloadPath)
 	var remote core.RemoteFS
 	if shareID != 0 {
 		remote, err = i.files.OpenShare(ctx, shareID)
 		if core.RemoteShareFailureOf(err) != "" {
-			return result, fmt.Sprintf("the remote share of the download cannot be opened: %v", err), nil
+			return result, failed(core.ImportShareUnreachable, fmt.Sprintf("the remote share of the download cannot be opened: %v", err)), nil
 		}
 		if err != nil {
-			return result, "", err
+			return result, failure, err
 		}
 		defer func() { _ = remote.Close() }()
 	}
 	downloaded, err := i.list(ctx, remote, shareID, local)
 	if errors.Is(err, fs.ErrNotExist) {
-		return result, fmt.Sprintf("nothing at %q, where the download client says the download is (%q): add a path mapping if sorraa sees that folder under another name",
-			local, grab.DownloadPath), nil
+		return result, failed(core.ImportPathNotFound, fmt.Sprintf(
+			"nothing at %q, where the download client says the download is (%q): add a path mapping if sorraa sees that folder under another name",
+			local, grab.DownloadPath)), nil
 	}
 	if err != nil {
-		return result, "", err
+		return result, failure, err
 	}
 
 	release := i.releaseOf(ctx, grab)
 	matches, skipped := core.MatchFiles(media, grab.UnitID, release, candidateFiles(downloaded))
 	result.Skipped = skipped
 	if len(matches) == 0 {
-		return result, "no video of the download is a film or an episode of this media", nil
+		return result, failed(core.ImportNoMatchingFile, "no video of the download is a film or an episode of this media"), nil
 	}
 
 	settings, err := i.Settings(ctx)
 	if err != nil {
-		return result, "", err
+		return result, failure, err
 	}
 	target, err := i.target(ctx, version, media)
 	if err != nil {
-		return result, "", err
+		return result, failure, err
 	}
 	settings.Mode, result.Seeding = i.modeFor(ctx, grab, settings)
 	if i.space != nil {
 		if err := i.space.check(ctx, root.Path, i.space.needed(settings.Mode, root, matches)); err != nil {
-			return result, fmt.Sprintf("not enough room in %q, free some space then import again: %v", root.Path, err), nil
+			return result, failed(core.ImportNoRoom, fmt.Sprintf("not enough room in %q, free some space then import again: %v", root.Path, err)), nil
 		}
 	}
 
@@ -743,10 +786,10 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 			i.saveProgress(ctx, grab.ID, progress)
 		}
 		if errors.Is(err, errNotVerified) {
-			return result, err.Error(), nil
+			return result, failed(core.ImportNotVerified, err.Error()), nil
 		}
 		if err != nil {
-			return result, "", err
+			return result, failure, err
 		}
 		result.Imported = append(result.Imported, imported)
 		progress.FilesDone++
@@ -755,7 +798,7 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 	progress.Current = ""
 	i.saveProgress(ctx, grab.ID, progress)
 
-	return result, "", nil
+	return result, failure, nil
 }
 
 // saveProgress records how far the import has come; failing to write it

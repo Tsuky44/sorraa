@@ -235,6 +235,54 @@ type torrent struct {
 	// others; SavePath is the folder they are in.
 	ContentPath string `json:"content_path"`
 	SavePath    string `json:"save_path"`
+	// Seeds are the sources connected to, Complete those in the swarm,
+	// Leechs the other downloaders connected to; Availability how much of
+	// the torrent the peers connected hold between them, negative when
+	// qBittorrent cannot say; LastActivity when a piece last moved, in or
+	// out, in Unix seconds. Absent from an older qBittorrent.
+	Seeds        *int     `json:"num_seeds"`
+	Complete     *int     `json:"num_complete"`
+	Leechs       *int     `json:"num_leechs"`
+	Availability *float64 `json:"availability"`
+	LastActivity int64    `json:"last_activity"`
+}
+
+// swarm is what qBittorrent says of the sources of a torrent; not known
+// when it says nothing of them.
+func (t torrent) swarm() core.Swarm {
+	if t.Seeds == nil && t.Complete == nil && t.Leechs == nil && t.Availability == nil {
+		return core.Swarm{}
+	}
+	count := func(value *int) int {
+		if value == nil || *value < 0 {
+			return -1
+		}
+
+		return *value
+	}
+	availability := -1.0
+	if t.Availability != nil && *t.Availability >= 0 {
+		availability = *t.Availability
+	}
+
+	return core.Swarm{Known: true, Seeds: count(t.Seeds), SwarmSeeds: count(t.Complete), Peers: count(t.Leechs), Availability: availability}
+}
+
+// detailOf names what qBittorrent is doing with a torrent that its status
+// does not tell, from the states it documents.
+func detailOf(state string) core.ClientDetail {
+	switch state {
+	case "metaDL", "forcedMetaDL":
+		return core.ClientMetadata
+	case "checkingDL", "checkingResumeData":
+		return core.ClientChecking
+	case "allocating":
+		return core.ClientAllocating
+	case "moving":
+		return core.ClientMoving
+	default:
+		return ""
+	}
 }
 
 // unknownETA is what qBittorrent answers when it cannot estimate.
@@ -272,6 +320,10 @@ func (c *Client) States(ctx context.Context, client core.DownloadClient, ids []s
 			Path:     cmp.Or(t.ContentPath, t.SavePath),
 			Ratio:    max(t.Ratio, 0),
 			SeedTime: time.Duration(max(t.SeedingTime, 0)) * time.Second,
+
+			Detail:       detailOf(t.State),
+			Swarm:        t.swarm(),
+			LastActivity: unixTime(t.LastActivity),
 		}
 		if t.ETA > 0 && t.ETA < unknownETA {
 			state.ETA = time.Duration(t.ETA) * time.Second

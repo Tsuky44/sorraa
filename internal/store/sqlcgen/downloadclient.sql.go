@@ -15,32 +15,30 @@ SELECT grabs.status, COUNT(*) AS grabs
 FROM grabs
 JOIN media ON media.id = grabs.media_id
 WHERE (CAST(?1 AS INTEGER) = 0 OR grabs.media_id = CAST(?1 AS INTEGER))
-  AND (CAST(?2 AS INTEGER) = 0 OR grabs.status IN ('sent', 'queued', 'downloading', 'paused', 'stalled'))
-  AND (CAST(?3 AS INTEGER) = 0 OR grabs.status NOT IN ('sent', 'queued', 'downloading', 'paused', 'stalled'))
-  AND (CAST(?4 AS TEXT) = '' OR media.kind = CAST(?4 AS TEXT))
-  AND (CAST(?5 AS TEXT) = '' OR instr(CAST(?5 AS TEXT), char(31) || grabs.indexer_name || char(31)) > 0)
-  AND (CAST(?6 AS TEXT) = '' OR instr(CAST(?6 AS TEXT), char(31) || grabs.download_client_name || char(31)) > 0)
-  AND (CAST(?7 AS INTEGER) = 0 OR grabs.grabbed_at >= CAST(?7 AS INTEGER))
-  AND (CAST(?8 AS INTEGER) = 0 OR grabs.grabbed_at < CAST(?8 AS INTEGER))
-  AND (CAST(?9 AS TEXT) = ''
-       OR instr(lower(grabs.release_name), CAST(?9 AS TEXT)) > 0
-       OR instr(lower(media.title), CAST(?9 AS TEXT)) > 0
-       OR instr(lower(grabs.message), CAST(?9 AS TEXT)) > 0
-       OR instr(lower(grabs.indexer_name), CAST(?9 AS TEXT)) > 0
-       OR instr(lower(grabs.download_client_name), CAST(?9 AS TEXT)) > 0)
+  AND (CAST(?2 AS TEXT) = '' OR instr(CAST(?2 AS TEXT), char(31) || grabs.status || char(31)) > 0)
+  AND (CAST(?3 AS TEXT) = '' OR media.kind = CAST(?3 AS TEXT))
+  AND (CAST(?4 AS TEXT) = '' OR instr(CAST(?4 AS TEXT), char(31) || grabs.indexer_name || char(31)) > 0)
+  AND (CAST(?5 AS TEXT) = '' OR instr(CAST(?5 AS TEXT), char(31) || grabs.download_client_name || char(31)) > 0)
+  AND (CAST(?6 AS INTEGER) = 0 OR grabs.grabbed_at >= CAST(?6 AS INTEGER))
+  AND (CAST(?7 AS INTEGER) = 0 OR grabs.grabbed_at < CAST(?7 AS INTEGER))
+  AND (CAST(?8 AS TEXT) = ''
+       OR instr(lower(grabs.release_name), CAST(?8 AS TEXT)) > 0
+       OR instr(lower(media.title), CAST(?8 AS TEXT)) > 0
+       OR instr(lower(grabs.message), CAST(?8 AS TEXT)) > 0
+       OR instr(lower(grabs.indexer_name), CAST(?8 AS TEXT)) > 0
+       OR instr(lower(grabs.download_client_name), CAST(?8 AS TEXT)) > 0)
 GROUP BY grabs.status
 `
 
 type CountGrabStatusesParams struct {
-	MediaID    int64
-	ActiveOnly int64
-	EndedOnly  int64
-	MediaKind  string
-	Indexers   string
-	Clients    string
-	Since      int64
-	Until      int64
-	Search     string
+	MediaID   int64
+	Scope     string
+	MediaKind string
+	Indexers  string
+	Clients   string
+	Since     int64
+	Until     int64
+	Search    string
 }
 
 type CountGrabStatusesRow struct {
@@ -53,8 +51,7 @@ type CountGrabStatusesRow struct {
 func (q *Queries) CountGrabStatuses(ctx context.Context, arg CountGrabStatusesParams) ([]CountGrabStatusesRow, error) {
 	rows, err := q.db.QueryContext(ctx, countGrabStatuses,
 		arg.MediaID,
-		arg.ActiveOnly,
-		arg.EndedOnly,
+		arg.Scope,
 		arg.MediaKind,
 		arg.Indexers,
 		arg.Clients,
@@ -171,9 +168,9 @@ func (q *Queries) InsertDownloadClient(ctx context.Context, arg InsertDownloadCl
 const insertGrab = `-- name: InsertGrab :one
 INSERT INTO grabs (
     media_id, unit_id, version_id, indexer_id, indexer_name, download_client_id, download_client_name,
-    release_name, guid, protocol, size, download_id, status, grabbed_at, choice
+    release_name, guid, protocol, size, download_id, status, grabbed_at, choice, status_since
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id
 `
 
@@ -193,6 +190,7 @@ type InsertGrabParams struct {
 	Status             string
 	GrabbedAt          int64
 	Choice             string
+	StatusSince        int64
 }
 
 func (q *Queries) InsertGrab(ctx context.Context, arg InsertGrabParams) (int64, error) {
@@ -212,6 +210,7 @@ func (q *Queries) InsertGrab(ctx context.Context, arg InsertGrabParams) (int64, 
 		arg.Status,
 		arg.GrabbedAt,
 		arg.Choice,
+		arg.StatusSince,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -260,42 +259,40 @@ func (q *Queries) ListDownloadClients(ctx context.Context, pageSize int64) ([]Do
 }
 
 const listGrabs = `-- name: ListGrabs :many
-SELECT grabs.id, grabs.media_id, grabs.unit_id, grabs.version_id, grabs.indexer_id, grabs.indexer_name, grabs.download_client_id, grabs.download_client_name, grabs.release_name, grabs.guid, grabs.protocol, grabs.size, grabs.download_id, grabs.status, grabs.grabbed_at, grabs.progress, grabs.left_bytes, grabs.speed, grabs.eta_seconds, grabs.download_path, grabs.message, grabs.updated_at, grabs.import_files, grabs.import_files_done, grabs.import_bytes, grabs.import_bytes_done, grabs.import_current, grabs.choice, media.title AS media_title
+SELECT grabs.id, grabs.media_id, grabs.unit_id, grabs.version_id, grabs.indexer_id, grabs.indexer_name, grabs.download_client_id, grabs.download_client_name, grabs.release_name, grabs.guid, grabs.protocol, grabs.size, grabs.download_id, grabs.status, grabs.grabbed_at, grabs.progress, grabs.left_bytes, grabs.speed, grabs.eta_seconds, grabs.download_path, grabs.message, grabs.updated_at, grabs.import_files, grabs.import_files_done, grabs.import_bytes, grabs.import_bytes_done, grabs.import_current, grabs.choice, grabs.status_since, grabs.client_detail, grabs.seeds, grabs.swarm_seeds, grabs.peers, grabs.availability, grabs.last_activity_at, grabs.import_failure, media.title AS media_title
 FROM grabs
 JOIN media ON media.id = grabs.media_id
 WHERE grabs.id < ?1
   AND (CAST(?2 AS INTEGER) = 0 OR grabs.media_id = CAST(?2 AS INTEGER))
-  AND (CAST(?3 AS INTEGER) = 0 OR grabs.status IN ('sent', 'queued', 'downloading', 'paused', 'stalled'))
-  AND (CAST(?4 AS INTEGER) = 0 OR grabs.status NOT IN ('sent', 'queued', 'downloading', 'paused', 'stalled'))
-  AND (CAST(?5 AS TEXT) = '' OR instr(CAST(?5 AS TEXT), char(31) || grabs.status || char(31)) > 0)
-  AND (CAST(?6 AS TEXT) = '' OR media.kind = CAST(?6 AS TEXT))
-  AND (CAST(?7 AS TEXT) = '' OR instr(CAST(?7 AS TEXT), char(31) || grabs.indexer_name || char(31)) > 0)
-  AND (CAST(?8 AS TEXT) = '' OR instr(CAST(?8 AS TEXT), char(31) || grabs.download_client_name || char(31)) > 0)
-  AND (CAST(?9 AS INTEGER) = 0 OR grabs.grabbed_at >= CAST(?9 AS INTEGER))
-  AND (CAST(?10 AS INTEGER) = 0 OR grabs.grabbed_at < CAST(?10 AS INTEGER))
-  AND (CAST(?11 AS TEXT) = ''
-       OR instr(lower(grabs.release_name), CAST(?11 AS TEXT)) > 0
-       OR instr(lower(media.title), CAST(?11 AS TEXT)) > 0
-       OR instr(lower(grabs.message), CAST(?11 AS TEXT)) > 0
-       OR instr(lower(grabs.indexer_name), CAST(?11 AS TEXT)) > 0
-       OR instr(lower(grabs.download_client_name), CAST(?11 AS TEXT)) > 0)
+  AND (CAST(?3 AS TEXT) = '' OR instr(CAST(?3 AS TEXT), char(31) || grabs.status || char(31)) > 0)
+  AND (CAST(?4 AS TEXT) = '' OR instr(CAST(?4 AS TEXT), char(31) || grabs.status || char(31)) > 0)
+  AND (CAST(?5 AS TEXT) = '' OR media.kind = CAST(?5 AS TEXT))
+  AND (CAST(?6 AS TEXT) = '' OR instr(CAST(?6 AS TEXT), char(31) || grabs.indexer_name || char(31)) > 0)
+  AND (CAST(?7 AS TEXT) = '' OR instr(CAST(?7 AS TEXT), char(31) || grabs.download_client_name || char(31)) > 0)
+  AND (CAST(?8 AS INTEGER) = 0 OR grabs.grabbed_at >= CAST(?8 AS INTEGER))
+  AND (CAST(?9 AS INTEGER) = 0 OR grabs.grabbed_at < CAST(?9 AS INTEGER))
+  AND (CAST(?10 AS TEXT) = ''
+       OR instr(lower(grabs.release_name), CAST(?10 AS TEXT)) > 0
+       OR instr(lower(media.title), CAST(?10 AS TEXT)) > 0
+       OR instr(lower(grabs.message), CAST(?10 AS TEXT)) > 0
+       OR instr(lower(grabs.indexer_name), CAST(?10 AS TEXT)) > 0
+       OR instr(lower(grabs.download_client_name), CAST(?10 AS TEXT)) > 0)
 ORDER BY grabs.id DESC
-LIMIT ?12
+LIMIT ?11
 `
 
 type ListGrabsParams struct {
-	BeforeID   int64
-	MediaID    int64
-	ActiveOnly int64
-	EndedOnly  int64
-	Statuses   string
-	MediaKind  string
-	Indexers   string
-	Clients    string
-	Since      int64
-	Until      int64
-	Search     string
-	PageSize   int64
+	BeforeID  int64
+	MediaID   int64
+	Scope     string
+	Statuses  string
+	MediaKind string
+	Indexers  string
+	Clients   string
+	Since     int64
+	Until     int64
+	Search    string
+	PageSize  int64
 }
 
 type ListGrabsRow struct {
@@ -304,17 +301,16 @@ type ListGrabsRow struct {
 }
 
 // The criteria of the activity (ADR 0045); an empty one keeps every grab.
-// media_id 0 lists the grabs of every media; active_only 1 keeps those
-// still followed in their download client, ended_only 1 the others.
-// statuses, indexers and clients are their values each between two unit
-// separators (char 31); since and until are Unix seconds, 0 for no bound;
-// search is in lower case.
+// media_id 0 lists the grabs of every media; scope holds the statuses the
+// tab or the listing keeps (core.ActivitySelection.GrabScope), empty for
+// any. scope, statuses, indexers and clients are their values each between
+// two unit separators (char 31); since and until are Unix seconds, 0 for no
+// bound; search is in lower case.
 func (q *Queries) ListGrabs(ctx context.Context, arg ListGrabsParams) ([]ListGrabsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listGrabs,
 		arg.BeforeID,
 		arg.MediaID,
-		arg.ActiveOnly,
-		arg.EndedOnly,
+		arg.Scope,
 		arg.Statuses,
 		arg.MediaKind,
 		arg.Indexers,
@@ -360,6 +356,14 @@ func (q *Queries) ListGrabs(ctx context.Context, arg ListGrabsParams) ([]ListGra
 			&i.Grab.ImportBytesDone,
 			&i.Grab.ImportCurrent,
 			&i.Grab.Choice,
+			&i.Grab.StatusSince,
+			&i.Grab.ClientDetail,
+			&i.Grab.Seeds,
+			&i.Grab.SwarmSeeds,
+			&i.Grab.Peers,
+			&i.Grab.Availability,
+			&i.Grab.LastActivityAt,
+			&i.Grab.ImportFailure,
 			&i.MediaTitle,
 		); err != nil {
 			return nil, err
@@ -445,25 +449,52 @@ func (q *Queries) UpdateGrabImport(ctx context.Context, arg UpdateGrabImportPara
 
 const updateGrabState = `-- name: UpdateGrabState :execrows
 UPDATE grabs
-SET status = ?, progress = ?, left_bytes = ?, speed = ?, eta_seconds = ?, download_path = ?, message = ?, updated_at = ?
-WHERE id = ?
+SET status = ?1,
+    status_since = CASE WHEN status = ?1 THEN status_since ELSE ?2 END,
+    progress = ?3,
+    left_bytes = ?4,
+    speed = ?5,
+    eta_seconds = ?6,
+    download_path = ?7,
+    message = ?8,
+    updated_at = ?9,
+    client_detail = ?10,
+    seeds = ?11,
+    swarm_seeds = ?12,
+    peers = ?13,
+    availability = ?14,
+    last_activity_at = ?15,
+    import_failure = ?16
+WHERE id = ?17
 `
 
 type UpdateGrabStateParams struct {
-	Status       string
-	Progress     float64
-	LeftBytes    int64
-	Speed        int64
-	EtaSeconds   int64
-	DownloadPath string
-	Message      string
-	UpdatedAt    int64
-	ID           int64
+	Status         string
+	ChangedAt      int64
+	Progress       float64
+	LeftBytes      int64
+	Speed          int64
+	EtaSeconds     int64
+	DownloadPath   string
+	Message        string
+	UpdatedAt      int64
+	ClientDetail   string
+	Seeds          int64
+	SwarmSeeds     int64
+	Peers          int64
+	Availability   float64
+	LastActivityAt int64
+	ImportFailure  string
+	ID             int64
 }
 
+// status_since moves to changed_at when the status changes, and only then,
+// so that an unknown one stays unknown until then: the status on the right
+// of SET is the one the row had (ADR 0054).
 func (q *Queries) UpdateGrabState(ctx context.Context, arg UpdateGrabStateParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, updateGrabState,
 		arg.Status,
+		arg.ChangedAt,
 		arg.Progress,
 		arg.LeftBytes,
 		arg.Speed,
@@ -471,6 +502,13 @@ func (q *Queries) UpdateGrabState(ctx context.Context, arg UpdateGrabStateParams
 		arg.DownloadPath,
 		arg.Message,
 		arg.UpdatedAt,
+		arg.ClientDetail,
+		arg.Seeds,
+		arg.SwarmSeeds,
+		arg.Peers,
+		arg.Availability,
+		arg.LastActivityAt,
+		arg.ImportFailure,
 		arg.ID,
 	)
 	if err != nil {

@@ -277,6 +277,43 @@ type DownloadState struct {
 	SeedTime time.Duration
 	// Message explains a failure.
 	Message string
+	// Detail is what the client is doing when the status does not tell;
+	// Swarm what it says of the sources; LastActivity when data last moved,
+	// zero when it never did or the client does not say (ADR 0054).
+	Detail       ClientDetail
+	Swarm        Swarm
+	LastActivity time.Time
+}
+
+// ClientDetail is what a download client is doing with a download when its
+// status does not tell (ADR 0054); empty for nothing worth saying.
+type ClientDetail string
+
+// The details a client gives.
+const (
+	// ClientMetadata: the client looks for what the torrent holds.
+	ClientMetadata ClientDetail = "metadata"
+	// ClientChecking: the client checks what it has of the download on disk.
+	ClientChecking ClientDetail = "checking"
+	// ClientAllocating: the client makes room for the download on disk.
+	ClientAllocating ClientDetail = "allocating"
+	// ClientMoving: the client moves the download to another folder.
+	ClientMoving ClientDetail = "moving"
+)
+
+// Swarm is what a download client says of the sources of a download: why a
+// download that does not move does not (ADR 0054).
+type Swarm struct {
+	// Known is false when the client says nothing of it.
+	Known bool
+	// Seeds are the sources the client is connected to, SwarmSeeds those
+	// the trackers count, Peers the other downloaders connected; -1 for
+	// what the client does not count.
+	Seeds, SwarmSeeds, Peers int
+	// Availability is how much of the download the peers connected hold
+	// between them: under 1, part of it is with none of them; -1 when
+	// unknown.
+	Availability float64
 }
 
 // missingGrace is how long a grab the client does not list yet is still
@@ -293,7 +330,7 @@ func (g Grab) Followed(state DownloadState, known bool, now time.Time) Grab {
 		}
 		g.Status = GrabMissing
 		g.Message = "the download client no longer lists this download"
-		g.Speed, g.ETA = 0, 0
+		g.Speed, g.ETA, g.ClientDetail = 0, 0, ""
 		g.UpdatedAt = now
 
 		return g
@@ -306,8 +343,9 @@ func (g Grab) Followed(state DownloadState, known bool, now time.Time) Grab {
 	g.ETA = max(state.ETA, 0)
 	g.DownloadPath = state.Path
 	g.Message = state.Message
+	g.ClientDetail, g.Swarm, g.LastActivity = state.Detail, state.Swarm, state.LastActivity
 	if !g.Status.Active() {
-		g.Speed, g.ETA = 0, 0
+		g.Speed, g.ETA, g.ClientDetail = 0, 0, ""
 	}
 	g.UpdatedAt = now
 
@@ -329,8 +367,15 @@ const (
 // at now: it never was, or it was last heard of longer ago than the pace of
 // its status.
 func (g Grab) FollowDue(now time.Time) bool {
+	return !now.Before(g.FollowAt())
+}
+
+// FollowAt is when the download client is next to be asked about the grab,
+// at the pace of its status: when it was last heard of plus that pace, or
+// when it was taken for a grab never heard of, which is due at once.
+func (g Grab) FollowAt() time.Time {
 	if g.UpdatedAt.IsZero() {
-		return true
+		return g.GrabbedAt
 	}
 	pace := FollowMoving
 	switch g.Status {
@@ -338,7 +383,7 @@ func (g Grab) FollowDue(now time.Time) bool {
 		pace = FollowIdle
 	}
 
-	return now.Sub(g.UpdatedAt) >= pace
+	return g.UpdatedAt.Add(pace)
 }
 
 // Grab is a release that was taken: handed to a download client for a
@@ -382,9 +427,18 @@ type Grab struct {
 	// UpdatedAt is when the client was last heard about the grab; zero
 	// when it never was.
 	UpdatedAt time.Time
+	// StatusSince is since when the grab is in its status, as the store
+	// keeps it; zero when that is not known (ADR 0054).
+	StatusSince time.Time
+	// ClientDetail, Swarm and LastActivity are what the client last said
+	// of what it does, of the sources and of when data last moved.
+	ClientDetail ClientDetail
+	Swarm        Swarm
+	LastActivity time.Time
 	// Import says how far the import of the download has come; zero until
-	// one began.
-	Import ImportProgress
+	// one began. ImportFailure says why the last one failed.
+	Import        ImportProgress
+	ImportFailure ImportFailure
 	// Choice is why the release was taken (ADR 0039); nil for a grab made
 	// before it was kept.
 	Choice *Choice

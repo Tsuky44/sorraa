@@ -106,6 +106,11 @@ export type EventKind = components['schemas']['EventKind']
 export type GrabStatus = components['schemas']['GrabStatus']
 export type EventPage = components['schemas']['EventPage']
 export type GrabPage = components['schemas']['GrabPage']
+export type GrabTab = components['schemas']['GrabTab']
+export type ImportJob = components['schemas']['ImportJob']
+export type ImportFailure = components['schemas']['ImportFailure']
+export type ImportLoad = components['schemas']['ImportLoad']
+export type GrabClientDetail = components['schemas']['GrabClientDetail']
 export type BlockedReleasePage = components['schemas']['BlockedReleasePage']
 export type LibraryCriteria = components['schemas']['LibraryCriteria']
 export type LibraryFilter = components['schemas']['LibraryFilter']
@@ -275,13 +280,30 @@ export async function findEvents({ mediaId, criteria, cursor, limit }: PageQuery
   return data
 }
 
-/** A page of the grabs the criteria keep, still followed or ended; the first page says how many of each status. */
-export async function findGrabs({ active, ended, criteria, cursor, limit }: PageQuery & { active?: boolean; ended?: boolean }): Promise<GrabPage> {
+/**
+ * A page of the grabs the criteria keep: still followed or ended, or of a tab of the activity (ADR 0054); the first
+ * page says how many of each status.
+ */
+export async function findGrabs({
+  active,
+  tab,
+  criteria,
+  cursor,
+  limit,
+}: PageQuery & { active?: boolean; tab?: GrabTab }): Promise<GrabPage> {
   const { data, error } = await api.GET('/grabs', {
     params: {
-      query: { ...sharedQuery(criteria), status: criteria.status, downloadClient: criteria.downloadClient, active, ended, cursor, limit: limit ?? BATCH },
+      query: { ...sharedQuery(criteria), status: criteria.status, downloadClient: criteria.downloadClient, active, tab, cursor, limit: limit ?? BATCH },
     },
   })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** One grab; with watch, its client is asked about it at every pass of the tracking for a minute (ADR 0054). */
+export async function getGrab(grabId: number, watch: boolean): Promise<Grab> {
+  const { data, error } = await api.GET('/grabs/{grabId}', { params: { path: { grabId }, query: { watch } } })
   if (error) throw new ApiError(error)
 
   return data
@@ -938,18 +960,25 @@ export const BATCH = 200
 /** The pages of the queue read at most: the server follows 1000 downloads at once. */
 const QUEUE_PAGES = 5
 
-/** The whole queue, page after page: every download under way can be selected. */
+/** Every download under way in its client, page after page: what the menu and the posters show. */
 export async function listQueue(): Promise<Grab[]> {
-  return (await findQueue({})).items
+  return (await findWhole({ active: true }, {})).items
 }
 
-/** The part of the queue the criteria keep, whole, with the counts of its first page. */
+/**
+ * The part of the queue of the activity the criteria keep, whole, with the counts of its first page: downloads under
+ * way, and downloaded ones whose import waits, runs or failed (ADR 0054).
+ */
 export async function findQueue(criteria: ActivityCriteria): Promise<GrabPage> {
-  const first = await findGrabs({ active: true, criteria })
+  return findWhole({ tab: 'queue' }, criteria)
+}
+
+async function findWhole(which: { active?: boolean; tab?: GrabTab }, criteria: ActivityCriteria): Promise<GrabPage> {
+  const first = await findGrabs({ ...which, criteria })
   const items = [...first.items]
   let cursor = first.nextCursor
   for (let page = 1; page < QUEUE_PAGES && cursor !== undefined; page++) {
-    const next = await findGrabs({ active: true, criteria, cursor })
+    const next = await findGrabs({ ...which, criteria, cursor })
     items.push(...next.items)
     cursor = next.nextCursor
   }
