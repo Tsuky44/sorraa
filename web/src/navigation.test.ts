@@ -23,6 +23,11 @@ describe('movedSection', () => {
     expect(movedSection('tester')).toBe('profiles')
   })
 
+  it('sends the language of titles to the naming, which sets it', () => {
+    expect(movedSection('metadata')).toBe('naming')
+    expect(settingsSection('metadata')).toBe('naming')
+  })
+
   it('leaves the other slugs where they are', () => {
     expect(movedSection('profiles')).toBeUndefined()
     expect(movedSection('nothing')).toBeUndefined()

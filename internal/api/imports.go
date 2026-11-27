@@ -160,6 +160,7 @@ func (s *server) GetCalendarFeed(ctx context.Context, _ apigen.GetCalendarFeedRe
 type PathMappings interface {
 	List(ctx context.Context) ([]core.PathMapping, error)
 	Add(ctx context.Context, clientID int64, remote, local string, remoteShareID int64) (core.PathMapping, error)
+	Replace(ctx context.Context, id, clientID int64, remote, local string, remoteShareID int64) (core.PathMapping, error)
 	Remove(ctx context.Context, id int64) error
 }
 
@@ -315,6 +316,23 @@ func (s *server) AddPathMapping(ctx context.Context, request apigen.AddPathMappi
 	}
 
 	return apigen.AddPathMapping201JSONResponse(toPathMapping(mapping)), nil
+}
+
+func (s *server) ReplacePathMapping(ctx context.Context, request apigen.ReplacePathMappingRequestObject) (apigen.ReplacePathMappingResponseObject, error) {
+	if request.Body == nil {
+		return nil, fmt.Errorf("%w: no body", core.ErrInvalid)
+	}
+
+	var shareID int64
+	if request.Body.RemoteShareId != nil {
+		shareID = *request.Body.RemoteShareId
+	}
+	mapping, err := s.PathMappings.Replace(ctx, request.PathMappingId, request.Body.DownloadClientId, request.Body.RemotePath, request.Body.LocalPath, shareID)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.ReplacePathMapping200JSONResponse(toPathMapping(mapping)), nil
 }
 
 func (s *server) RemovePathMapping(ctx context.Context, request apigen.RemovePathMappingRequestObject) (apigen.RemovePathMappingResponseObject, error) {

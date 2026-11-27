@@ -416,6 +416,34 @@ func (q *Queries) UpdateMediaFileTracks(ctx context.Context, arg UpdateMediaFile
 	return result.RowsAffected()
 }
 
+const updatePathMapping = `-- name: UpdatePathMapping :execrows
+UPDATE path_mappings
+SET download_client_id = ?, remote_path = ?, local_path = ?, remote_share_id = ?
+WHERE id = ?
+`
+
+type UpdatePathMappingParams struct {
+	DownloadClientID int64
+	RemotePath       string
+	LocalPath        string
+	RemoteShareID    sql.NullInt64
+	ID               int64
+}
+
+func (q *Queries) UpdatePathMapping(ctx context.Context, arg UpdatePathMappingParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updatePathMapping,
+		arg.DownloadClientID,
+		arg.RemotePath,
+		arg.LocalPath,
+		arg.RemoteShareID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const upsertMediaFile = `-- name: UpsertMediaFile :one
 INSERT INTO media_files (
     media_id, unit_id, version_id, root_folder_id, path, size, quality, revision, languages, format_score,

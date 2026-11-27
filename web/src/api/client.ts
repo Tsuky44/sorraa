@@ -60,6 +60,8 @@ export type LibraryRenameRequest = components['schemas']['LibraryRenameRequest']
 export type ImportMonitoring = components['schemas']['ImportMonitoring']
 export type ImportResult = components['schemas']['ImportResult']
 export type ImportSettings = components['schemas']['ImportSettings']
+export type ImportSettingsDraft = components['schemas']['ImportSettingsDraft']
+export type ImportMode = components['schemas']['ImportMode']
 export type MetadataSettings = components['schemas']['MetadataSettings']
 export type NamingExamples = components['schemas']['NamingExamples']
 export type NamingTemplates = components['schemas']['NamingTemplates']
@@ -72,6 +74,7 @@ export type MultiEpisodeStyle = components['schemas']['MultiEpisodeStyle']
 export type NamingSeparator = NonNullable<NonNullable<paths['/naming-tokens']['get']['parameters']['query']>['separator']>
 export type NamingCase = NonNullable<NonNullable<paths['/naming-tokens']['get']['parameters']['query']>['case']>
 export type PathMapping = components['schemas']['PathMapping']
+export type PathMappingDraft = components['schemas']['PathMappingDraft']
 export type TrashContents = components['schemas']['TrashContents']
 export type Health = components['schemas']['Health']
 export type HealthIssue = components['schemas']['HealthIssue']
@@ -1013,7 +1016,7 @@ export async function getImportSettings(): Promise<ImportSettings> {
   return data
 }
 
-export async function setImportSettings(settings: components['schemas']['ImportSettingsDraft']): Promise<ImportSettings> {
+export async function setImportSettings(settings: ImportSettingsDraft): Promise<ImportSettings> {
   const { data, error } = await api.PUT('/settings/import', { body: settings })
   if (error) throw new ApiError(error)
 
@@ -1058,8 +1061,19 @@ export async function listPathMappings(): Promise<PathMapping[]> {
   return data.items
 }
 
-export async function addPathMapping(draft: components['schemas']['PathMappingDraft']): Promise<PathMapping> {
+export async function addPathMapping(draft: PathMappingDraft): Promise<PathMapping> {
   const { data, error } = await api.POST('/path-mappings', { body: draft })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Changes the client, the two folders and the share of a path mapping. */
+export async function replacePathMapping(change: { pathMappingId: number; draft: PathMappingDraft }): Promise<PathMapping> {
+  const { data, error } = await api.PUT('/path-mappings/{pathMappingId}', {
+    params: { path: { pathMappingId: change.pathMappingId } },
+    body: change.draft,
+  })
   if (error) throw new ApiError(error)
 
   return data

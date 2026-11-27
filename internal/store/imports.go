@@ -261,20 +261,8 @@ func (s *Store) CreatePathMapping(ctx context.Context, mapping core.PathMapping)
 			DownloadClientID: mapping.DownloadClientID, RemotePath: mapping.Remote, LocalPath: mapping.Local,
 			RemoteShareID: sql.NullInt64{Int64: mapping.RemoteShareID, Valid: mapping.RemoteShareID != 0},
 		})
-		switch {
-		case isUniqueViolation(err):
-			return core.ErrPathMappingExists
-		case isForeignKeyViolation(err):
-			// The client, or the share, is unknown.
-			if mapping.RemoteShareID != 0 {
-				if _, shareErr := sqlcgen.New(tx).GetRemoteShare(ctx, mapping.RemoteShareID); errors.Is(shareErr, sql.ErrNoRows) {
-					return core.ErrRemoteShareNotFound
-				}
-			}
-
-			return core.ErrDownloadClientNotFound
-		case err != nil:
-			return fmt.Errorf("insert path mapping: %w", err)
+		if err != nil {
+			return pathMappingError(ctx, tx, mapping, "insert", err)
 		}
 		mapping.ID = id
 
@@ -285,6 +273,52 @@ func (s *Store) CreatePathMapping(ctx context.Context, mapping core.PathMapping)
 	}
 
 	return mapping, nil
+}
+
+// ReplacePathMapping changes the path mapping of mapping.ID into mapping. It
+// returns core.ErrPathMappingNotFound for an unknown id, and the errors of
+// CreatePathMapping.
+func (s *Store) ReplacePathMapping(ctx context.Context, mapping core.PathMapping) (core.PathMapping, error) {
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		changed, err := sqlcgen.New(tx).UpdatePathMapping(ctx, sqlcgen.UpdatePathMappingParams{
+			DownloadClientID: mapping.DownloadClientID, RemotePath: mapping.Remote, LocalPath: mapping.Local,
+			RemoteShareID: sql.NullInt64{Int64: mapping.RemoteShareID, Valid: mapping.RemoteShareID != 0},
+			ID:            mapping.ID,
+		})
+		if err != nil {
+			return pathMappingError(ctx, tx, mapping, "update", err)
+		}
+		if changed == 0 {
+			return core.ErrPathMappingNotFound
+		}
+
+		return nil
+	})
+	if err != nil {
+		return core.PathMapping{}, err
+	}
+
+	return mapping, nil
+}
+
+// pathMappingError names why a path mapping could not be written: a remote
+// path the client already maps, or an unknown client or share.
+func pathMappingError(ctx context.Context, tx *sql.Tx, mapping core.PathMapping, action string, err error) error {
+	switch {
+	case isUniqueViolation(err):
+		return core.ErrPathMappingExists
+	case isForeignKeyViolation(err):
+		// The client, or the share, is unknown.
+		if mapping.RemoteShareID != 0 {
+			if _, shareErr := sqlcgen.New(tx).GetRemoteShare(ctx, mapping.RemoteShareID); errors.Is(shareErr, sql.ErrNoRows) {
+				return core.ErrRemoteShareNotFound
+			}
+		}
+
+		return core.ErrDownloadClientNotFound
+	default:
+		return fmt.Errorf("%s path mapping: %w", action, err)
+	}
 }
 
 // PathMappings returns the path mappings, by client then remote path.

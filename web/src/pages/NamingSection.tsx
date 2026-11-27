@@ -16,7 +16,7 @@ import { fill } from '../decision'
 import { t } from '../i18n'
 import { type TemplateField, exampleFor } from '../naming'
 import { IMPORT_SETTINGS } from './ImportSection'
-import { TitleLanguage } from './MetadataSection'
+import { TitleLanguage } from './TitleLanguage'
 import { NamingTokensDialog, TEMPLATE_LENGTH } from './NamingTokensDialog'
 import { problemText } from './problem'
 

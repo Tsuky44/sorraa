@@ -20,7 +20,6 @@ import { CleanupSection } from './CleanupSection'
 import { CustomFormatsSection } from './CustomFormatsSection'
 import { DownloadClientsSection } from './DownloadClientsSection'
 import { ImportSection } from './ImportSection'
-import { MetadataSection } from './MetadataSection'
 import { NamingSection } from './NamingSection'
 import { IndexersSection } from './IndexersSection'
 import { problemText } from './problem'
@@ -45,7 +44,6 @@ const SECTIONS: Record<SettingsSlug, () => ReactNode> = {
   shares: () => <RemoteSharesSection />,
   import: () => <ImportSection />,
   naming: () => <NamingSection />,
-  metadata: () => <MetadataSection />,
   apikeys: () => <ApiKeysSection />,
   notifications: () => <NotificationsSection />,
   cleanup: () => <CleanupSection />,

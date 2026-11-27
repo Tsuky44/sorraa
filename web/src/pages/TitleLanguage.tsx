@@ -31,27 +31,9 @@ const METADATA_LANGUAGES = [
   'tr-TR',
 ] as const
 
-/** In which language titles, episode names and overviews are written. */
-export function MetadataSection() {
-  const settings = useQuery({ queryKey: METADATA_SETTINGS, queryFn: getMetadataSettings })
-
-  return (
-    <section aria-labelledby="metadata-title">
-      <h2 id="metadata-title">{t('settings.metadata.title')}</h2>
-      <p className="meta">{t('settings.metadata.hint')}</p>
-      {settings.isError && (
-        <p role="alert" className="error">
-          {problemText(settings.error)}
-        </p>
-      )}
-      {settings.data !== undefined && <MetadataForm settings={settings.data} />}
-    </section>
-  )
-}
-
 /**
- * The language of titles at the top of the sections it matters to (Import,
- * Naming): the files are named after the titles in this language.
+ * In which language titles, episode names and overviews are written, at the
+ * top of the naming: the files are named after the titles in this language.
  */
 export function TitleLanguage({ hint }: { hint: string }) {
   const settings = useQuery({ queryKey: METADATA_SETTINGS, queryFn: getMetadataSettings })
@@ -66,12 +48,12 @@ export function TitleLanguage({ hint }: { hint: string }) {
           {problemText(settings.error)}
         </p>
       )}
-      {settings.data !== undefined && <MetadataForm settings={settings.data} inline />}
+      {settings.data !== undefined && <LanguageForm settings={settings.data} />}
     </section>
   )
 }
 
-function MetadataForm({ settings, inline = false }: { settings: MetadataSettings; inline?: boolean }) {
+function LanguageForm({ settings }: { settings: MetadataSettings }) {
   const [language, setLanguage] = useState(settings.language)
   const id = useId()
   const queryClient = useQueryClient()
@@ -94,7 +76,7 @@ function MetadataForm({ settings, inline = false }: { settings: MetadataSettings
   }
 
   return (
-    <form className={inline ? 'inline-form' : 'editor'} onSubmit={submit} aria-label={t('settings.metadata.title')}>
+    <form className="inline-form" onSubmit={submit} aria-label={t('settings.metadata.title')}>
       <div className="field">
         <label htmlFor={`${id}-language`}>{t('settings.metadata.language')}</label>
         <select id={`${id}-language`} value={language} onChange={event => setLanguage(event.target.value)}>
