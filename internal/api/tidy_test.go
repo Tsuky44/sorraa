@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestTidyScanAndDeleteEndpoints(t *testing.T) {
@@ -24,11 +25,33 @@ func TestTidyScanAndDeleteEndpoints(t *testing.T) {
 	writeFile(t, films, "The Matrix (1999)/The.Matrix.1999.720p.avi")
 	writeFile(t, films, "The Matrix (1999)/sample.mkv")
 
-	resp, scan := call(t, srv, http.MethodPost, "/api/v1/library/tidy-scans", `{}`)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("POST /library/tidy-scans = %d %v", resp.StatusCode, scan)
+	if resp, latest := call(t, srv, http.MethodGet, "/api/v1/library/tidy-scans/latest", ""); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("GET /library/tidy-scans/latest before a scan = %d %v, want 404", resp.StatusCode, latest)
 	}
-	items := scan["items"].([]any)
+	resp, started := call(t, srv, http.MethodPost, "/api/v1/library/tidy-scans", `{}`)
+	if resp.StatusCode != http.StatusAccepted || started["status"] != "running" {
+		t.Fatalf("POST /library/tidy-scans = %d %v", resp.StatusCode, started)
+	}
+	var scan map[string]any
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		resp, scan = call(t, srv, http.MethodGet, "/api/v1/library/tidy-scans/latest", "")
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET /library/tidy-scans/latest = %d %v", resp.StatusCode, scan)
+		}
+		if scan["status"] != "running" || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if scan["status"] != "done" || scan["id"] != started["id"] {
+		t.Fatalf("latest scan = %v, want the one started, done", scan)
+	}
+	roots := scan["roots"].([]any)
+	if len(roots) != 1 || roots[0].(map[string]any)["foldersDone"] != float64(1) || roots[0].(map[string]any)["folders"] != float64(1) {
+		t.Errorf("roots = %v, want 1 of 1 folder read", roots)
+	}
+	report := scan["report"].(map[string]any)
+	items := report["items"].([]any)
 	if len(items) != 2 {
 		t.Fatalf("tidy items = %d (%v), want 2", len(items), items)
 	}
@@ -40,6 +63,23 @@ func TestTidyScanAndDeleteEndpoints(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(films, "The Matrix (1999)", "The.Matrix.1999.720p.avi")); !os.IsNotExist(err) {
 		t.Errorf("deleted duplicate still exists: %v", err)
+	}
+}
+
+func TestTidyScheduleEndpoints(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	resp, schedule := call(t, srv, http.MethodGet, "/api/v1/library/tidy-schedule", "")
+	if resp.StatusCode != http.StatusOK || schedule["every"] != "never" || schedule["nextScanAt"] != nil {
+		t.Fatalf("GET /library/tidy-schedule = %d %v", resp.StatusCode, schedule)
+	}
+	resp, schedule = call(t, srv, http.MethodPut, "/api/v1/library/tidy-schedule", `{"every":"week"}`)
+	if resp.StatusCode != http.StatusOK || schedule["every"] != "week" || schedule["nextScanAt"] == nil {
+		t.Fatalf("PUT /library/tidy-schedule = %d %v", resp.StatusCode, schedule)
+	}
+	if resp, refused := call(t, srv, http.MethodPut, "/api/v1/library/tidy-schedule", `{"every":"hour"}`); resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("PUT /library/tidy-schedule hour = %d %v, want 400", resp.StatusCode, refused)
 	}
 }
 

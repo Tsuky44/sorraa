@@ -894,18 +894,82 @@ paths:
   /library/tidy-scans:
     post:
       operationId: scanLibraryTidy
-      summary: Scan the library for duplicates, samples, extras, orphans and video-less folders
+      summary: Start a scan of the library for duplicates, samples, extras, orphans and video-less folders
       description: |
-        Walks every readable root folder and compares disk files against the
-        library. Nothing is modified or removed on disk.
+        Starts, in the background, a walk of every readable root folder that
+        compares disk files against the library, and answers at once with the
+        scan; when one runs already, that one is answered. Follow it with
+        `GET /library/tidy-scans/latest`. Nothing is modified or removed on
+        disk (ADR 0036, ADR 0051).
       tags: [media]
       responses:
-        "200":
-          description: The duplicate and unused items found across the library.
+        "202":
+          description: The scan that runs.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/LibraryTidyReport"
+                $ref: "#/components/schemas/LibraryTidyScan"
+        default:
+          $ref: "#/components/responses/Problem"
+  /library/tidy-scans/latest:
+    get:
+      operationId: getLatestLibraryTidyScan
+      summary: The tidy scan started last, how far it has come, and its report once done
+      description: |
+        The scan started last since the service started, by hand or by the
+        schedule: while it runs, its step, how many folders of each root
+        folder it has read out of how many, and what it found so far; once
+        done, its report as well. What was deleted since is left out of the
+        report. Read again every second or so while it runs.
+      tags: [media]
+      responses:
+        "200":
+          description: The latest scan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryTidyScan"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /library/tidy-schedule:
+    get:
+      operationId: getLibraryTidySchedule
+      summary: When the library is scanned for duplicates and unused files on its own
+      tags: [media]
+      responses:
+        "200":
+          description: The schedule of the tidy scan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryTidySchedule"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: setLibraryTidySchedule
+      summary: Change how often the library is scanned on its own
+      description: |
+        A scan is started on its own once a day or a week after the last
+        scan ended, whoever started it; the schedule is looked at every hour.
+        It only finds: nothing is deleted without being asked.
+      tags: [media]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LibraryTidyScheduleChange"
+      responses:
+        "200":
+          description: The schedule after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryTidySchedule"
+        "400":
+          $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
   /library/tidy-deletions:
@@ -9500,6 +9564,106 @@ components:
           type: integer
         mediaScanned:
           type: integer
+    TidyScanStatus:
+      type: string
+      enum: [running, done, failed]
+    TidyScanStep:
+      type: string
+      description: |
+        What a scan is doing: `library` reads what the library holds,
+        `folders` reads the folders of the root folders, `classify` tells
+        which of two unknown copies is kept.
+      enum: [library, folders, classify]
+    LibraryTidyRootProgress:
+      type: object
+      required: [rootFolderId, path, folders, foldersDone, files, skipped]
+      properties:
+        rootFolderId:
+          type: integer
+          format: int64
+        path:
+          type: string
+        folders:
+          type: integer
+          description: What the root folder holds directly, mostly the folders of titles.
+        foldersDone:
+          type: integer
+          description: How many of them are read.
+        files:
+          type: integer
+          description: The files read in them so far.
+        skipped:
+          type: boolean
+          description: The root folder could not be read.
+    LibraryTidyScan:
+      type: object
+      required: [id, status, step, scheduled, startedAt, durationMs, mediaRead, roots, found, foundBytes]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Counts the scans since the service started.
+        status:
+          $ref: "#/components/schemas/TidyScanStatus"
+        step:
+          $ref: "#/components/schemas/TidyScanStep"
+        scheduled:
+          type: boolean
+          description: Started by the schedule, not by hand.
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+        durationMs:
+          type: integer
+          format: int64
+          description: How long the scan has run, or ran.
+        mediaRead:
+          type: integer
+          description: The media of the library read.
+        roots:
+          type: array
+          items:
+            $ref: "#/components/schemas/LibraryTidyRootProgress"
+        current:
+          type: string
+          description: A folder being read, absolute; absent outside the reading of the folders.
+        found:
+          $ref: "#/components/schemas/LibraryTidyCounts"
+        foundBytes:
+          type: integer
+          format: int64
+          description: The size of what was found so far.
+        report:
+          $ref: "#/components/schemas/LibraryTidyReport"
+        error:
+          type: string
+          description: Why a failed scan stopped.
+    TidyScanEvery:
+      type: string
+      enum: [never, day, week]
+    LibraryTidySchedule:
+      type: object
+      required: [every]
+      properties:
+        every:
+          $ref: "#/components/schemas/TidyScanEvery"
+        lastScanAt:
+          type: string
+          format: date-time
+          description: When the last scan ended; absent before the first.
+        nextScanAt:
+          type: string
+          format: date-time
+          description: When the next scan is due; absent when none is.
+    LibraryTidyScheduleChange:
+      type: object
+      required: [every]
+      properties:
+        every:
+          $ref: "#/components/schemas/TidyScanEvery"
     LibraryTidyDeleteItem:
       type: object
       required: [rootFolderId, path]
@@ -9810,6 +9974,7 @@ components:
             - activity_filter_not_found
             - activity_filter_exists
             - api_key_not_found
+            - tidy_scan_not_found
             - api_key_exists
             - api_key_required
             - invalid_credentials

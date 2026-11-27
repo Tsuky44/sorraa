@@ -158,57 +158,88 @@ func (Dirs) Videos(root string) ([]core.DownloadedFile, error) {
 	return files, nil
 }
 
-// ScanRoot returns every non-hidden, non-trash, non-system file and directory
-// under root (including samples and extra/bonus folders), with slash-separated
-// relative paths.
-func (Dirs) ScanRoot(root string) ([]core.DiskEntry, error) {
-	info, err := os.Stat(root)
+// ScanTop returns what root holds directly that a library scan looks
+// into: its files and folders, leaving out those whose name starts with a
+// dot, the trash and the folders of the system (ADR 0051). Files come
+// without their size: asking it is one call to the system per file, which a
+// slow share pays dearly.
+func (Dirs) ScanTop(root string) ([]core.DiskEntry, error) {
+	listed, err := os.ReadDir(root)
 	if err != nil {
 		return nil, fmt.Errorf("scan root %s: %w", root, err)
 	}
-	if !info.IsDir() {
-		return nil, fmt.Errorf("scan root %s: %w", root, fs.ErrInvalid)
+	entries := make([]core.DiskEntry, 0, len(listed))
+	for _, entry := range listed {
+		if skippedByScan(entry) {
+			continue
+		}
+		entries = append(entries, core.DiskEntry{Path: entry.Name(), Dir: entry.IsDir()})
 	}
 
+	return entries, nil
+}
+
+// ScanFolder returns the folder rel of root, then every file and folder
+// under it, with slash-separated paths from root, leaving out what ScanTop
+// leaves out. The size of a file is read only when sized says so of its
+// path; the others have a size of 0.
+func (Dirs) ScanFolder(root, rel string, sized func(rel string) bool) ([]core.DiskEntry, error) {
+	start := filepath.Join(root, filepath.FromSlash(rel))
 	var entries []core.DiskEntry
-	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+	err := filepath.WalkDir(start, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			if path == root {
+			if path == start {
 				return err
 			}
-
+			// A folder that cannot be read hides its files, not the others.
 			return nil
 		}
-		if path == root {
-			return nil
-		}
-		if entry.IsDir() {
-			if strings.HasPrefix(entry.Name(), ".") || entry.Name() == TrashFolder || core.IsIgnoredDir(entry.Name()) {
+		if path != start && skippedByScan(entry) {
+			if entry.IsDir() {
 				return filepath.SkipDir
 			}
-		} else if strings.HasPrefix(entry.Name(), ".") {
+
 			return nil
 		}
-
 		relative, err := filepath.Rel(root, path)
 		if err != nil {
 			return nil //nolint:nilerr // unreachable relative path is skipped
 		}
-		var size int64
-		if !entry.IsDir() {
+		found := core.DiskEntry{Path: filepath.ToSlash(relative), Dir: entry.IsDir()}
+		if !found.Dir && sized(found.Path) {
 			info, err := entry.Info()
 			if err != nil {
 				return nil //nolint:nilerr // unreadable entry metadata is skipped
 			}
-			size = info.Size()
+			found.Size = info.Size()
 		}
-		entries = append(entries, core.DiskEntry{Path: filepath.ToSlash(relative), Size: size, Dir: entry.IsDir()})
+		entries = append(entries, found)
 
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("scan root %s: %w", root, err)
+		return nil, fmt.Errorf("scan folder %s: %w", start, err)
 	}
 
 	return entries, nil
+}
+
+// FileSize returns the size of the file at path.
+func (Dirs) FileSize(path string) (int64, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return 0, fmt.Errorf("size of %s: %w", path, err)
+	}
+
+	return info.Size(), nil
+}
+
+// skippedByScan tells the entries a library scan does not look at.
+func skippedByScan(entry fs.DirEntry) bool {
+	name := entry.Name()
+	if strings.HasPrefix(name, ".") {
+		return true
+	}
+
+	return entry.IsDir() && (name == TrashFolder || core.IsIgnoredDir(name))
 }

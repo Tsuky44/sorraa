@@ -226,6 +226,11 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		filesCheck,
 	}, time.Now, logger)
 	runner.Every(app.JobCheckHealth, app.HealthInterval, health.CheckJob)
+	// A tidy scan runs in the background and is waited for before the
+	// database closes; the schedule is looked at every hour (ADR 0051).
+	tidy := app.NewLibraryTidy(db, db, fileops.Dirs{}, files, time.Now, filesCheck.Invalidate).WithLifetime(ctx)
+	defer tidy.Wait()
+	runner.Every(app.JobTidySchedule, app.TidyScheduleInterval, tidy.ScheduleJob)
 	trash := app.NewTrash(db, files, time.Now, logger)
 	runner.Daily(app.JobEmptyTrash, trash.EmptyJob)
 	// What decides which release is taken runs one job at a time, or two
@@ -272,7 +277,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Removal:         app.NewLibraryRemoval(db, files).WithEvents(db, time.Now),
 		Trash:           trash,
 		Rescan:          app.NewLibraryRescan(db, rootFolders, fileops.Dirs{}, folderImporter, library, filesCheck.Invalidate),
-		Tidy:            app.NewLibraryTidy(db, db, fileops.Dirs{}, files, filesCheck.Invalidate),
+		Tidy:            tidy,
 		Renamer:         app.NewLibraryRenamer(db, fileops.Dirs{}, files, filesCheck.Invalidate, logger).WithFormats(db).WithEvents(db, time.Now),
 		Names:           names,
 		APIKeys:         app.NewAPIKeys(db, time.Now),

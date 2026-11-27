@@ -8,26 +8,35 @@ import {
   type LibraryTidyDeleteReport,
   type LibraryTidyItem,
   type LibraryTidyReport,
+  type LibraryTidyScan,
   type MediaKind,
   type RenameStatus,
   type TidyCategory,
+  type TidyScanEvery,
+  type TidyScanStep,
   deleteLibraryTidyItems,
   getImportSettings,
+  getLatestLibraryTidyScan,
+  getLibraryTidySchedule,
   renameLibrary,
   scanLibraryTidy,
+  setLibraryTidySchedule,
 } from '../api/client'
 import { fill } from '../decision'
-import { plural, t } from '../i18n'
+import { formatDateTime, language, plural, t } from '../i18n'
 import { Icon } from '../layout/Icon'
 import { Page } from '../layout/Layout'
 import { LIBRARY } from '../library'
-import { formatSize } from '../search'
+import { formatDuration, formatSize, percent } from '../search'
 import {
   type RenameFilter,
   type TidyFilter,
   filterRenameItems,
   filterTidyItems,
+  foundCategories,
   renameItemKey,
+  scanFolders,
+  scanShare,
   selectedTidyBytes,
   tidyItemKey,
 } from '../tidy'
@@ -38,6 +47,13 @@ const TABS = ['tidy', 'rename'] as const
 type Tab = (typeof TABS)[number]
 
 const TIDY_CATEGORIES = ['duplicate', 'identical_quality', 'sample', 'extra', 'orphan', 'empty_dir'] as const satisfies readonly TidyCategory[]
+const TIDY_STEPS = ['library', 'folders', 'classify'] as const satisfies readonly TidyScanStep[]
+const TIDY_EVERY = ['never', 'day', 'week'] as const satisfies readonly TidyScanEvery[]
+const TIDY_SCAN = ['library', 'tidy-scan'] as const
+const TIDY_SCHEDULE = ['library', 'tidy-schedule'] as const
+/** How often a running scan is read again, in milliseconds. */
+const TIDY_SCAN_REFRESH = 1000
+const counted = new Intl.NumberFormat(language)
 const RENAME_STATUSES = ['ready', 'conflict', 'missing', 'renamed', 'failed'] as const satisfies readonly RenameStatus[]
 
 /** Library cleanup (duplicates, unused files) and bulk renaming with verification. */
@@ -77,6 +93,9 @@ export function MaintenancePage() {
 function TidySection() {
   const queryClient = useQueryClient()
   const [report, setReport] = useState<LibraryTidyReport>()
+  // The scan whose report is shown: reading the same scan again does not
+  // undo what was removed since.
+  const [shownScan, setShownScan] = useState<number>()
   const [deletedReport, setDeletedReport] = useState<LibraryTidyDeleteReport>()
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [category, setCategory] = useState<TidyFilter>('all')
@@ -85,15 +104,39 @@ function TidySection() {
   const [confirming, setConfirming] = useState(false)
   const searchId = useId()
 
+  // The scan started last, here, elsewhere or by the schedule: read again
+  // while it runs, so that coming back to the page shows it where it is.
+  const latest = useQuery({
+    queryKey: TIDY_SCAN,
+    queryFn: getLatestLibraryTidyScan,
+    refetchInterval: query => (query.state.data?.status === 'running' ? TIDY_SCAN_REFRESH : false),
+  })
+  const schedule = useQuery({ queryKey: TIDY_SCHEDULE, queryFn: getLibraryTidySchedule })
   const scan = useMutation({
     mutationFn: scanLibraryTidy,
     onSuccess: data => {
-      setReport(data)
+      queryClient.setQueryData(TIDY_SCAN, data)
       setDeletedReport(undefined)
-      setSelected(new Set())
-      setConfirming(false)
     },
   })
+  const reschedule = useMutation({
+    mutationFn: setLibraryTidySchedule,
+    onSuccess: data => queryClient.setQueryData(TIDY_SCHEDULE, data),
+  })
+
+  const current = latest.data ?? undefined
+  const running = scan.isPending || current?.status === 'running'
+  if (current?.status === 'done' && current.report !== undefined && current.id !== shownScan) {
+    setShownScan(current.id)
+    setReport(current.report)
+    setSelected(new Set())
+    setConfirming(false)
+  }
+  // A scan that ended moves the next one of the schedule.
+  const ended = current?.status === 'running' ? undefined : current?.endedAt
+  useEffect(() => {
+    if (ended !== undefined) void queryClient.invalidateQueries({ queryKey: TIDY_SCHEDULE })
+  }, [ended, queryClient])
 
   const remove = useMutation({
     mutationFn: deleteLibraryTidyItems,
@@ -178,7 +221,7 @@ function TidySection() {
     })
   }
 
-  const failure = scan.error ?? remove.error
+  const failure = scan.error ?? remove.error ?? latest.error ?? reschedule.error
 
   return (
     <section aria-labelledby="tidy-title">
@@ -188,11 +231,26 @@ function TidySection() {
           <p className="meta">{t('tidy.hint')}</p>
         </div>
         <span className="spacer" />
-        <button type="button" disabled={scan.isPending} onClick={() => scan.mutate()}>
-          <Icon name="search" size={16} />
-          {scan.isPending ? t('tidy.scanning') : t('tidy.scan')}
-        </button>
+        <div className="tidy-actions">
+          <button type="button" disabled={running} onClick={() => scan.mutate()}>
+            <Icon name="search" size={16} />
+            {running ? t('tidy.scanning') : report === undefined ? t('tidy.scan') : t('tidy.rescan')}
+          </button>
+          {schedule.data !== undefined && (
+            <TidyScheduleControl
+              every={schedule.data.every}
+              next={schedule.data.nextScanAt}
+              disabled={reschedule.isPending}
+              onChange={every => reschedule.mutate(every)}
+            />
+          )}
+        </div>
       </div>
+
+      {current?.status === 'running' && <TidyProgress scan={current} />}
+      {current?.status === 'failed' && (
+        <p className="error">{fill(t('tidy.progress.failed'), { error: current.error ?? '' })}</p>
+      )}
 
       <p role="alert" className="error">
         {failure === null ? '' : problemText(failure)}
@@ -209,11 +267,19 @@ function TidySection() {
         </p>
       )}
 
-      {report === undefined && !scan.isPending && <p className="empty">{t('tidy.empty.unscanned')}</p>}
+      {report === undefined && !running && latest.isSuccess && <p className="empty">{t('tidy.empty.unscanned')}</p>}
 
-      {report !== undefined && (
+      {report !== undefined && !running && (
         <>
           <p className="facts">
+            {current !== undefined && current.id === shownScan && current.endedAt !== undefined && (
+              <span className="chip">
+                {fill(t(current.scheduled ? 'tidy.stats.ended.scheduled' : 'tidy.stats.ended'), {
+                  duration: formatDuration(current.durationMs / 1000),
+                  date: formatDateTime(current.endedAt),
+                })}
+              </span>
+            )}
             <span className="chip">{fill(t('tidy.stats.roots'), { count: String(report.rootsScanned) })}</span>
             <span className="chip">{fill(t('tidy.stats.media'), { count: String(report.mediaScanned) })}</span>
             <span className="chip">
@@ -397,6 +463,134 @@ function TidySection() {
         </>
       )}
     </section>
+  )
+}
+
+/** How far a running tidy scan has come: its step, the folders read in each root folder, and what it found so far. */
+function TidyProgress({ scan }: { scan: LibraryTidyScan }) {
+  const share = scanShare(scan)
+  const folders = scanFolders(scan)
+  const found = foundCategories(scan.found, TIDY_CATEGORIES)
+  const reached = TIDY_STEPS.indexOf(scan.step)
+
+  return (
+    <section className="tidy-scan" aria-label={t('tidy.progress.label')} aria-live="polite">
+      <div className="tidy-scan-head">
+        <strong>{t(`tidy.step.${scan.step}`)}</strong>
+        <span className="ratio">{fill(t('tidy.progress.since'), { duration: formatDuration(scan.durationMs / 1000) })}</span>
+      </div>
+      <ol className="tidy-steps">
+        {TIDY_STEPS.map((step, at) => (
+          <li key={step} data-state={at < reached ? 'done' : at === reached ? 'now' : 'later'}>
+            {at < reached && <Icon name="check" size={12} />}
+            {step === 'library' && at < reached
+              ? fill(t('tidy.step.library.done'), { count: counted.format(scan.mediaRead) })
+              : t(`tidy.step.${step}`)}
+          </li>
+        ))}
+      </ol>
+      <div className="tidy-scan-overall">
+        <span
+          className="bar"
+          data-running="true"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.floor(share * 100)}
+          aria-valuetext={percent(share)}
+        >
+          <span style={{ width: `${share * 100}%` }} />
+        </span>
+        <span className="ratio">
+          {scan.step === 'library'
+            ? fill(t('tidy.progress.media'), { count: counted.format(scan.mediaRead) })
+            : `${fill(t('tidy.progress.folders'), { done: counted.format(folders.done), total: counted.format(folders.total) })} · ${percent(share)}`}
+        </span>
+      </div>
+      {scan.roots.length > 0 && (
+        <ul className="tidy-scan-roots">
+          {scan.roots.map(root => {
+            const complete = !root.skipped && root.foldersDone === root.folders
+            const share = root.skipped ? 0 : root.folders === 0 ? 1 : root.foldersDone / root.folders
+
+            return (
+              <li key={root.rootFolderId}>
+                <span className="path" title={root.path}>
+                  <bdi>{root.path}</bdi>
+                </span>
+                <span className="bar" data-complete={complete}>
+                  <span style={{ width: `${share * 100}%` }} />
+                </span>
+                <span className="ratio">
+                  {root.skipped ? t('tidy.progress.skipped') : `${counted.format(root.foldersDone)} / ${counted.format(root.folders)}`}
+                  {complete && <Icon name="check" size={12} />}
+                </span>
+                <span className="ratio tidy-scan-files">
+                  {fill(t('tidy.progress.files'), { count: counted.format(root.files) })}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {scan.current !== undefined && (
+        <p className="meta tidy-scan-current">
+          {t('tidy.progress.current')} <span className="path">{scan.current}</span>
+        </p>
+      )}
+      <p className="tidy-scan-found">
+        <span className="meta">{t('tidy.progress.found')}</span>
+        {found.length === 0 ? (
+          <span className="meta">{t('tidy.progress.nothing')}</span>
+        ) : (
+          <>
+            {found.map(({ category, count }) => (
+              <span key={category} className="chip">
+                {`${t(`tidy.category.${category}`)} ${count}`}
+              </span>
+            ))}
+            <span className="ratio">· {formatSize(scan.foundBytes) || '0 B'}</span>
+          </>
+        )}
+      </p>
+    </section>
+  )
+}
+
+/** How often the library is scanned on its own, and when next. */
+function TidyScheduleControl({
+  every,
+  next,
+  disabled,
+  onChange,
+}: {
+  every: TidyScanEvery
+  next?: string
+  disabled: boolean
+  onChange: (every: TidyScanEvery) => void
+}) {
+  const id = useId()
+  const [shownAt] = useState(() => Date.now())
+  const soon = next !== undefined && new Date(next).getTime() <= shownAt
+
+  return (
+    <div className="tidy-schedule">
+      <label htmlFor={id} className="meta">
+        {t('tidy.schedule.label')}
+      </label>
+      <select id={id} value={every} disabled={disabled} onChange={event => onChange(event.target.value as TidyScanEvery)}>
+        {TIDY_EVERY.map(option => (
+          <option key={option} value={option}>
+            {t(`tidy.schedule.${option}`)}
+          </option>
+        ))}
+      </select>
+      {next !== undefined && (
+        <span className="meta">
+          {soon ? t('tidy.schedule.soon') : fill(t('tidy.schedule.next'), { date: formatDateTime(next) })}
+        </span>
+      )}
+    </div>
   )
 }
 

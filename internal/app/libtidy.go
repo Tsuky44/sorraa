@@ -10,11 +10,19 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
 )
 
-const maxTidyItems = 5000
+const (
+	maxTidyItems = 5000
+	// tidyWalkers is how many title folders a scan reads at once (ADR 0051):
+	// enough to hide the wait of a slow share, few enough to leave the disks
+	// to the download client.
+	tidyWalkers = 4
+)
 
 // TidyCategory classifies a file or directory found during a library tidy scan
 // (EA-11, ADR 0036).
@@ -37,6 +45,8 @@ type TidyStore interface {
 	RootFolder(ctx context.Context, id int64) (core.RootFolder, error)
 	DeleteMediaFile(ctx context.Context, mediaID, fileID int64) error
 	MediaFilesAt(ctx context.Context, rootFolderID int64, path string) (int, error)
+	Setting(ctx context.Context, key string) (string, bool, error)
+	SetSetting(ctx context.Context, key, value string) error
 }
 
 // TidyFolders lists the root folders to scan.
@@ -44,9 +54,14 @@ type TidyFolders interface {
 	RootFolders(ctx context.Context) ([]core.RootFolder, error)
 }
 
-// TidyDisk reads the entries of a root folder.
+// TidyDisk reads what the root folders hold.
 type TidyDisk interface {
-	ScanRoot(root string) ([]core.DiskEntry, error)
+	// ScanTop lists what root holds directly, files without their size.
+	ScanTop(root string) ([]core.DiskEntry, error)
+	// ScanFolder lists the folder rel of root and all it holds, reading the
+	// size of the files sized says so of.
+	ScanFolder(root, rel string, sized func(rel string) bool) ([]core.DiskEntry, error)
+	FileSize(path string) (int64, error)
 }
 
 // TidyFiles performs safe deletions on disk.
@@ -123,11 +138,26 @@ type LibraryTidy struct {
 	disk       TidyDisk
 	files      TidyFiles
 	afterwards func()
+	now        func() time.Time
+
+	// stopped closes when the service stops, and the scans started in the
+	// background with it; nil, it never does.
+	stopped <-chan struct{}
+	wg      sync.WaitGroup
+	// mu guards latest and scans; a running scan updates latest under it.
+	mu     sync.Mutex
+	latest *TidyScan
+	scans  int64
 }
 
-// NewLibraryTidy wires the library tidy use cases to their ports.
-func NewLibraryTidy(store TidyStore, folders TidyFolders, disk TidyDisk, files TidyFiles, afterwards func()) *LibraryTidy {
-	return &LibraryTidy{store: store, folders: folders, disk: disk, files: files, afterwards: afterwards}
+// NewLibraryTidy wires the library tidy use cases to their ports. now is
+// the clock.
+func NewLibraryTidy(
+	store TidyStore, folders TidyFolders, disk TidyDisk, files TidyFiles, now func() time.Time, afterwards func(),
+) *LibraryTidy {
+	return &LibraryTidy{
+		store: store, folders: folders, disk: disk, files: files, now: now, afterwards: afterwards,
+	}
 }
 
 type heldRef struct {
@@ -151,27 +181,11 @@ type tidyIndex struct {
 // Scan inspects every readable root folder and every media in the library,
 // returning duplicates and unused files/folders without modifying disk or DB.
 func (t *LibraryTidy) Scan(ctx context.Context) (TidyReport, error) {
-	report := TidyReport{Counts: map[TidyCategory]int{}}
+	return t.run(ctx, newTidyTracker(t.now()))
+}
 
-	folders, err := t.folders.RootFolders(ctx)
-	if err != nil {
-		return report, fmt.Errorf("tidy scan: %w", err)
-	}
-	rootsByID := map[int64]core.RootFolder{}
-	scannedRoots := map[int64][]core.DiskEntry{}
-	for _, folder := range folders {
-		rootsByID[folder.ID] = folder
-		entries, err := t.disk.ScanRoot(folder.Path)
-		if err != nil {
-			report.SkippedRoots = append(report.SkippedRoots, folder.Path)
-
-			continue
-		}
-		scannedRoots[folder.ID] = entries
-		report.RootsScanned++
-	}
-
-	idx := &tidyIndex{
+func newTidyIndex() *tidyIndex {
+	return &tidyIndex{
 		known:               map[int64]map[string]heldRef{},
 		claimedMovieFolders: map[int64]map[string]heldRef{},
 		claimedSeries:       map[int64]map[string]core.Media{},
@@ -180,7 +194,34 @@ func (t *LibraryTidy) Scan(ctx context.Context) (TidyReport, error) {
 		movieTMDB:           map[int64]core.Media{},
 		seriesTMDB:          map[int64]core.Media{},
 	}
+}
 
+// rootWalk is what the folders of one root folder gave.
+type rootWalk struct {
+	at       int
+	root     core.RootFolder
+	top      []core.DiskEntry
+	items    []TidyItem
+	movies   []untrackedMovie
+	episodes []untrackedEpisode
+}
+
+// run is a scan, telling track how far it has come: the library first, then
+// the folders of each root folder, a few at a time, each classified as soon
+// as it is read, then what only the whole of a root folder can tell.
+func (t *LibraryTidy) run(ctx context.Context, track tidyTracker) (TidyReport, error) {
+	report := TidyReport{Counts: map[TidyCategory]int{}}
+
+	folders, err := t.folders.RootFolders(ctx)
+	if err != nil {
+		return report, fmt.Errorf("tidy scan: %w", err)
+	}
+	rootsByID := map[int64]core.RootFolder{}
+	for _, folder := range folders {
+		rootsByID[folder.ID] = folder
+	}
+
+	idx := newTidyIndex()
 	var after int64
 	for {
 		page, err := t.store.ListMedia(ctx, "", "", after, rescanPageSize)
@@ -192,17 +233,46 @@ func (t *LibraryTidy) Scan(ctx context.Context) (TidyReport, error) {
 			report.MediaScanned++
 			idx.addMedia(media, rootsByID)
 		}
+		track.update(func(scan *TidyScan) { scan.Media = report.MediaScanned })
 		if len(page) < rescanPageSize {
 			break
 		}
 	}
 
+	walks := make([]*rootWalk, 0, len(folders))
+	roots := make([]TidyRootProgress, 0, len(folders))
 	for _, folder := range folders {
-		entries, ok := scannedRoots[folder.ID]
-		if !ok {
-			continue
+		progress := TidyRootProgress{RootFolderID: folder.ID, Path: folder.Path}
+		top, err := t.disk.ScanTop(folder.Path)
+		if err != nil {
+			report.SkippedRoots = append(report.SkippedRoots, folder.Path)
+			progress.Skipped = true
+		} else {
+			report.RootsScanned++
+			progress.Folders = len(top)
+			walks = append(walks, &rootWalk{at: len(roots), root: folder, top: top})
 		}
-		idx.scanRoot(folder, entries)
+		roots = append(roots, progress)
+	}
+	identical := idx.items
+	track.update(func(scan *TidyScan) {
+		scan.Step = TidyStepFolders
+		scan.Roots = roots
+		scan.found(identical)
+	})
+
+	if err := t.walkRoots(ctx, walks, idx, track); err != nil {
+		return report, err
+	}
+
+	track.update(func(scan *TidyScan) {
+		scan.Step = TidyStepClassify
+		scan.Current = ""
+	})
+	for _, walk := range walks {
+		idx.items = append(idx.items, walk.items...)
+		idx.classifyUntrackedMovies(walk.root, walk.movies)
+		idx.classifyUntrackedEpisodes(walk.root, walk.episodes)
 	}
 
 	sortTidyItems(idx.items)
@@ -217,6 +287,107 @@ func (t *LibraryTidy) Scan(ctx context.Context) (TidyReport, error) {
 	report.Items = idx.items
 
 	return report, nil
+}
+
+// walkRoots reads the folders of every root folder, tidyWalkers at a time,
+// and classifies each as it is read.
+func (t *LibraryTidy) walkRoots(ctx context.Context, walks []*rootWalk, idx *tidyIndex, track tidyTracker) error {
+	type job struct {
+		walk  *rootWalk
+		entry core.DiskEntry
+	}
+	jobs := make(chan job)
+	var merge sync.Mutex
+	var wg sync.WaitGroup
+	for range tidyWalkers {
+		wg.Go(func() {
+			for next := range jobs {
+				if ctx.Err() != nil {
+					continue
+				}
+				root := next.walk.root
+				track.update(func(scan *TidyScan) {
+					scan.Current = filepath.Join(root.Path, filepath.FromSlash(next.entry.Path))
+				})
+				group := t.walkEntry(root, next.entry, idx)
+
+				merge.Lock()
+				next.walk.items = append(next.walk.items, group.items...)
+				next.walk.movies = append(next.walk.movies, group.movies...)
+				next.walk.episodes = append(next.walk.episodes, group.episodes...)
+				merge.Unlock()
+
+				track.update(func(scan *TidyScan) {
+					progress := &scan.Roots[next.walk.at]
+					progress.FoldersDone++
+					progress.Files += group.files
+					scan.found(group.items)
+				})
+			}
+		})
+	}
+	for _, walk := range walks {
+		for _, entry := range walk.top {
+			jobs <- job{walk: walk, entry: entry}
+		}
+	}
+	close(jobs)
+	wg.Wait()
+
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("tidy scan: %w", err)
+	}
+
+	return nil
+}
+
+// tidyGroup is what one entry of a root folder, and all it holds, gave.
+type tidyGroup struct {
+	items    []TidyItem
+	movies   []untrackedMovie
+	episodes []untrackedEpisode
+	files    int
+}
+
+// walkEntry reads one entry of a root folder and all it holds. Only the size
+// of a video the library does not hold is asked for on the way: the library
+// knows the size of its own, and a file that is not a video is weighed only
+// when its folder turns out to hold no video.
+func (t *LibraryTidy) walkEntry(root core.RootFolder, top core.DiskEntry, idx *tidyIndex) tidyGroup {
+	known := idx.known[root.ID]
+	untracked := func(rel string) bool {
+		if !core.IsVideoFile(rel) {
+			return false
+		}
+		_, held := known[strings.ToLower(rel)]
+
+		return !held
+	}
+
+	entries := []core.DiskEntry{top}
+	if top.Dir {
+		read, err := t.disk.ScanFolder(root.Path, top.Path, untracked)
+		if err != nil {
+			// Gone or unreadable since the root folder was listed.
+			return tidyGroup{}
+		}
+		entries = read
+	} else if untracked(top.Path) {
+		size, err := t.disk.FileSize(filepath.Join(root.Path, filepath.FromSlash(top.Path)))
+		if err != nil {
+			return tidyGroup{}
+		}
+		entries[0].Size = size
+	}
+
+	return idx.classifyGroup(root, entries, func(rel string) int64 {
+		size, err := t.disk.FileSize(filepath.Join(root.Path, filepath.FromSlash(rel)))
+		if err != nil {
+			return 0
+		}
+
+		return size
+	})
 }
 
 func (idx *tidyIndex) addMedia(media core.Media, rootsByID map[int64]core.RootFolder) {
@@ -322,12 +493,14 @@ type untrackedEpisode struct {
 	key     string
 }
 
-func (idx *tidyIndex) scanRoot(root core.RootFolder, entries []core.DiskEntry) {
+// classifyGroup classifies what one entry of a root folder holds. It only
+// reads idx, so that groups are classified side by side; sizeOf weighs the
+// files of a folder that holds no video.
+func (idx *tidyIndex) classifyGroup(root core.RootFolder, entries []core.DiskEntry, sizeOf func(rel string) int64) tidyGroup {
+	var group tidyGroup
 	dirHasVideo := map[string]bool{}
 	var dirs []core.DiskEntry
 	filesInDir := map[string][]core.DiskEntry{}
-	var untrackedMovies []untrackedMovie
-	var untrackedSeriesEps []untrackedEpisode
 
 	knownFiles := idx.known[root.ID]
 	for _, entry := range entries {
@@ -336,30 +509,29 @@ func (idx *tidyIndex) scanRoot(root core.RootFolder, entries []core.DiskEntry) {
 
 			continue
 		}
+		group.files++
 		parent := path.Dir(entry.Path)
-		for d := parent; d != "." && d != ""; d = path.Dir(d) {
-			if core.IsVideoFile(entry.Path) {
-				dirHasVideo[d] = true
-			}
-		}
 		if !core.IsVideoFile(entry.Path) {
 			filesInDir[parent] = append(filesInDir[parent], entry)
 
 			continue
+		}
+		for d := parent; d != "." && d != ""; d = path.Dir(d) {
+			dirHasVideo[d] = true
 		}
 		if _, held := knownFiles[strings.ToLower(entry.Path)]; held {
 			continue
 		}
 
 		if core.IsSampleFile(entry.Path, entry.Size) {
-			idx.items = append(idx.items, TidyItem{
+			group.items = append(group.items, TidyItem{
 				RootFolderID: root.ID, RootPath: root.Path, Path: entry.Path, Category: TidySample, Size: entry.Size,
 			})
 
 			continue
 		}
 		if core.InExtraFolder(entry.Path) {
-			idx.items = append(idx.items, TidyItem{
+			group.items = append(group.items, TidyItem{
 				RootFolderID: root.ID, RootPath: root.Path, Path: entry.Path, Category: TidyExtra, Size: entry.Size,
 			})
 
@@ -372,11 +544,11 @@ func (idx *tidyIndex) scanRoot(root core.RootFolder, entries []core.DiskEntry) {
 		// Check if it sits inside a claimed or matched series folder.
 		if series, ok := idx.matchSeriesForPath(root.ID, entry.Path); ok {
 			if item, matchedHeld, epKey := idx.classifySeriesVideo(root, series, entry, candQuality); matchedHeld {
-				idx.items = append(idx.items, item)
+				group.items = append(group.items, item)
 
 				continue
 			} else if epKey != "" {
-				untrackedSeriesEps = append(untrackedSeriesEps, untrackedEpisode{entry: entry, quality: candQuality, key: epKey})
+				group.episodes = append(group.episodes, untrackedEpisode{entry: entry, quality: candQuality, key: epKey})
 
 				continue
 			}
@@ -384,7 +556,7 @@ func (idx *tidyIndex) scanRoot(root core.RootFolder, entries []core.DiskEntry) {
 
 		// Check if it sits inside a claimed movie folder or matches a held movie.
 		if ref, ok := idx.matchHeldMovie(root.ID, entry.Path); ok {
-			idx.items = append(idx.items, TidyItem{
+			group.items = append(group.items, TidyItem{
 				RootFolderID:     root.ID,
 				RootPath:         root.Path,
 				Path:             entry.Path,
@@ -403,16 +575,16 @@ func (idx *tidyIndex) scanRoot(root core.RootFolder, entries []core.DiskEntry) {
 		}
 
 		// Otherwise collect to check untracked-vs-untracked duplicates, or orphan.
-		untrackedMovies = append(untrackedMovies, untrackedMovie{
+		group.movies = append(group.movies, untrackedMovie{
 			entry:   entry,
 			quality: candQuality,
 			key:     untrackedKey(entry.Path),
 		})
 	}
 
-	idx.classifyUntrackedMovies(root, untrackedMovies)
-	idx.classifyUntrackedEpisodes(root, untrackedSeriesEps)
-	idx.collectEmptyDirs(root, dirs, dirHasVideo, filesInDir)
+	group.items = append(group.items, emptyDirs(root, dirs, dirHasVideo, filesInDir, sizeOf)...)
+
+	return group
 }
 
 func (idx *tidyIndex) matchSeriesForPath(rootID int64, relPath string) (core.Media, bool) {
@@ -551,7 +723,7 @@ func (idx *tidyIndex) classifyUntrackedMovies(root core.RootFolder, candidates [
 	}
 	for _, group := range groups {
 		slices.SortFunc(group, func(a, b untrackedMovie) int {
-			return cmp.Compare(b.entry.Size, a.entry.Size)
+			return cmp.Or(cmp.Compare(b.entry.Size, a.entry.Size), cmp.Compare(a.entry.Path, b.entry.Path))
 		})
 		kept := group[0]
 		idx.items = append(idx.items, TidyItem{
@@ -573,7 +745,7 @@ func (idx *tidyIndex) classifyUntrackedEpisodes(root core.RootFolder, candidates
 	}
 	for _, group := range groups {
 		slices.SortFunc(group, func(a, b untrackedEpisode) int {
-			return cmp.Compare(b.entry.Size, a.entry.Size)
+			return cmp.Or(cmp.Compare(b.entry.Size, a.entry.Size), cmp.Compare(a.entry.Path, b.entry.Path))
 		})
 		kept := group[0]
 		idx.items = append(idx.items, TidyItem{
@@ -588,9 +760,13 @@ func (idx *tidyIndex) classifyUntrackedEpisodes(root core.RootFolder, candidates
 	}
 }
 
-func (idx *tidyIndex) collectEmptyDirs(
+// emptyDirs returns the folders that hold no video at any depth, the
+// outermost of them only, each with the files it holds and their weight.
+func emptyDirs(
 	root core.RootFolder, dirs []core.DiskEntry, dirHasVideo map[string]bool, filesInDir map[string][]core.DiskEntry,
-) {
+	sizeOf func(rel string) int64,
+) []TidyItem {
+	var items []TidyItem
 	slices.SortFunc(dirs, func(a, b core.DiskEntry) int {
 		if c := cmp.Compare(len(a.Path), len(b.Path)); c != 0 {
 			return c
@@ -624,12 +800,12 @@ func (idx *tidyIndex) collectEmptyDirs(
 			if d == dir.Path || strings.HasPrefix(d, prefix) {
 				nonVideos += len(list)
 				for _, f := range list {
-					totalSize += f.Size
+					totalSize += sizeOf(f.Path)
 				}
 			}
 		}
 
-		idx.items = append(idx.items, TidyItem{
+		items = append(items, TidyItem{
 			RootFolderID:  root.ID,
 			RootPath:      root.Path,
 			Path:          dir.Path,
@@ -639,6 +815,8 @@ func (idx *tidyIndex) collectEmptyDirs(
 			NonVideoFiles: nonVideos,
 		})
 	}
+
+	return items
 }
 
 var tidyCategoryOrder = map[TidyCategory]int{
@@ -677,6 +855,7 @@ func absInt(v int) int {
 func (t *LibraryTidy) Delete(ctx context.Context, req TidyDeleteRequest) (TidyDeleteReport, error) {
 	var report TidyDeleteReport
 	roots := map[int64]core.RootFolder{}
+	var removed []TidyDeleteItem
 
 	for _, item := range req.Items {
 		root, ok := roots[item.RootFolderID]
@@ -699,7 +878,9 @@ func (t *LibraryTidy) Delete(ctx context.Context, req TidyDeleteRequest) (TidyDe
 		}
 		report.Deleted++
 		report.BytesFreed += freed
+		removed = append(removed, item)
 	}
+	t.forget(removed)
 
 	if report.Deleted > 0 && t.afterwards != nil {
 		t.afterwards()
