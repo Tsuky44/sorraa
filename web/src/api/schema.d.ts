@@ -650,9 +650,68 @@ export interface paths {
          *     default, or permanently when `permanent` is true) and video-less
          *     folders. Tracked library files are refused unless `mediaFileId` is
          *     explicitly given for an identical-quality duplicate across versions.
+         *
+         *     A library file given with `mediaFileId` and a `replacement` is
+         *     replaced by that file, which a duplicate finding kept it against
+         *     (ADR 0052): the replacement is recorded as the file of the unit
+         *     first, then the library file is removed, then the replacement is
+         *     renamed by the naming templates. What a deletion resolves leaves the
+         *     report of the latest scan.
          */
         post: operations["deleteLibraryTidyItems"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/tidy-ignores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The findings tidy scans leave out, the latest ignored first
+         * @description A finding is known by its root folder, its path and whether it is a
+         *     folder (ADR 0052). Scans leave out what matches one.
+         */
+        get: operations["listLibraryTidyIgnores"];
+        put?: never;
+        /**
+         * Leave findings out of the tidy scans from now on
+         * @description Each finding is also taken out of the report of the latest scan. A
+         *     finding ignored already stays as it was.
+         */
+        post: operations["ignoreLibraryTidyItems"];
+        /**
+         * Stop ignoring every finding
+         * @description The findings come back at the next scan.
+         */
+        delete: operations["clearLibraryTidyIgnores"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/tidy-ignores/{tidyIgnoreId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tidyIgnoreId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Stop ignoring a finding
+         * @description It comes back at the next scan.
+         */
+        delete: operations["deleteLibraryTidyIgnore"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5721,6 +5780,93 @@ export interface components {
             keptQuality?: string;
             candidateQuality?: string;
             nonVideoFiles?: number;
+            /**
+             * Format: int64
+             * @description The root folder `keptPath` starts from, when there is a kept file.
+             */
+            keptRootFolderId?: number;
+            keptRootPath?: string;
+            /**
+             * Format: int64
+             * @description The library file that is kept; absent when the kept file is outside the library.
+             */
+            keptMediaFileId?: number;
+            keptLanguages?: string[];
+            /** @description The format score the library recorded for the kept file; absent outside the library. */
+            keptFormatScore?: number;
+            /** @description The lines the name of the kept file gives; absent when it gives none. */
+            keptResolution?: number;
+            /** @description The audio languages the name of the file found, or its folders, state. */
+            candidateLanguages?: string[];
+            /** @description The format score of the file found, counted with its size, by the profile of the version; absent when there is none. */
+            candidateFormatScore?: number;
+            /** @description The lines the name of the file found, or its folders, give; absent when they give none. */
+            candidateResolution?: number;
+            keptBecause?: components["schemas"]["TidyKeptReason"];
+            /**
+             * @description For a file kept because the library holds it, whether the decision
+             *     engine would take the file found as an upgrade of it.
+             */
+            foundBetter?: boolean;
+            /**
+             * @description For a file kept because the library holds it, why the decision
+             *     engine would not take the file found as an upgrade of it.
+             */
+            foundRejections?: components["schemas"]["Rejection"][];
+            /** @description The quality profile the file found was weighed with. */
+            profileName?: string;
+            /** @description For an episode of a series, its season. */
+            seasonNumber?: number;
+            episodeNumber?: number;
+            /** @description The title of the film or episode, when the library has one. */
+            unitTitle?: string;
+        };
+        /**
+         * @description Why a duplicate finding keeps the file it keeps (ADR 0052).
+         *     `library_file`: the library holds it. `identical_copy`: the file found
+         *     has the same name and size. `larger`: neither or both are in the
+         *     library, and the kept one is larger.
+         * @enum {string}
+         */
+        TidyKeptReason: "library_file" | "identical_copy" | "larger";
+        LibraryTidyIgnore: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            rootFolderId: number;
+            rootPath: string;
+            path: string;
+            isDir: boolean;
+            category: components["schemas"]["TidyCategory"];
+            /** @description The title the finding was for when it was ignored. */
+            mediaTitle?: string;
+            /** @description The file the finding was a duplicate of when it was ignored. */
+            keptPath?: string;
+            /** Format: date-time */
+            ignoredAt: string;
+        };
+        LibraryTidyIgnorePage: {
+            items: components["schemas"]["LibraryTidyIgnore"][];
+            /** @description Pass it as `cursor` to get the next page; absent on the last one. */
+            nextCursor?: string;
+            /** @description How many findings are ignored. */
+            total: number;
+        };
+        LibraryTidyIgnoreItem: {
+            /** Format: int64 */
+            rootFolderId: number;
+            path: string;
+            isDir?: boolean;
+            category: components["schemas"]["TidyCategory"];
+            mediaTitle?: string;
+            keptPath?: string;
+        };
+        LibraryTidyIgnoreRequest: {
+            items: components["schemas"]["LibraryTidyIgnoreItem"][];
+        };
+        LibraryTidyIgnoreReport: {
+            /** @description How many findings were not ignored before. */
+            ignored: number;
         };
         LibraryNameReading: {
             /** @description The files whose name was read again. */
@@ -5731,6 +5877,8 @@ export interface components {
             probed: number;
         };
         LibraryTidyReport: {
+            /** @description The findings left out because they are ignored (ADR 0052). */
+            ignored: number;
             items: components["schemas"]["LibraryTidyItem"][];
             counts: components["schemas"]["LibraryTidyCounts"];
             /** Format: int64 */
@@ -5821,6 +5969,16 @@ export interface components {
             isDir?: boolean;
             /** Format: int64 */
             mediaFileId?: number;
+            replacement?: components["schemas"]["LibraryTidyReplacement"];
+        };
+        /**
+         * @description The file found that takes the place of the library file
+         *     `mediaFileId`, for the same unit and version (ADR 0052).
+         */
+        LibraryTidyReplacement: {
+            /** Format: int64 */
+            rootFolderId: number;
+            path: string;
         };
         LibraryTidyDeleteRequest: {
             permanent?: boolean;
@@ -5834,6 +5992,8 @@ export interface components {
         };
         LibraryTidyDeleteReport: {
             deleted: number;
+            /** @description Of those deleted, the library files replaced by the file found. */
+            replaced: number;
             /** Format: int64 */
             bytesFreed: number;
             failed: components["schemas"]["LibraryTidyFailure"][];
@@ -5952,7 +6112,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "notification_not_found" | "notification_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "activity_filter_not_found" | "activity_filter_exists" | "api_key_not_found" | "tidy_scan_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "notification_not_found" | "notification_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "activity_filter_not_found" | "activity_filter_exists" | "api_key_not_found" | "tidy_scan_not_found" | "tidy_ignore_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
         };
     };
     responses: {
@@ -7120,6 +7280,99 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listLibraryTidyIgnores: {
+        parameters: {
+            query?: {
+                /** @description The `nextCursor` of the previous page. */
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the ignored findings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryTidyIgnorePage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    ignoreLibraryTidyItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryTidyIgnoreRequest"];
+            };
+        };
+        responses: {
+            /** @description How many findings are newly ignored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryTidyIgnoreReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    clearLibraryTidyIgnores: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No finding is ignored any more. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteLibraryTidyIgnore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tidyIgnoreId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The finding is no longer ignored. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

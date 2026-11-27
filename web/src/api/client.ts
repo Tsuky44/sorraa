@@ -58,6 +58,10 @@ export type LibraryNameReading = components['schemas']['LibraryNameReading']
 export type LibraryTidyDeleteItem = components['schemas']['LibraryTidyDeleteItem']
 export type LibraryTidyDeleteRequest = components['schemas']['LibraryTidyDeleteRequest']
 export type LibraryTidyDeleteReport = components['schemas']['LibraryTidyDeleteReport']
+export type LibraryTidyIgnore = components['schemas']['LibraryTidyIgnore']
+export type LibraryTidyIgnoreItem = components['schemas']['LibraryTidyIgnoreItem']
+export type LibraryTidyIgnorePage = components['schemas']['LibraryTidyIgnorePage']
+export type TidyKeptReason = components['schemas']['TidyKeptReason']
 export type RenameStatus = components['schemas']['RenameStatus']
 export type LibraryRenameItem = components['schemas']['LibraryRenameItem']
 export type LibraryRenameReport = components['schemas']['LibraryRenameReport']
@@ -1278,6 +1282,34 @@ export async function deleteLibraryTidyItems(request: LibraryTidyDeleteRequest):
   if (error) throw new ApiError(error)
 
   return data
+}
+
+/** A page of the findings the tidy scans leave out, the latest ignored first. */
+export async function listLibraryTidyIgnores(cursor?: string): Promise<LibraryTidyIgnorePage> {
+  const { data, error } = await api.GET('/library/tidy-ignores', { params: { query: { cursor, limit: 50 } } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Leaves findings out of the tidy scans from now on; returns how many were not ignored before. */
+export async function ignoreLibraryTidyItems(items: LibraryTidyIgnoreItem[]): Promise<number> {
+  const { data, error } = await api.POST('/library/tidy-ignores', { body: { items } })
+  if (error) throw new ApiError(error)
+
+  return data.ignored
+}
+
+/** Stops ignoring one finding: it comes back at the next scan. */
+export async function unignoreLibraryTidyItem(tidyIgnoreId: number): Promise<void> {
+  const { error } = await api.DELETE('/library/tidy-ignores/{tidyIgnoreId}', { params: { path: { tidyIgnoreId } } })
+  if (error) throw new ApiError(error)
+}
+
+/** Stops ignoring every finding. */
+export async function clearLibraryTidyIgnores(): Promise<void> {
+  const { error } = await api.DELETE('/library/tidy-ignores')
+  if (error) throw new ApiError(error)
 }
 
 /** Previews or applies configured naming templates across existing library files. */

@@ -406,6 +406,17 @@ type Setting struct {
 	Value string
 }
 
+type TidyIgnore struct {
+	ID           int64
+	RootFolderID int64
+	Path         string
+	IsDir        int64
+	Category     string
+	MediaTitle   string
+	KeptPath     string
+	IgnoredAt    int64
+}
+
 type Unit struct {
 	ID            int64
 	MediaID       int64

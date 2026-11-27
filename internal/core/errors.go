@@ -155,6 +155,9 @@ var (
 	// ErrTidyScanNotFound reports that no tidy scan was started since the
 	// service started.
 	ErrTidyScanNotFound = errors.New("no tidy scan since the service started")
+	// ErrTidyIgnoreNotFound reports an ignored tidy finding that does not
+	// exist.
+	ErrTidyIgnoreNotFound = errors.New("ignored tidy finding not found")
 	// ErrAPIKeyExists reports a name another API key has.
 	ErrAPIKeyExists = errors.New("API key name already used")
 	// ErrUnauthorized reports a call without the session or the API key it

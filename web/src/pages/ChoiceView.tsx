@@ -108,21 +108,21 @@ export function ChoiceDisclosure({ choice, nameOf }: { choice: GrabChoice; nameO
 }
 
 /** Which rows of a list are selected, kept to the rows that are still there. */
-export interface Selection {
-  selected: ReadonlySet<number>
+export interface Selection<K = number> {
+  selected: ReadonlySet<K>
   /** The selected rows that are still listed. */
-  ids: number[]
+  ids: K[]
   all: boolean
   some: boolean
-  toggle: (id: number) => void
+  toggle: (id: K) => void
   /** Ticks every one of the rows, or unticks them when they all are. */
-  toggleMany: (ids: readonly number[]) => void
+  toggleMany: (ids: readonly K[]) => void
   toggleAll: () => void
   clear: () => void
 }
 
-export function useSelection(listed: readonly number[]): Selection {
-  const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set())
+export function useSelection<K = number>(listed: readonly K[]): Selection<K> {
+  const [picked, setPicked] = useState<ReadonlySet<K>>(() => new Set())
   const ids = useMemo(() => listed.filter(id => picked.has(id)), [listed, picked])
   const all = listed.length > 0 && ids.length === listed.length
 
@@ -156,7 +156,7 @@ export function useSelection(listed: readonly number[]): Selection {
 }
 
 /** The box of a header that selects every row, half ticked when only some are. */
-export function SelectAllBox({ selection }: { selection: Selection }) {
+export function SelectAllBox<K>({ selection }: { selection: Selection<K> }) {
   return (
     <input
       type="checkbox"
@@ -171,14 +171,14 @@ export function SelectAllBox({ selection }: { selection: Selection }) {
 }
 
 /** The box of a row. */
-export function SelectBox({ selection, id, name }: { selection: Selection; id: number; name: string }) {
+export function SelectBox<K>({ selection, id, name }: { selection: Selection<K>; id: K; name: string }) {
   return (
     <input type="checkbox" aria-label={fill(t('select.row'), { name })} checked={selection.selected.has(id)} onChange={() => selection.toggle(id)} />
   )
 }
 
 /** What can be done to the selected rows, above the table, while some are. */
-export function SelectBar({ selection, children }: { selection: Selection; children: ReactNode }) {
+export function SelectBar<K>({ selection, children }: { selection: Selection<K>; children: ReactNode }) {
   if (selection.ids.length === 0) return null
 
   return (

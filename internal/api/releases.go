@@ -196,24 +196,7 @@ func toDecision(decision core.Decision) apigen.Decision {
 	}
 	withRanking(&out, decision)
 	for _, rejection := range decision.Rejections {
-		reason := apigen.Rejection{
-			Reason:  apigen.RejectionReason(rejection.Reason),
-			Quality: optional(string(rejection.Quality)),
-			Cutoff:  optional(string(rejection.Cutoff)),
-		}
-		switch rejection.Reason {
-		case core.RejectFormatForbidden:
-			reason.Format = optional(rejection.Format)
-		case core.RejectFormatScoreTooLow, core.RejectPackNotEnoughUpgrades,
-			core.RejectFormatScoreCutoffReached, core.RejectFormatScoreGainTooLow:
-			reason.Score, reason.Minimum = &rejection.Score, &rejection.Minimum
-		case core.RejectSizeTooSmall, core.RejectSizeTooLarge, core.RejectUndersizedForQuality, core.RejectSeedersTooLow:
-			reason.Actual, reason.Limit = &rejection.Actual, &rejection.Limit
-		case core.RejectUpgradePaused:
-			pause := apigen.UpgradePauseReason(rejection.Pause)
-			reason.Until, reason.Pause = &rejection.Until, &pause
-		}
-		out.Rejections = append(out.Rejections, reason)
+		out.Rejections = append(out.Rejections, rejectionOut(rejection))
 	}
 
 	if len(decision.Episodes) > 0 {
@@ -230,6 +213,30 @@ func toDecision(decision core.Decision) apigen.Decision {
 	}
 
 	return out
+}
+
+// rejectionOut is a reason not to take a release, with the values that
+// reason names.
+func rejectionOut(rejection core.Rejection) apigen.Rejection {
+	reason := apigen.Rejection{
+		Reason:  apigen.RejectionReason(rejection.Reason),
+		Quality: optional(string(rejection.Quality)),
+		Cutoff:  optional(string(rejection.Cutoff)),
+	}
+	switch rejection.Reason {
+	case core.RejectFormatForbidden:
+		reason.Format = optional(rejection.Format)
+	case core.RejectFormatScoreTooLow, core.RejectPackNotEnoughUpgrades,
+		core.RejectFormatScoreCutoffReached, core.RejectFormatScoreGainTooLow:
+		reason.Score, reason.Minimum = &rejection.Score, &rejection.Minimum
+	case core.RejectSizeTooSmall, core.RejectSizeTooLarge, core.RejectUndersizedForQuality, core.RejectSeedersTooLow:
+		reason.Actual, reason.Limit = &rejection.Actual, &rejection.Limit
+	case core.RejectUpgradePaused:
+		pause := apigen.UpgradePauseReason(rejection.Pause)
+		reason.Until, reason.Pause = &rejection.Until, &pause
+	}
+
+	return reason
 }
 
 // withRanking adds what ranks a release within its quality (ADR 0034); what

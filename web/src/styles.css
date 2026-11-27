@@ -1637,6 +1637,362 @@ section > .meta {
   }
 }
 
+/* What a tidy scan found: by title then season, each pair of files face to
+ * face, what goes against what stays, with why (ADR 0052). */
+.tidy-filters {
+  margin: 0.75rem 0;
+}
+
+.tidy-filters .segmented .count {
+  margin-left: 0.35rem;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.tidy-selected-freed {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.tidy-list {
+  --tidy-columns: 1.5rem minmax(0, 1fr) 7rem 9.5rem;
+
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.tidy-list-head,
+.tidy-group-head,
+.tidy-season-head,
+.tidy-row {
+  display: grid;
+  grid-template-columns: var(--tidy-columns);
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.55rem 0.875rem;
+}
+
+.tidy-list-head {
+  background: var(--sunken);
+  border-bottom: 1px solid var(--border);
+  color: var(--faint);
+  font-size: 0.6875rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.tidy-group + .tidy-group {
+  border-top: 1px solid var(--border);
+}
+
+.tidy-group-head {
+  background: var(--raised);
+}
+
+.tidy-group-head h3,
+.tidy-season-head h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.4rem;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.tidy-group-head h3 a {
+  color: var(--text);
+}
+
+.tidy-group-head .meta,
+.tidy-season-head .meta {
+  font-weight: 400;
+}
+
+.tidy-season-head {
+  padding-block: 0.35rem;
+  border-top: 1px solid var(--border);
+  background: var(--sunken);
+}
+
+.tidy-season-head h4 {
+  padding-left: 1.25rem;
+  font-size: 0.8125rem;
+}
+
+button.tidy-fold {
+  padding: 0.1rem;
+  min-height: 0;
+}
+
+button.tidy-fold svg {
+  transition: transform 0.15s;
+}
+
+button.tidy-fold[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+.tidy-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tidy-row {
+  align-items: start;
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.tidy-row[data-selected='true'] {
+  background: var(--accent-soft);
+}
+
+.tidy-row-main {
+  min-width: 0;
+}
+
+.tidy-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.5rem;
+  margin-bottom: 0.4rem;
+  font-size: 0.8125rem;
+}
+
+.tidy-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.45rem;
+  border-radius: 1rem;
+  background: var(--active);
+  color: var(--muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.15rem;
+  white-space: nowrap;
+}
+
+.tidy-tag[data-tone='warning'] {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.tidy-tag[data-tone='library'] {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.tidy-tag[data-tone='success'] {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.tidy-tag[data-tone='inverted'] {
+  background: light-dark(#efe7fb, #2b1f3d);
+  color: light-dark(#5b2fa0, #c7a6f7);
+}
+
+.tidy-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1.75rem minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.tidy-swap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--faint);
+}
+
+.tidy-file {
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--sunken);
+}
+
+.tidy-file[data-side='delete'] {
+  border-color: light-dark(#f1c4bf, #5a2722);
+  background: light-dark(#fdf6f5, #1d1312);
+}
+
+.tidy-file[data-side='keep'] {
+  border-color: light-dark(#bfe3cf, #1f4a3a);
+  background: light-dark(#f4fbf7, #111c17);
+}
+
+.tidy-verb {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.2rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.tidy-file[data-side='delete'] .tidy-verb {
+  color: var(--danger);
+}
+
+.tidy-file[data-side='keep'] .tidy-verb {
+  color: var(--success);
+}
+
+.tidy-name,
+.tidy-dir {
+  overflow-wrap: anywhere;
+}
+
+.tidy-name {
+  font-size: 0.75rem;
+}
+
+.tidy-dir {
+  font-size: 0.6875rem;
+}
+
+.tidy-file-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.7rem;
+  margin-top: 0.35rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.tidy-file-facts strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tidy-why {
+  display: flex;
+  gap: 0.4rem;
+  align-items: flex-start;
+  margin: 0.45rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.tidy-why svg {
+  flex: none;
+  margin-top: 0.15rem;
+}
+
+.tidy-why[data-warn='true'] {
+  color: var(--warning);
+}
+
+.tidy-freed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.tidy-freed .meta {
+  font-size: 0.6875rem;
+}
+
+.tidy-row-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+}
+
+.tidy-freed-hint {
+  margin-top: 0.6rem;
+}
+
+.tidy-failures {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.tidy-confirm-lines {
+  margin: 0.6rem 0;
+  padding-left: 1.1rem;
+  color: var(--muted);
+}
+
+.tidy-replace-box {
+  margin: 0.6rem 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid light-dark(#efd6a6, #5a4317);
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+  font-size: 0.8125rem;
+}
+
+.tidy-replace-box strong {
+  color: var(--warning);
+}
+
+.tidy-replace-box ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.confirm-dialog.tidy-ignored {
+  width: min(52rem, calc(100vw - 2rem));
+}
+
+.confirm-dialog .actions .spacer {
+  flex: 1;
+}
+
+.confirm-dialog.tidy-ignored .actions {
+  align-items: center;
+  gap: 0.5rem;
+}
+
+@media (max-width: 48rem) {
+  .tidy-list {
+    --tidy-columns: 1.5rem minmax(0, 1fr);
+  }
+
+  .tidy-list-head {
+    display: none;
+  }
+
+  .tidy-group-head > :last-child,
+  .tidy-season-head > :last-child {
+    display: none;
+  }
+
+  .tidy-row .tidy-freed,
+  .tidy-row .tidy-row-actions,
+  .tidy-group-head .tidy-freed,
+  .tidy-season-head .tidy-freed {
+    grid-column: 2;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: flex-start;
+    gap: 0.5rem;
+  }
+
+  .tidy-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tidy-swap {
+    height: 1.5rem;
+    transform: rotate(90deg);
+  }
+}
+
 /* ───────────── One media. ───────────── */
 
 .summary.with-poster {

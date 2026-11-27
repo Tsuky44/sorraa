@@ -204,7 +204,10 @@ type tidyItemKey struct {
 }
 
 // forget takes what was removed out of the report of the latest scan, so
-// that it says what is left when read again.
+// that it says what is left when read again: the items removed, the files
+// found that replaced a library file, and the findings whose kept file was
+// removed (ADR 0052). A duplicate whose kept copy outside the library was
+// removed is left alone: it becomes an orphan.
 func (t *LibraryTidy) forget(removed []TidyDeleteItem) {
 	if len(removed) == 0 {
 		return
@@ -212,8 +215,47 @@ func (t *LibraryTidy) forget(removed []TidyDeleteItem) {
 	gone := map[tidyItemKey]bool{}
 	for _, item := range removed {
 		gone[tidyItemKey{item.RootFolderID, item.Path, item.IsDir}] = true
+		if item.Replacement != nil {
+			gone[tidyItemKey{item.Replacement.RootFolderID, item.Replacement.Path, false}] = true
+		}
 	}
 
+	t.rewrite(func(item TidyItem) (TidyItem, bool) {
+		if gone[tidyItemKey{item.RootFolderID, item.Path, item.IsDir}] {
+			return item, false
+		}
+		if item.KeptPath == "" {
+			return item, true
+		}
+		keptRoot := item.KeptRootFolderID
+		if keptRoot == 0 {
+			keptRoot = item.RootFolderID
+		}
+		if !gone[tidyItemKey{keptRoot, item.KeptPath, false}] {
+			return item, true
+		}
+		if item.Category == TidyDuplicate && item.KeptMediaFileID == 0 {
+			return item.orphaned(), true
+		}
+
+		return item, false
+	}, false)
+}
+
+// orphaned is a duplicate whose kept copy is gone, outside the library: an
+// orphan.
+func (item TidyItem) orphaned() TidyItem {
+	item.Category = TidyOrphan
+	item.KeptRootFolderID, item.KeptRootPath, item.KeptPath, item.KeptSize = 0, "", "", 0
+	item.KeptQuality, item.KeptResolution, item.KeptLanguages, item.KeptBecause = "", 0, nil, ""
+
+	return item
+}
+
+// rewrite changes the report of the latest scan item by item: change returns
+// the item as it is now, and false for one that leaves the report. ignored
+// counts the items that leave it as ignored.
+func (t *LibraryTidy) rewrite(change func(TidyItem) (TidyItem, bool), ignored bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.latest == nil || t.latest.Report == nil {
@@ -221,15 +263,20 @@ func (t *LibraryTidy) forget(removed []TidyDeleteItem) {
 	}
 	old := t.latest.Report
 	report := *old
-	report.Counts = maps.Clone(old.Counts)
+	report.Counts = map[TidyCategory]int{}
+	report.TotalBytes = 0
 	report.Items = make([]TidyItem, 0, len(old.Items))
 	for _, item := range old.Items {
-		if gone[tidyItemKey{item.RootFolderID, item.Path, item.IsDir}] {
-			report.Counts[item.Category]--
-			report.TotalBytes -= item.Size
+		item, stays := change(item)
+		if !stays {
+			if ignored {
+				report.Ignored++
+			}
 
 			continue
 		}
+		report.Counts[item.Category]++
+		report.TotalBytes += item.Size
 		report.Items = append(report.Items, item)
 	}
 	t.latest.Report = &report

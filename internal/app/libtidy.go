@@ -72,23 +72,100 @@ type TidyFiles interface {
 	PruneEmptyDirs(ctx context.Context, root, relativeFile string) error
 }
 
+// TidyScoring is what the file found of a duplicate is weighed with: the
+// quality profiles and the custom formats (ADR 0052).
+type TidyScoring interface {
+	QualityProfiles(ctx context.Context) ([]core.QualityProfile, error)
+	CustomFormats(ctx context.Context) ([]core.CustomFormat, error)
+}
+
+// TidyIgnoreStore keeps the findings the scans leave out (ADR 0052).
+type TidyIgnoreStore interface {
+	IgnoreTidyFindings(ctx context.Context, ignores []core.TidyIgnore) (int, error)
+	TidyIgnores(ctx context.Context, beforeID int64, limit int) ([]core.TidyIgnore, int, error)
+	TidyIgnoreKeys(ctx context.Context, afterID int64, limit int) ([]core.TidyIgnore, error)
+	DeleteTidyIgnore(ctx context.Context, id int64) error
+	ClearTidyIgnores(ctx context.Context) error
+}
+
+// TidyRecorder records the file that replaces a library file, and the
+// import in the history.
+type TidyRecorder interface {
+	SaveMediaFile(ctx context.Context, file core.MediaFile) (core.MediaFile, error)
+	RecordEvent(ctx context.Context, event core.Event) error
+}
+
+// TidyRenamer renames a file of the library by the naming templates.
+type TidyRenamer interface {
+	Run(ctx context.Context, req RenameRequest) (RenameReport, error)
+}
+
+// TidyKeptReason says why a finding that pairs two files keeps the one it
+// keeps (ADR 0052).
+type TidyKeptReason string
+
+// The reasons a file of a pair is kept.
+const (
+	// TidyKeptLibraryFile: the library holds it.
+	TidyKeptLibraryFile TidyKeptReason = "library_file"
+	// TidyKeptIdenticalCopy: the file found has the same name and size as
+	// the file the library holds.
+	TidyKeptIdenticalCopy TidyKeptReason = "identical_copy"
+	// TidyKeptLarger: neither or both are in the library; it is the larger.
+	TidyKeptLarger TidyKeptReason = "larger"
+)
+
 // TidyItem is one redundant, duplicate, or unused file/folder detected in the library.
 type TidyItem struct {
-	RootFolderID     int64
-	RootPath         string
-	Path             string
-	IsDir            bool
-	Category         TidyCategory
-	Size             int64
-	MediaID          int64
-	MediaKind        core.MediaKind
-	MediaTitle       string
-	MediaFileID      int64
+	RootFolderID int64
+	RootPath     string
+	Path         string
+	IsDir        bool
+	Category     TidyCategory
+	Size         int64
+	// MediaID, MediaKind and MediaTitle are the title the finding is about:
+	// the one it duplicates, or the one whose folder holds it.
+	MediaID     int64
+	MediaKind   core.MediaKind
+	MediaTitle  string
+	MediaFileID int64
+	// UnitID, SeasonNumber, EpisodeNumber and UnitTitle are the film or
+	// episode the finding is a copy of, when it is known.
+	UnitID        int64
+	SeasonNumber  int
+	EpisodeNumber int
+	UnitTitle     string
+
+	// The file kept of a pair, and why.
+	KeptRootFolderID int64
+	KeptRootPath     string
 	KeptPath         string
 	KeptSize         int64
 	KeptQuality      core.Quality
-	CandidateQuality core.Quality
-	NonVideoFiles    int
+	KeptResolution   int
+	KeptLanguages    []string
+	// KeptMediaFileID is the library file kept; KeptFormatScore is the score
+	// the library recorded for it. Both are zero outside the library.
+	KeptMediaFileID int64
+	KeptFormatScore int
+	KeptBecause     TidyKeptReason
+
+	// What the name of the file found, and of its folders, say of it.
+	CandidateQuality    core.Quality
+	CandidateResolution int
+	CandidateLanguages  []string
+	// CandidateFormatScore is the score of the file found by ProfileName,
+	// when CandidateScored.
+	CandidateFormatScore int
+	CandidateScored      bool
+	ProfileName          string
+	// FoundBetter tells, for a library file kept, that the decision engine
+	// would take the file found as an upgrade of it; FoundRejections are
+	// why it would not otherwise.
+	FoundBetter     bool
+	FoundRejections []core.Rejection
+
+	NonVideoFiles int
 }
 
 // TidyReport is the result of scanning the whole library for duplicates and junk.
@@ -100,6 +177,8 @@ type TidyReport struct {
 	SkippedRoots []string
 	RootsScanned int
 	MediaScanned int
+	// Ignored counts the findings left out because they are ignored.
+	Ignored int
 }
 
 // TidyDeleteItem names one file or folder selected for deletion.
@@ -108,6 +187,16 @@ type TidyDeleteItem struct {
 	Path         string
 	IsDir        bool
 	MediaFileID  int64
+	// Replacement is the file found that takes the place of the library
+	// file MediaFileID, for its unit and version (ADR 0052); nil for a
+	// plain deletion.
+	Replacement *TidyReplacement
+}
+
+// TidyReplacement is a file found that replaces a library file.
+type TidyReplacement struct {
+	RootFolderID int64
+	Path         string
 }
 
 // TidyDeleteRequest asks to remove the selected items, to the trash or permanently.
@@ -125,7 +214,10 @@ type TidyFailure struct {
 
 // TidyDeleteReport summarizes what a deletion pass removed and freed.
 type TidyDeleteReport struct {
-	Deleted    int
+	Deleted int
+	// Replaced counts, of those deleted, the library files replaced by the
+	// file found.
+	Replaced   int
 	BytesFreed int64
 	Failed     []TidyFailure
 }
@@ -139,6 +231,12 @@ type LibraryTidy struct {
 	files      TidyFiles
 	afterwards func()
 	now        func() time.Time
+	// scoring, ignores, recorder and renamer are optional: without, a scan
+	// weighs nothing, ignores nothing, and no library file is replaced.
+	scoring  TidyScoring
+	ignores  TidyIgnoreStore
+	recorder TidyRecorder
+	renamer  TidyRenamer
 
 	// stopped closes when the service stops, and the scans started in the
 	// background with it; nil, it never does.
@@ -160,6 +258,29 @@ func NewLibraryTidy(
 	}
 }
 
+// WithScoring has a scan weigh the file found of a duplicate against the
+// library file it duplicates, with the profile of its version.
+func (t *LibraryTidy) WithScoring(scoring TidyScoring) *LibraryTidy {
+	t.scoring = scoring
+
+	return t
+}
+
+// WithIgnores has scans leave out the findings the user set aside.
+func (t *LibraryTidy) WithIgnores(ignores TidyIgnoreStore) *LibraryTidy {
+	t.ignores = ignores
+
+	return t
+}
+
+// WithReplacement lets a deletion replace a library file by the file found
+// of a duplicate: recorded by recorder, then renamed by renamer.
+func (t *LibraryTidy) WithReplacement(recorder TidyRecorder, renamer TidyRenamer) *LibraryTidy {
+	t.recorder, t.renamer = recorder, renamer
+
+	return t
+}
+
 type heldRef struct {
 	media core.Media
 	file  core.MediaFile
@@ -176,6 +297,15 @@ type tidyIndex struct {
 	movieTMDB           map[int64]core.Media
 	seriesTMDB          map[int64]core.Media
 	items               []TidyItem
+
+	// roots are the root folders, by id.
+	roots map[int64]core.RootFolder
+	// profiles and formats weigh the file found of a duplicate; without a
+	// profile, nothing is weighed.
+	profiles []core.QualityProfile
+	formats  []core.CustomFormat
+	// ignored are the findings the scan leaves out.
+	ignored map[tidyItemKey]bool
 }
 
 // Scan inspects every readable root folder and every media in the library,
@@ -193,7 +323,58 @@ func newTidyIndex() *tidyIndex {
 		seriesTitles:        map[string][]core.Media{},
 		movieTMDB:           map[int64]core.Media{},
 		seriesTMDB:          map[int64]core.Media{},
+		roots:               map[int64]core.RootFolder{},
+		ignored:             map[tidyItemKey]bool{},
 	}
+}
+
+// tidyIgnorePage is how many ignored findings a scan reads at once.
+const tidyIgnorePage = 500
+
+// prepare reads what the scan weighs the files found with, and what it
+// leaves out.
+func (t *LibraryTidy) prepare(ctx context.Context, idx *tidyIndex) error {
+	if t.scoring != nil {
+		var err error
+		if idx.profiles, err = t.scoring.QualityProfiles(ctx); err != nil {
+			return fmt.Errorf("tidy scan: %w", err)
+		}
+		if idx.formats, err = t.scoring.CustomFormats(ctx); err != nil {
+			return fmt.Errorf("tidy scan: %w", err)
+		}
+	}
+	if t.ignores == nil {
+		return nil
+	}
+	var after int64
+	for {
+		page, err := t.ignores.TidyIgnoreKeys(ctx, after, tidyIgnorePage)
+		if err != nil {
+			return fmt.Errorf("tidy scan: %w", err)
+		}
+		for _, ignore := range page {
+			after = ignore.ID
+			idx.ignored[tidyItemKey{ignore.RootFolderID, ignore.Path, ignore.IsDir}] = true
+		}
+		if len(page) < tidyIgnorePage {
+			return nil
+		}
+	}
+}
+
+// unignored returns the items that are not ignored, and how many were.
+func (idx *tidyIndex) unignored(items []TidyItem) ([]TidyItem, int) {
+	if len(idx.ignored) == 0 {
+		return items, 0
+	}
+	kept := items[:0:0]
+	for _, item := range items {
+		if !idx.ignored[tidyItemKey{item.RootFolderID, item.Path, item.IsDir}] {
+			kept = append(kept, item)
+		}
+	}
+
+	return kept, len(items) - len(kept)
 }
 
 // rootWalk is what the folders of one root folder gave.
@@ -202,8 +383,9 @@ type rootWalk struct {
 	root     core.RootFolder
 	top      []core.DiskEntry
 	items    []TidyItem
-	movies   []untrackedMovie
+	movies   []untrackedFile
 	episodes []untrackedEpisode
+	ignored  int
 }
 
 // run is a scan, telling track how far it has come: the library first, then
@@ -222,6 +404,10 @@ func (t *LibraryTidy) run(ctx context.Context, track tidyTracker) (TidyReport, e
 	}
 
 	idx := newTidyIndex()
+	idx.roots = rootsByID
+	if err := t.prepare(ctx, idx); err != nil {
+		return report, err
+	}
 	var after int64
 	for {
 		page, err := t.store.ListMedia(ctx, "", "", after, rescanPageSize)
@@ -254,7 +440,9 @@ func (t *LibraryTidy) run(ctx context.Context, track tidyTracker) (TidyReport, e
 		}
 		roots = append(roots, progress)
 	}
-	identical := idx.items
+	identical, ignored := idx.unignored(idx.items)
+	idx.items = identical
+	report.Ignored += ignored
 	track.update(func(scan *TidyScan) {
 		scan.Step = TidyStepFolders
 		scan.Roots = roots
@@ -269,11 +457,16 @@ func (t *LibraryTidy) run(ctx context.Context, track tidyTracker) (TidyReport, e
 		scan.Step = TidyStepClassify
 		scan.Current = ""
 	})
+	var pairs []TidyItem
 	for _, walk := range walks {
 		idx.items = append(idx.items, walk.items...)
-		idx.classifyUntrackedMovies(walk.root, walk.movies)
-		idx.classifyUntrackedEpisodes(walk.root, walk.episodes)
+		report.Ignored += walk.ignored
+		pairs = append(pairs, idx.classifyUntrackedMovies(walk.root, walk.movies)...)
+		pairs = append(pairs, idx.classifyUntrackedEpisodes(walk.root, walk.episodes)...)
 	}
+	pairs, ignored = idx.unignored(pairs)
+	idx.items = append(idx.items, pairs...)
+	report.Ignored += ignored
 
 	sortTidyItems(idx.items)
 	for _, item := range idx.items {
@@ -310,8 +503,11 @@ func (t *LibraryTidy) walkRoots(ctx context.Context, walks []*rootWalk, idx *tid
 					scan.Current = filepath.Join(root.Path, filepath.FromSlash(next.entry.Path))
 				})
 				group := t.walkEntry(root, next.entry, idx)
+				var ignored int
+				group.items, ignored = idx.unignored(group.items)
 
 				merge.Lock()
+				next.walk.ignored += ignored
 				next.walk.items = append(next.walk.items, group.items...)
 				next.walk.movies = append(next.walk.movies, group.movies...)
 				next.walk.episodes = append(next.walk.episodes, group.episodes...)
@@ -344,7 +540,7 @@ func (t *LibraryTidy) walkRoots(ctx context.Context, walks []*rootWalk, idx *tid
 // tidyGroup is what one entry of a root folder, and all it holds, gave.
 type tidyGroup struct {
 	items    []TidyItem
-	movies   []untrackedMovie
+	movies   []untrackedFile
 	episodes []untrackedEpisode
 	files    int
 }
@@ -461,36 +657,45 @@ func (idx *tidyIndex) addIdenticalQualityDuplicates(media core.Media, rootsByID 
 
 				continue
 			}
-			rootPath := rootsByID[file.RootFolderID].Path
-			idx.items = append(idx.items, TidyItem{
-				RootFolderID:     file.RootFolderID,
-				RootPath:         rootPath,
-				Path:             file.Path,
-				Category:         TidyIdenticalVersion,
-				Size:             file.Size,
-				MediaID:          media.ID,
-				MediaKind:        media.Kind,
-				MediaTitle:       media.Title,
-				MediaFileID:      file.ID,
-				KeptPath:         kept.Path,
-				KeptSize:         kept.Size,
-				KeptQuality:      kept.Quality,
-				CandidateQuality: file.Quality,
-			})
+			item := TidyItem{
+				RootFolderID:         file.RootFolderID,
+				RootPath:             rootsByID[file.RootFolderID].Path,
+				Path:                 file.Path,
+				Category:             TidyIdenticalVersion,
+				Size:                 file.Size,
+				MediaID:              media.ID,
+				MediaKind:            media.Kind,
+				MediaTitle:           media.Title,
+				MediaFileID:          file.ID,
+				CandidateQuality:     file.Quality,
+				CandidateResolution:  resolutionOf(file.Quality, file.Path),
+				CandidateLanguages:   file.Languages,
+				CandidateFormatScore: file.FormatScore,
+				CandidateScored:      true,
+				KeptBecause:          TidyKeptLarger,
+			}
+			item.keepLibraryFile(kept, rootsByID)
+			item.forUnit(media, file.UnitID)
+			idx.items = append(idx.items, item)
 		}
 	}
 }
 
-type untrackedMovie struct {
-	entry   core.DiskEntry
-	quality core.Quality
-	key     string
+// untrackedFile is a video of a root folder the library does not hold, with
+// what its name says of it.
+type untrackedFile struct {
+	entry core.DiskEntry
+	info  core.ReleaseInfo
+	key   string
 }
 
+// untrackedEpisode is a video of the folder of a series, read as an episode
+// the series holds no file of.
 type untrackedEpisode struct {
-	entry   core.DiskEntry
-	quality core.Quality
-	key     string
+	untrackedFile
+
+	media core.Media
+	unit  core.Unit
 }
 
 // classifyGroup classifies what one entry of a root folder holds. It only
@@ -501,6 +706,14 @@ func (idx *tidyIndex) classifyGroup(root core.RootFolder, entries []core.DiskEnt
 	dirHasVideo := map[string]bool{}
 	var dirs []core.DiskEntry
 	filesInDir := map[string][]core.DiskEntry{}
+	// owned makes a finding about the title whose folder holds it.
+	owned := func(item TidyItem) TidyItem {
+		if media, ok := idx.ownerOf(root.ID, item.Path); ok {
+			item.about(media)
+		}
+
+		return item
+	}
 
 	knownFiles := idx.known[root.ID]
 	for _, entry := range entries {
@@ -523,32 +736,26 @@ func (idx *tidyIndex) classifyGroup(root core.RootFolder, entries []core.DiskEnt
 			continue
 		}
 
-		if core.IsSampleFile(entry.Path, entry.Size) {
-			group.items = append(group.items, TidyItem{
-				RootFolderID: root.ID, RootPath: root.Path, Path: entry.Path, Category: TidySample, Size: entry.Size,
-			})
+		info := readTidyFile(entry.Path, entry.Size)
+		if core.IsSampleFile(entry.Path, entry.Size) || core.InExtraFolder(entry.Path) {
+			item := TidyItem{RootFolderID: root.ID, RootPath: root.Path, Path: entry.Path, Category: TidyExtra, Size: entry.Size}
+			if core.IsSampleFile(entry.Path, entry.Size) {
+				item.Category = TidySample
+			}
+			item.found(info)
+			group.items = append(group.items, owned(item))
 
 			continue
 		}
-		if core.InExtraFolder(entry.Path) {
-			group.items = append(group.items, TidyItem{
-				RootFolderID: root.ID, RootPath: root.Path, Path: entry.Path, Category: TidyExtra, Size: entry.Size,
-			})
-
-			continue
-		}
-
-		parsed := ReadReleaseName(strings.TrimSuffix(path.Base(entry.Path), path.Ext(entry.Path)))
-		candQuality := parsed.Quality()
 
 		// Check if it sits inside a claimed or matched series folder.
 		if series, ok := idx.matchSeriesForPath(root.ID, entry.Path); ok {
-			if item, matchedHeld, epKey := idx.classifySeriesVideo(root, series, entry, candQuality); matchedHeld {
+			if item, episode, matched := idx.classifySeriesVideo(root, series, entry, info); matched {
 				group.items = append(group.items, item)
 
 				continue
-			} else if epKey != "" {
-				group.episodes = append(group.episodes, untrackedEpisode{entry: entry, quality: candQuality, key: epKey})
+			} else if episode != nil {
+				group.episodes = append(group.episodes, *episode)
 
 				continue
 			}
@@ -556,33 +763,20 @@ func (idx *tidyIndex) classifyGroup(root core.RootFolder, entries []core.DiskEnt
 
 		// Check if it sits inside a claimed movie folder or matches a held movie.
 		if ref, ok := idx.matchHeldMovie(root.ID, entry.Path); ok {
-			group.items = append(group.items, TidyItem{
-				RootFolderID:     root.ID,
-				RootPath:         root.Path,
-				Path:             entry.Path,
-				Category:         TidyDuplicate,
-				Size:             entry.Size,
-				MediaID:          ref.media.ID,
-				MediaKind:        ref.media.Kind,
-				MediaTitle:       ref.media.Title,
-				KeptPath:         ref.file.Path,
-				KeptSize:         ref.file.Size,
-				KeptQuality:      ref.file.Quality,
-				CandidateQuality: candQuality,
-			})
+			item := TidyItem{RootFolderID: root.ID, RootPath: root.Path, Path: entry.Path, Size: entry.Size}
+			idx.duplicateOf(&item, ref.media, ref.file, info)
+			group.items = append(group.items, item)
 
 			continue
 		}
 
 		// Otherwise collect to check untracked-vs-untracked duplicates, or orphan.
-		group.movies = append(group.movies, untrackedMovie{
-			entry:   entry,
-			quality: candQuality,
-			key:     untrackedKey(entry.Path),
-		})
+		group.movies = append(group.movies, untrackedFile{entry: entry, info: info, key: untrackedKey(entry.Path)})
 	}
 
-	group.items = append(group.items, emptyDirs(root, dirs, dirHasVideo, filesInDir, sizeOf)...)
+	for _, item := range emptyDirs(root, dirs, dirHasVideo, filesInDir, sizeOf) {
+		group.items = append(group.items, owned(item))
+	}
 
 	return group
 }
@@ -608,55 +802,69 @@ func (idx *tidyIndex) matchSeriesForPath(rootID int64, relPath string) (core.Med
 	return core.Media{}, false
 }
 
+// classifySeriesVideo reads a video of the folder of a series as the
+// episodes it is: a duplicate when the series holds a file of one of them,
+// otherwise an episode it holds no file of, or neither when it reads as none.
 func (idx *tidyIndex) classifySeriesVideo(
-	root core.RootFolder, series core.Media, entry core.DiskEntry, candQuality core.Quality,
-) (item TidyItem, matchedHeld bool, epKey string) {
-	top, rest, _ := strings.Cut(entry.Path, "/")
-	cand := candidateFiles([]core.DownloadedFile{{Path: rest, Size: entry.Size}})
-	named := ReadReleaseName(top)
-	matches, _ := core.MatchFiles(series, 0, named, cand)
-	if len(matches) == 0 || len(matches[0].Units) == 0 {
-		return TidyItem{}, false, ""
+	root core.RootFolder, series core.Media, entry core.DiskEntry, info core.ReleaseInfo,
+) (item TidyItem, episode *untrackedEpisode, matched bool) {
+	units := unitsOf(series, entry.Path, entry.Size)
+	if len(units) == 0 {
+		return TidyItem{}, nil, false
 	}
-	units := matches[0].Units
 	for _, unit := range units {
 		for _, held := range series.Files {
 			if held.UnitID == unit.ID {
-				return TidyItem{
-					RootFolderID:     root.ID,
-					RootPath:         root.Path,
-					Path:             entry.Path,
-					Category:         TidyDuplicate,
-					Size:             entry.Size,
-					MediaID:          series.ID,
-					MediaKind:        series.Kind,
-					MediaTitle:       series.Title,
-					KeptPath:         held.Path,
-					KeptSize:         held.Size,
-					KeptQuality:      held.Quality,
-					CandidateQuality: candQuality,
-				}, true, ""
+				item := TidyItem{RootFolderID: root.ID, RootPath: root.Path, Path: entry.Path, Size: entry.Size}
+				idx.duplicateOf(&item, series, held, info)
+
+				return item, nil, true
 			}
 		}
 	}
 
-	return TidyItem{}, false, fmt.Sprintf("series:%d:%s:S%02dE%02d", series.ID, top, units[0].SeasonNumber, units[0].EpisodeNumber)
+	top, _, _ := strings.Cut(entry.Path, "/")
+	key := fmt.Sprintf("series:%d:%s:S%02dE%02d", series.ID, top, units[0].SeasonNumber, units[0].EpisodeNumber)
+
+	return TidyItem{}, &untrackedEpisode{untrackedFile: untrackedFile{entry: entry, info: info, key: key}, media: series, unit: units[0]}, false
 }
 
+// matchHeldMovie returns the film a video of a root folder is a copy of, with
+// the file the library holds of it: read from the name of the video, then
+// from the folder it is in. When the name gives a year, the film has to be
+// of that year, give or take one: a collection folder named after a title
+// does not make every film it holds a copy of that title (ADR 0052).
 func (idx *tidyIndex) matchHeldMovie(rootID int64, relPath string) (heldRef, bool) {
-	if top, _, nested := strings.Cut(relPath, "/"); nested {
-		if ref, ok := idx.claimedMovieFolders[rootID][top]; ok {
+	own := readFolderName(relPath, false)
+	agrees := func(media core.Media) bool {
+		return own.year == 0 || media.Year == 0 || absInt(own.year-media.Year) <= 1
+	}
+	top, _, nested := strings.Cut(relPath, "/")
+	if nested {
+		if ref, ok := idx.claimedMovieFolders[rootID][top]; ok && agrees(ref.media) {
 			return ref, true
 		}
 	}
-	read := readFolderName(relPath, false)
-	if read.tmdbID == 0 && strings.Contains(relPath, "/") {
-		top, _, _ := strings.Cut(relPath, "/")
-		folderRead := readFolderName(top, true)
-		if folderRead.tmdbID != 0 || folderRead.title != "" {
-			read = folderRead
-		}
+	if ref, ok := idx.heldMovie(own); ok {
+		return ref, true
 	}
+	if !nested {
+		return heldRef{}, false
+	}
+	folder := readFolderName(top, true)
+	if folder.year == 0 {
+		folder.year = own.year
+	}
+	if ref, ok := idx.heldMovie(folder); ok && agrees(ref.media) {
+		return ref, true
+	}
+
+	return heldRef{}, false
+}
+
+// heldMovie returns the film the library holds a file of that a name reads
+// as, with that file.
+func (idx *tidyIndex) heldMovie(read folderName) (heldRef, bool) {
 	if read.tmdbID != 0 {
 		if m, ok := idx.movieTMDB[read.tmdbID]; ok && len(m.Files) > 0 {
 			return heldRef{media: m, file: m.Files[0]}, true
@@ -704,60 +912,78 @@ func untrackedKey(relPath string) string {
 	return fmt.Sprintf("movie:%s:%d", sq, read.year)
 }
 
-func (idx *tidyIndex) classifyUntrackedMovies(root core.RootFolder, candidates []untrackedMovie) {
-	groups := map[string][]untrackedMovie{}
-	var unkeyed []untrackedMovie
+// classifyUntrackedMovies makes findings of the videos of a root folder no
+// title of the library claims: orphans, the copies of one film or episode
+// being the duplicates of the largest.
+func (idx *tidyIndex) classifyUntrackedMovies(root core.RootFolder, candidates []untrackedFile) []TidyItem {
+	var items []TidyItem
+	groups := map[string][]untrackedFile{}
 	for _, c := range candidates {
 		if c.key == "" {
-			unkeyed = append(unkeyed, c)
+			items = append(items, orphanItem(root, c))
 
 			continue
 		}
 		groups[c.key] = append(groups[c.key], c)
 	}
-
-	for _, c := range unkeyed {
-		idx.items = append(idx.items, TidyItem{
-			RootFolderID: root.ID, RootPath: root.Path, Path: c.entry.Path, Category: TidyOrphan, Size: c.entry.Size, CandidateQuality: c.quality,
-		})
-	}
 	for _, group := range groups {
-		slices.SortFunc(group, func(a, b untrackedMovie) int {
-			return cmp.Or(cmp.Compare(b.entry.Size, a.entry.Size), cmp.Compare(a.entry.Path, b.entry.Path))
-		})
-		kept := group[0]
-		idx.items = append(idx.items, TidyItem{
-			RootFolderID: root.ID, RootPath: root.Path, Path: kept.entry.Path, Category: TidyOrphan, Size: kept.entry.Size, CandidateQuality: kept.quality,
-		})
-		for _, dup := range group[1:] {
-			idx.items = append(idx.items, TidyItem{
-				RootFolderID: root.ID, RootPath: root.Path, Path: dup.entry.Path, Category: TidyDuplicate, Size: dup.entry.Size,
-				KeptPath: kept.entry.Path, KeptSize: kept.entry.Size, KeptQuality: kept.quality, CandidateQuality: dup.quality,
-			})
-		}
+		items = append(items, pairItems(root, group)...)
 	}
+
+	return items
 }
 
-func (idx *tidyIndex) classifyUntrackedEpisodes(root core.RootFolder, candidates []untrackedEpisode) {
+// classifyUntrackedEpisodes makes findings of the videos of series folders
+// that are episodes the series holds no file of: the largest copy of each is
+// an orphan, the others its duplicates.
+func (idx *tidyIndex) classifyUntrackedEpisodes(root core.RootFolder, candidates []untrackedEpisode) []TidyItem {
+	var items []TidyItem
 	groups := map[string][]untrackedEpisode{}
 	for _, c := range candidates {
 		groups[c.key] = append(groups[c.key], c)
 	}
 	for _, group := range groups {
-		slices.SortFunc(group, func(a, b untrackedEpisode) int {
-			return cmp.Or(cmp.Compare(b.entry.Size, a.entry.Size), cmp.Compare(a.entry.Path, b.entry.Path))
-		})
-		kept := group[0]
-		idx.items = append(idx.items, TidyItem{
-			RootFolderID: root.ID, RootPath: root.Path, Path: kept.entry.Path, Category: TidyOrphan, Size: kept.entry.Size, CandidateQuality: kept.quality,
-		})
-		for _, dup := range group[1:] {
-			idx.items = append(idx.items, TidyItem{
-				RootFolderID: root.ID, RootPath: root.Path, Path: dup.entry.Path, Category: TidyDuplicate, Size: dup.entry.Size,
-				KeptPath: kept.entry.Path, KeptSize: kept.entry.Size, KeptQuality: kept.quality, CandidateQuality: dup.quality,
-			})
+		files := make([]untrackedFile, 0, len(group))
+		for _, episode := range group {
+			files = append(files, episode.untrackedFile)
+		}
+		for _, item := range pairItems(root, files) {
+			item.about(group[0].media)
+			item.forUnit(group[0].media, group[0].unit.ID)
+			items = append(items, item)
 		}
 	}
+
+	return items
+}
+
+// pairItems makes the copies of one film or episode outside the library
+// findings: the largest is an orphan, the others are its duplicates.
+func pairItems(root core.RootFolder, group []untrackedFile) []TidyItem {
+	slices.SortFunc(group, func(a, b untrackedFile) int {
+		return cmp.Or(cmp.Compare(b.entry.Size, a.entry.Size), cmp.Compare(a.entry.Path, b.entry.Path))
+	})
+	kept := group[0]
+	items := []TidyItem{orphanItem(root, kept)}
+	for _, dup := range group[1:] {
+		item := orphanItem(root, dup)
+		item.Category = TidyDuplicate
+		item.keepFoundFile(root, kept)
+		if strings.EqualFold(path.Base(dup.entry.Path), path.Base(kept.entry.Path)) && dup.entry.Size == kept.entry.Size {
+			item.KeptBecause = TidyKeptIdenticalCopy
+		}
+		items = append(items, item)
+	}
+
+	return items
+}
+
+// orphanItem makes a video no title of the library holds an orphan finding.
+func orphanItem(root core.RootFolder, file untrackedFile) TidyItem {
+	item := TidyItem{RootFolderID: root.ID, RootPath: root.Path, Path: file.entry.Path, Category: TidyOrphan, Size: file.entry.Size}
+	item.found(file.info)
+
+	return item
 }
 
 // emptyDirs returns the folders that hold no video at any depth, the
@@ -870,13 +1096,22 @@ func (t *LibraryTidy) Delete(ctx context.Context, req TidyDeleteRequest) (TidyDe
 			roots[item.RootFolderID] = root
 		}
 
-		freed, err := t.deleteOne(ctx, root, item, req.Permanent)
+		var freed int64
+		var err error
+		if item.Replacement != nil {
+			freed, err = t.replaceOne(ctx, root, item, req.Permanent)
+		} else {
+			freed, err = t.deleteOne(ctx, root, item, req.Permanent)
+		}
 		if err != nil {
 			report.Failed = append(report.Failed, TidyFailure{RootFolderID: item.RootFolderID, Path: item.Path, Error: err.Error()})
 
 			continue
 		}
 		report.Deleted++
+		if item.Replacement != nil {
+			report.Replaced++
+		}
 		report.BytesFreed += freed
 		removed = append(removed, item)
 	}

@@ -981,6 +981,13 @@ paths:
         default, or permanently when `permanent` is true) and video-less
         folders. Tracked library files are refused unless `mediaFileId` is
         explicitly given for an identical-quality duplicate across versions.
+
+        A library file given with `mediaFileId` and a `replacement` is
+        replaced by that file, which a duplicate finding kept it against
+        (ADR 0052): the replacement is recorded as the file of the unit
+        first, then the library file is removed, then the replacement is
+        renamed by the naming templates. What a deletion resolves leaves the
+        report of the latest scan.
       tags: [media]
       requestBody:
         required: true
@@ -996,6 +1003,92 @@ paths:
               schema:
                 $ref: "#/components/schemas/LibraryTidyDeleteReport"
         "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /library/tidy-ignores:
+    get:
+      operationId: listLibraryTidyIgnores
+      summary: The findings tidy scans leave out, the latest ignored first
+      description: |
+        A finding is known by its root folder, its path and whether it is a
+        folder (ADR 0052). Scans leave out what matches one.
+      tags: [media]
+      parameters:
+        - name: cursor
+          in: query
+          description: The `nextCursor` of the previous page.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: A page of the ignored findings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryTidyIgnorePage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: ignoreLibraryTidyItems
+      summary: Leave findings out of the tidy scans from now on
+      description: |
+        Each finding is also taken out of the report of the latest scan. A
+        finding ignored already stays as it was.
+      tags: [media]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LibraryTidyIgnoreRequest"
+      responses:
+        "200":
+          description: How many findings are newly ignored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryTidyIgnoreReport"
+        "400":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: clearLibraryTidyIgnores
+      summary: Stop ignoring every finding
+      description: The findings come back at the next scan.
+      tags: [media]
+      responses:
+        "204":
+          description: No finding is ignored any more.
+        default:
+          $ref: "#/components/responses/Problem"
+  /library/tidy-ignores/{tidyIgnoreId}:
+    parameters:
+      - name: tidyIgnoreId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    delete:
+      operationId: deleteLibraryTidyIgnore
+      summary: Stop ignoring a finding
+      description: It comes back at the next scan.
+      tags: [media]
+      responses:
+        "204":
+          description: The finding is no longer ignored.
+        "404":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -9528,6 +9621,149 @@ components:
           type: string
         nonVideoFiles:
           type: integer
+        keptRootFolderId:
+          type: integer
+          format: int64
+          description: The root folder `keptPath` starts from, when there is a kept file.
+        keptRootPath:
+          type: string
+        keptMediaFileId:
+          type: integer
+          format: int64
+          description: The library file that is kept; absent when the kept file is outside the library.
+        keptLanguages:
+          type: array
+          items:
+            type: string
+        keptFormatScore:
+          type: integer
+          description: The format score the library recorded for the kept file; absent outside the library.
+        keptResolution:
+          type: integer
+          description: The lines the name of the kept file gives; absent when it gives none.
+        candidateLanguages:
+          type: array
+          description: The audio languages the name of the file found, or its folders, state.
+          items:
+            type: string
+        candidateFormatScore:
+          type: integer
+          description: The format score of the file found, counted with its size, by the profile of the version; absent when there is none.
+        candidateResolution:
+          type: integer
+          description: The lines the name of the file found, or its folders, give; absent when they give none.
+        keptBecause:
+          $ref: "#/components/schemas/TidyKeptReason"
+        foundBetter:
+          type: boolean
+          description: |
+            For a file kept because the library holds it, whether the decision
+            engine would take the file found as an upgrade of it.
+        foundRejections:
+          type: array
+          description: |
+            For a file kept because the library holds it, why the decision
+            engine would not take the file found as an upgrade of it.
+          items:
+            $ref: "#/components/schemas/Rejection"
+        profileName:
+          type: string
+          description: The quality profile the file found was weighed with.
+        seasonNumber:
+          type: integer
+          description: For an episode of a series, its season.
+        episodeNumber:
+          type: integer
+        unitTitle:
+          type: string
+          description: The title of the film or episode, when the library has one.
+    TidyKeptReason:
+      type: string
+      description: |
+        Why a duplicate finding keeps the file it keeps (ADR 0052).
+        `library_file`: the library holds it. `identical_copy`: the file found
+        has the same name and size. `larger`: neither or both are in the
+        library, and the kept one is larger.
+      enum: [library_file, identical_copy, larger]
+    LibraryTidyIgnore:
+      type: object
+      required: [id, rootFolderId, rootPath, path, isDir, category, ignoredAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        rootFolderId:
+          type: integer
+          format: int64
+        rootPath:
+          type: string
+        path:
+          type: string
+        isDir:
+          type: boolean
+        category:
+          $ref: "#/components/schemas/TidyCategory"
+        mediaTitle:
+          type: string
+          description: The title the finding was for when it was ignored.
+        keptPath:
+          type: string
+          description: The file the finding was a duplicate of when it was ignored.
+        ignoredAt:
+          type: string
+          format: date-time
+    LibraryTidyIgnorePage:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/LibraryTidyIgnore"
+        nextCursor:
+          type: string
+          description: Pass it as `cursor` to get the next page; absent on the last one.
+        total:
+          type: integer
+          description: How many findings are ignored.
+    LibraryTidyIgnoreItem:
+      type: object
+      required: [rootFolderId, path, category]
+      properties:
+        rootFolderId:
+          type: integer
+          format: int64
+          minimum: 1
+        path:
+          type: string
+          minLength: 1
+        isDir:
+          type: boolean
+        category:
+          $ref: "#/components/schemas/TidyCategory"
+        mediaTitle:
+          type: string
+          maxLength: 500
+        keptPath:
+          type: string
+    LibraryTidyIgnoreRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 5000
+          items:
+            $ref: "#/components/schemas/LibraryTidyIgnoreItem"
+    LibraryTidyIgnoreReport:
+      type: object
+      required: [ignored]
+      properties:
+        ignored:
+          type: integer
+          description: How many findings were not ignored before.
     LibraryNameReading:
       type: object
       required: [read, changed, probed]
@@ -9543,8 +9779,11 @@ components:
           description: The files left as they are, their tracks having been read in the file itself.
     LibraryTidyReport:
       type: object
-      required: [items, counts, totalBytes, truncated, skippedRoots, rootsScanned, mediaScanned]
+      required: [items, counts, totalBytes, truncated, skippedRoots, rootsScanned, mediaScanned, ignored]
       properties:
+        ignored:
+          type: integer
+          description: The findings left out because they are ignored (ADR 0052).
         items:
           type: array
           items:
@@ -9681,6 +9920,22 @@ components:
           type: integer
           format: int64
           minimum: 1
+        replacement:
+          $ref: "#/components/schemas/LibraryTidyReplacement"
+    LibraryTidyReplacement:
+      type: object
+      description: |
+        The file found that takes the place of the library file
+        `mediaFileId`, for the same unit and version (ADR 0052).
+      required: [rootFolderId, path]
+      properties:
+        rootFolderId:
+          type: integer
+          format: int64
+          minimum: 1
+        path:
+          type: string
+          minLength: 1
     LibraryTidyDeleteRequest:
       type: object
       required: [items]
@@ -9705,10 +9960,13 @@ components:
           type: string
     LibraryTidyDeleteReport:
       type: object
-      required: [deleted, bytesFreed, failed]
+      required: [deleted, bytesFreed, failed, replaced]
       properties:
         deleted:
           type: integer
+        replaced:
+          type: integer
+          description: Of those deleted, the library files replaced by the file found.
         bytesFreed:
           type: integer
           format: int64
@@ -9975,6 +10233,7 @@ components:
             - activity_filter_exists
             - api_key_not_found
             - tidy_scan_not_found
+            - tidy_ignore_not_found
             - api_key_exists
             - api_key_required
             - invalid_credentials

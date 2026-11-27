@@ -2,11 +2,19 @@ import { describe, expect, it } from 'vitest'
 
 import type { LibraryRenameItem, LibraryTidyItem } from './api/client'
 import {
+  canInvert,
+  deletionOf,
   filterRenameItems,
   filterTidyItems,
   foundCategories,
+  freedBytes,
+  groupTidyItems,
+  ignoreOf,
   renameItemKey,
+  replacesLibraryFile,
   scanFolders,
+  seasonOf,
+  seasonOfFolder,
   scanShare,
   selectedTidyBytes,
   tidyItemKey,
@@ -123,5 +131,103 @@ describe('tidy scan progress', () => {
       { category: 'orphan', count: 2 },
       { category: 'empty_dir', count: 6 },
     ])
+  })
+})
+
+describe('tidy pairs and groups', () => {
+  const libraryCopy: LibraryTidyItem = {
+    rootFolderId: 2,
+    rootPath: '/media/Series',
+    path: 'Game Of Thrones/Saison 07 (2160p)/HBO - Game Of Thrones S07 E07 Final Multi 2160p.mkv',
+    isDir: false,
+    category: 'duplicate',
+    size: 46_156_865_395,
+    mediaId: 462,
+    mediaKind: 'series',
+    mediaTitle: 'Game of Thrones',
+    seasonNumber: 7,
+    episodeNumber: 7,
+    keptRootFolderId: 2,
+    keptPath: 'Game Of Thrones/Saison 7 (1080p)/Game Of Thrones S07E07 [1080p] BluRay x264-PopHD.mkv',
+    keptSize: 2_095_497_940,
+    keptMediaFileId: 2986,
+    keptBecause: 'library_file',
+  }
+  const bonus: LibraryTidyItem = {
+    rootFolderId: 2,
+    rootPath: '/media/Series',
+    path: 'Game Of Thrones/Saison 7 (1080p)/Bonus/Fire and Steel VOSTFR 1080p BluRay x264-PopHD.mkv',
+    isDir: false,
+    category: 'extra',
+    size: 616_719_956,
+    mediaId: 462,
+    mediaKind: 'series',
+    mediaTitle: 'Game of Thrones',
+  }
+  const outside: LibraryTidyItem = {
+    rootFolderId: 1,
+    rootPath: '/media/Films',
+    path: 'Inception.2010.720p.mkv',
+    isDir: false,
+    category: 'duplicate',
+    size: 3000,
+    keptRootFolderId: 1,
+    keptPath: 'Inception.2010.1080p.mkv',
+    keptSize: 9000,
+    keptBecause: 'larger',
+  }
+  const emptyDir: LibraryTidyItem = {
+    rootFolderId: 2,
+    rootPath: '/media/Series',
+    path: 'Nine Perfect Strangers/Nine.Perfect.Strangers.S01.MULTi.1080p.AMZN.WEB-DL',
+    isDir: true,
+    category: 'empty_dir',
+    size: 52_974,
+  }
+
+  it('deletes the file found, or the kept one once inverted', () => {
+    expect(freedBytes(libraryCopy, false)).toBe(46_156_865_395)
+    expect(freedBytes(libraryCopy, true)).toBe(2_095_497_940)
+    expect(freedBytes(bonus, true)).toBe(616_719_956)
+    expect(canInvert(bonus)).toBe(false)
+
+    expect(deletionOf(libraryCopy, false)).toEqual({ rootFolderId: 2, path: libraryCopy.path, isDir: false })
+    expect(replacesLibraryFile(libraryCopy, true)).toBe(true)
+    expect(deletionOf(libraryCopy, true)).toEqual({
+      rootFolderId: 2,
+      path: libraryCopy.keptPath,
+      mediaFileId: 2986,
+      replacement: { rootFolderId: 2, path: libraryCopy.path },
+    })
+    expect(replacesLibraryFile(outside, true)).toBe(false)
+    expect(deletionOf(outside, true)).toEqual({ rootFolderId: 1, path: 'Inception.2010.1080p.mkv' })
+
+    const selected = new Set([tidyItemKey(libraryCopy), tidyItemKey(bonus)])
+    expect(selectedTidyBytes([libraryCopy, bonus, outside], selected, new Set([tidyItemKey(libraryCopy)]))).toBe(2_095_497_940 + 616_719_956)
+  })
+
+  it('ignores a finding by where it is', () => {
+    expect(ignoreOf(emptyDir)).toEqual({ rootFolderId: 2, path: emptyDir.path, isDir: true, category: 'empty_dir' })
+    expect(ignoreOf(libraryCopy)).toMatchObject({ mediaTitle: 'Game of Thrones', keptPath: libraryCopy.keptPath })
+  })
+
+  it('reads the season of a folder', () => {
+    expect(seasonOfFolder('Saison 7 (1080p)')).toBe(7)
+    expect(seasonOfFolder('Season 01')).toBe(1)
+    expect(seasonOfFolder('Nine.Perfect.Strangers.S01.MULTi.1080p')).toBe(1)
+    expect(seasonOfFolder('Bonus')).toBeUndefined()
+    expect(seasonOf(bonus)).toBe(7)
+    expect(seasonOf(emptyDir)).toBe(1)
+  })
+
+  it('groups findings by title, then season, the largest groups first', () => {
+    const groups = groupTidyItems([bonus, outside, emptyDir, libraryCopy])
+    expect(groups.map(group => group.title)).toEqual(['Game of Thrones', 'Nine Perfect Strangers', 'Inception.2010.720p.mkv'])
+    const [got] = groups
+    expect(got?.seasons.map(season => season.number)).toEqual([7])
+    expect(got?.items.map(item => item.category)).toEqual(['duplicate', 'extra'])
+
+    const inverted = groupTidyItems([bonus, libraryCopy, outside], new Set([tidyItemKey(libraryCopy)]))
+    expect(inverted[0]?.title).toBe('Game of Thrones')
   })
 })
