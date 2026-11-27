@@ -152,7 +152,7 @@ func TestVideosSkipsHiddenSystemExtrasAndSamples(t *testing.T) {
 	}
 }
 
-func TestScanRootIncludesSamplesExtrasAndDirs(t *testing.T) {
+func TestScanTopAndFolderIncludeSamplesExtrasAndDirs(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	for _, rel := range []string{
@@ -160,6 +160,9 @@ func TestScanRootIncludesSamplesExtrasAndDirs(t *testing.T) {
 		"Dune (2021)/Extras/trailer.mkv",
 		"Dune (2021)/sample.mkv",
 		"Dune (2021)/poster.jpg",
+		"Dune (2021)/.hidden.mkv",
+		"Dune (2021)/@eaDir/thumb.mkv",
+		"Loose.2020.mkv",
 		".hidden/secret.mkv",
 		"@eaDir/thumb.mkv",
 		fileops.TrashFolder + "/2026-10/old.mkv",
@@ -168,7 +171,7 @@ func TestScanRootIncludesSamplesExtrasAndDirs(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(full, []byte("x"), 0o600); err != nil {
+		if err := os.WriteFile(full, []byte("xyz"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -176,30 +179,49 @@ func TestScanRootIncludesSamplesExtrasAndDirs(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	entries, err := (fileops.Dirs{}).ScanRoot(root)
+	top, err := (fileops.Dirs{}).ScanTop(root)
 	if err != nil {
-		t.Fatalf("ScanRoot() error = %v", err)
+		t.Fatalf("ScanTop() error = %v", err)
 	}
-	got := map[string]bool{}
+	gotTop := map[string]bool{}
+	for _, e := range top {
+		gotTop[e.Path] = e.Dir
+	}
+	want := map[string]bool{"Dune (2021)": true, "EmptyDir": true, "Loose.2020.mkv": false}
+	if len(gotTop) != len(want) {
+		t.Errorf("ScanTop() = %v, want %v", gotTop, want)
+	}
+	for name, dir := range want {
+		if got, ok := gotTop[name]; !ok || got != dir {
+			t.Errorf("ScanTop()[%q] = %v, %v; want dir %v", name, got, ok, dir)
+		}
+	}
+
+	entries, err := (fileops.Dirs{}).ScanFolder(root, "Dune (2021)", func(rel string) bool { return rel == "Dune (2021)/sample.mkv" })
+	if err != nil {
+		t.Fatalf("ScanFolder() error = %v", err)
+	}
+	sizes := map[string]int64{}
 	for _, e := range entries {
-		got[e.Path] = e.Dir
+		sizes[e.Path] = e.Size
 	}
-	for _, want := range []string{
-		"Dune (2021)",
-		"Dune (2021)/Dune.2021.mkv",
-		"Dune (2021)/Extras",
-		"Dune (2021)/Extras/trailer.mkv",
-		"Dune (2021)/sample.mkv",
-		"Dune (2021)/poster.jpg",
-		"EmptyDir",
-	} {
-		if _, ok := got[want]; !ok {
-			t.Errorf("ScanRoot() missing %q in %v", want, got)
+	for _, path := range []string{"Dune (2021)", "Dune (2021)/Dune.2021.mkv", "Dune (2021)/Extras", "Dune (2021)/Extras/trailer.mkv", "Dune (2021)/poster.jpg"} {
+		if size, ok := sizes[path]; !ok || size != 0 {
+			t.Errorf("ScanFolder()[%q] = %d, %v; want listed without its size", path, size, ok)
 		}
 	}
-	for _, skip := range []string{".hidden", "@eaDir", fileops.TrashFolder} {
-		if _, ok := got[skip]; ok {
-			t.Errorf("ScanRoot() should skip %q", skip)
+	if sizes["Dune (2021)/sample.mkv"] != 3 {
+		t.Errorf("ScanFolder() size of the asked file = %d, want 3", sizes["Dune (2021)/sample.mkv"])
+	}
+	for _, skip := range []string{"Dune (2021)/.hidden.mkv", "Dune (2021)/@eaDir", "Dune (2021)/@eaDir/thumb.mkv"} {
+		if _, ok := sizes[skip]; ok {
+			t.Errorf("ScanFolder() should skip %q", skip)
 		}
+	}
+	if size, err := (fileops.Dirs{}).FileSize(filepath.Join(root, "Loose.2020.mkv")); err != nil || size != 3 {
+		t.Errorf("FileSize() = %d, %v; want 3", size, err)
+	}
+	if _, err := (fileops.Dirs{}).ScanFolder(root, "Absent", func(string) bool { return false }); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("ScanFolder(absent) error = %v, want fs.ErrNotExist", err)
 	}
 }

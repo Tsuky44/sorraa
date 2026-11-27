@@ -574,11 +574,61 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Scan the library for duplicates, samples, extras, orphans and video-less folders
-         * @description Walks every readable root folder and compares disk files against the
-         *     library. Nothing is modified or removed on disk.
+         * Start a scan of the library for duplicates, samples, extras, orphans and video-less folders
+         * @description Starts, in the background, a walk of every readable root folder that
+         *     compares disk files against the library, and answers at once with the
+         *     scan; when one runs already, that one is answered. Follow it with
+         *     `GET /library/tidy-scans/latest`. Nothing is modified or removed on
+         *     disk (ADR 0036, ADR 0051).
          */
         post: operations["scanLibraryTidy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/tidy-scans/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tidy scan started last, how far it has come, and its report once done
+         * @description The scan started last since the service started, by hand or by the
+         *     schedule: while it runs, its step, how many folders of each root
+         *     folder it has read out of how many, and what it found so far; once
+         *     done, its report as well. What was deleted since is left out of the
+         *     report. Read again every second or so while it runs.
+         */
+        get: operations["getLatestLibraryTidyScan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/tidy-schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** When the library is scanned for duplicates and unused files on its own */
+        get: operations["getLibraryTidySchedule"];
+        /**
+         * Change how often the library is scanned on its own
+         * @description A scan is started on its own once a day or a week after the last
+         *     scan ended, whoever started it; the schedule is looked at every hour.
+         *     It only finds: nothing is deleted without being asked.
+         */
+        put: operations["setLibraryTidySchedule"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5657,6 +5707,80 @@ export interface components {
             rootsScanned: number;
             mediaScanned: number;
         };
+        /** @enum {string} */
+        TidyScanStatus: "running" | "done" | "failed";
+        /**
+         * @description What a scan is doing: `library` reads what the library holds,
+         *     `folders` reads the folders of the root folders, `classify` tells
+         *     which of two unknown copies is kept.
+         * @enum {string}
+         */
+        TidyScanStep: "library" | "folders" | "classify";
+        LibraryTidyRootProgress: {
+            /** Format: int64 */
+            rootFolderId: number;
+            path: string;
+            /** @description What the root folder holds directly, mostly the folders of titles. */
+            folders: number;
+            /** @description How many of them are read. */
+            foldersDone: number;
+            /** @description The files read in them so far. */
+            files: number;
+            /** @description The root folder could not be read. */
+            skipped: boolean;
+        };
+        LibraryTidyScan: {
+            /**
+             * Format: int64
+             * @description Counts the scans since the service started.
+             */
+            id: number;
+            status: components["schemas"]["TidyScanStatus"];
+            step: components["schemas"]["TidyScanStep"];
+            /** @description Started by the schedule, not by hand. */
+            scheduled: boolean;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt?: string;
+            /**
+             * Format: int64
+             * @description How long the scan has run, or ran.
+             */
+            durationMs: number;
+            /** @description The media of the library read. */
+            mediaRead: number;
+            roots: components["schemas"]["LibraryTidyRootProgress"][];
+            /** @description A folder being read, absolute; absent outside the reading of the folders. */
+            current?: string;
+            found: components["schemas"]["LibraryTidyCounts"];
+            /**
+             * Format: int64
+             * @description The size of what was found so far.
+             */
+            foundBytes: number;
+            report?: components["schemas"]["LibraryTidyReport"];
+            /** @description Why a failed scan stopped. */
+            error?: string;
+        };
+        /** @enum {string} */
+        TidyScanEvery: "never" | "day" | "week";
+        LibraryTidySchedule: {
+            every: components["schemas"]["TidyScanEvery"];
+            /**
+             * Format: date-time
+             * @description When the last scan ended; absent before the first.
+             */
+            lastScanAt?: string;
+            /**
+             * Format: date-time
+             * @description When the next scan is due; absent when none is.
+             */
+            nextScanAt?: string;
+        };
+        LibraryTidyScheduleChange: {
+            every: components["schemas"]["TidyScanEvery"];
+        };
         LibraryTidyDeleteItem: {
             /** Format: int64 */
             rootFolderId: number;
@@ -5795,7 +5919,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "notification_not_found" | "notification_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "activity_filter_not_found" | "activity_filter_exists" | "api_key_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "notification_not_found" | "notification_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "activity_filter_not_found" | "activity_filter_exists" | "api_key_not_found" | "tidy_scan_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
         };
     };
     responses: {
@@ -6859,15 +6983,84 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The duplicate and unused items found across the library. */
+            /** @description The scan that runs. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryTidyScan"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getLatestLibraryTidyScan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest scan. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LibraryTidyReport"];
+                    "application/json": components["schemas"]["LibraryTidyScan"];
                 };
             };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getLibraryTidySchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The schedule of the tidy scan. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryTidySchedule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setLibraryTidySchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryTidyScheduleChange"];
+            };
+        };
+        responses: {
+            /** @description The schedule after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryTidySchedule"];
+                };
+            };
+            400: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

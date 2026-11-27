@@ -152,6 +152,9 @@ var (
 	ErrNotificationSecretUnreadable = errors.New("notification secret cannot be read: enter it again")
 	// ErrAPIKeyNotFound reports an API key that does not exist.
 	ErrAPIKeyNotFound = errors.New("API key not found")
+	// ErrTidyScanNotFound reports that no tidy scan was started since the
+	// service started.
+	ErrTidyScanNotFound = errors.New("no tidy scan since the service started")
 	// ErrAPIKeyExists reports a name another API key has.
 	ErrAPIKeyExists = errors.New("API key name already used")
 	// ErrUnauthorized reports a call without the session or the API key it

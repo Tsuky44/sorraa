@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
 import type { LibraryRenameItem, LibraryTidyItem } from './api/client'
-import { filterRenameItems, filterTidyItems, renameItemKey, selectedTidyBytes, tidyItemKey } from './tidy'
+import {
+  filterRenameItems,
+  filterTidyItems,
+  foundCategories,
+  renameItemKey,
+  scanFolders,
+  scanShare,
+  selectedTidyBytes,
+  tidyItemKey,
+} from './tidy'
 
 describe('tidy helpers', () => {
   const items: LibraryTidyItem[] = [
@@ -84,5 +93,35 @@ describe('rename helpers', () => {
     if (first !== undefined) {
       expect(renameItemKey(first)).toBe('1:matrix.mkv')
     }
+  })
+})
+
+describe('tidy scan progress', () => {
+  const roots = [
+    { rootFolderId: 1, path: '/media/Films', folders: 418, foldersDone: 418, files: 2113, skipped: false },
+    { rootFolderId: 2, path: '/media/Series', folders: 246, foldersDone: 64, files: 5870, skipped: false },
+    { rootFolderId: 3, path: '/media/Gone', folders: 0, foldersDone: 0, files: 0, skipped: true },
+  ]
+
+  it('counts the folders read over every root folder', () => {
+    expect(scanFolders({ roots })).toEqual({ done: 482, total: 664 })
+  })
+
+  it('reads the share from the step and the folders', () => {
+    expect(scanShare({ roots, status: 'running', step: 'library' })).toBe(0)
+    expect(scanShare({ roots, status: 'running', step: 'folders' })).toBeCloseTo(482 / 664)
+    expect(scanShare({ roots, status: 'running', step: 'classify' })).toBe(1)
+    expect(scanShare({ roots: [], status: 'running', step: 'folders' })).toBe(1)
+    expect(scanShare({ roots, status: 'done', step: 'classify' })).toBe(1)
+  })
+
+  it('lists the categories found, in order, leaving out the empty ones', () => {
+    const counts = { duplicate: 14, identicalQuality: 0, sample: 23, extra: 0, orphan: 2, emptyDir: 6 }
+    expect(foundCategories(counts, ['duplicate', 'identical_quality', 'sample', 'extra', 'orphan', 'empty_dir'])).toEqual([
+      { category: 'duplicate', count: 14 },
+      { category: 'sample', count: 23 },
+      { category: 'orphan', count: 2 },
+      { category: 'empty_dir', count: 6 },
+    ])
   })
 })

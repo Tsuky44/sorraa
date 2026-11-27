@@ -49,6 +49,11 @@ export type LibraryRescan = components['schemas']['LibraryRescan']
 export type TidyCategory = components['schemas']['TidyCategory']
 export type LibraryTidyItem = components['schemas']['LibraryTidyItem']
 export type LibraryTidyReport = components['schemas']['LibraryTidyReport']
+export type LibraryTidyCounts = components['schemas']['LibraryTidyCounts']
+export type LibraryTidyScan = components['schemas']['LibraryTidyScan']
+export type LibraryTidySchedule = components['schemas']['LibraryTidySchedule']
+export type TidyScanEvery = components['schemas']['TidyScanEvery']
+export type TidyScanStep = components['schemas']['TidyScanStep']
 export type LibraryNameReading = components['schemas']['LibraryNameReading']
 export type LibraryTidyDeleteItem = components['schemas']['LibraryTidyDeleteItem']
 export type LibraryTidyDeleteRequest = components['schemas']['LibraryTidyDeleteRequest']
@@ -1205,9 +1210,34 @@ export async function readLibraryNames(): Promise<LibraryNameReading> {
   return data
 }
 
-/** Scans all root folders and the library for duplicates and unused files. */
-export async function scanLibraryTidy(): Promise<LibraryTidyReport> {
+/** Starts a scan of the root folders for duplicates and unused files, or joins the one that runs. */
+export async function scanLibraryTidy(): Promise<LibraryTidyScan> {
   const { data, error } = await api.POST('/library/tidy-scans')
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** The tidy scan started last, running or ended; null when none was started since the service started. */
+export async function getLatestLibraryTidyScan(): Promise<LibraryTidyScan | null> {
+  const { data, error, response } = await api.GET('/library/tidy-scans/latest')
+  if (response.status === 404) return null
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** When the library is scanned for duplicates on its own. */
+export async function getLibraryTidySchedule(): Promise<LibraryTidySchedule> {
+  const { data, error } = await api.GET('/library/tidy-schedule')
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Changes how often the library is scanned on its own. */
+export async function setLibraryTidySchedule(every: TidyScanEvery): Promise<LibraryTidySchedule> {
+  const { data, error } = await api.PUT('/library/tidy-schedule', { body: { every } })
   if (error) throw new ApiError(error)
 
   return data
