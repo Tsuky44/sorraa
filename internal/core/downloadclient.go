@@ -314,6 +314,33 @@ func (g Grab) Followed(state DownloadState, known bool, now time.Time) Grab {
 	return g
 }
 
+// How often a download client is asked about a grab under way (ADR 0050):
+// a download that moves is followed closely, one that waits, stalls or is
+// paused is only looked at now and then, so that a queue of hundreds asks
+// the client for the few that move.
+const (
+	// FollowMoving is the pace of a grab sent or downloading.
+	FollowMoving = 10 * time.Second
+	// FollowIdle is the pace of a grab queued, stalled or paused.
+	FollowIdle = 2 * time.Minute
+)
+
+// FollowDue tells whether the download client is to be asked about the grab
+// at now: it never was, or it was last heard of longer ago than the pace of
+// its status.
+func (g Grab) FollowDue(now time.Time) bool {
+	if g.UpdatedAt.IsZero() {
+		return true
+	}
+	pace := FollowMoving
+	switch g.Status {
+	case GrabQueued, GrabStalled, GrabPaused:
+		pace = FollowIdle
+	}
+
+	return now.Sub(g.UpdatedAt) >= pace
+}
+
 // Grab is a release that was taken: handed to a download client for a
 // media, one of its units and one of its versions.
 type Grab struct {

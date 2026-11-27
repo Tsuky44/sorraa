@@ -60,6 +60,62 @@ const (
 	ProbeInterval   = 6 * time.Hour
 )
 
+// How the probing of the library shares the disks with the downloads and
+// the imports (ADR 0050).
+const (
+	// ProbePause is the rest between two files probed: a first pass over a
+	// large library reads its files over hours instead of all at once.
+	ProbePause = time.Second
+	// ProbeYield is how often a probing that gave way to an import looks
+	// whether the import ended.
+	ProbeYield = 5 * time.Second
+)
+
+// WithProbePace sets the rest between two files probed and how often a
+// probing that gave way to an import looks again; a yield of 0 or less
+// keeps ProbeYield.
+func (i *Importer) WithProbePace(pause, yield time.Duration) *Importer {
+	i.probePause = pause
+	if yield > 0 {
+		i.probeYield = yield
+	}
+
+	return i
+}
+
+// beforeProbe waits until the next file may be probed: the rest after the
+// file probed before it, when there was one, then for as long as an import
+// is under way, which reads and writes the same disks.
+func (i *Importer) beforeProbe(ctx context.Context, rest bool) error {
+	if rest {
+		if err := pause(ctx, i.probePause); err != nil {
+			return err
+		}
+	}
+	for i.importing.Load() > 0 {
+		if err := pause(ctx, i.probeYield); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// pause waits d, or less when ctx ends first.
+func pause(ctx context.Context, d time.Duration) error {
+	if d <= 0 {
+		return ctx.Err()
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
 // ProbeReport tells what ProbeLibrary did.
 type ProbeReport struct {
 	// Probed counts the files the probe read. Those whose tracks tell a
@@ -76,7 +132,8 @@ type ProbeReport struct {
 // with the current MediaInfoVersion, without importing anything again: their
 // streams, and their tracks where these tell a language. A file that cannot
 // be read is left as it is. It stops at once, with core.ErrProbeUnavailable,
-// when the probe cannot run at all.
+// when the probe cannot run at all. It rests between two files and gives
+// way to the imports under way (ADR 0050).
 func (i *Importer) ProbeLibrary(ctx context.Context) (ProbeReport, error) {
 	var report ProbeReport
 	if i.prober == nil || i.tracks == nil {
@@ -120,6 +177,9 @@ func (i *Importer) ProbeLibrary(ctx context.Context) (ProbeReport, error) {
 			key := fmt.Sprintf("%d/%s", file.RootFolderID, file.Path)
 			tracks, done := read[key]
 			if !done && !unread[key] {
+				if err := i.beforeProbe(ctx, len(read)+len(unread) > 0); err != nil {
+					return report, err
+				}
 				probed, err := i.prober.Probe(ctx, root.Path, file.Path)
 				switch {
 				case errors.Is(err, core.ErrProbeUnavailable):

@@ -168,7 +168,12 @@ func TestTrackFollowsActiveGrabsInTheirClients(t *testing.T) {
 		t.Errorf("after a pass with the client down = %v; want its grabs untouched, the one of the removed client missing", got)
 	}
 
+	// It is left alone a while before it is asked again.
 	clients.down = false
+	if err := grabs.Track(ctx); err != nil || len(clients.asked) != 1 {
+		t.Fatalf("Track() right after the client did not answer: asked %v, %v; want it left alone", clients.asked, err)
+	}
+	now.at = now.at.Add(30 * time.Second)
 	if err := grabs.TrackJob(ctx, ""); err != nil {
 		t.Fatalf("TrackJob() error = %v", err)
 	}
@@ -189,6 +194,7 @@ func TestTrackFollowsActiveGrabsInTheirClients(t *testing.T) {
 		t.Errorf("List(active) = %+v, %v; want the one download under way, at half", queue.Items, err)
 	}
 	clients.asked = nil
+	now.at = now.at.Add(core.FollowMoving)
 	if err := grabs.Track(ctx); err != nil {
 		t.Fatal(err)
 	}

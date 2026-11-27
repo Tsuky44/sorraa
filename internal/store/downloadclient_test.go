@@ -135,10 +135,13 @@ func TestGrabsAreListedLatestFirst(t *testing.T) {
 	episode.Status, episode.Progress, episode.Left, episode.Speed = core.GrabDownloading, 0.25, 3<<28, 1<<20
 	episode.ETA, episode.DownloadPath, episode.UpdatedAt = 90*time.Second, "/downloads/Breaking.Bad.S00E01", at.Truncate(time.Second)
 	again.Status, again.Progress, again.Message, again.UpdatedAt = core.GrabFailed, 0.5, "error", at.Truncate(time.Second)
-	for _, changed := range []core.Grab{episode, again} {
-		if err := s.UpdateGrabState(ctx, changed); err != nil {
-			t.Fatalf("UpdateGrabState() error = %v", err)
-		}
+	// A pass records its grabs together; one removed meanwhile stays gone.
+	gone := core.Grab{ID: 4242, Status: core.GrabDownloading, UpdatedAt: at}
+	if err := s.UpdateGrabStates(ctx, []core.Grab{episode, gone, again}); err != nil {
+		t.Fatalf("UpdateGrabStates() error = %v", err)
+	}
+	if err := s.UpdateGrabStates(ctx, nil); err != nil {
+		t.Errorf("UpdateGrabStates(none) error = %v", err)
 	}
 	active, err := s.Grabs(ctx, 0, 0, true, 10)
 	if err != nil || !reflect.DeepEqual(active, []core.Grab{episode, whole}) {

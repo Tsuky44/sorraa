@@ -323,20 +323,34 @@ func (s *Store) SaveImportProgress(ctx context.Context, grabID int64, progress c
 // UpdateGrabState records what the download client says of a grab. A grab
 // that is gone meanwhile is left gone.
 func (s *Store) UpdateGrabState(ctx context.Context, grab core.Grab) error {
+	return s.UpdateGrabStates(ctx, []core.Grab{grab})
+}
+
+// UpdateGrabStates records what the download client says of several grabs,
+// in one transaction: a pass over a queue of hundreds is one commit, not one
+// per grab. A grab that is gone meanwhile is left gone.
+func (s *Store) UpdateGrabStates(ctx context.Context, grabs []core.Grab) error {
+	if len(grabs) == 0 {
+		return nil
+	}
+
 	return s.inTx(ctx, func(tx *sql.Tx) error {
-		_, err := sqlcgen.New(tx).UpdateGrabState(ctx, sqlcgen.UpdateGrabStateParams{
-			Status:       string(grab.Status),
-			Progress:     grab.Progress,
-			LeftBytes:    grab.Left,
-			Speed:        grab.Speed,
-			EtaSeconds:   int64(grab.ETA / time.Second),
-			DownloadPath: grab.DownloadPath,
-			Message:      grab.Message,
-			UpdatedAt:    unixOrZero(grab.UpdatedAt),
-			ID:           grab.ID,
-		})
-		if err != nil {
-			return fmt.Errorf("update grab %d: %w", grab.ID, err)
+		queries := sqlcgen.New(tx)
+		for _, grab := range grabs {
+			_, err := queries.UpdateGrabState(ctx, sqlcgen.UpdateGrabStateParams{
+				Status:       string(grab.Status),
+				Progress:     grab.Progress,
+				LeftBytes:    grab.Left,
+				Speed:        grab.Speed,
+				EtaSeconds:   int64(grab.ETA / time.Second),
+				DownloadPath: grab.DownloadPath,
+				Message:      grab.Message,
+				UpdatedAt:    unixOrZero(grab.UpdatedAt),
+				ID:           grab.ID,
+			})
+			if err != nil {
+				return fmt.Errorf("update grab %d: %w", grab.ID, err)
+			}
 		}
 
 		return nil
