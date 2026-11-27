@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -171,6 +172,13 @@ type Importer struct {
 	space    *SpaceGuard
 	seed     SeedSource
 	indexers IndexerReader
+
+	// importing counts the imports under way, which the probing of the
+	// library gives way to; probePause and probeYield pace that probing
+	// (ADR 0050).
+	importing  atomic.Int32
+	probePause time.Duration
+	probeYield time.Duration
 }
 
 // NewImporter wires the import use cases to their ports.
@@ -178,7 +186,10 @@ func NewImporter(
 	store ImportStore, settings SettingStore, media MediaReader, profiles ProfileReader, formats FormatLister, files LibraryFiles,
 	now func() time.Time, logger *slog.Logger,
 ) *Importer {
-	return &Importer{store: store, settings: settings, media: media, profiles: profiles, formats: formats, files: files, now: now, logger: logger}
+	return &Importer{
+		store: store, settings: settings, media: media, profiles: profiles, formats: formats, files: files, now: now, logger: logger,
+		probePause: ProbePause, probeYield: ProbeYield,
+	}
 }
 
 // IndexerReader is the port to one indexer.
@@ -582,7 +593,7 @@ func (i *Importer) Import(ctx context.Context, grabID int64) (ImportResult, erro
 		return ImportResult{}, fmt.Errorf("import grab %d: %w: it is %s", grabID, core.ErrGrabNotImportable, grab.Status)
 	}
 
-	result, reason, err := i.run(ctx, grab)
+	result, reason, err := i.runCounted(ctx, grab)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ImportResult{}, ctx.Err()
@@ -633,6 +644,15 @@ func (i *Importer) record(ctx context.Context, event core.Event) {
 	if err := i.store.RecordEvent(context.WithoutCancel(ctx), event); err != nil {
 		i.logger.WarnContext(ctx, "event not recorded", "media_id", event.MediaID, "kind", string(event.Kind), "error", err)
 	}
+}
+
+// runCounted is run, counted among the imports under way for as long as it
+// lasts.
+func (i *Importer) runCounted(ctx context.Context, grab core.Grab) (ImportResult, string, error) {
+	i.importing.Add(1)
+	defer i.importing.Add(-1)
+
+	return i.run(ctx, grab)
 }
 
 // run does the import. reason is why it could not be done, for what its

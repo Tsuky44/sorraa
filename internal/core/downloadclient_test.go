@@ -152,3 +152,34 @@ func TestAGrabFollowsWhatItsClientSays(t *testing.T) {
 		}
 	}
 }
+
+func TestAGrabIsAskedAboutAtThePaceOfItsStatus(t *testing.T) {
+	t.Parallel()
+	noon := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
+
+	for _, tc := range []struct {
+		name   string
+		status core.GrabStatus
+		heard  time.Time
+		after  time.Duration
+		due    bool
+	}{
+		{name: "never heard of", status: core.GrabSent, after: 0, due: true},
+		{name: "sent, heard just now", status: core.GrabSent, heard: noon, after: time.Second, due: false},
+		{name: "downloading, within its pace", status: core.GrabDownloading, heard: noon, after: core.FollowMoving - time.Second, due: false},
+		{name: "downloading, at its pace", status: core.GrabDownloading, heard: noon, after: core.FollowMoving, due: true},
+		{name: "stalled, at the pace of a download", status: core.GrabStalled, heard: noon, after: core.FollowMoving, due: false},
+		{name: "stalled, at its pace", status: core.GrabStalled, heard: noon, after: core.FollowIdle, due: true},
+		{name: "queued, within its pace", status: core.GrabQueued, heard: noon, after: core.FollowIdle - time.Second, due: false},
+		{name: "paused, at its pace", status: core.GrabPaused, heard: noon, after: core.FollowIdle, due: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			grab := core.Grab{Status: tc.status, GrabbedAt: noon, UpdatedAt: tc.heard}
+			if got := grab.FollowDue(noon.Add(tc.after)); got != tc.due {
+				t.Errorf("FollowDue(+%s) = %v, want %v", tc.after, got, tc.due)
+			}
+		})
+	}
+}

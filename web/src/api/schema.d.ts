@@ -1041,9 +1041,11 @@ export interface paths {
          * List the releases that were grabbed
          * @description With `active`, the queue: the grabs still followed in their download
          *     client; with `ended`, the others. What a client says of a grab
-         *     (progress, speed, completion, failure) is read every few seconds.
-         *     The criteria add up; a list keeps what meets one of its values
-         *     (ADR 0045).
+         *     (progress, speed, completion, failure) is read every 10 seconds
+         *     while it is sent or downloading, every 2 minutes while it is
+         *     queued, stalled or paused, and less often while the client does not
+         *     answer (ADR 0050). The criteria add up; a list keeps what meets
+         *     one of its values (ADR 0045).
          */
         get: operations["listGrabs"];
         put?: never;

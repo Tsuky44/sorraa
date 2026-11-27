@@ -30,9 +30,10 @@ const (
 	// sessionCookie is the cookie qBittorrent names a session by.
 	sessionCookie = "SID"
 	// settleTime is how long a torrent handed over may take to be listed;
-	// settleEvery is the pause between two looks.
+	// settleEvery is the pause between two looks, long enough that a client
+	// slow to list it is not asked a dozen times (ADR 0050).
 	settleTime  = 8 * time.Second
-	settleEvery = 500 * time.Millisecond
+	settleEvery = time.Second
 )
 
 // Client speaks to qBittorrent instances. It keeps no session: each

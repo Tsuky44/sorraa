@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -63,6 +64,9 @@ type GrabStore interface {
 	// selection, whatever statuses its criteria ask for.
 	CountGrabStatuses(ctx context.Context, selection core.ActivitySelection) (map[core.GrabStatus]int, error)
 	UpdateGrabState(ctx context.Context, grab core.Grab) error
+	// UpdateGrabStates is UpdateGrabState for several grabs, in one
+	// transaction.
+	UpdateGrabStates(ctx context.Context, grabs []core.Grab) error
 	// Grab returns core.ErrGrabNotFound for an unknown grab.
 	Grab(ctx context.Context, id int64) (core.Grab, error)
 	// BlockRelease puts a release on the blocklist of its media, once.
@@ -93,14 +97,20 @@ const failedByUser = "marked as failed by the user"
 const (
 	// JobTrackDownloads follows every active grab in its download client.
 	JobTrackDownloads = "downloads.track"
-	// TrackInterval is how often it runs. The progress bars of the interface
-	// and of the tools that read the grabs draw from what this records: every
-	// 2 s keeps them close to the truth for one request per client and a
-	// write per active grab, and nothing more than a read when nothing is
-	// downloading. The client is asked for the torrents of the active grabs
-	// only (by info hash), never for the whole of its list, so a short period
-	// does not load a client that holds thousands of torrents.
-	TrackInterval = 2 * time.Second
+	// TrackInterval is how often it runs (ADR 0050). Each pass asks a client
+	// only about the grabs due at the pace of their status
+	// (core.Grab.FollowDue): those that download every 10 s, those that wait
+	// or stall every 2 min. The progress bars of the interface and of the
+	// tools that read the grabs draw from what this records. The client is
+	// asked for the torrents of those grabs only (by info hash), never for the
+	// whole of its list, and what it says is recorded in one transaction.
+	TrackInterval = 5 * time.Second
+
+	// firstSilence is how long a client that did not answer is left alone
+	// before it is asked again; each pass it still does not answer doubles
+	// it, up to lastSilence.
+	firstSilence = 30 * time.Second
+	lastSilence  = 5 * time.Minute
 
 	// maxTracked bounds the grabs followed in one pass.
 	maxTracked = 1000
@@ -149,6 +159,20 @@ type Grabs struct {
 	now     func() time.Time
 	logger  *slog.Logger
 	space   *SpaceGuard
+
+	// silent holds, by download client, the clients that did not answer
+	// the last time they were asked. It is only a pace: a restart asks them
+	// at once.
+	mu     sync.Mutex
+	silent map[int64]silence
+}
+
+// silence is how long a download client has not answered.
+type silence struct {
+	// misses counts the passes in a row it did not answer; until is when it
+	// is asked again.
+	misses int
+	until  time.Time
 }
 
 // WithSpaceGuard makes the grabs refuse a release the root folder of its
@@ -164,7 +188,10 @@ func NewGrabs(
 	found FoundReleases, fetcher TorrentFetcher, clients DownloadSender, store GrabStore, queue JobQueue, media MediaReader,
 	now func() time.Time, logger *slog.Logger,
 ) *Grabs {
-	return &Grabs{found: found, fetcher: fetcher, clients: clients, store: store, queue: queue, media: media, now: now, logger: logger}
+	return &Grabs{
+		found: found, fetcher: fetcher, clients: clients, store: store, queue: queue, media: media, now: now, logger: logger,
+		silent: map[int64]silence{},
+	}
 }
 
 // Grab takes a release a search found: downloads what it is fetched from,
@@ -351,18 +378,23 @@ func (g *Grabs) TrackJob(ctx context.Context, _ string) error {
 }
 
 // Track asks each download client about the grabs it was handed that are
-// still under way, and records what it says: progress, completion, failure.
-// A client that does not answer leaves its grabs as they are, to be asked
-// about again; a client that was removed leaves them missing.
+// still under way and due at the pace of their status (ADR 0050), and
+// records what it says: progress, completion, failure. A client that does
+// not answer leaves its grabs as they are and is left alone a while, longer
+// each pass it stays silent, before it is asked again; a client that was
+// removed leaves them missing.
 func (g *Grabs) Track(ctx context.Context) error {
 	active, err := g.store.Grabs(ctx, 0, 0, true, maxTracked)
 	if err != nil {
 		return fmt.Errorf("track downloads: %w", err)
 	}
 
+	now := g.now()
 	byClient := map[int64][]core.Grab{}
 	for _, grab := range active {
-		byClient[grab.DownloadClientID] = append(byClient[grab.DownloadClientID], grab)
+		if grab.FollowDue(now) {
+			byClient[grab.DownloadClientID] = append(byClient[grab.DownloadClientID], grab)
+		}
 	}
 	for clientID, grabs := range byClient {
 		if err := g.trackClient(ctx, clientID, grabs); err != nil {
@@ -378,18 +410,20 @@ func (g *Grabs) trackClient(ctx context.Context, clientID int64, grabs []core.Gr
 
 	client, err := g.clients.Client(ctx, clientID)
 	if errors.Is(err, core.ErrDownloadClientNotFound) {
+		missing := make([]core.Grab, 0, len(grabs))
 		for _, grab := range grabs {
 			grab.Status, grab.Speed, grab.ETA, grab.UpdatedAt = core.GrabMissing, 0, 0, now
 			grab.Message = "its download client was removed"
-			if err := g.store.UpdateGrabState(ctx, grab); err != nil {
-				return err
-			}
+			missing = append(missing, grab)
 		}
 
-		return nil
+		return g.store.UpdateGrabStates(ctx, missing)
 	}
 	if err != nil {
 		return err
+	}
+	if g.silentAt(clientID, now) {
+		return nil
 	}
 
 	ids := make([]string, 0, len(grabs))
@@ -401,30 +435,43 @@ func (g *Grabs) trackClient(ctx context.Context, clientID int64, grabs []core.Gr
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr
 		}
-		// Not ours to fix, and not a reason to stop following the others.
-		g.logger.WarnContext(ctx, "download client not heard", "download_client_id", clientID, "error", err)
+		// Not ours to fix, and not a reason to stop following the others;
+		// asking a client that drowns again at once would only add to it.
+		wait := g.unheard(clientID, now)
+		g.logger.WarnContext(ctx, "download client not heard", "download_client_id", clientID, "error", err, "next_try_in", wait.String())
 
 		return nil
 	}
+	g.heard(ctx, clientID)
 
+	// What changed is recorded at once, then acted on.
+	var followed []core.Grab
+	var was []core.GrabStatus
 	for _, grab := range grabs {
 		state, known := states[grab.DownloadID]
-		followed := grab.Followed(state, known, now)
-		if followed == grab {
-			continue
+		if next := grab.Followed(state, known, now); next != grab {
+			followed, was = append(followed, next), append(was, grab.Status)
 		}
-		if err := g.store.UpdateGrabState(ctx, followed); err != nil {
-			return err
+	}
+	if err := g.store.UpdateGrabStates(ctx, followed); err != nil {
+		return err
+	}
+
+	for i, grab := range followed {
+		if grab.Status != was[i] {
+			level := slog.LevelInfo
+			if onlyTheFlowChanged(was[i], grab.Status) {
+				level = slog.LevelDebug
+			}
+			g.logger.Log(ctx, level, "grab changed", "grab_id", grab.ID, "release", grab.ReleaseName,
+				"status", string(grab.Status), "previous_status", string(was[i]))
 		}
-		if followed.Status != grab.Status {
-			g.logger.InfoContext(ctx, "grab changed", "grab_id", grab.ID, "release", grab.ReleaseName, "status", string(followed.Status))
-		}
-		if followed.Status == core.GrabFailed {
-			if err := g.failed(ctx, followed, GiveUpOptions{Blocklist: true, SearchAgain: true}); err != nil {
+		if grab.Status == core.GrabFailed {
+			if err := g.failed(ctx, grab, GiveUpOptions{Blocklist: true, SearchAgain: true}); err != nil {
 				return err
 			}
 		}
-		if followed.Status == core.GrabCompleted {
+		if grab.Status == core.GrabCompleted {
 			if err := g.queue.EnqueueJob(ctx, JobImportGrab, strconv.FormatInt(grab.ID, 10), now); err != nil {
 				return fmt.Errorf("queue the import of grab %d: %w", grab.ID, err)
 			}
@@ -432,6 +479,59 @@ func (g *Grabs) trackClient(ctx context.Context, clientID int64, grabs []core.Gr
 	}
 
 	return nil
+}
+
+// onlyTheFlowChanged tells a change between downloading and stalled: the
+// client saying whether data arrives right now, which flips back and forth
+// on a weak swarm and is worth no line of the log above debug.
+func onlyTheFlowChanged(from, to core.GrabStatus) bool {
+	flow := func(status core.GrabStatus) bool { return status == core.GrabDownloading || status == core.GrabStalled }
+
+	return flow(from) && flow(to)
+}
+
+// silentAt tells whether a download client that did not answer is still
+// left alone at now.
+func (g *Grabs) silentAt(clientID int64, now time.Time) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	quiet, known := g.silent[clientID]
+
+	return known && now.Before(quiet.until)
+}
+
+// unheard records that a download client did not answer at now, and
+// returns how long it is left alone: firstSilence, doubled for each pass in a
+// row it stayed silent, up to lastSilence.
+func (g *Grabs) unheard(clientID int64, now time.Time) time.Duration {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	quiet := g.silent[clientID]
+	quiet.misses++
+	wait := firstSilence
+	for range quiet.misses - 1 {
+		if wait >= lastSilence {
+			break
+		}
+		wait *= 2
+	}
+	wait = min(wait, lastSilence)
+	quiet.until = now.Add(wait)
+	g.silent[clientID] = quiet
+
+	return wait
+}
+
+// heard records that a download client answered; one that was silent is
+// asked at the pace of its grabs again.
+func (g *Grabs) heard(ctx context.Context, clientID int64) {
+	g.mu.Lock()
+	quiet, was := g.silent[clientID]
+	delete(g.silent, clientID)
+	g.mu.Unlock()
+	if was {
+		g.logger.InfoContext(ctx, "download client heard again", "download_client_id", clientID, "missed_passes", quiet.misses)
+	}
 }
 
 // Fail gives up on a grab that is still under way: its release goes on the
