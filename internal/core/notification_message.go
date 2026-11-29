@@ -564,12 +564,12 @@ func (m messageWriter) importFields() []MessageField {
 	return fields
 }
 
-// failureFields say why a release failed and what that led to, then the
-// release.
+// failureFields say why a release failed, in the language of the message,
+// and what that led to, then the release.
 func (m messageWriter) failureFields(reason string) []MessageField {
 	var fields []MessageField
 	if reason != "" {
-		fields = append(fields, m.field("reason", reason))
+		fields = append(fields, m.field("reason", failureReasonIn(m.language, reason)))
 	}
 	if failure := m.event.Failure; failure != nil {
 		next := joinNonEmpty(", ", m.when(failure.Blocklisted, "failure.blocked"), m.when(failure.SearchedAgain, "failure.searched"))

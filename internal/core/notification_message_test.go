@@ -95,7 +95,7 @@ func TestNotificationOfTellsTheEvent(t *testing.T) {
 				Tone: core.ToneFailure, Headline: "Téléchargement échoué", Subject: "Divergente 2 : L'Insurrection (2015)",
 				Release: "Divergente.2.2015.MULTI.VFF.1080p",
 				Fields: []core.MessageField{
-					{"Raison", "marked as failed by the user"},
+					{"Raison", "marquée en échec par l’utilisateur"},
 					{"Suite", "mise en liste noire, une autre release est cherchée"},
 					{"Taille", "11 Go"},
 					{"Indexeur", "C411"},
@@ -291,7 +291,7 @@ func TestALiveMessageFollowsItsDownload(t *testing.T) {
 		{
 			name: "failed", live: core.LiveMessage{GrabID: 466, Reason: "marked as failed by the user"},
 			state: core.GrabProgress{Status: core.GrabFailed}, stage: core.StageFailed, tone: core.ToneFailure, headline: "Téléchargement échoué",
-			field: core.MessageField{Name: "Raison", Value: "marked as failed by the user"},
+			field: core.MessageField{Name: "Raison", Value: "marquée en échec par l’utilisateur"},
 		},
 		{
 			name: "import failed", live: core.LiveMessage{GrabID: 466, Reason: "no room"},

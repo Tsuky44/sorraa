@@ -15,7 +15,6 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -331,7 +330,7 @@ func (c *Client) States(ctx context.Context, client core.DownloadClient, ids []s
 			state.ETA = time.Duration(t.ETA) * time.Second
 		}
 		if state.Status == core.GrabFailed {
-			state.Message = "qBittorrent reports the state " + strconv.Quote(t.State)
+			state.Message = core.ReasonClientState.Say("qBittorrent", t.State)
 		}
 		states[state.ID] = state
 	}

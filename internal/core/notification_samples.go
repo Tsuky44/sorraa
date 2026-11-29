@@ -75,7 +75,7 @@ func NotificationSamples(language string, at time.Time) []NotificationSample {
 	failed := episode
 	failed.Kind, failed.ReleaseName = EventDownloadFailed, "The.Last.of.Us.S02E03.VOSTFR.1080p.WEB.H264-NoTag"
 	failed.Quality, failed.Indexer, failed.DownloadClient = QualityWebDL1080p, "C411", "qBittorrent"
-	failed.Message = "the download client no longer lists this download"
+	failed.Message = ReasonNotListed.Say()
 	failed.Failure = &FailureOutcome{Blocklisted: true, SearchedAgain: true}
 
 	degraded := DeliveredEvent{Event: Event{

@@ -187,7 +187,7 @@ func LiveNotification(grabbed DeliveredEvent, live LiveMessage, state GrabProgre
 			reason = state.Reason
 		}
 		if reason != "" {
-			message.Fields = append([]MessageField{{Name: w["reason"], Value: reason}}, message.Fields...)
+			message.Fields = append([]MessageField{{Name: w["reason"], Value: failureReasonIn(message.Language, reason)}}, message.Fields...)
 		}
 	}
 

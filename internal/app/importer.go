@@ -623,7 +623,7 @@ func (i *Importer) Import(ctx context.Context, grabID int64) (ImportResult, erro
 		}
 		// Unexpected: said on the grab, and returned for the job to be
 		// tried again.
-		failure = failed(core.ImportError, "the import failed: "+err.Error())
+		failure = failed(core.ImportError, core.ReasonImportError.Say(err))
 	}
 
 	grab.UpdatedAt = i.now()
@@ -702,21 +702,21 @@ func failed(code core.ImportFailure, reason string) importFailure {
 func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult, failure importFailure, err error) {
 	media, err := i.media.Media(ctx, grab.MediaID)
 	if errors.Is(err, core.ErrMediaNotFound) {
-		return result, failed(core.ImportMediaGone, "the media is no longer in the library"), nil
+		return result, failed(core.ImportMediaGone, core.ReasonMediaGone.Say()), nil
 	}
 	if err != nil {
 		return result, failure, err
 	}
 	version, found := versionByID(media, grab.VersionID)
 	if !found {
-		return result, failed(core.ImportVersionGone, "the version the release was taken for no longer exists"), nil
+		return result, failed(core.ImportVersionGone, core.ReasonVersionGone.Say()), nil
 	}
 	if version.RootFolderID == 0 {
-		return result, failed(core.ImportNoRootFolder, "the version has no root folder: give the media one, then import again"), nil
+		return result, failed(core.ImportNoRootFolder, core.ReasonNoRootFolder.Say()), nil
 	}
 	root, err := i.store.RootFolder(ctx, version.RootFolderID)
 	if errors.Is(err, core.ErrRootFolderNotFound) {
-		return result, failed(core.ImportRootFolderGone, "the root folder of the version no longer exists"), nil
+		return result, failed(core.ImportRootFolderGone, core.ReasonRootFolderGone.Say()), nil
 	}
 	if err != nil {
 		return result, failure, err
@@ -727,14 +727,14 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 		return result, failure, err
 	}
 	if grab.DownloadPath == "" {
-		return result, failed(core.ImportNoDownloadPath, "the download client did not say where the download is"), nil
+		return result, failed(core.ImportNoDownloadPath, core.ReasonNoDownloadPath.Say()), nil
 	}
 	local, shareID := core.ResolvePath(mappings, grab.DownloadClientID, grab.DownloadPath)
 	var remote core.RemoteFS
 	if shareID != 0 {
 		remote, err = i.files.OpenShare(ctx, shareID)
 		if core.RemoteShareFailureOf(err) != "" {
-			return result, failed(core.ImportShareUnreachable, fmt.Sprintf("the remote share of the download cannot be opened: %v", err)), nil
+			return result, failed(core.ImportShareUnreachable, core.ReasonShareUnreachable.Say(err)), nil
 		}
 		if err != nil {
 			return result, failure, err
@@ -743,9 +743,7 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 	}
 	downloaded, err := i.list(ctx, remote, shareID, local)
 	if errors.Is(err, fs.ErrNotExist) {
-		return result, failed(core.ImportPathNotFound, fmt.Sprintf(
-			"nothing at %q, where the download client says the download is (%q): add a path mapping if sorraa sees that folder under another name",
-			local, grab.DownloadPath)), nil
+		return result, failed(core.ImportPathNotFound, core.ReasonPathNotFound.Say(local, grab.DownloadPath)), nil
 	}
 	if err != nil {
 		return result, failure, err
@@ -755,7 +753,7 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 	matches, skipped := core.MatchFiles(media, grab.UnitID, release, candidateFiles(downloaded))
 	result.Skipped = skipped
 	if len(matches) == 0 {
-		return result, failed(core.ImportNoMatchingFile, "no video of the download is a film or an episode of this media"), nil
+		return result, failed(core.ImportNoMatchingFile, core.ReasonNoMatchingFile.Say()), nil
 	}
 
 	settings, err := i.Settings(ctx)
@@ -770,12 +768,12 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 	matches, left, why := worthPlacing(grab, media, version, target, release, matches)
 	result.Skipped = append(result.Skipped, left...)
 	if len(matches) == 0 {
-		return result, failed(core.ImportNotAnUpgrade, why+"; take the release by hand to replace it anyway"), nil
+		return result, failed(core.ImportNotAnUpgrade, why), nil
 	}
 	settings.Mode, result.Seeding = i.modeFor(ctx, grab, settings)
 	if i.space != nil {
 		if err := i.space.check(ctx, root.Path, i.space.needed(settings.Mode, root, matches)); err != nil {
-			return result, failed(core.ImportNoRoom, fmt.Sprintf("not enough room in %q, free some space then import again: %v", root.Path, err)), nil
+			return result, failed(core.ImportNoRoom, core.ReasonNoRoom.Say(root.Path, err)), nil
 		}
 	}
 
@@ -791,8 +789,8 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 			progress.Current = ""
 			i.saveProgress(ctx, grab.ID, progress)
 		}
-		if errors.Is(err, errNotVerified) {
-			return result, failed(core.ImportNotVerified, err.Error()), nil
+		if missing := (*notVerifiedError)(nil); errors.As(err, &missing) {
+			return result, failed(core.ImportNotVerified, missing.Error()), nil
 		}
 		if stays := (*replacedStaysError)(nil); errors.As(err, &stays) {
 			return result, failed(core.ImportNoRoom, stays.Error()), nil
@@ -942,7 +940,7 @@ func worthPlacing(
 			}
 			if !target.Profile.Betters(held, arriving, target.OriginalLanguage) && !lesser {
 				lesser = true
-				reason = fmt.Sprintf("the library holds a file (%s, formats %d) that %s (%s, formats %d) is not better than",
+				reason = core.ReasonNotAnUpgrade.Say(
 					held.Quality, held.FormatScore, path.Base(match.File.Path), arriving.Quality, arriving.FormatScore)
 			}
 		}
@@ -1116,9 +1114,7 @@ type replacedStaysError struct {
 }
 
 func (e *replacedStaysError) Error() string {
-	return fmt.Sprintf("%q, which the download replaces, cannot go to the trash: its disk is full and no disk of the root folder has room for it. "+
-		"A root folder spread over several disks counts what they have free together: free some space, then import again (%v)",
-		path.Base(e.file), e.err)
+	return core.ReasonReplacedStays.Say(path.Base(e.file), e.err)
 }
 
 func (e *replacedStaysError) Unwrap() error { return e.err }
@@ -1165,9 +1161,13 @@ func (i *Importer) list(ctx context.Context, remote core.RemoteFS, shareID int64
 	return i.files.List(folder)
 }
 
-// errNotVerified: the file placed in the library is not the one that was
-// meant to be. It is an outcome of the import, not a breakage.
-var errNotVerified = errors.New("the file placed in the library is not the downloaded one")
+// notVerifiedError reports a file placed in the library that is not the one
+// that was meant to be: an outcome of the import, not a breakage.
+type notVerifiedError struct {
+	file string
+}
+
+func (e *notVerifiedError) Error() string { return core.ReasonNotVerified.Say(e.file) }
 
 // verify checks that the file placed at the relative path of a root folder
 // is there and as big as the file it comes from, before anything it
@@ -1175,7 +1175,7 @@ var errNotVerified = errors.New("the file placed in the library is not the downl
 func (i *Importer) verify(root, relative string, size int64) error {
 	placed, err := i.files.List(filepath.Join(root, filepath.FromSlash(relative)))
 	if err != nil || len(placed) != 1 || placed[0].Size != size {
-		return fmt.Errorf("%w: %s is missing or not whole", errNotVerified, relative)
+		return &notVerifiedError{file: relative}
 	}
 
 	return nil

@@ -104,7 +104,7 @@ type ImportWatch interface {
 const JobRetryGrab = "grab.retry"
 
 // failedByUser is the message of a grab its user gave up on.
-const failedByUser = "marked as failed by the user"
+const failedByUser = string(core.ReasonFailedByUser)
 
 // The download clients are asked about the grabs under way (EF-23).
 const (
@@ -736,7 +736,7 @@ func (g *Grabs) trackClient(ctx context.Context, clientID int64, grabs []core.Gr
 		missing := make([]core.Grab, 0, len(grabs))
 		for _, grab := range grabs {
 			grab.Status, grab.Speed, grab.ETA, grab.UpdatedAt = core.GrabMissing, 0, 0, now
-			grab.Message = "its download client was removed"
+			grab.Message = core.ReasonClientRemoved.Say()
 			missing = append(missing, grab)
 		}
 

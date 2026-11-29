@@ -368,7 +368,7 @@ func (g Grab) Followed(state DownloadState, known bool, now time.Time) Grab {
 			return g
 		}
 		g.Status = GrabMissing
-		g.Message = "the download client no longer lists this download"
+		g.Message = ReasonNotListed.Say()
 		g.Speed, g.ETA, g.ClientDetail = 0, 0, ""
 		g.UpdatedAt = now
 
