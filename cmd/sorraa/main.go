@@ -221,6 +221,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	health := app.NewHealth(db, []app.HealthCheck{
 		app.IndexerCheck{Indexers: indexers, Outcomes: indexerWatch},
 		app.DownloadClientCheck{Clients: downloadClients},
+		app.StoppedDownloadsCheck{Grabs: db},
 		app.RootFolderCheck{Folders: rootFolders, Disks: struct {
 			fileops.Dirs
 			*fileops.Files

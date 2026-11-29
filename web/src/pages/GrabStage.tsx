@@ -54,6 +54,8 @@ export function Steps({ stage }: { stage: Stage }) {
 export function stageText(grab: Grab, stage: Stage): string {
   const detail = grab.clientDetail
   if (detail !== undefined && (stage === 'downloading' || stage === 'client_queue')) return t(`stage.detail.${detail}`)
+  // Stopped by the client on an error of its own: said, where "paused" would read as the user's doing.
+  if (detail === 'error' && stage === 'paused') return t('stage.detail.error')
 
   return t(`stage.${stage}`)
 }
@@ -184,7 +186,7 @@ export function StageWhy({ grab, stage, imports, now }: { grab: Grab; stage: Sta
       return parts.length > 0 ? <Why>{parts.join(' · ')}</Why> : null
     }
     case 'paused':
-      return <Why>{fill(t('stage.why.paused'), { client })}</Why>
+      return <Why>{fill(t(grab.clientDetail === 'error' ? 'stage.why.error' : 'stage.why.paused'), { client })}</Why>
     case 'import_waiting': {
       if (grab.status === 'import_failed') return <Why>{t('stage.why.import_relaunched')}</Why>
       const since = grab.statusSince === undefined ? undefined : ago(grab.statusSince)

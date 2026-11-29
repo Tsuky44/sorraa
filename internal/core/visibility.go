@@ -90,6 +90,9 @@ const (
 	// HealthNoDownloadClient: no download client is enabled, nothing can be
 	// taken.
 	HealthNoDownloadClient HealthCode = "no_download_client_enabled"
+	// HealthDownloadsStopped: a download client stopped downloads on an
+	// error of its own; they wait to be resumed there (ADR 0058).
+	HealthDownloadsStopped HealthCode = "downloads_stopped_on_error"
 	// HealthRootFolderUnreachable: a root folder is not a directory sorraa
 	// can read.
 	HealthRootFolderUnreachable HealthCode = "root_folder_unreachable"

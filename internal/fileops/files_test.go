@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"syscall"
 	"testing"
 	"time"
 
@@ -463,5 +464,76 @@ func TestRenameGivesAFileAnotherNameWithoutOverwriting(t *testing.T) {
 	}
 	if got := read(t, filepath.Join(library, "The Matrix (1999)", "The Matrix.mkv")); got != "neo" {
 		t.Errorf("case-only Rename() holds %q, want %q", got, "neo")
+	}
+}
+
+// noRoom is what renaming a file answers on a disk that is full: even the
+// folder of the trash cannot be made there.
+func noRoom(from, to string) error {
+	return &os.LinkError{Op: "rename", Old: from, New: to, Err: syscall.ENOSPC}
+}
+
+func TestTrashCopiesAFileWhoseDiskIsFull(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	files, j, _, library := newFiles(t)
+	files.WithRename(noRoom)
+	write(t, filepath.Join(library, "Film", "Film.mkv"), "the old one")
+
+	// A root folder spread over several disks: the one the file is on is
+	// full, another has room. The file is copied to the trash, then goes.
+	trashed, err := files.Trash(ctx, library, "Film/Film.mkv")
+	if err != nil || trashed != ".sorraa-trash/2026-10-09/Film.mkv" {
+		t.Fatalf("Trash() = %q, %v; want the file in the trash of the day", trashed, err)
+	}
+	if got := read(t, filepath.Join(library, filepath.FromSlash(trashed))); got != "the old one" {
+		t.Errorf("the trash holds %q, want the file", got)
+	}
+	if _, err := os.Stat(filepath.Join(library, "Film", "Film.mkv")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the file is still in the library: %v", err)
+	}
+	if got := j.kinds(); !reflect.DeepEqual(got, []string{"trash: done"}) {
+		t.Errorf("journal = %v, want one trash, done", got)
+	}
+
+	// No disk has room for it: the file stays where it is, and the error
+	// says room is what lacks.
+	write(t, filepath.Join(library, "Film", "Other.mkv"), "another")
+	files.WithSpaceProbe(func(string) (int64, error) { return 3, nil })
+	if _, err := files.Trash(ctx, library, "Film/Other.mkv"); !errors.Is(err, core.ErrNotEnoughSpace) {
+		t.Fatalf("Trash() with no room anywhere error = %v, want %v", err, core.ErrNotEnoughSpace)
+	}
+	if got := read(t, filepath.Join(library, "Film", "Other.mkv")); got != "another" {
+		t.Errorf("the library holds %q, want the file left where it is", got)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(library, ".sorraa-trash", "2026-10-09")); len(entries) != 1 {
+		t.Errorf("the trash holds %d files, want the first one only", len(entries))
+	}
+}
+
+func TestRecoverFinishesATrashThatCopiedItsFile(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	files, j, _, library := newFiles(t)
+
+	// The copy to the trash was whole, the original not removed yet.
+	from, to := filepath.Join(library, "old.mkv"), filepath.Join(library, ".sorraa-trash", "2026-10-09", "old.mkv")
+	write(t, from, "old")
+	write(t, to, "old")
+	if _, err := j.PlanFileOperation(ctx, core.FileOperation{Kind: core.FileOperationTrash, Source: from, Destination: to}, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := files.Recover(ctx); err != nil {
+		t.Fatalf("Recover() error = %v", err)
+	}
+	if got := j.kinds(); !reflect.DeepEqual(got, []string{"trash: done"}) {
+		t.Errorf("journal = %v, want the trash closed as done", got)
+	}
+	if _, err := os.Stat(from); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the original of the finished trash is still there: %v", err)
+	}
+	if got := read(t, to); got != "old" {
+		t.Errorf("the trash holds %q, want the file", got)
 	}
 }

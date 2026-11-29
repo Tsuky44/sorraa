@@ -280,6 +280,8 @@ func detailOf(state string) core.ClientDetail {
 		return core.ClientAllocating
 	case "moving":
 		return core.ClientMoving
+	case "error":
+		return core.ClientError
 	default:
 		return ""
 	}
@@ -339,10 +341,17 @@ func (c *Client) States(ctx context.Context, client core.DownloadClient, ids []s
 
 // statusOf names where a torrent stands, from the states qBittorrent
 // documents. Version 5 renamed "paused" to "stopped".
+//
+// "error" is a torrent qBittorrent stopped because it could not write it: its
+// disk is full, or the folder refuses it. The release is not at fault and the
+// torrent goes on once resumed: it is paused, with the detail that says why
+// (ADR 0058).
 func statusOf(t torrent) core.GrabStatus {
 	switch t.State {
-	case "error", "missingFiles":
+	case "missingFiles":
 		return core.GrabFailed
+	case "error":
+		return core.GrabPaused
 	case "uploading", "stalledUP", "queuedUP", "forcedUP", "checkingUP", "pausedUP", "stoppedUP":
 		return core.GrabCompleted
 	case "pausedDL", "stoppedDL":

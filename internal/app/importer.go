@@ -794,6 +794,9 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 		if errors.Is(err, errNotVerified) {
 			return result, failed(core.ImportNotVerified, err.Error()), nil
 		}
+		if stays := (*replacedStaysError)(nil); errors.As(err, &stays) {
+			return result, failed(core.ImportNoRoom, stays.Error()), nil
+		}
 		if err != nil {
 			return result, failure, err
 		}
@@ -981,24 +984,31 @@ func (i *Importer) place(
 	destination = inFolderOf(media, root.ID, destination)
 	imported := ImportedFile{Path: destination, RootPath: root.Path, Units: match.Units, Quality: info.Quality()}
 
-	// The files this one replaces, by where they are.
+	// The files this one replaces, by where they are, and how many of the
+	// units that hold each it takes over.
 	var replaced []string
+	taken := map[string]int{}
 	for _, unit := range match.Units {
-		if held, found := media.FileOf(unit.ID, version.ID); found && held.RootFolderID == root.ID && !slices.Contains(replaced, held.Path) {
-			replaced = append(replaced, held.Path)
+		if held, found := media.FileOf(unit.ID, version.ID); found && held.RootFolderID == root.ID {
+			if taken[held.Path] == 0 {
+				replaced = append(replaced, held.Path)
+			}
+			taken[held.Path]++
 		}
 	}
-	// madeRoom is where the file that stood under the name of the new one
-	// went, to bring it back should the new one not hold.
-	var madeRoom string
+	// displaced are the files that went to the trash for the new one, to
+	// bring them back should it not hold.
+	var displaced []displacedFile
 	// A lesser file under the very name of the new one makes room first.
 	if slices.Contains(replaced, destination) && match.File.Size != heldSize(media, match.Units, version.ID) {
 		trashed, err := i.files.Trash(ctx, root.Path, destination)
 		if err != nil {
-			return ImportedFile{}, err
+			return ImportedFile{}, staysOr(destination, err)
 		}
 		imported.Replaced = trashed
-		madeRoom = trashed
+		if trashed != "" {
+			displaced = append(displaced, displacedFile{trashed: trashed, from: destination})
+		}
 	}
 
 	var (
@@ -1014,11 +1024,41 @@ func (i *Importer) place(
 		err = i.verify(root.Path, destination, match.File.Size)
 	}
 	if err != nil {
-		i.putBack(ctx, root, destination, madeRoom)
+		i.putBack(ctx, root, destination, len(displaced) > 0, displaced)
 
 		return ImportedFile{}, err
 	}
 	imported.Kind = kind
+
+	// The new file holds: the files no unit will hold once it is recorded go
+	// to the trash, nothing is deleted (EF-33). They go before the library
+	// is told of the new one: a file that cannot leave undoes the import,
+	// which then changed nothing.
+	for _, old := range replaced {
+		if old == destination {
+			continue
+		}
+		held, err := i.store.MediaFilesAt(ctx, root.ID, old)
+		if err != nil {
+			i.putBack(ctx, root, destination, true, displaced)
+
+			return ImportedFile{}, err
+		}
+		if held > taken[old] {
+			// Another episode of the same file is still held.
+			continue
+		}
+		trashed, err := i.files.Trash(ctx, root.Path, old)
+		if err != nil {
+			i.putBack(ctx, root, destination, true, displaced)
+
+			return ImportedFile{}, staysOr(old, err)
+		}
+		if trashed != "" {
+			imported.Replaced = trashed
+			displaced = append(displaced, displacedFile{trashed: trashed, from: old})
+		}
+	}
 
 	// The tracks of the file, when they can be read, say more than the name
 	// of its release: a MULTi release may hold no French track.
@@ -1058,28 +1098,39 @@ func (i *Importer) place(
 		}
 	}
 
-	// The files that no unit holds any more go to the trash: nothing is
-	// deleted (EF-33).
-	for _, old := range replaced {
-		if old == destination {
-			continue
-		}
-		left, err := i.store.MediaFilesAt(ctx, root.ID, old)
-		if err != nil {
-			return ImportedFile{}, err
-		}
-		if left > 0 {
-			// Another episode of the same file is still held.
-			continue
-		}
-		trashed, err := i.files.Trash(ctx, root.Path, old)
-		if err != nil {
-			return ImportedFile{}, err
-		}
-		imported.Replaced = trashed
+	return imported, nil
+}
+
+// displacedFile is a file an import sent to the trash: where it is there,
+// and where it was, both from the root folder.
+type displacedFile struct {
+	trashed, from string
+}
+
+// replacedStaysError reports a file that a new one replaces and that cannot
+// go to the trash for want of room: an outcome of the import its user can
+// act on, not a breakage.
+type replacedStaysError struct {
+	file string
+	err  error
+}
+
+func (e *replacedStaysError) Error() string {
+	return fmt.Sprintf("%q, which the download replaces, cannot go to the trash: its disk is full and no disk of the root folder has room for it. "+
+		"A root folder spread over several disks counts what they have free together: free some space, then import again (%v)",
+		path.Base(e.file), e.err)
+}
+
+func (e *replacedStaysError) Unwrap() error { return e.err }
+
+// staysOr returns err as the replaced file that cannot leave when room is
+// what lacks, as it is otherwise.
+func staysOr(file string, err error) error {
+	if errors.Is(err, core.ErrNotEnoughSpace) {
+		return &replacedStaysError{file: file, err: err}
 	}
 
-	return imported, nil
+	return err
 }
 
 // heldSize returns the size of the file the version holds for the first of
@@ -1130,19 +1181,20 @@ func (i *Importer) verify(root, relative string, size int64) error {
 	return nil
 }
 
-// putBack undoes a placement that did not hold: the file it left at the
-// destination goes to the trash and the file it displaced, if any, comes
-// back, so that the library is as it was.
-func (i *Importer) putBack(ctx context.Context, root core.RootFolder, destination, displaced string) {
+// putBack undoes a placement that did not hold, so that the library is as
+// it was: when clear is set, the file it left at the destination goes to
+// the trash, and the files it displaced come back.
+func (i *Importer) putBack(ctx context.Context, root core.RootFolder, destination string, clear bool, displaced []displacedFile) {
 	ctx = context.WithoutCancel(ctx)
-	if displaced == "" {
-		return
+	if clear {
+		if _, err := i.files.Trash(ctx, root.Path, destination); err != nil {
+			i.logger.WarnContext(ctx, "the file that did not hold was not removed", "path", destination, "error", err)
+		}
 	}
-	if _, err := i.files.Trash(ctx, root.Path, destination); err != nil {
-		i.logger.WarnContext(ctx, "the file that did not hold was not removed", "path", destination, "error", err)
-	}
-	if err := i.files.Restore(ctx, root.Path, displaced, destination); err != nil {
-		i.logger.ErrorContext(ctx, "the replaced file was not brought back", "trashed", displaced, "path", destination, "error", err)
+	for _, file := range displaced {
+		if err := i.files.Restore(ctx, root.Path, file.trashed, file.from); err != nil {
+			i.logger.ErrorContext(ctx, "the replaced file was not brought back", "trashed", file.trashed, "path", file.from, "error", err)
+		}
 	}
 }
 

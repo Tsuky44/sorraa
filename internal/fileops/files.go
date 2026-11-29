@@ -56,6 +56,8 @@ type Files struct {
 	// probe replaces the question to the operating system about free
 	// space; tests set it.
 	probe func(path string) (int64, error)
+	// rename replaces the renaming of a file into the trash; tests set it.
+	rename func(from, to string) error
 }
 
 // New returns the file operations, journaled in journal.
@@ -119,6 +121,13 @@ func (f *Files) Place(ctx context.Context, mode core.ImportMode, source, root, r
 // Trash moves the file at the relative path of root into the trash of
 // that root folder, and returns where it is now, relative to root. A file
 // that is not there is nothing to trash: "" is returned.
+//
+// A root folder may be spread over several disks that answer as one (a pool):
+// a file stays on its disk when it is renamed, and a disk that is full has
+// no room even for the folder of the trash. The file is then copied to the
+// trash, where the pool puts it on a disk that has room, and the original
+// goes. When no disk has room for it, the file stays where it is and the
+// error wraps core.ErrNotEnoughSpace.
 func (f *Files) Trash(ctx context.Context, root, relative string) (string, error) {
 	source, err := within(root, relative)
 	if err != nil {
@@ -147,10 +156,26 @@ func (f *Files) Trash(ctx context.Context, root, relative string) (string, error
 		if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil { //nolint:gosec // as the library
 			return fmt.Errorf("create folder: %w", err)
 		}
+		rename := os.Rename
+		if f.rename != nil {
+			rename = f.rename
+		}
+		err := rename(source, destination)
+		if err == nil || !isNoSpace(err) {
+			return err
+		}
+		// The disk the file is on is full: another one may hold its copy.
+		if err := f.copyFile(ctx, source, destination); err != nil {
+			return err
+		}
 
-		return os.Rename(source, destination)
+		return os.Remove(source)
 	})
 	if err != nil {
+		if isNoSpace(err) && !errors.Is(err, core.ErrNotEnoughSpace) {
+			err = fmt.Errorf("%w: %w", core.ErrNotEnoughSpace, err)
+		}
+
 		return "", fmt.Errorf("trash %s: %w", relative, err)
 	}
 
@@ -279,8 +304,21 @@ func (f *Files) settle(operation core.FileOperation) (string, error) {
 	}
 	switch operation.Kind {
 	case core.FileOperationTrash:
-		// The original is gone: the rename happened.
-		if _, err := os.Stat(operation.Source); errors.Is(err, fs.ErrNotExist) {
+		from, err := os.Stat(operation.Source)
+		if errors.Is(err, fs.ErrNotExist) {
+			// The original is gone: the rename happened.
+			return "", nil
+		}
+		if err != nil {
+			return "", err
+		}
+		if !os.SameFile(from, there) && from.Size() == there.Size() {
+			// A trash that copied its file whole, the disk of the original
+			// being full: the original is still to remove.
+			if err := os.Remove(operation.Source); err != nil {
+				return "", err
+			}
+
 			return "", nil
 		}
 

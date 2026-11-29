@@ -77,7 +77,7 @@ func newFake(t *testing.T) *fake {
 		_, _ = w.Write([]byte("v4.6.5"))
 	}))
 	mux.HandleFunc("GET /api/v2/torrents/info", authorized(func(w http.ResponseWriter, r *http.Request) {
-		if got := r.URL.Query().Get("hashes"); got != "aaaa|bbbb|cccc|dddd|eeee|ffff|9999" {
+		if got := r.URL.Query().Get("hashes"); got != "aaaa|bbbb|cccc|dddd|eeee|ffff|gggg|9999" {
 			// The look Add takes at a torrent it was just handed.
 			_, _ = w.Write([]byte(`[{"hash":"` + got + `","state":"downloading"}]`))
 
@@ -89,7 +89,8 @@ func newFake(t *testing.T) *fake {
 			{"hash":"cccc","state":"stoppedDL","progress":0.5,"amount_left":10,"dlspeed":0,"eta":8640000,"save_path":"/downloads"},
 			{"hash":"dddd","state":"missingFiles","progress":1},
 			{"hash":"eeee","state":"stalledDL","progress":0.1,"num_seeds":0,"num_complete":2,"num_leechs":3,"availability":0.83,"last_activity":1764200000},
-			{"hash":"ffff","state":"aStateOfTheFuture","progress":1}
+			{"hash":"ffff","state":"aStateOfTheFuture","progress":1},
+			{"hash":"gggg","state":"error","progress":0.4,"amount_left":600,"save_path":"/downloads"}
 		]`))
 	}))
 	mux.HandleFunc("POST /api/v2/torrents/add", authorized(func(w http.ResponseWriter, r *http.Request) {
@@ -400,7 +401,7 @@ func TestStates(t *testing.T) {
 	t.Parallel()
 	f := newFake(t)
 
-	got, err := qbittorrent.New(nil).States(context.Background(), f.client(), []string{"aaaa", "bbbb", "cccc", "dddd", "eeee", "ffff", "9999"})
+	got, err := qbittorrent.New(nil).States(context.Background(), f.client(), []string{"aaaa", "bbbb", "cccc", "dddd", "eeee", "ffff", "gggg", "9999"})
 	if err != nil {
 		t.Fatalf("States() error = %v", err)
 	}
@@ -420,6 +421,9 @@ func TestStates(t *testing.T) {
 			LastActivity: time.Unix(1764200000, 0).UTC(),
 		},
 		"ffff": {ID: "ffff", Status: core.GrabCompleted, Progress: 1},
+		// A torrent qBittorrent stopped on an error of its own, a full disk
+		// most often: the release is not at fault, the download waits.
+		"gggg": {ID: "gggg", Status: core.GrabPaused, Progress: 0.4, Left: 600, Path: "/downloads", Detail: core.ClientError},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("States() = %+v\nwant %+v", got, want)

@@ -4063,10 +4063,14 @@ export interface components {
          * @description What the download client is doing with the grab, when its status
          *     does not tell: `metadata` (looking for what the torrent holds),
          *     `checking` (checking what it has on disk), `allocating` (making
-         *     room on disk), `moving` (moving the download to another folder).
+         *     room on disk), `moving` (moving the download to another folder),
+         *     `error` (the client stopped the download on an error of its own, a
+         *     full disk most often: the grab is `paused`, its release is not at
+         *     fault, and it goes on once resumed in the client, ADR 0058). A
+         *     client shows any value, including those a later version adds.
          * @enum {string}
          */
-        GrabClientDetail: "metadata" | "checking" | "allocating" | "moving";
+        GrabClientDetail: "metadata" | "checking" | "allocating" | "moving" | "error";
         /**
          * @description Where the import of a downloaded grab stands while it is not done,
          *     as the job queue and the importer say at the time of the request
@@ -6339,6 +6343,9 @@ export interface components {
          *     its last search as its protocol says. `no_indexer_enabled`: none is enabled.
          *     `download_client_unreachable`: an enabled download client refused
          *     the login or did not answer. `no_download_client_enabled`: none is enabled.
+         *     `downloads_stopped_on_error`: a download client stopped downloads
+         *     on an error of its own, a full disk most often; they wait to be
+         *     resumed there (ADR 0058).
          *     `root_folder_unreachable`: a root folder is not a folder sorraa can
          *     reach. `root_folder_low_space`: its disk has less than 5 GiB
          *     available.
@@ -6350,7 +6357,7 @@ export interface components {
          *     adds.
          * @enum {string}
          */
-        HealthCode: "indexer_failing" | "no_indexer_enabled" | "download_client_unreachable" | "no_download_client_enabled" | "root_folder_unreachable" | "root_folder_low_space" | "files_missing" | "files_orphaned" | "indexer_paused";
+        HealthCode: "indexer_failing" | "no_indexer_enabled" | "download_client_unreachable" | "no_download_client_enabled" | "downloads_stopped_on_error" | "root_folder_unreachable" | "root_folder_low_space" | "files_missing" | "files_orphaned" | "indexer_paused";
         HealthIssue: {
             code: components["schemas"]["HealthCode"];
             severity: components["schemas"]["HealthSeverity"];

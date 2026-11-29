@@ -334,6 +334,10 @@ const (
 	ClientAllocating ClientDetail = "allocating"
 	// ClientMoving: the client moves the download to another folder.
 	ClientMoving ClientDetail = "moving"
+	// ClientError: the client stopped the download on an error of its own,
+	// a disk that is full or a folder it cannot write to most often. The
+	// release is not at fault: the download waits to be resumed (ADR 0058).
+	ClientError ClientDetail = "error"
 )
 
 // Swarm is what a download client says of the sources of a download: why a

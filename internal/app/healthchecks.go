@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -191,6 +192,67 @@ func (c DownloadClientCheck) Check(ctx context.Context, _ map[string]core.Health
 	if enabled == 0 {
 		issues = append(issues, core.HealthIssue{
 			Code: core.HealthNoDownloadClient, Severity: core.HealthWarning, Detail: "no download client is enabled: nothing can be taken",
+		})
+	}
+
+	return issues, nil
+}
+
+// ActiveGrabs is the port to the grabs still followed in their download
+// client.
+type ActiveGrabs interface {
+	Grabs(ctx context.Context, mediaID, beforeID int64, activeOnly bool, limit int) ([]core.Grab, error)
+}
+
+// StoppedDownloadsCheck finds the downloads a client stopped on an error of
+// its own, a full disk most often: one problem per client says how many and
+// names a few, where nothing else would (ADR 0058).
+type StoppedDownloadsCheck struct {
+	Grabs ActiveGrabs
+}
+
+// Check implements HealthCheck.
+func (c StoppedDownloadsCheck) Check(ctx context.Context, _ map[string]core.HealthIssue) ([]core.HealthIssue, error) {
+	grabs, err := c.Grabs.Grabs(ctx, 0, 0, true, maxTracked)
+	if err != nil {
+		return nil, err
+	}
+
+	type stopped struct {
+		subject core.HealthSubject
+		count   int
+		names   []string
+	}
+	var order []int64
+	byClient := map[int64]*stopped{}
+	for _, grab := range grabs {
+		if grab.ClientDetail != core.ClientError {
+			continue
+		}
+		found, known := byClient[grab.DownloadClientID]
+		if !known {
+			found = &stopped{subject: core.HealthSubject{Kind: core.SubjectDownloadClient, ID: grab.DownloadClientID, Name: grab.DownloadClient}}
+			byClient[grab.DownloadClientID] = found
+			order = append(order, grab.DownloadClientID)
+		}
+		found.count++
+		if len(found.names) < examples {
+			found.names = append(found.names, grab.ReleaseName)
+		}
+	}
+	slices.Sort(order)
+
+	issues := make([]core.HealthIssue, 0, len(order))
+	for _, id := range order {
+		found := byClient[id]
+		downloads := "downloads"
+		if found.count == 1 {
+			downloads = "download"
+		}
+		issues = append(issues, core.HealthIssue{
+			Code: core.HealthDownloadsStopped, Severity: core.HealthWarning, Subject: found.subject,
+			Detail: fmt.Sprintf("%d %s stopped on an error in the client, such as %s: its disk may be full; make room, then resume them there",
+				found.count, downloads, strings.Join(found.names, ", ")),
 		})
 	}
 

@@ -20,6 +20,7 @@ export const grabStageEn = {
   'stage.detail.checking': 'Checking the files',
   'stage.detail.allocating': 'Making room on disk',
   'stage.detail.moving': 'Moving the download',
+  'stage.detail.error': 'Stopped on an error',
 
   'stage.steps': 'Steps',
   'stage.step.client': 'Client',
@@ -58,6 +59,7 @@ export const grabStageEn = {
   'stage.why.peers.other': '{count} peers',
   'stage.why.availability': 'availability {value}: part of it is with none of the peers connected',
   'stage.why.paused': 'Paused in {client}: sorraa leaves it as it is, resume it there.',
+  'stage.why.error': '{client} stopped it on an error, most often a full disk or a folder it cannot write to. The release is not at fault: make room, then resume it in {client}.',
   'stage.why.import_waiting': 'Downloaded {ago} ago · waiting for a place: {running} of {atOnce} imports under way',
   'stage.why.import_starting': 'Downloaded {ago} ago · the import starts in a moment',
   'stage.why.import_starting.now': 'Downloaded just now · the import starts in a moment',
@@ -161,6 +163,7 @@ export const grabStageFr: Record<keyof typeof grabStageEn, string> = {
   'stage.detail.checking': 'Vérification des fichiers',
   'stage.detail.allocating': 'Réservation de la place sur le disque',
   'stage.detail.moving': 'Déplacement du téléchargement',
+  'stage.detail.error': 'Arrêtée sur une erreur',
 
   'stage.steps': 'Étapes',
   'stage.step.client': 'Client',
@@ -199,6 +202,7 @@ export const grabStageFr: Record<keyof typeof grabStageEn, string> = {
   'stage.why.peers.other': '{count} pairs',
   'stage.why.availability': 'disponibilité {value} : une partie du fichier n’est chez aucun pair connecté',
   'stage.why.paused': 'Mise en pause dans {client} : sorraa n’y touche pas, reprends-la dans {client}.',
+  'stage.why.error': '{client} l’a arrêtée sur une erreur, le plus souvent un disque plein ou un dossier où il ne peut pas écrire. La release n’y est pour rien : libère de la place, puis reprends-la dans {client}.',
   'stage.why.import_waiting': 'Terminée il y a {ago} · attend une place : {running} imports en cours, {atOnce} à la fois au plus',
   'stage.why.import_starting': 'Terminée il y a {ago} · l’import démarre dans un instant',
   'stage.why.import_starting.now': 'Terminée à l’instant · l’import démarre dans un instant',

@@ -3,7 +3,9 @@
 package fileops
 
 import (
+	"errors"
 	"path/filepath"
+	"syscall"
 
 	"golang.org/x/sys/windows"
 )
@@ -51,4 +53,9 @@ func sameVolume(a, b string) (bool, error) {
 	}
 
 	return volumeA == volumeB, nil
+}
+
+// isNoSpace tells an error of a disk that has no room left.
+func isNoSpace(err error) bool {
+	return errors.Is(err, windows.ERROR_DISK_FULL) || errors.Is(err, windows.ERROR_HANDLE_DISK_FULL) || errors.Is(err, syscall.ENOSPC)
 }

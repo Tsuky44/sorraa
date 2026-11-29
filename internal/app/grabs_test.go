@@ -320,6 +320,88 @@ func TestAFailedGrabIsBlockedAndTriedAgain(t *testing.T) {
 	}
 }
 
+func TestADownloadTheClientStoppedOnAnErrorIsFollowedNotBlocked(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "sorraa.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	})
+	noon := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
+	film, err := core.NewMedia(core.TitleMetadata{Kind: core.MediaKindMovie, TMDBID: 603, Title: "The Matrix"}, noon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	media, err := db.CreateMedia(ctx, film)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopped, err := db.CreateGrab(ctx, core.Grab{
+		MediaID: media.ID, UnitID: media.Units[0].ID, VersionID: media.Versions[0].ID, IndexerID: 1, Indexer: "Tracker",
+		DownloadClientID: 1, DownloadClient: "qBit", ReleaseName: "The.Matrix.1999.1080p-GRP", GUID: "https://tracker.example/t/1",
+		Protocol: core.DownloadTorrent, DownloadID: "cccc", Status: core.GrabSent, GrabbedAt: noon,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The disk of the client is full: it stopped the torrent on an error.
+	finder := &fakeFinder{}
+	clients := &fakeClients{
+		clients: map[int64]core.DownloadClient{1: {ID: 1, Name: "qBit", Enabled: true}},
+		states:  map[string]core.DownloadState{"cccc": {ID: "cccc", Status: core.GrabPaused, Progress: 0.4, Detail: core.ClientError}},
+	}
+	now := &clock{at: noon.Add(10 * time.Minute)}
+	grabs := app.NewGrabs(finder, magnets{}, clients, db, db, storedLibrary{db}, now.now, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err := grabs.Track(ctx); err != nil {
+		t.Fatalf("Track() error = %v", err)
+	}
+
+	// The release is not at fault: nothing is blocked, nothing searched
+	// again, and the grab stays in the queue with what the client says.
+	if blocked, err := db.BlockedReleases(ctx, media.ID, 0, 10); err != nil || len(blocked) != 0 {
+		t.Errorf("blocklist = %+v, %v; want it empty", blocked, err)
+	}
+	if job, err := db.NextDueJob(ctx, now.at); !errors.Is(err, store.ErrNoJob) {
+		t.Errorf("queued job = %+v, %v; want none", job, err)
+	}
+	held, err := db.Grab(ctx, stopped.ID)
+	if err != nil || held.Status != core.GrabPaused || held.ClientDetail != core.ClientError || !held.Status.Active() {
+		t.Fatalf("the grab is %s (%q), %v; want it paused on the error of the client, still followed", held.Status, held.ClientDetail, err)
+	}
+
+	// One problem of health says it for the client, with the download named.
+	issues, err := app.StoppedDownloadsCheck{Grabs: db}.Check(ctx, nil)
+	if err != nil || len(issues) != 1 {
+		t.Fatalf("Check() = %+v, %v; want one problem", issues, err)
+	}
+	if issue := issues[0]; issue.Code != core.HealthDownloadsStopped || issue.Severity != core.HealthWarning ||
+		issue.Subject != (core.HealthSubject{Kind: core.SubjectDownloadClient, ID: 1, Name: "qBit"}) ||
+		!strings.Contains(issue.Detail, "1 download") || !strings.Contains(issue.Detail, stopped.ReleaseName) {
+		t.Errorf("issue = %+v; want the client named, with its one stopped download", issue)
+	}
+
+	// Room was made and the torrent resumed: it completes and is imported
+	// like any other.
+	now.at = now.at.Add(time.Hour)
+	clients.states = map[string]core.DownloadState{"cccc": {ID: "cccc", Status: core.GrabCompleted, Progress: 1, Path: "/downloads/The.Matrix"}}
+	if err := grabs.Track(ctx); err != nil {
+		t.Fatalf("Track() once resumed error = %v", err)
+	}
+	if job, err := db.NextDueJob(ctx, now.at); err != nil || job.Kind != app.JobImportGrab || job.Key != "1" {
+		t.Errorf("queued job = %+v, %v; want the import of the grab", job, err)
+	}
+	if issues, err := (app.StoppedDownloadsCheck{Grabs: db}).Check(ctx, nil); err != nil || len(issues) != 0 {
+		t.Errorf("Check() once resumed = %+v, %v; want no problem left", issues, err)
+	}
+}
+
 func TestSearchMediaTakesWhatIsMissing(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

@@ -3,6 +3,7 @@
 package fileops
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"syscall"
@@ -40,4 +41,9 @@ func sameVolume(a, b string) (bool, error) {
 	}
 
 	return deviceA == deviceB, nil
+}
+
+// isNoSpace tells an error of a disk that has no room left.
+func isNoSpace(err error) bool {
+	return errors.Is(err, syscall.ENOSPC)
 }
