@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { Fragment, type ReactNode, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
-import type { ActivityScope } from '../activity'
+import { type ActivityScope, followable } from '../activity'
 import {
   type ActivityCriteria,
   type GiveUpOptions,
@@ -464,6 +464,7 @@ function EndedSection({ whole }: { whole: number | undefined }) {
   const now = useNow(60000)
   const chosen = items.filter(grab => selection.selected.has(grab.id))
   const unblockable = chosen.filter(grab => grab.status === 'failed').map(grab => grab.id)
+  const toFollow = followable(chosen)
 
   return (
     <section aria-labelledby="ended-title">
@@ -478,6 +479,15 @@ function EndedSection({ whole }: { whole: number | undefined }) {
         {act.isSuccess ? outcomeText(act.data) : ''}
       </p>
       <SelectBar selection={selection}>
+        <button
+          type="button"
+          className="quiet"
+          disabled={act.isPending || toFollow.length === 0}
+          title={t('activity.action.follow.hint')}
+          onClick={() => act.mutate({ action: 'follow', ids: toFollow })}
+        >
+          {fill(t('activity.action.follow'), { count: String(toFollow.length) })}
+        </button>
         <button
           type="button"
           className="quiet"

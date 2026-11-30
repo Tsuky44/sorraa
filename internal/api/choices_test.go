@@ -90,6 +90,26 @@ func TestActOnManyGrabsEventsAndBlockedReleases(t *testing.T) {
 		t.Errorf("POST blocked-release-deletions: status %d, body %v; want one", resp.StatusCode, deleted)
 	}
 
+	// Followed again (ADR 0061): its client still lists the download of the
+	// grab given up on, complete; an unknown grab is said so, and a grab
+	// under way is not followed twice.
+	resp, report = call(t, srv, http.MethodPost, "/api/v1/grab-actions", `{"action":"follow","grabIds":[2,42]}`)
+	results, _ = report["results"].([]any)
+	if resp.StatusCode != http.StatusOK || len(results) != 2 || results[0].(map[string]any)["done"] != true {
+		t.Fatalf("POST grab-actions follow: status %d, body %v; want the grab followed again", resp.StatusCode, report)
+	}
+	if problem, _ := results[1].(map[string]any)["problem"].(map[string]any); problem["code"] != "grab_not_found" {
+		t.Errorf("following an unknown grab is answered %v, want grab_not_found", problem)
+	}
+	if _, grab := call(t, srv, http.MethodGet, "/api/v1/grabs/2", ""); grab["status"] != "completed" {
+		t.Errorf("the grab followed again = %v, want it completed as its client says", grab)
+	}
+	_, report = call(t, srv, http.MethodPost, "/api/v1/grab-actions", `{"action":"follow","grabIds":[2]}`)
+	results, _ = report["results"].([]any)
+	if problem, _ := results[0].(map[string]any)["problem"].(map[string]any); problem["code"] != "grab_not_followable" {
+		t.Errorf("following a grab under way is answered %v, want grab_not_followable", problem)
+	}
+
 	// What a batch must be.
 	for _, bad := range []string{`{"action":"explode","grabIds":[2]}`, `{"action":"forget","grabIds":[]}`} {
 		if resp, problem := call(t, srv, http.MethodPost, "/api/v1/grab-actions", bad); resp.StatusCode != http.StatusBadRequest {

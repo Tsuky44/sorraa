@@ -6,6 +6,7 @@ import {
   activityFromParams,
   countActivity,
   foldBursts,
+  followable,
   highlightParts,
   periodOf,
   sameActivity,
@@ -124,5 +125,17 @@ describe('the search in a text', () => {
       { text: '+b (', found: true },
       { text: 'c)', found: false },
     ])
+  })
+})
+
+describe('followable', () => {
+  it('keeps the grabs that failed or went missing', () => {
+    const grabs = [
+      { id: 1, status: 'failed' as const },
+      { id: 2, status: 'imported' as const },
+      { id: 3, status: 'missing' as const },
+      { id: 4, status: 'downloading' as const },
+    ]
+    expect(followable(grabs)).toEqual([1, 3])
   })
 })

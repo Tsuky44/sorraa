@@ -22,6 +22,11 @@ export const EVENT_KINDS = [
 export const QUEUE_STATUSES = ['sent', 'queued', 'downloading', 'paused', 'stalled', 'completed', 'import_failed'] as const satisfies readonly GrabStatus[]
 export const ENDED_STATUSES = ['imported', 'failed', 'missing'] as const satisfies readonly GrabStatus[]
 
+/** The grabs that can be followed again: those that failed or went missing, whose download may still be in its client. */
+export function followable<G extends { id: number; status: GrabStatus }>(grabs: readonly G[]): number[] {
+  return grabs.filter(grab => grab.status === 'failed' || grab.status === 'missing').map(grab => grab.id)
+}
+
 const LIST_KEYS = ['kind', 'status', 'indexer', 'downloadClient'] as const
 type ListKey = (typeof LIST_KEYS)[number]
 

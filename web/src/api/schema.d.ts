@@ -1225,9 +1225,16 @@ export interface paths {
          *     `fail` gives up on those under way (with the options of
          *     `failGrab`), `forget` removes them as `forgetGrab` does, `import`
          *     queues the import of completed downloads and of failed imports,
-         *     `unblock` takes the releases they put on the blocklist off it. A
-         *     grab that cannot be done is answered with its problem and does not
-         *     stop the others.
+         *     `unblock` takes the releases they put on the blocklist off it,
+         *     `follow` follows again the failed or missing grabs whose download
+         *     their client still lists (ADR 0061): each is what its client says
+         *     of it, its release off the blocklist, its import queued when the
+         *     download is complete. A grab whose download is gone answers
+         *     `download_not_in_client`, one that is neither failed nor missing or
+         *     that its client reports failed `grab_not_followable`, one whose
+         *     film, season or episode another grab is under way for
+         *     `grab_under_way`. A grab that cannot be done is answered with its
+         *     problem and does not stop the others.
          */
         post: operations["actOnGrabs"];
         delete?: never;
@@ -3919,7 +3926,7 @@ export interface components {
         };
         GrabActionRequest: {
             /** @enum {string} */
-            action: "fail" | "forget" | "import" | "unblock";
+            action: "fail" | "forget" | "import" | "unblock" | "follow";
             grabIds: number[];
             /** @description For `fail`; true when absent. */
             blocklist?: boolean;
@@ -6405,7 +6412,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "trashed_file_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "notification_not_found" | "notification_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "activity_filter_not_found" | "activity_filter_exists" | "api_key_not_found" | "tidy_scan_not_found" | "tidy_ignore_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "trashed_file_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "grab_not_followable" | "grab_under_way" | "download_not_in_client" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "notification_not_found" | "notification_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "activity_filter_not_found" | "activity_filter_exists" | "api_key_not_found" | "tidy_scan_not_found" | "tidy_ignore_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
         };
     };
     responses: {

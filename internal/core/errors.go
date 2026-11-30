@@ -103,6 +103,15 @@ var (
 	// ErrGrabNotImportable reports a grab there is nothing to import of:
 	// its download is not complete, or was imported already.
 	ErrGrabNotImportable = errors.New("grab cannot be imported")
+	// ErrGrabNotFollowable reports a grab that cannot be followed again
+	// (ADR 0061): it is neither failed nor missing, or its client reports
+	// its download failed.
+	ErrGrabNotFollowable = errors.New("grab cannot be followed again")
+	// ErrGrabUnderWay reports that another grab is under way for the same
+	// film, season or episode.
+	ErrGrabUnderWay = errors.New("another grab is under way for it")
+	// ErrDownloadNotListed reports a download its client no longer lists.
+	ErrDownloadNotListed = errors.New("download no longer in its client")
 	// ErrVersionNotFound reports a version that its media does not have.
 	ErrVersionNotFound = errors.New("version not found")
 	// ErrQualityProfileExists reports a name another quality profile has.

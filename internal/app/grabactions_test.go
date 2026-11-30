@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
@@ -244,5 +245,97 @@ func TestAGrabBeingImportedIsNotForgotten(t *testing.T) {
 	}
 	if err := f.grabs.Forget(ctx, completed.ID); !errors.Is(err, core.ErrGrabImporting) {
 		t.Errorf("Forget() error = %v, want %v", err, core.ErrGrabImporting)
+	}
+}
+
+// A grab that failed or went missing is followed again when its client
+// still lists its download (ADR 0061).
+func TestAGrabNoLongerFollowedIsFollowedAgain(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newGrabFixture(t)
+	follow := func(ids ...int64) []app.GrabActionOutcome {
+		t.Helper()
+
+		outcomes, err := f.grabs.Act(ctx, app.GrabAction{Kind: app.GrabActionFollow, IDs: ids})
+		if err != nil || len(outcomes) != len(ids) {
+			t.Fatalf("Act(follow) = %+v, %v; want one outcome per grab", outcomes, err)
+		}
+
+		return outcomes
+	}
+	stored := func(id int64) core.Grab {
+		t.Helper()
+
+		grab, err := f.db.Grab(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return grab
+	}
+
+	// Stopped by its client on a full disk and taken for a failed release.
+	stopped := f.grab(t, "The.Matrix.1999.1080p", "aaaa", core.GrabDownloading)
+	if _, err := f.grabs.GiveUp(ctx, stopped.ID, app.GiveUpOptions{Blocklist: true}); err != nil {
+		t.Fatal(err)
+	}
+	gone := f.grab(t, "The.Matrix.1999.720p", "bbbb", core.GrabMissing)
+	dead := f.grab(t, "The.Matrix.1999.480p", "cccc", core.GrabFailed)
+	imported := f.grab(t, "The.Matrix.1999.2160p", "dddd", core.GrabImported)
+	complete := f.grab(t, "The.Matrix.1999.REMUX", "eeee", core.GrabFailed)
+	f.clients.states = map[string]core.DownloadState{
+		"aaaa": {ID: "aaaa", Status: core.GrabDownloading, Progress: 0.4, Left: 600},
+		"cccc": {ID: "cccc", Status: core.GrabFailed, Message: "files missing"},
+		"eeee": {ID: "eeee", Status: core.GrabCompleted, Progress: 1, Path: "/remote/The.Matrix.1999.REMUX"},
+	}
+
+	// The one its client still downloads is followed again, its release off
+	// the blocklist; the others say why they are not.
+	outcomes := follow(stopped.ID, gone.ID, dead.ID, imported.ID, 4242)
+	for i, want := range []error{nil, core.ErrDownloadNotListed, core.ErrGrabNotFollowable, core.ErrGrabNotFollowable, core.ErrGrabNotFound} {
+		if !errors.Is(outcomes[i].Err, want) || (want == nil) != (outcomes[i].Err == nil) {
+			t.Errorf("outcome %d = %v, want %v", i, outcomes[i].Err, want)
+		}
+	}
+	if grab := stored(stopped.ID); grab.Status != core.GrabDownloading || grab.Progress != 0.4 || grab.Message != "" || !grab.UpdatedAt.Equal(f.now.at) {
+		t.Errorf("the grab followed again = %+v; want it downloading as its client says", grab)
+	}
+	if blocked, err := f.db.BlockedReleases(ctx, f.media.ID, 0, 10); err != nil || len(blocked) != 0 {
+		t.Errorf("blocklist = %+v, %v; want its release off it", blocked, err)
+	}
+	if grab := stored(gone.ID); grab.Status != core.GrabMissing {
+		t.Errorf("the grab its client no longer lists = %+v; want it left missing", grab)
+	}
+	if grab := stored(dead.ID); grab.Status != core.GrabFailed {
+		t.Errorf("the grab its client reports failed = %+v; want it left failed", grab)
+	}
+
+	// Not while another grab is under way for the same film.
+	if outcomes := follow(complete.ID); !errors.Is(outcomes[0].Err, core.ErrGrabUnderWay) {
+		t.Errorf("following a second grab of the film = %v, want %v", outcomes[0].Err, core.ErrGrabUnderWay)
+	}
+	if job, err := f.db.NextDueJob(ctx, f.now.at); !errors.Is(err, store.ErrNoJob) {
+		t.Errorf("queued job = %+v, %v; want none", job, err)
+	}
+
+	// Alone again and complete in its client: its import is queued.
+	if err := f.grabs.Forget(ctx, stopped.ID); err != nil {
+		t.Fatal(err)
+	}
+	if outcomes := follow(complete.ID); outcomes[0].Err != nil {
+		t.Fatalf("following the complete download = %v", outcomes[0].Err)
+	}
+	if grab := stored(complete.ID); grab.Status != core.GrabCompleted || grab.DownloadPath != "/remote/The.Matrix.1999.REMUX" {
+		t.Errorf("the complete download = %+v; want it completed, where its client says", grab)
+	}
+	if job, err := f.db.NextDueJob(ctx, f.now.at); err != nil || job.Kind != app.JobImportGrab || job.Key != strconv.FormatInt(complete.ID, 10) {
+		t.Errorf("queued job = %+v, %v; want the import of the grab", job, err)
+	}
+
+	// A client that does not answer changes nothing.
+	f.clients.down = true
+	if outcomes := follow(gone.ID); !errors.Is(outcomes[0].Err, core.ErrDownloadClientUnreachable) {
+		t.Errorf("following with the client down = %v, want %v", outcomes[0].Err, core.ErrDownloadClientUnreachable)
 	}
 }

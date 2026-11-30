@@ -79,6 +79,70 @@ func (g *Grabs) QueueImport(ctx context.Context, id int64) error {
 	return nil
 }
 
+// Follow takes up again a grab that is no longer followed, failed or
+// missing, whose download its client still lists (ADR 0061): the grab is
+// what the client says of it, what it put on the blocklist is taken off,
+// and its import is queued when the download is complete. It returns
+// core.ErrGrabNotFollowable for another grab or one its client reports
+// failed, core.ErrDownloadNotListed when the download is gone, and
+// core.ErrGrabUnderWay when another grab is under way for the same film,
+// season or episode.
+func (g *Grabs) Follow(ctx context.Context, id int64) (core.Grab, error) {
+	grab, err := g.store.Grab(ctx, id)
+	if err != nil {
+		return core.Grab{}, fmt.Errorf("follow grab %d: %w", id, err)
+	}
+	if grab.Status != core.GrabFailed && grab.Status != core.GrabMissing {
+		return core.Grab{}, fmt.Errorf("follow grab %d: %w: it is %s", id, core.ErrGrabNotFollowable, grab.Status)
+	}
+
+	client, err := g.clients.Client(ctx, grab.DownloadClientID)
+	if err != nil {
+		return core.Grab{}, fmt.Errorf("follow grab %d: %w", id, err)
+	}
+	states, err := g.clients.States(ctx, client, []string{grab.DownloadID})
+	if err != nil {
+		return core.Grab{}, fmt.Errorf("follow grab %d: %w", id, err)
+	}
+	state, known := states[grab.DownloadID]
+	if !known {
+		return core.Grab{}, fmt.Errorf("follow grab %d: %w", id, core.ErrDownloadNotListed)
+	}
+	now := g.now()
+	followed := grab.Followed(state, true, now)
+	if followed.Status == core.GrabFailed {
+		return core.Grab{}, fmt.Errorf("follow grab %d: %w: its client reports it failed: %s", id, core.ErrGrabNotFollowable, followed.Message)
+	}
+
+	others, err := g.store.Grabs(ctx, grab.MediaID, 0, false, maxTracked)
+	if err != nil {
+		return core.Grab{}, fmt.Errorf("follow grab %d: %w", id, err)
+	}
+	for _, other := range others {
+		same := other.ID != grab.ID && other.UnitID == grab.UnitID && other.VersionID == grab.VersionID
+		if same && (other.Status.Active() || other.Status == core.GrabCompleted) {
+			return core.Grab{}, fmt.Errorf("follow grab %d: %w: %s", id, core.ErrGrabUnderWay, other.ReleaseName)
+		}
+	}
+
+	if err := g.store.UpdateGrabState(ctx, followed); err != nil {
+		return core.Grab{}, fmt.Errorf("follow grab %d: %w", id, err)
+	}
+	// Followed again, its release is no longer one to keep away from.
+	if _, err := g.store.UnblockGrab(ctx, followed); err != nil {
+		return core.Grab{}, fmt.Errorf("follow grab %d: %w", id, err)
+	}
+	if followed.Status == core.GrabCompleted {
+		if err := g.queue.EnqueueJob(ctx, JobImportGrab, strconv.FormatInt(id, 10), now); err != nil {
+			return core.Grab{}, fmt.Errorf("queue the import of grab %d: %w", id, err)
+		}
+	}
+	g.logger.InfoContext(ctx, "grab followed again", "grab_id", id, "release", grab.ReleaseName,
+		"status", string(followed.Status), "previous_status", string(grab.Status))
+
+	return followed, nil
+}
+
 // GrabActionKind names what a batch does to each of its grabs.
 type GrabActionKind string
 
@@ -92,6 +156,9 @@ const (
 	GrabActionImport GrabActionKind = "import"
 	// GrabActionUnblock takes their releases off the blocklist.
 	GrabActionUnblock GrabActionKind = "unblock"
+	// GrabActionFollow follows the failed or missing grabs again, as Follow
+	// does.
+	GrabActionFollow GrabActionKind = "follow"
 )
 
 // GrabAction is one call that acts on many grabs.
@@ -131,6 +198,12 @@ func (g *Grabs) Act(ctx context.Context, action GrabAction) ([]GrabActionOutcome
 		do = func(id int64) error { return g.QueueImport(ctx, id) }
 	case GrabActionUnblock:
 		do = func(id int64) error { return g.Unblock(ctx, id) }
+	case GrabActionFollow:
+		do = func(id int64) error {
+			_, err := g.Follow(ctx, id)
+
+			return err
+		}
 	default:
 		return nil, fmt.Errorf("%w: unknown action %q", core.ErrInvalid, action.Kind)
 	}
