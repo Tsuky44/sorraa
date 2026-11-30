@@ -57,6 +57,8 @@ func NotificationSamples(language string, at time.Time) []NotificationSample {
 		Status: GrabDownloading, Progress: 0.42, Size: grabbed.Size, Left: grabbed.Size * 58 / 100, ETA: 18 * time.Minute,
 	}, language)
 
+	downloaded := DownloadedNotification(grabbed, GrabProgress{Size: grabbed.Size, Downloaded: at.Add(31 * time.Minute)}, language)
+
 	started := grabbed
 	started.Kind = EventImportStarted
 	importing := LiveNotification(started, LiveMessage{Phase: LiveImport}, GrabProgress{Status: GrabCompleted, Run: &ImportRun{
@@ -100,7 +102,7 @@ func NotificationSamples(language string, at time.Time) []NotificationSample {
 	deleted := film
 	deleted.Kind, deleted.Message = EventDeleted, DeletedFilesKept
 
-	samples := []NotificationSample{{Event: grabbed, Message: downloading}, {Event: started, Message: importing}}
+	samples := []NotificationSample{{Event: grabbed, Message: downloading}, {Event: grabbed, Message: downloaded}, {Event: started, Message: importing}}
 	for _, event := range []DeliveredEvent{imported, available, upgraded, failed, degraded, restored, renamed, deleted} {
 		samples = append(samples, NotificationSample{Event: event, Message: NotificationOf(event, language)})
 	}

@@ -106,10 +106,18 @@ GROUP BY grabs.status;
 -- name: UpdateGrabState :execrows
 -- status_since moves to changed_at when the status changes, and only then,
 -- so that an unknown one stays unknown until then: the status on the right
--- of SET is the one the row had (ADR 0054).
+-- of SET is the one the row had (ADR 0054). downloaded_at is kept from the
+-- first time a grab under way completes: one that comes back from an import
+-- that failed, or that is followed again, was downloaded at another time
+-- (ADR 0064).
 UPDATE grabs
 SET status = sqlc.arg(status),
     status_since = CASE WHEN status = sqlc.arg(status) THEN status_since ELSE sqlc.arg(changed_at) END,
+    downloaded_at = CASE
+        WHEN downloaded_at = 0 AND sqlc.arg(status) = 'completed'
+            AND status NOT IN ('completed', 'failed', 'missing', 'imported', 'import_failed') THEN sqlc.arg(changed_at)
+        ELSE downloaded_at
+    END,
     progress = sqlc.arg(progress),
     left_bytes = sqlc.arg(left_bytes),
     speed = sqlc.arg(speed),

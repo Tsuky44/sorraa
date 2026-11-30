@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-30
-- Builds on 0016 (imports), 0053 (a message that follows its download), 0054 (where each grab stands) and 0057 (an import does not replace a file by a lesser one). Replaces the part of 0053 that made a grab one message from the moment it is taken to its import.
+- Builds on 0016 (imports), 0053 (a message that follows its download), 0054 (where each grab stands) and 0057 (an import does not replace a file by a lesser one). Replaces the part of 0053 that made a grab one message from the moment it is taken to its import. What its first message is left at is replaced by 0064.
 
 ## Context
 

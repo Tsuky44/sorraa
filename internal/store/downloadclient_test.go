@@ -222,6 +222,29 @@ func TestAGrabKeepsWhereItStands(t *testing.T) {
 		t.Errorf("Grab() after its import failed = %q since %s, want %q since %s", got.ImportFailure, got.StatusSince, core.ImportPathNotFound, failed)
 	}
 
+	if got := read(); !got.DownloadedAt.IsZero() {
+		t.Errorf("Grab().DownloadedAt = %s, want none: its download was not seen to complete", got.DownloadedAt)
+	}
+	// Relaunched, it is completed again, which is not when it was downloaded.
+	write := func(status core.GrabStatus, at time.Time, want time.Time) {
+		t.Helper()
+
+		grab.Status, grab.UpdatedAt = status, at
+		if err := s.UpdateGrabState(ctx, grab); err != nil {
+			t.Fatal(err)
+		}
+		if got := read(); !got.DownloadedAt.Equal(want) {
+			t.Errorf("Grab().DownloadedAt once %s = %s, want %s", status, got.DownloadedAt, want)
+		}
+	}
+	write(core.GrabCompleted, failed.Add(time.Minute), time.Time{})
+	downloaded := failed.Add(2 * time.Hour)
+	write(core.GrabDownloading, failed.Add(time.Hour), time.Time{})
+	write(core.GrabCompleted, downloaded, downloaded)
+	write(core.GrabCompleted, downloaded.Add(time.Minute), downloaded)
+	write(core.GrabImportFailed, downloaded.Add(time.Hour), downloaded)
+	write(core.GrabCompleted, downloaded.Add(2*time.Hour), downloaded)
+
 	// The queue of the activity keeps it until it is imported; the ended
 	// grabs then.
 	inTab := func(tab core.ActivityTab) bool {

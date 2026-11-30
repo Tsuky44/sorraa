@@ -201,6 +201,7 @@ type Grab struct {
 	Availability       float64
 	LastActivityAt     int64
 	ImportFailure      string
+	DownloadedAt       int64
 }
 
 type HealthIssue struct {

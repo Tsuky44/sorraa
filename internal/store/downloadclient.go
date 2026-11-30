@@ -309,6 +309,7 @@ func toGrab(grab sqlcgen.Grab, mediaTitle string) core.Grab {
 		Message:          grab.Message,
 		UpdatedAt:        timeOrZero(grab.UpdatedAt),
 		StatusSince:      timeOrZero(grab.StatusSince),
+		DownloadedAt:     timeOrZero(grab.DownloadedAt),
 		ClientDetail:     core.ClientDetail(grab.ClientDetail),
 		Swarm:            toSwarm(grab),
 		LastActivity:     timeOrZero(grab.LastActivityAt),
@@ -379,7 +380,8 @@ func (s *Store) SaveImportProgress(ctx context.Context, grabID int64, progress c
 
 // UpdateGrabState records what the download client says of a grab. A grab
 // that is gone meanwhile is left gone. A change of status moves its
-// StatusSince to its UpdatedAt (ADR 0054).
+// StatusSince to its UpdatedAt (ADR 0054), and the first completion of its
+// download sets its DownloadedAt to it (ADR 0064).
 func (s *Store) UpdateGrabState(ctx context.Context, grab core.Grab) error {
 	return s.UpdateGrabStates(ctx, []core.Grab{grab})
 }

@@ -329,7 +329,7 @@ func (q *Queries) ListDownloadLoads(ctx context.Context, pageSize int64) ([]List
 }
 
 const listGrabs = `-- name: ListGrabs :many
-SELECT grabs.id, grabs.media_id, grabs.unit_id, grabs.version_id, grabs.indexer_id, grabs.indexer_name, grabs.download_client_id, grabs.download_client_name, grabs.release_name, grabs.guid, grabs.protocol, grabs.size, grabs.download_id, grabs.status, grabs.grabbed_at, grabs.progress, grabs.left_bytes, grabs.speed, grabs.eta_seconds, grabs.download_path, grabs.message, grabs.updated_at, grabs.import_files, grabs.import_files_done, grabs.import_bytes, grabs.import_bytes_done, grabs.import_current, grabs.choice, grabs.status_since, grabs.client_detail, grabs.seeds, grabs.swarm_seeds, grabs.peers, grabs.availability, grabs.last_activity_at, grabs.import_failure, media.title AS media_title
+SELECT grabs.id, grabs.media_id, grabs.unit_id, grabs.version_id, grabs.indexer_id, grabs.indexer_name, grabs.download_client_id, grabs.download_client_name, grabs.release_name, grabs.guid, grabs.protocol, grabs.size, grabs.download_id, grabs.status, grabs.grabbed_at, grabs.progress, grabs.left_bytes, grabs.speed, grabs.eta_seconds, grabs.download_path, grabs.message, grabs.updated_at, grabs.import_files, grabs.import_files_done, grabs.import_bytes, grabs.import_bytes_done, grabs.import_current, grabs.choice, grabs.status_since, grabs.client_detail, grabs.seeds, grabs.swarm_seeds, grabs.peers, grabs.availability, grabs.last_activity_at, grabs.import_failure, grabs.downloaded_at, media.title AS media_title
 FROM grabs
 JOIN media ON media.id = grabs.media_id
 WHERE grabs.id < ?1
@@ -434,6 +434,7 @@ func (q *Queries) ListGrabs(ctx context.Context, arg ListGrabsParams) ([]ListGra
 			&i.Grab.Availability,
 			&i.Grab.LastActivityAt,
 			&i.Grab.ImportFailure,
+			&i.Grab.DownloadedAt,
 			&i.MediaTitle,
 		); err != nil {
 			return nil, err
@@ -524,6 +525,11 @@ const updateGrabState = `-- name: UpdateGrabState :execrows
 UPDATE grabs
 SET status = ?1,
     status_since = CASE WHEN status = ?1 THEN status_since ELSE ?2 END,
+    downloaded_at = CASE
+        WHEN downloaded_at = 0 AND ?1 = 'completed'
+            AND status NOT IN ('completed', 'failed', 'missing', 'imported', 'import_failed') THEN ?2
+        ELSE downloaded_at
+    END,
     progress = ?3,
     left_bytes = ?4,
     speed = ?5,
@@ -563,7 +569,10 @@ type UpdateGrabStateParams struct {
 
 // status_since moves to changed_at when the status changes, and only then,
 // so that an unknown one stays unknown until then: the status on the right
-// of SET is the one the row had (ADR 0054).
+// of SET is the one the row had (ADR 0054). downloaded_at is kept from the
+// first time a grab under way completes: one that comes back from an import
+// that failed, or that is followed again, was downloaded at another time
+// (ADR 0064).
 func (q *Queries) UpdateGrabState(ctx context.Context, arg UpdateGrabStateParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, updateGrabState,
 		arg.Status,

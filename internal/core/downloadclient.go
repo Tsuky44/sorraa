@@ -469,6 +469,9 @@ type Grab struct {
 	// StatusSince is since when the grab is in its status, as the store
 	// keeps it; zero when that is not known (ADR 0054).
 	StatusSince time.Time
+	// DownloadedAt is when its download was complete, as the store keeps
+	// it; zero when that is not known (ADR 0064).
+	DownloadedAt time.Time
 	// ClientDetail, Swarm and LastActivity are what the client last said
 	// of what it does, of the sources and of when data last moved.
 	ClientDetail ClientDetail

@@ -284,6 +284,12 @@ func TestALiveMessageFollowsItsDownload(t *testing.T) {
 			progress: "██████████ · 4,0 Go / 4,0 Go · téléchargé",
 		},
 		{
+			name: "downloaded, with the time it took", live: live,
+			state: core.GrabProgress{Status: core.GrabCompleted, Progress: 1, Size: 4324986318, Downloaded: grabbed.At.Add(12*time.Minute + 5*time.Second)},
+			stage: core.StageDownloaded, tone: core.ToneImport, headline: "En attente d'import",
+			progress: "██████████ · 4,0 Go / 4,0 Go · téléchargé", field: core.MessageField{Name: "Temps mis", Value: "12 min 05 s"},
+		},
+		{
 			name: "imported, replacing a file", live: core.LiveMessage{GrabID: 466, Files: 1, Upgraded: true, File: "Saison 01/Daredevil - S01 E05.mkv"},
 			state: core.GrabProgress{Status: core.GrabImported, Progress: 1}, stage: core.StageImported, tone: core.ToneUpgrade, headline: "Amélioré",
 			field: core.MessageField{Name: "Fichier", Value: "Daredevil - S01 E05.mkv"},
@@ -423,8 +429,17 @@ func TestAMessageFollowsAnImport(t *testing.T) {
 	}
 
 	left := core.DownloadedNotification(daredevilGrab(), core.GrabProgress{Status: core.GrabImported, Size: 4324986318}, "fr")
-	if left.Headline != "Amélioration proposée" || left.Tone != core.ToneGrab || left.Progress != "██████████ · 4,0 Go / 4,0 Go · téléchargé" {
+	if left.Headline != "Téléchargé" || left.Tone != core.ToneImport || left.Progress != "██████████ · 4,0 Go / 4,0 Go · téléchargé" {
 		t.Errorf("message left = %+v, want the grab, downloaded", left)
+	}
+	if slices.ContainsFunc(left.Fields, func(f core.MessageField) bool { return f.Name == "Temps mis" }) {
+		t.Errorf("fields = %v, want no time for a download whose end is not known", left.Fields)
+	}
+	timed := core.DownloadedNotification(daredevilGrab(), core.GrabProgress{
+		Status: core.GrabImported, Size: 4324986318, Downloaded: daredevilGrab().At.Add(14 * time.Minute), Since: daredevilGrab().At.Add(time.Hour),
+	}, "fr")
+	if at := slices.Index(timed.Fields, core.MessageField{Name: "Temps mis", Value: "14 min 00 s"}); at < 1 || timed.Fields[at-1].Name != "Client" {
+		t.Errorf("fields = %v, want the time the download took, after its client", timed.Fields)
 	}
 
 	available := core.AvailableNotification(started, core.LiveMessage{Files: 10}, nil, started.At, "fr")

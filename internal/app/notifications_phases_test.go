@@ -160,21 +160,26 @@ func TestAGrabIsThreeMessages(t *testing.T) {
 
 	p.tell(t, core.EventGrabbed, "")
 	p.want(t, "Release prise")
+	p.after(12*time.Minute + 5*time.Second)
 	p.status(t, core.GrabCompleted)
 	p.want(t, "En attente d'import")
+	if waiting := p.board.messages[0]; !containsField(waiting.Fields, "Temps mis", "12 min 05 s") {
+		t.Errorf("first message = %+v, want the time the download took", waiting)
+	}
 
 	// Days later, the import begins: a new message, the first left at what
 	// it was.
 	p.after(50 * time.Hour)
 	p.copying(0)
 	p.tell(t, core.EventImportStarted, "")
-	p.want(t, "Release prise", "Import en cours")
-	if first := p.board.messages[0]; !strings.HasSuffix(first.Progress, "téléchargé") {
-		t.Errorf("first message = %+v, want it left downloaded", first)
+	p.want(t, "Téléchargé", "Import en cours")
+	if first := p.board.messages[0]; !strings.HasSuffix(first.Progress, "téléchargé") || first.Tone != core.ToneImport ||
+		!containsField(first.Fields, "Temps mis", "12 min 05 s") {
+		t.Errorf("first message = %+v, want it left downloaded, with the time it took", first)
 	}
 	p.after(time.Minute)
 	p.copying(42)
-	p.want(t, "Release prise", "Import en cours · 42 %")
+	p.want(t, "Téléchargé", "Import en cours · 42 %")
 	if progress := p.board.messages[1].Progress; progress != "████░░░░░░ · 1,7 Go / 4,0 Go · 24 Mo/s · 1 min restantes" {
 		t.Errorf("progress = %q", progress)
 	}
@@ -184,7 +189,7 @@ func TestAGrabIsThreeMessages(t *testing.T) {
 	delete(p.running, p.grab.ID)
 	p.tell(t, core.EventImported, "The Matrix (1999)/The Matrix (1999).mkv")
 	p.status(t, core.GrabImported)
-	p.want(t, "Release prise", "Importé", "Disponible")
+	p.want(t, "Téléchargé", "Importé", "Disponible")
 	if ended := p.board.messages[1]; !containsField(ended.Fields, "Temps mis", "2 min 00 s") || ended.Progress != "" {
 		t.Errorf("import = %+v, want the time it took", ended)
 	}
@@ -194,13 +199,13 @@ func TestAGrabIsThreeMessages(t *testing.T) {
 
 	// The request it serves is said in it, once.
 	p.served(t)
-	p.want(t, "Release prise", "Importé", "Disponible")
+	p.want(t, "Téléchargé", "Importé", "Disponible")
 	if third := p.board.messages[2]; !strings.HasPrefix(third.Body, "La demande de Vico est satisfaite") {
 		t.Errorf("third message = %q, want who asked for it", third.Body)
 	}
 
 	p.after(core.LiveAvailableFor + time.Minute)
-	p.want(t, "Release prise", "Importé", "Disponible")
+	p.want(t, "Téléchargé", "Importé", "Disponible")
 	if followed, err := p.db.LiveMessages(context.Background(), 1); err != nil || len(followed) != 0 {
 		t.Errorf("followed = %+v, %v; want none once it is over", followed, err)
 	}
@@ -215,16 +220,16 @@ func TestARequestServedWhileItsImportEndsIsSaidOnce(t *testing.T) {
 	p.tell(t, core.EventImportStarted, "")
 	p.tell(t, core.EventImported, "a.mkv")
 	p.served(t)
-	p.want(t, "Release prise", "Import en cours · 90 %")
+	p.want(t, "Téléchargé", "Import en cours · 90 %")
 
 	delete(p.running, p.grab.ID)
 	p.status(t, core.GrabImported)
 	// Discord does not take the third message at once: it is sent later,
 	// and nothing else is.
 	p.board.refuse = "Disponible"
-	p.want(t, "Release prise", "Importé")
+	p.want(t, "Téléchargé", "Importé")
 	p.board.refuse = ""
-	p.want(t, "Release prise", "Importé", "Disponible")
+	p.want(t, "Téléchargé", "Importé", "Disponible")
 	if third := p.board.messages[2]; !strings.HasPrefix(third.Body, "La demande de Vico est satisfaite") {
 		t.Errorf("third message = %q, want who asked for it", third.Body)
 	}
@@ -250,7 +255,7 @@ func TestAnImportShorterThanAPassIsStillToldInFull(t *testing.T) {
 	p.tell(t, core.EventImportStarted, "")
 	p.tell(t, core.EventImported, "The Matrix (1999)/The Matrix (1999).mkv")
 	p.status(t, core.GrabImported)
-	p.want(t, "Release prise", "Importé", "Disponible")
+	p.want(t, "Téléchargé", "Importé", "Disponible")
 	if ended := p.board.messages[1]; !containsField(ended.Fields, "Fichier", "The Matrix (1999).mkv") {
 		t.Errorf("import = %+v, want its file", ended)
 	}
@@ -272,6 +277,28 @@ func TestAGrabNoLongerFollowedHasItsImportToldOnce(t *testing.T) {
 	p.want(t, "Importé", "Disponible")
 	if !containsField(p.board.messages[0].Fields, "Fichiers", "10 fichiers importés") {
 		t.Errorf("import = %+v", p.board.messages[0])
+	}
+}
+
+func TestTheTimeOfADownloadIsNotThatOfItsImport(t *testing.T) {
+	t.Parallel()
+	p := newPhases(t)
+	p.tell(t, core.EventGrabbed, "")
+	p.want(t, "Release prise")
+	// Downloaded, its import fails and is relaunched an hour later, all of it
+	// before the message is looked at again.
+	p.after(4 * time.Minute)
+	p.status(t, core.GrabCompleted)
+	p.after(time.Hour)
+	p.status(t, core.GrabImportFailed)
+	p.status(t, core.GrabCompleted)
+	p.after(time.Hour)
+	p.tell(t, core.EventImportStarted, "")
+	p.tell(t, core.EventImported, "a.mkv")
+	p.status(t, core.GrabImported)
+	p.want(t, "Téléchargé", "Importé", "Disponible")
+	if first := p.board.messages[0]; !containsField(first.Fields, "Temps mis", "4 min 00 s") {
+		t.Errorf("first message = %+v, want the time of the download alone", first)
 	}
 }
 

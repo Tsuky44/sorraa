@@ -32,7 +32,7 @@ func TestNotificationSamplesShowEveryToneOfTheLegend(t *testing.T) {
 	for _, sample := range samples {
 		headlines[sample.Message.Headline] = true
 	}
-	for _, want := range []string{"Demandé", "Release prise", "Amélioration proposée", "Téléchargement · 42 %", "Import en cours · 37 %", "Importé", "Disponible", "Amélioré", "Téléchargement échoué"} {
+	for _, want := range []string{"Demandé", "Release prise", "Amélioration proposée", "Téléchargement · 42 %", "Téléchargé", "Import en cours · 37 %", "Importé", "Disponible", "Amélioré", "Téléchargement échoué"} {
 		if !headlines[want] {
 			t.Errorf("no sample headed %q in %v", want, headlines)
 		}

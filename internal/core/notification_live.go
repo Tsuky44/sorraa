@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -139,10 +140,12 @@ type GrabProgress struct {
 	ETA      time.Duration
 	// Reason says why the grab failed.
 	Reason string
-	// Since is when the grab came to its status; Run says how far its import
+	// Since is when the grab came to its status, Downloaded when its download
+	// was complete, zero when that is not known; Run says how far its import
 	// is, nil when it does not run.
-	Since time.Time
-	Run   *ImportRun
+	Since      time.Time
+	Downloaded time.Time
+	Run        *ImportRun
 }
 
 // GrabProgressOf is the state of a grab; run says how far its import is, nil
@@ -150,7 +153,7 @@ type GrabProgress struct {
 func GrabProgressOf(grab Grab, run *ImportRun) GrabProgress {
 	return GrabProgress{
 		Status: grab.Status, Progress: grab.Progress, Size: grab.Size, Left: grab.Left, ETA: grab.ETA, Reason: grab.Message,
-		Since: grab.StatusSince, Run: run,
+		Since: grab.StatusSince, Downloaded: grab.DownloadedAt, Run: run,
 	}
 }
 
@@ -234,6 +237,7 @@ func LiveNotification(started DeliveredEvent, live LiveMessage, state GrabProgre
 		message.Headline = fmt.Sprintf(w[wordDownloading], fmt.Sprintf(w["percent"], percentOf(downloaded(state))))
 		if state.Stage() == StageDownloaded {
 			message.Headline = w[wordWaitingImport]
+			message.Fields = withDownloadTime(message.Fields, w, started, state)
 		}
 		message.Progress = progressLine(w, message.Language, state)
 	case StageImported:
@@ -308,14 +312,33 @@ func progressLine(w map[string]string, language string, state GrabProgress) stri
 }
 
 // DownloadedNotification is what the message of a grab is left at once its
-// import has a message of its own: the grab, downloaded.
+// import has a message of its own: a download over, and the time it took.
 func DownloadedNotification(grabbed DeliveredEvent, state GrabProgress, language string) NotificationMessage {
 	message := NotificationOf(grabbed, language)
 	message.LiveKey = "grab-" + strconv.FormatInt(grabbed.GrabID, 10)
+	w := messageWords[message.Language]
 	state.Status = GrabCompleted
-	message.Progress = progressLine(messageWords[message.Language], message.Language, state)
+	message.Tone, message.Headline = ToneImport, w["downloaded.title"]
+	message.Progress = progressLine(w, message.Language, state)
+	message.Fields = withDownloadTime(message.Fields, w, grabbed, state)
 
 	return message
+}
+
+// withDownloadTime adds to the fields of a grab how long its download took,
+// from the moment it was taken, after the client it went to; nothing when
+// its end is not known.
+func withDownloadTime(fields []MessageField, w map[string]string, grabbed DeliveredEvent, state GrabProgress) []MessageField {
+	took := state.Downloaded.Sub(grabbed.At)
+	if state.Downloaded.IsZero() || took < 0 {
+		return fields
+	}
+	at := len(fields)
+	if client := slices.IndexFunc(fields, func(f MessageField) bool { return f.Name == w["client"] }); client >= 0 {
+		at = client + 1
+	}
+
+	return slices.Insert(slices.Clone(fields), at, MessageField{Name: w["took"], Value: formatTook(took)})
 }
 
 // AvailableNotification is the message that says a grab imported can be
