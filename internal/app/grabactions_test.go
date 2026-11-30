@@ -339,3 +339,90 @@ func TestAGrabNoLongerFollowedIsFollowedAgain(t *testing.T) {
 		t.Errorf("following with the client down = %v, want %v", outcomes[0].Err, core.ErrDownloadClientUnreachable)
 	}
 }
+
+// Two grabs are for the same thing when their releases hold an episode in
+// common, whatever unit each was taken for (ADR 0063).
+func TestAGrabIsNotFollowedAgainOverAnotherThatHoldsTheSame(t *testing.T) {
+	t.Parallel()
+	aired := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	episodes := func(count int) []core.EpisodeMetadata {
+		out := make([]core.EpisodeMetadata, 0, count)
+		for number := 1; number <= count; number++ {
+			out = append(out, core.EpisodeMetadata{Number: number, Title: "Episode", ReleaseDate: aired})
+		}
+
+		return out
+	}
+	meta := core.TitleMetadata{
+		Kind: core.MediaKindSeries, TMDBID: 1, Title: "Show", ReleaseDate: aired,
+		Seasons: []core.SeasonMetadata{{Number: 1, Episodes: episodes(3)}, {Number: 2, Episodes: episodes(1)}},
+	}
+
+	const none = -1
+	tests := []struct {
+		name            string
+		season, episode int
+		release         string
+		oSeason, oEp    int
+		other           string
+		status          core.GrabStatus
+		want            error
+	}{
+		{"a season over one of its episodes", 1, 0, "Show.S01.1080p.WEB-A", 1, 2, "Show.S01E02.1080p.WEB-B", core.GrabStalled, core.ErrGrabUnderWay},
+		{"an episode over its season", 1, 2, "Show.S01E02.1080p.WEB-A", 1, 0, "Show.S01.1080p.WEB-B", core.GrabQueued, core.ErrGrabUnderWay},
+		{"an episode over its season that waits for its import", 1, 2, "Show.S01E02.1080p.WEB-A", 1, 0, "Show.S01.1080p.WEB-B", core.GrabCompleted, core.ErrGrabUnderWay},
+		{"an episode over the second one of a double", 1, 2, "Show.S01E02.1080p.WEB-A", 1, 1, "Show.S01E01E02.1080p.WEB-B", core.GrabDownloading, core.ErrGrabUnderWay},
+		{"an episode over the whole series", 1, 2, "Show.S01E02.1080p.WEB-A", none, 0, "Show.COMPLETE.1080p.WEB-B", core.GrabDownloading, core.ErrGrabUnderWay},
+		{"the whole series over an episode", none, 0, "Show.COMPLETE.1080p.WEB-A", 1, 2, "Show.S01E02.1080p.WEB-B", core.GrabDownloading, core.ErrGrabUnderWay},
+		{"a season over another season", 1, 0, "Show.S01.1080p.WEB-A", 2, 0, "Show.S02.1080p.WEB-B", core.GrabDownloading, nil},
+		{"an episode over another episode", 1, 1, "Show.S01E01.1080p.WEB-A", 1, 2, "Show.S01E02.1080p.WEB-B", core.GrabDownloading, nil},
+		{"a season over one of its episodes that ended", 1, 0, "Show.S01.1080p.WEB-A", 1, 2, "Show.S01E02.1080p.WEB-B", core.GrabImported, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			f := newGrabFixture(t)
+			show, err := f.db.CreateMedia(ctx, mustMedia(t, meta, f.now.at))
+			if err != nil {
+				t.Fatal(err)
+			}
+			unit := func(season, episode int) int64 {
+				for _, u := range show.Units {
+					if u.SeasonNumber == season && u.EpisodeNumber == episode && (episode == 0) == (u.Kind == core.UnitKindSeason) {
+						return u.ID
+					}
+				}
+
+				return 0
+			}
+			take := func(unitID int64, name, hash string, status core.GrabStatus) core.Grab {
+				t.Helper()
+				made, err := f.db.CreateGrab(ctx, core.Grab{
+					MediaID: show.ID, UnitID: unitID, VersionID: show.Versions[0].ID, IndexerID: 1, Indexer: "C411", DownloadClientID: 1,
+					DownloadClient: "qBit", ReleaseName: name, Protocol: core.DownloadTorrent, DownloadID: hash, Status: status, GrabbedAt: f.now.at,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				return made
+			}
+			failed := take(unit(tt.season, tt.episode), tt.release, "aaaa", core.GrabFailed)
+			take(unit(tt.oSeason, tt.oEp), tt.other, "bbbb", tt.status)
+			f.clients.states = map[string]core.DownloadState{"aaaa": {ID: "aaaa", Status: core.GrabDownloading, Progress: 0.5}}
+
+			_, err = f.grabs.Follow(ctx, failed.ID)
+			if !errors.Is(err, tt.want) || (tt.want == nil) != (err == nil) {
+				t.Errorf("Follow() error = %v, want %v", err, tt.want)
+			}
+			want := core.GrabFailed
+			if tt.want == nil {
+				want = core.GrabDownloading
+			}
+			if grab, err := f.db.Grab(ctx, failed.ID); err != nil || grab.Status != want {
+				t.Errorf("the grab is %s, %v; want %s", grab.Status, err, want)
+			}
+		})
+	}
+}

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -85,8 +86,8 @@ func (g *Grabs) QueueImport(ctx context.Context, id int64) error {
 // and its import is queued when the download is complete. It returns
 // core.ErrGrabNotFollowable for another grab or one its client reports
 // failed, core.ErrDownloadNotListed when the download is gone, and
-// core.ErrGrabUnderWay when another grab is under way for the same film,
-// season or episode.
+// core.ErrGrabUnderWay when another grab under way brings a same film or
+// episode (ADR 0063).
 func (g *Grabs) Follow(ctx context.Context, id int64) (core.Grab, error) {
 	grab, err := g.store.Grab(ctx, id)
 	if err != nil {
@@ -114,13 +115,17 @@ func (g *Grabs) Follow(ctx context.Context, id int64) (core.Grab, error) {
 		return core.Grab{}, fmt.Errorf("follow grab %d: %w: its client reports it failed: %s", id, core.ErrGrabNotFollowable, followed.Message)
 	}
 
+	media, err := g.media.Media(ctx, grab.MediaID)
+	if err != nil {
+		return core.Grab{}, fmt.Errorf("follow grab %d: %w", id, err)
+	}
 	others, err := g.store.Grabs(ctx, grab.MediaID, 0, false, maxTracked)
 	if err != nil {
 		return core.Grab{}, fmt.Errorf("follow grab %d: %w", id, err)
 	}
 	for _, other := range others {
-		same := other.ID != grab.ID && other.UnitID == grab.UnitID && other.VersionID == grab.VersionID
-		if same && (other.Status.Active() || other.Status == core.GrabCompleted) {
+		underWay := other.ID != grab.ID && (other.Status.Active() || other.Status == core.GrabCompleted)
+		if underWay && sameContent(media, followed, other) {
 			return core.Grab{}, fmt.Errorf("follow grab %d: %w: %s", id, core.ErrGrabUnderWay, other.ReleaseName)
 		}
 	}
@@ -141,6 +146,23 @@ func (g *Grabs) Follow(ctx context.Context, id int64) (core.Grab, error) {
 		"status", string(followed.Status), "previous_status", string(grab.Status))
 
 	return followed, nil
+}
+
+// sameContent tells whether two grabs under way of a media bring a same
+// film or episode to a same version, whatever unit each was taken for: a
+// season and one of its episodes do (ADR 0063).
+func sameContent(media core.Media, a, b core.Grab) bool {
+	if a.VersionID != b.VersionID {
+		return false
+	}
+	unitsOfA, unitsOfB := busyUnitsOf(media, []core.Grab{a}, 0), busyUnitsOf(media, []core.Grab{b}, 0)
+	if slices.Contains(unitsOfA, 0) || slices.Contains(unitsOfB, 0) {
+		return true
+	}
+
+	return slices.ContainsFunc(media.Units, func(unit core.Unit) bool {
+		return slices.Contains(unitsOfA, unit.ID) && media.Busy(unit, unitsOfB)
+	})
 }
 
 // GrabActionKind names what a batch does to each of its grabs.
