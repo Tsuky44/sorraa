@@ -18,9 +18,10 @@ LIMIT sqlc.arg(page_size);
 -- name: UpsertMediaFile :one
 INSERT INTO media_files (
     media_id, unit_id, version_id, root_folder_id, path, size, quality, revision, languages, format_score,
-    release_name, grab_id, imported_at, subtitle_languages, tracks_probed, media_info
+    release_name, grab_id, imported_at, subtitle_languages, tracks_probed, media_info, size_scored
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+-- The score of a file recorded counts its size (ADR 0059).
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 ON CONFLICT (unit_id, version_id) DO UPDATE SET
     root_folder_id = excluded.root_folder_id,
     path = excluded.path,
@@ -34,7 +35,8 @@ ON CONFLICT (unit_id, version_id) DO UPDATE SET
     imported_at = excluded.imported_at,
     subtitle_languages = excluded.subtitle_languages,
     tracks_probed = excluded.tracks_probed,
-    media_info = excluded.media_info
+    media_info = excluded.media_info,
+    size_scored = 1
 RETURNING id;
 
 -- name: ListMediaFilesByMedia :many
@@ -59,8 +61,22 @@ WHERE id = ?;
 -- What the name of a file says, read again (ADR 0047): only for a file
 -- whose tracks were never probed, the tracks saying more than a name.
 UPDATE media_files
-SET languages = ?, format_score = ?
+SET languages = ?, format_score = ?, size_scored = 1
 WHERE id = ? AND tracks_probed = 0;
+
+-- name: ListMediaFilesSizeNotScored :many
+-- The files recorded before their score counted their size (ADR 0059).
+SELECT *
+FROM media_files
+WHERE size_scored = 0 AND id > ?
+ORDER BY id
+LIMIT sqlc.arg(page_size);
+
+-- name: ScoreMediaFileSize :exec
+-- What its size is worth, added once: the mark is set with the points.
+UPDATE media_files
+SET format_score = format_score + sqlc.arg(points), size_scored = 1
+WHERE id = sqlc.arg(id) AND size_scored = 0;
 
 -- name: MoveMediaFiles :execrows
 UPDATE media_files

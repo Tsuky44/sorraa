@@ -197,6 +197,9 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	// language (ADR 0047).
 	names := app.NewNameReader(db, db, library, db, db, logger)
 	runner.Every(app.JobReadNames, app.NameReadingInterval, names.ReadJob)
+	// The scores kept before a score counted the size of its file are given
+	// what the size is worth, once (ADR 0059).
+	runner.Every(app.JobScoreSizes, app.SizeScoringInterval, app.NewSizeScores(db, library, db, db, logger).ScoreJob)
 	// Imports are long and do not touch what the others decide: two at once.
 	runner.Lane("imports", app.ImportsAtOnce, app.JobImportGrab)
 	// The files are probed in a lane of their own (ADR 0046): a first pass

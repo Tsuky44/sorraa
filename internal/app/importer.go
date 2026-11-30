@@ -870,9 +870,11 @@ func scoreTarget(ctx context.Context, profiles ProfileReader, lister FormatListe
 }
 
 // readFile is what a file of a download is: what the file says of itself
-// counts; what it is silent about is what its release says.
+// counts; what it is silent about is what its release says. Its size is its
+// own, which the custom formats count (ADR 0059).
 func readFile(match core.FileMatch, release core.ReleaseInfo, releaseName string) core.ReleaseInfo {
 	info := match.File.Info
+	info.Size = match.File.Size
 	if info.Quality() == core.QualityUnknown {
 		info.Source, info.Resolution, info.Remux, info.Light = release.Source, release.Resolution, release.Remux, release.Light
 	}

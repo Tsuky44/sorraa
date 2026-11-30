@@ -715,8 +715,9 @@ func (f *FolderImporter) register(
 	match core.FileMatch, relative string,
 ) (RegisteredFile, error) {
 	// What the file says of itself counts; what it is silent about is
-	// what its folder says.
+	// what its folder says. Its size is its own (ADR 0059).
 	info := match.File.Info
+	info.Size = match.File.Size
 	if info.Quality() == core.QualityUnknown {
 		info.Source, info.Resolution, info.Remux, info.Light = named.Source, named.Resolution, named.Remux, named.Light
 	}

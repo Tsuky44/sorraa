@@ -141,7 +141,7 @@ func (r *NameReader) read(ctx context.Context, silentOnly bool) (NameReading, er
 			}
 			target, found := targets[file.VersionID]
 			if !found {
-				if found, err = r.targetsOf(ctx, file.MediaID, formats, targets); err != nil {
+				if found, err = versionTargets(ctx, r.media, r.profiles, formats, file.MediaID, targets); err != nil {
 					return reading, fmt.Errorf("read names: %w", err)
 				}
 				if !found {
@@ -173,10 +173,12 @@ func (r *NameReader) read(ctx context.Context, silentOnly bool) (NameReading, er
 	}
 }
 
-// targetsOf records what the files of each version of a media are scored
-// against. It reports false for a media that is gone.
-func (r *NameReader) targetsOf(ctx context.Context, mediaID int64, formats FormatLister, targets map[int64]core.Target) (bool, error) {
-	media, err := r.media.Media(ctx, mediaID)
+// versionTargets records what the files of each version of a media are
+// scored against. It reports false for a media that is gone.
+func versionTargets(
+	ctx context.Context, library MediaReader, profiles ProfileReader, formats FormatLister, mediaID int64, targets map[int64]core.Target,
+) (bool, error) {
+	media, err := library.Media(ctx, mediaID)
 	if errors.Is(err, core.ErrMediaNotFound) {
 		return false, nil
 	}
@@ -184,7 +186,7 @@ func (r *NameReader) targetsOf(ctx context.Context, mediaID int64, formats Forma
 		return false, err
 	}
 	for _, version := range media.Versions {
-		target, err := scoreTarget(ctx, r.profiles, formats, version, media)
+		target, err := scoreTarget(ctx, profiles, formats, version, media)
 		if err != nil {
 			return false, err
 		}
@@ -199,7 +201,8 @@ func (r *NameReader) targetsOf(ctx context.Context, mediaID int64, formats Forma
 // of its release, or of its first folder for a file that came from no
 // release. The languages read are added to those the file holds, never put
 // in their place: a MULTi the indexer of the release spelled out (ADR 0032)
-// is kept. The quality stays the one recorded.
+// is kept. The quality stays the one recorded, and the size is that of the
+// file (ADR 0059).
 func readHeldName(target core.Target, file core.MediaFile) ([]string, int) {
 	base := path.Base(file.Path)
 	info := ReadReleaseName(strings.TrimSuffix(base, path.Ext(base)))
@@ -237,6 +240,7 @@ func readHeldName(target core.Target, file core.MediaFile) ([]string, int) {
 		info.Source, info.Resolution, info.Remux = file.Quality.SourceAndResolution()
 	}
 	info.Revision = max(file.Revision, 1)
+	info.Size = file.Size
 	info.Languages = slices.Compact(slices.Sorted(slices.Values(slices.Concat(file.Languages, info.Languages))))
 	info.SubtitleLanguages = file.SubtitleLanguages
 

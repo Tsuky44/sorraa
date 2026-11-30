@@ -209,6 +209,36 @@ func (s *Store) SaveMediaFileReading(ctx context.Context, file core.MediaFile) e
 	})
 }
 
+// MediaFilesSizeNotScored returns the files recorded before their score
+// counted their size (ADR 0059) whose identifier is above the given one, in
+// identifier order, one page at a time.
+func (s *Store) MediaFilesSizeNotScored(ctx context.Context, afterID int64) ([]core.MediaFile, error) {
+	rows, err := s.reader().ListMediaFilesSizeNotScored(ctx, sqlcgen.ListMediaFilesSizeNotScoredParams{ID: afterID, PageSize: maxMediaFilePage})
+	if err != nil {
+		return nil, fmt.Errorf("select media files whose size is not scored after %d: %w", afterID, err)
+	}
+
+	files := make([]core.MediaFile, 0, len(rows))
+	for _, row := range rows {
+		files = append(files, toMediaFile(row))
+	}
+
+	return files, nil
+}
+
+// ScoreMediaFileSize adds to the format score of a file what its size is
+// worth, and records that the score counts it. It changes nothing for a
+// file whose score already does, or that is gone.
+func (s *Store) ScoreMediaFileSize(ctx context.Context, fileID int64, points int) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if err := sqlcgen.New(tx).ScoreMediaFileSize(ctx, sqlcgen.ScoreMediaFileSizeParams{Points: int64(points), ID: fileID}); err != nil {
+			return fmt.Errorf("score the size of media file %d: %w", fileID, err)
+		}
+
+		return nil
+	})
+}
+
 // MediaFilesAt counts the units whose file is at a path of a root folder:
 // more than one for a file that holds several episodes.
 func (s *Store) MediaFilesAt(ctx context.Context, rootFolderID int64, path string) (int, error) {

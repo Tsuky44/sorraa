@@ -128,7 +128,7 @@ func (q *Queries) InsertPathMapping(ctx context.Context, arg InsertPathMappingPa
 }
 
 const listMediaFilesAfter = `-- name: ListMediaFilesAfter :many
-SELECT id, media_id, unit_id, version_id, root_folder_id, path, size, quality, revision, languages, format_score, release_name, grab_id, imported_at, subtitle_languages, tracks_probed, media_info
+SELECT id, media_id, unit_id, version_id, root_folder_id, path, size, quality, revision, languages, format_score, release_name, grab_id, imported_at, subtitle_languages, tracks_probed, media_info, size_scored
 FROM media_files
 WHERE id > ?
 ORDER BY id
@@ -167,6 +167,7 @@ func (q *Queries) ListMediaFilesAfter(ctx context.Context, arg ListMediaFilesAft
 			&i.SubtitleLanguages,
 			&i.TracksProbed,
 			&i.MediaInfo,
+			&i.SizeScored,
 		); err != nil {
 			return nil, err
 		}
@@ -182,7 +183,7 @@ func (q *Queries) ListMediaFilesAfter(ctx context.Context, arg ListMediaFilesAft
 }
 
 const listMediaFilesByMedia = `-- name: ListMediaFilesByMedia :many
-SELECT id, media_id, unit_id, version_id, root_folder_id, path, size, quality, revision, languages, format_score, release_name, grab_id, imported_at, subtitle_languages, tracks_probed, media_info
+SELECT id, media_id, unit_id, version_id, root_folder_id, path, size, quality, revision, languages, format_score, release_name, grab_id, imported_at, subtitle_languages, tracks_probed, media_info, size_scored
 FROM media_files
 WHERE media_id = ?
 ORDER BY unit_id, version_id
@@ -215,6 +216,63 @@ func (q *Queries) ListMediaFilesByMedia(ctx context.Context, mediaID int64) ([]M
 			&i.SubtitleLanguages,
 			&i.TracksProbed,
 			&i.MediaInfo,
+			&i.SizeScored,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMediaFilesSizeNotScored = `-- name: ListMediaFilesSizeNotScored :many
+SELECT id, media_id, unit_id, version_id, root_folder_id, path, size, quality, revision, languages, format_score, release_name, grab_id, imported_at, subtitle_languages, tracks_probed, media_info, size_scored
+FROM media_files
+WHERE size_scored = 0 AND id > ?
+ORDER BY id
+LIMIT ?2
+`
+
+type ListMediaFilesSizeNotScoredParams struct {
+	ID       int64
+	PageSize int64
+}
+
+// The files recorded before their score counted their size (ADR 0059).
+func (q *Queries) ListMediaFilesSizeNotScored(ctx context.Context, arg ListMediaFilesSizeNotScoredParams) ([]MediaFile, error) {
+	rows, err := q.db.QueryContext(ctx, listMediaFilesSizeNotScored, arg.ID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MediaFile{}
+	for rows.Next() {
+		var i MediaFile
+		if err := rows.Scan(
+			&i.ID,
+			&i.MediaID,
+			&i.UnitID,
+			&i.VersionID,
+			&i.RootFolderID,
+			&i.Path,
+			&i.Size,
+			&i.Quality,
+			&i.Revision,
+			&i.Languages,
+			&i.FormatScore,
+			&i.ReleaseName,
+			&i.GrabID,
+			&i.ImportedAt,
+			&i.SubtitleLanguages,
+			&i.TracksProbed,
+			&i.MediaInfo,
+			&i.SizeScored,
 		); err != nil {
 			return nil, err
 		}
@@ -366,9 +424,26 @@ func (q *Queries) MoveMediaFiles(ctx context.Context, arg MoveMediaFilesParams) 
 	return result.RowsAffected()
 }
 
+const scoreMediaFileSize = `-- name: ScoreMediaFileSize :exec
+UPDATE media_files
+SET format_score = format_score + ?1, size_scored = 1
+WHERE id = ?2 AND size_scored = 0
+`
+
+type ScoreMediaFileSizeParams struct {
+	Points int64
+	ID     int64
+}
+
+// What its size is worth, added once: the mark is set with the points.
+func (q *Queries) ScoreMediaFileSize(ctx context.Context, arg ScoreMediaFileSizeParams) error {
+	_, err := q.db.ExecContext(ctx, scoreMediaFileSize, arg.Points, arg.ID)
+	return err
+}
+
 const updateMediaFileReading = `-- name: UpdateMediaFileReading :execrows
 UPDATE media_files
-SET languages = ?, format_score = ?
+SET languages = ?, format_score = ?, size_scored = 1
 WHERE id = ? AND tracks_probed = 0
 `
 
@@ -447,9 +522,9 @@ func (q *Queries) UpdatePathMapping(ctx context.Context, arg UpdatePathMappingPa
 const upsertMediaFile = `-- name: UpsertMediaFile :one
 INSERT INTO media_files (
     media_id, unit_id, version_id, root_folder_id, path, size, quality, revision, languages, format_score,
-    release_name, grab_id, imported_at, subtitle_languages, tracks_probed, media_info
+    release_name, grab_id, imported_at, subtitle_languages, tracks_probed, media_info, size_scored
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 ON CONFLICT (unit_id, version_id) DO UPDATE SET
     root_folder_id = excluded.root_folder_id,
     path = excluded.path,
@@ -463,7 +538,8 @@ ON CONFLICT (unit_id, version_id) DO UPDATE SET
     imported_at = excluded.imported_at,
     subtitle_languages = excluded.subtitle_languages,
     tracks_probed = excluded.tracks_probed,
-    media_info = excluded.media_info
+    media_info = excluded.media_info,
+    size_scored = 1
 RETURNING id
 `
 
@@ -486,6 +562,7 @@ type UpsertMediaFileParams struct {
 	MediaInfo         string
 }
 
+// The score of a file recorded counts its size (ADR 0059).
 func (q *Queries) UpsertMediaFile(ctx context.Context, arg UpsertMediaFileParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, upsertMediaFile,
 		arg.MediaID,

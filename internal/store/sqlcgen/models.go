@@ -304,6 +304,7 @@ type MediaFile struct {
 	SubtitleLanguages string
 	TracksProbed      int64
 	MediaInfo         string
+	SizeScored        int64
 }
 
 type Notification struct {
