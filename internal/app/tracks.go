@@ -37,8 +37,9 @@ func (i *Importer) WithTrackProber(prober TrackProber, store TrackStore) *Import
 	return i
 }
 
-// readTracks reads the tracks of a placed file. It reports false when they
-// cannot be told, the caller then going by the name of the release.
+// readTracks reads the tracks of a file, in its download or in the library.
+// It reports false when they cannot be told, the caller then going by the
+// name of the release.
 func (i *Importer) readTracks(ctx context.Context, root, relative string) (core.Tracks, bool) {
 	if i.prober == nil {
 		return core.Tracks{}, false

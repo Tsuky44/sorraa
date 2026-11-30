@@ -969,6 +969,20 @@ func (i *Importer) place(
 	info := readFile(match, release, grab.ReleaseName)
 
 	facts := factsOf(info, path.Ext(match.File.Path))
+	// The tracks are read in the download, so that the name of the file
+	// tells those it holds; a file on a remote share is only read once here.
+	var tracks core.Tracks
+	probed := false
+	if remote == nil || match.File.RemoteShareID == 0 {
+		source := filepath.Clean(match.File.Source)
+		tracks, probed = i.readTracks(ctx, filepath.Dir(source), filepath.Base(source))
+	}
+	if probed {
+		facts.Languages = tracks.Audio
+		if len(tracks.Subtitles) > 0 {
+			facts.SubtitleLanguages = tracks.Subtitles
+		}
+	}
 	facts.Formats = core.FilenameFormats(target.Formats, info)
 	// A kind of media that is not renamed keeps the name of the release
 	// for the only video of a download, the name of each file of a pack.
@@ -1062,7 +1076,10 @@ func (i *Importer) place(
 
 	// The tracks of the file, when they can be read, say more than the name
 	// of its release: a MULTi release may hold no French track.
-	tracks, probed := i.readTracks(ctx, root.Path, destination)
+	// Those read in the download are not read again.
+	if !probed && !tracks.Media.Probed() {
+		tracks, probed = i.readTracks(ctx, root.Path, destination)
+	}
 	if probed {
 		info.Languages, info.SubtitleLanguages = tracks.Audio, tracks.Subtitles
 	}
