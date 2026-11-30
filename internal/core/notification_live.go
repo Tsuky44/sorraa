@@ -8,9 +8,10 @@ import (
 	"time"
 )
 
-// A message that follows its download (ADR 0053): on a service that can
-// change a message it was sent, a grab is one message that changes as its
-// download moves, until the grab is over.
+// Messages that follow a grab (ADR 0053, ADR 0062): on a service that can
+// change a message it was sent, a grab is told by three messages, each of
+// them new. The first follows its download, the second its import, the
+// third says it is available.
 
 // The bounds of following a download.
 const (
@@ -21,8 +22,24 @@ const (
 	// again; LiveQuiet, how long after any other move.
 	LiveStep  = 0.05
 	LiveQuiet = time.Minute
+	// LiveAvailableFor is how long the message that says a grab is available
+	// waits for the request it serves, to say it too.
+	LiveAvailableFor = 10 * time.Minute
+	// liveStuck is how long an import writes nothing before its message says
+	// so.
+	liveStuck = 30 * time.Second
 	// progressCells is the width of the bar of a download.
 	progressCells = 10
+)
+
+// LivePhase is which of the messages of a grab is the one followed.
+type LivePhase string
+
+// The messages of a grab, in their order.
+const (
+	LiveGrab      LivePhase = "grab"
+	LiveImport    LivePhase = "import"
+	LiveAvailable LivePhase = "available"
 )
 
 // DownloadStage is where a grab is on its way, as its message shows it.
@@ -33,8 +50,11 @@ const (
 	StageTaken       DownloadStage = "taken"
 	StageDownloading DownloadStage = "downloading"
 	StageDownloaded  DownloadStage = "downloaded"
-	StageImported    DownloadStage = "imported"
-	StageFailed      DownloadStage = "failed"
+	// StageImporting is an import that places its files, in the message
+	// that follows it.
+	StageImporting DownloadStage = "importing"
+	StageImported  DownloadStage = "imported"
+	StageFailed    DownloadStage = "failed"
 	// StageImportFailed is a download whose import failed: the import can
 	// be relaunched, so the message is not over (ADR 0057).
 	StageImportFailed DownloadStage = "import_failed"
@@ -50,9 +70,14 @@ func (s DownloadStage) Over() bool {
 type LiveMessage struct {
 	NotificationID int64
 	GrabID         int64
+	// Phase is which message of the grab it is.
+	Phase LivePhase
 	// EventID is the event that started the message: the grab, as it was
-	// told.
+	// told, or the start of its import.
 	EventID int64
+	// RequestEventID is the event of a request served meanwhile, to say in
+	// the message that tells the grab is available; 0 for none.
+	RequestEventID int64
 	// Ref is what the service knows the message by.
 	Ref string
 	// Stage and Progress are what the message last showed.
@@ -114,13 +139,42 @@ type GrabProgress struct {
 	ETA      time.Duration
 	// Reason says why the grab failed.
 	Reason string
+	// Since is when the grab came to its status; Run says how far its import
+	// is, nil when it does not run.
+	Since time.Time
+	Run   *ImportRun
 }
 
-// GrabProgressOf is the state of a grab.
-func GrabProgressOf(grab Grab) GrabProgress {
+// GrabProgressOf is the state of a grab; run says how far its import is, nil
+// when it does not run.
+func GrabProgressOf(grab Grab, run *ImportRun) GrabProgress {
 	return GrabProgress{
 		Status: grab.Status, Progress: grab.Progress, Size: grab.Size, Left: grab.Left, ETA: grab.ETA, Reason: grab.Message,
+		Since: grab.StatusSince, Run: run,
 	}
+}
+
+// StageIn is where the grab is, as the message of a phase shows it: the one
+// that follows the import tells it runs, the one of the grab that it waits.
+func (s GrabProgress) StageIn(phase LivePhase) DownloadStage {
+	if phase == LiveImport && s.Run != nil && s.Run.Begun() && s.Status.Importable() {
+		return StageImporting
+	}
+
+	return s.Stage()
+}
+
+// ProgressIn is how far the grab is, from 0 to 1, as the message of a phase
+// shows it: its download, or its import.
+func (s GrabProgress) ProgressIn(phase LivePhase) float64 {
+	if phase != LiveImport {
+		return s.Progress
+	}
+	if s.Run == nil || s.Run.Bytes == 0 {
+		return 0
+	}
+
+	return float64(s.Run.BytesDone) / float64(s.Run.Bytes)
 }
 
 // Stage is where the grab is: taken until its download moves, downloading,
@@ -146,17 +200,33 @@ func (s GrabProgress) Stage() DownloadStage {
 	}
 }
 
-// LiveNotification is the message of a grab followed, at the state its
-// download is in: the message of the grab (grabbed), its headline and tone
-// those of its stage, the bar of its progress while it downloads, and what
-// its imports or its failure said once it is over.
-func LiveNotification(grabbed DeliveredEvent, live LiveMessage, state GrabProgress, language string) NotificationMessage {
-	message := NotificationOf(grabbed, language)
-	message.LiveKey = "grab-" + strconv.FormatInt(grabbed.GrabID, 10)
+// LiveNotification is the message of a grab followed, at the state it is in:
+// the message of the event that started it (the grab, or its import), its
+// headline and tone those of its stage, the bar of its progress while it
+// downloads or is imported, and what its imports or its failure said once it
+// is over.
+func LiveNotification(started DeliveredEvent, live LiveMessage, state GrabProgress, language string) NotificationMessage {
+	message := NotificationOf(started, language)
+	message.LiveKey = "grab-" + strconv.FormatInt(started.GrabID, 10)
+	if live.Phase == LiveImport {
+		// An import relaunched after a failure is another message.
+		message.LiveKey = "import-" + strconv.FormatInt(started.ID, 10)
+	}
 	w := messageWords[message.Language]
 
-	switch state.Stage() {
+	switch state.StageIn(live.Phase) {
 	case StageTaken:
+	case StageImporting:
+		run := *state.Run
+		if run.BytesDone > 0 {
+			message.Headline = fmt.Sprintf(w[wordImporting], fmt.Sprintf(w["percent"], percentOf(state.ProgressIn(LiveImport))))
+		}
+		message.Progress = importLine(w, message.Language, run)
+		if run.Files > 1 {
+			message.Fields = append(message.Fields, MessageField{
+				Name: w["file"], Value: fmt.Sprintf(w["file.of"], min(run.FilesDone+1, run.Files), run.Files),
+			})
+		}
 	case StageDownloading, StageDownloaded:
 		// Orange, the colour of the imports (ADR 0053), and said as what it
 		// is: a download, then the wait for its import (ADR 0055).
@@ -170,12 +240,18 @@ func LiveNotification(grabbed DeliveredEvent, live LiveMessage, state GrabProgre
 		message.Tone, message.Headline = ToneImport, w[string(EventImported)]
 		if live.Upgraded {
 			message.Tone, message.Headline = ToneUpgrade, w[string(EventUpgraded)]
+			if live.Phase == LiveImport {
+				message.Headline = w[string(EventImported)]
+			}
 		}
 		switch {
 		case live.Files > 1:
 			message.Fields = append(message.Fields, MessageField{Name: w["files"], Value: fmt.Sprintf(w["files.imported"], live.Files)})
 		case live.File != "":
 			message.Fields = append(message.Fields, MessageField{Name: w["file"], Value: fileName(live.File)})
+		}
+		if took := state.Since.Sub(started.At); live.Phase == LiveImport && !state.Since.IsZero() && took >= 0 {
+			message.Fields = append(message.Fields, MessageField{Name: w["took"], Value: formatTook(took)})
 		}
 	case StageFailed, StageImportFailed:
 		message.Tone, message.Headline = ToneFailure, w[string(EventDownloadFailed)]
@@ -207,8 +283,7 @@ func downloaded(state GrabProgress) float64 {
 // whole, and the time left or why it does not move.
 func progressLine(w map[string]string, language string, state GrabProgress) string {
 	progress := downloaded(state)
-	full := int(math.Round(math.Max(0, math.Min(1, progress)) * progressCells))
-	parts := []string{strings.Repeat("█", full) + strings.Repeat("░", progressCells-full)}
+	parts := []string{progressBar(progress)}
 	if state.Size > 0 {
 		done := state.Size - state.Left
 		if state.Stage() == StageDownloaded || done > state.Size || done < 0 {
@@ -230,4 +305,89 @@ func progressLine(w map[string]string, language string, state GrabProgress) stri
 	}
 
 	return strings.Join(parts, " · ")
+}
+
+// DownloadedNotification is what the message of a grab is left at once its
+// import has a message of its own: the grab, downloaded.
+func DownloadedNotification(grabbed DeliveredEvent, state GrabProgress, language string) NotificationMessage {
+	message := NotificationOf(grabbed, language)
+	message.LiveKey = "grab-" + strconv.FormatInt(grabbed.GrabID, 10)
+	state.Status = GrabCompleted
+	message.Progress = progressLine(messageWords[message.Language], message.Language, state)
+
+	return message
+}
+
+// AvailableNotification is the message that says a grab imported can be
+// watched: what it is, and who asked for it when a request is served by it.
+// started is the event its import began with, request that of the request,
+// nil for none.
+func AvailableNotification(started DeliveredEvent, live LiveMessage, request *DeliveredEvent, at time.Time, language string) NotificationMessage {
+	message := NotificationOf(started, language)
+	w := messageWords[message.Language]
+	message.LiveKey = "available-" + strconv.FormatInt(started.ID, 10)
+	message.At, message.Tone, message.Headline, message.Release = at, ToneAvailable, w[wordAvailable], ""
+	message.Body = w["available.new"]
+	if live.Upgraded {
+		message.Body = w["available.upgraded"]
+	}
+	if request != nil {
+		words := messageWriter{language: message.Language, w: w, event: *request}
+		message.Body = words.byRequester(wordAvailableBy, wordAvailableAnon)
+	}
+	message.Fields = nil
+	if started.Quality != "" {
+		message.Fields = append(message.Fields, MessageField{Name: w["quality"], Value: qualityName(started.Quality, started.MediaKind)})
+	}
+	if live.Files > 1 {
+		message.Fields = append(message.Fields, MessageField{Name: w["files"], Value: strconv.Itoa(live.Files)})
+	}
+
+	return message
+}
+
+// importLine draws how far an import is: a bar, the size written out of the
+// whole, how fast, and the time left or why it does not move.
+func importLine(w map[string]string, language string, run ImportRun) string {
+	share := 0.0
+	if run.Bytes > 0 {
+		share = float64(run.BytesDone) / float64(run.Bytes)
+	}
+	parts := []string{progressBar(share), FormatSize(language, run.BytesDone) + " / " + FormatSize(language, run.Bytes)}
+	switch {
+	case run.Step == ImportFlushing:
+		parts = append(parts, w["import.flushing"])
+	case run.Step == ImportFinishing:
+		parts = append(parts, w["import.finishing"])
+	case run.Idle >= liveStuck:
+		parts = append(parts, fmt.Sprintf(w["import.idle"], formatTook(run.Idle)))
+	default:
+		if run.Speed > 0 {
+			parts = append(parts, fmt.Sprintf(w["speed"], FormatSize(language, run.Speed)))
+		}
+		if run.ETA > 0 {
+			parts = append(parts, fmt.Sprintf(w["progress.left"], formatDuration(w, run.ETA)))
+		}
+	}
+
+	return strings.Join(parts, " · ")
+}
+
+// progressBar draws a share, from 0 to 1.
+func progressBar(share float64) string {
+	full := int(math.Round(math.Max(0, math.Min(1, share)) * progressCells))
+
+	return strings.Repeat("█", full) + strings.Repeat("░", progressCells-full)
+}
+
+// formatTook writes how long something took: 8 s, 4 min 12 s, 1 h 05 min.
+func formatTook(took time.Duration) string {
+	switch {
+	case took < time.Minute:
+		return fmt.Sprintf("%d s", int(took/time.Second))
+	case took < time.Hour:
+		return fmt.Sprintf("%d min %02d s", int(took/time.Minute), int(took%time.Minute/time.Second))
+	default:
+		return fmt.Sprintf("%d h %02d min", int(took/time.Hour), int(took%time.Hour/time.Minute))
+	}
 }

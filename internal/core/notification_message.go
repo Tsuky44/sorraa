@@ -141,6 +141,8 @@ func labelledIn(language, name, value string) string {
 // The keys of the words that are not events.
 const (
 	wordAvailable     = "available"
+	wordProposed      = "grabbed.upgrade"
+	wordImporting     = "importing"
 	wordDownloading   = "downloading"
 	wordWaitingImport = "waiting.import"
 	wordDownloaded    = "downloaded"
@@ -156,6 +158,7 @@ var messageWords = map[string]map[string]string{
 		string(EventSearched):                   "Recherche sans résultat",
 		string(EventRequested):                  "Demandé",
 		string(EventGrabbed):                    "Release prise",
+		string(EventImportStarted):              "Import en cours",
 		string(EventImported):                   "Importé",
 		string(EventUpgraded):                   "Amélioré",
 		string(EventDownloadFailed):             "Téléchargement échoué",
@@ -167,6 +170,16 @@ var messageWords = map[string]map[string]string{
 		string(EventDeleted):                    "Supprimé",
 		string(EventTest):                       "Test de sorraa",
 		wordAvailable:                           "Disponible",
+		wordProposed:                            "Amélioration proposée",
+		wordImporting:                           "Import en cours · %s",
+		"available.new":                         "C'est dans la bibliothèque, prêt à regarder.",
+		"available.upgraded":                    "La nouvelle version est dans la bibliothèque, prête à regarder.",
+		"import.flushing":                       "écriture finale sur le disque",
+		"import.finishing":                      "mise en place",
+		"import.idle":                           "rien n'est écrit depuis %s",
+		"speed":                                 "%s/s",
+		"took":                                  "Temps mis",
+		"file.of":                               "%d sur %d",
 		wordDownloading:                         "Téléchargement · %s",
 		wordWaitingImport:                       "En attente d'import",
 		wordDownloaded:                          "téléchargé",
@@ -242,6 +255,7 @@ var messageWords = map[string]map[string]string{
 		string(EventSearched):                   "Searched, nothing found",
 		string(EventRequested):                  "Requested",
 		string(EventGrabbed):                    "Grabbed",
+		string(EventImportStarted):              "Importing",
 		string(EventImported):                   "Imported",
 		string(EventUpgraded):                   "Upgraded",
 		string(EventDownloadFailed):             "Download failed",
@@ -253,6 +267,16 @@ var messageWords = map[string]map[string]string{
 		string(EventDeleted):                    "Deleted",
 		string(EventTest):                       "Test from sorraa",
 		wordAvailable:                           "Available",
+		wordProposed:                            "Upgrade proposed",
+		wordImporting:                           "Importing · %s",
+		"available.new":                         "In the library, ready to watch.",
+		"available.upgraded":                    "The new version is in the library, ready to watch.",
+		"import.flushing":                       "being put on disk",
+		"import.finishing":                      "being put in place",
+		"import.idle":                           "nothing written for %s",
+		"speed":                                 "%s/s",
+		"took":                                  "Time taken",
+		"file.of":                               "%d of %d",
 		wordDownloading:                         "Downloading · %s",
 		wordWaitingImport:                       "Waiting for import",
 		wordDownloaded:                          "downloaded",
@@ -392,6 +416,12 @@ func NotificationOf(event DeliveredEvent, language string) NotificationMessage {
 	case EventGrabbed:
 		message.Release = event.ReleaseName
 		message.Fields = words.grabFields()
+		if event.Choice != nil && event.Choice.Held != nil {
+			message.Headline = w[wordProposed]
+		}
+	case EventImportStarted:
+		message.Release = event.ReleaseName
+		message.Fields = words.startFields()
 	case EventImported, EventUpgraded:
 		message.Release = event.ReleaseName
 		message.Fields = words.importFields()
@@ -433,7 +463,7 @@ func toneOf(event DeliveredEvent) MessageTone {
 		return ToneRequest
 	case EventGrabbed:
 		return ToneGrab
-	case EventImported:
+	case EventImported, EventImportStarted:
 		return ToneImport
 	case EventUpgraded:
 		return ToneUpgrade
@@ -535,11 +565,26 @@ func (m messageWriter) grabFields() []MessageField {
 	if why != "" {
 		fields = append(fields, m.field("why", why))
 	}
-	if choice.Held != nil {
-		fields = append(fields, m.field("replaces", m.heldName(*choice.Held)))
-		if gains := m.gains(choice.Gains, choice.Decision.FormatScore); gains != "" {
-			fields = append(fields, m.field("brings", gains))
-		}
+
+	return append(fields, m.replacedFields()...)
+}
+
+// startFields say the release an import places, and what it replaces and
+// brings.
+func (m messageWriter) startFields() []MessageField {
+	return append(m.releaseFields(), m.replacedFields()...)
+}
+
+// replacedFields are the file the release was taken to replace and what it
+// brings over it.
+func (m messageWriter) replacedFields() []MessageField {
+	choice := m.event.Choice
+	if choice == nil || choice.Held == nil {
+		return nil
+	}
+	fields := []MessageField{m.field("replaces", m.heldName(*choice.Held))}
+	if gains := m.gains(choice.Gains, choice.Decision.FormatScore); gains != "" {
+		fields = append(fields, m.field("brings", gains))
 	}
 
 	return fields

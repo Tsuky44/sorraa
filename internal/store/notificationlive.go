@@ -32,6 +32,8 @@ func (s *Store) SaveLiveMessage(ctx context.Context, live core.LiveMessage) erro
 			Reason:         live.Reason,
 			Since:          live.Since.Unix(),
 			UpdatedAt:      live.UpdatedAt.Unix(),
+			Phase:          string(live.Phase),
+			RequestEventID: live.RequestEventID,
 		})
 		if isForeignKeyViolation(err) {
 			return nil
@@ -98,5 +100,7 @@ func toLiveMessage(row sqlcgen.NotificationLive) core.LiveMessage {
 		Reason:         row.Reason,
 		Since:          time.Unix(row.Since, 0).UTC(),
 		UpdatedAt:      time.Unix(row.UpdatedAt, 0).UTC(),
+		Phase:          core.LivePhase(row.Phase),
+		RequestEventID: row.RequestEventID,
 	}
 }

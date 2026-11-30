@@ -396,7 +396,14 @@ func toGrabWith(grab core.Grab, next app.GrabNext) apigen.Grab {
 		choice := toChoice(*grab.Choice)
 		out.Choice = &choice
 	}
-	if grab.Import.Begun() {
+	switch run := next.Run; {
+	case run != nil:
+		// Until it has chosen its files, an import tried again has nothing
+		// to show: what the last one did is no longer it.
+		if run.Begun() {
+			out.ImportProgress = importRunOf(*run)
+		}
+	case grab.Import.Begun():
 		out.ImportProgress = &apigen.ImportProgress{
 			Files: grab.Import.Files, FilesDone: grab.Import.FilesDone, Bytes: grab.Import.Bytes, BytesDone: grab.Import.BytesDone,
 			Current: optional(grab.Import.Current),
@@ -433,6 +440,25 @@ func addWhereItStands(out *apigen.Grab, grab core.Grab, next app.GrabNext) {
 			State: apigen.ImportJobState(job.State), Attempts: job.Attempts, NextTryAt: optionalTime(job.NextTryAt), LastError: optional(job.LastError),
 		}
 	}
+}
+
+// importRunOf is how far an import that runs has come (ADR 0062).
+func importRunOf(run core.ImportRun) *apigen.ImportProgress {
+	step, speed, idle := apigen.ImportStep(run.Step), run.Speed, int(run.Idle/time.Second)
+	out := &apigen.ImportProgress{
+		Files: run.Files, FilesDone: run.FilesDone, Bytes: run.Bytes, BytesDone: run.BytesDone, Current: optional(run.Current),
+		Step: &step, Speed: &speed, IdleSeconds: &idle,
+	}
+	if run.Current != "" {
+		size, done := run.FileBytes, run.FileBytesDone
+		out.CurrentBytes, out.CurrentBytesDone = &size, &done
+	}
+	if run.ETA > 0 {
+		eta := int(run.ETA / time.Second)
+		out.EtaSeconds = &eta
+	}
+
+	return out
 }
 
 // counted is a count a client gave, absent when it did not (-1).

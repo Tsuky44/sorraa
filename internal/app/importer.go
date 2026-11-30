@@ -58,7 +58,8 @@ type LibraryFiles interface {
 	// List returns an error wrapping fs.ErrNotExist when nothing is at
 	// path.
 	List(path string) ([]core.DownloadedFile, error)
-	Place(ctx context.Context, mode core.ImportMode, source, root, relative string) (core.FileOperationKind, error)
+	// Place and PlaceFromRemote tell watch how far their copy has come.
+	Place(ctx context.Context, mode core.ImportMode, source, root, relative string, watch core.CopyWatch) (core.FileOperationKind, error)
 	Trash(ctx context.Context, root, relative string) (string, error)
 	// OpenShare, ListRemote and PlaceFromRemote reach a download kept on a
 	// remote share (ADR 0019); the connection is closed by the caller.
@@ -66,6 +67,7 @@ type LibraryFiles interface {
 	ListRemote(ctx context.Context, remote core.RemoteFS, shareID int64, folder string) ([]core.DownloadedFile, error)
 	PlaceFromRemote(
 		ctx context.Context, remote core.RemoteFS, mode core.ImportMode, source string, size int64, root, relative string,
+		watch core.CopyWatch,
 	) (core.FileOperationKind, error)
 	// Restore brings back from the trash a file that was trashed.
 	Restore(ctx context.Context, root, trashed, relative string) error
@@ -181,10 +183,10 @@ type Importer struct {
 	probePause time.Duration
 	probeYield time.Duration
 
-	// running holds the grabs being imported now, for whoever asks where an
-	// import stands (ADR 0054).
+	// running holds the imports under way by grab, for whoever asks where
+	// one stands (ADR 0054, ADR 0062).
 	mu      sync.Mutex
-	running map[int64]bool
+	running map[int64]*importTrack
 }
 
 // NewImporter wires the import use cases to their ports.
@@ -194,7 +196,7 @@ func NewImporter(
 ) *Importer {
 	return &Importer{
 		store: store, settings: settings, media: media, profiles: profiles, formats: formats, files: files, now: now, logger: logger,
-		probePause: ProbePause, probeYield: ProbeYield, running: map[int64]bool{},
+		probePause: ProbePause, probeYield: ProbeYield, running: map[int64]*importTrack{},
 	}
 }
 
@@ -616,7 +618,10 @@ func (i *Importer) Import(ctx context.Context, grabID int64) (ImportResult, erro
 		return ImportResult{}, fmt.Errorf("import grab %d: %w: it is %s", grabID, core.ErrGrabNotImportable, grab.Status)
 	}
 
-	result, failure, err := i.runCounted(ctx, grab)
+	// The import is under way until its grab says how it ended.
+	track, ended := i.tracked(grab.ID)
+	defer ended()
+	result, failure, err := i.run(ctx, grab, track)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ImportResult{}, ctx.Err()
@@ -635,19 +640,6 @@ func (i *Importer) Import(ctx context.Context, grabID int64) (ImportResult, erro
 	} else {
 		grab.Status, grab.Message, grab.ImportFailure = core.GrabImported, "", ""
 		i.logger.InfoContext(ctx, "download imported", "grab_id", grab.ID, "release", grab.ReleaseName, "files", len(result.Imported))
-	}
-	for _, imported := range result.Imported {
-		kind := core.EventImported
-		if imported.Replaced != "" {
-			kind = core.EventUpgraded
-		}
-		event := grab.Event(kind, imported.Path, grab.UpdatedAt)
-		event.Quality = imported.Quality
-		event.Replacement = &core.Replacement{File: imported.File, Replaced: imported.Previous, Gains: imported.Gains}
-		if len(imported.Units) > 0 {
-			event.UnitID = imported.Units[0].ID
-		}
-		i.record(ctx, event)
 	}
 	i.pauseMarginalUpgrade(ctx, grab, result)
 	if updateErr := i.store.UpdateGrabState(context.WithoutCancel(ctx), grab); updateErr != nil {
@@ -669,21 +661,29 @@ func (i *Importer) record(ctx context.Context, event core.Event) {
 	}
 }
 
-// runCounted is run, counted among the imports under way for as long as it
-// lasts.
-func (i *Importer) runCounted(ctx context.Context, grab core.Grab) (ImportResult, importFailure, error) {
-	i.importing.Add(1)
-	defer i.importing.Add(-1)
-	i.mu.Lock()
-	i.running[grab.ID] = true
-	i.mu.Unlock()
-	defer func() {
-		i.mu.Lock()
-		delete(i.running, grab.ID)
-		i.mu.Unlock()
-	}()
+// recordImported adds to the history a file that is in the library, as soon
+// as it is: an import stopped before its next file has told this one (ADR
+// 0062).
+func (i *Importer) recordImported(ctx context.Context, grab core.Grab, imported ImportedFile) {
+	kind := core.EventImported
+	if imported.Replaced != "" {
+		kind = core.EventUpgraded
+	}
+	event := grab.Event(kind, imported.Path, i.now())
+	event.Quality = imported.Quality
+	event.Replacement = &core.Replacement{File: imported.File, Replaced: imported.Previous, Gains: imported.Gains}
+	if len(imported.Units) > 0 {
+		event.UnitID = imported.Units[0].ID
+	}
+	i.record(ctx, event)
+}
 
-	return i.run(ctx, grab)
+// recordStarted adds to the history that an import begins to place files,
+// which starts the message that follows it (ADR 0062).
+func (i *Importer) recordStarted(ctx context.Context, grab core.Grab, quality core.Quality) {
+	event := grab.Event(core.EventImportStarted, "", i.now())
+	event.Quality, event.Choice = quality, grab.Choice
+	i.record(ctx, event)
 }
 
 // importFailure is why an import could not be done, for what its user can
@@ -699,7 +699,7 @@ func failed(code core.ImportFailure, reason string) importFailure {
 
 // run does the import. failure is why it could not be done, for what its
 // user can act on; err is for what went wrong unexpectedly.
-func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult, failure importFailure, err error) {
+func (i *Importer) run(ctx context.Context, grab core.Grab, track *importTrack) (result ImportResult, failure importFailure, err error) {
 	media, err := i.media.Media(ctx, grab.MediaID)
 	if errors.Is(err, core.ErrMediaNotFound) {
 		return result, failed(core.ImportMediaGone, core.ReasonMediaGone.Say()), nil
@@ -765,9 +765,10 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 		return result, failure, err
 	}
 	alone := len(matches) == 1
+	matches, placed := i.placedAlready(grab, media, version, root, matches)
 	matches, left, why := worthPlacing(grab, media, version, target, release, matches)
 	result.Skipped = append(result.Skipped, left...)
-	if len(matches) == 0 {
+	if len(matches) == 0 && len(placed) == 0 {
 		return result, failed(core.ImportNotAnUpgrade, why), nil
 	}
 	settings.Mode, result.Seeding = i.modeFor(ctx, grab, settings)
@@ -777,14 +778,23 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 		}
 	}
 
-	progress := core.ImportProgress{Files: len(matches)}
+	progress := core.ImportProgress{Files: len(matches) + len(placed), FilesDone: len(placed)}
+	for _, match := range placed {
+		progress.Bytes += match.File.Size
+		progress.BytesDone += match.File.Size
+	}
 	for _, match := range matches {
 		progress.Bytes += match.File.Size
+	}
+	track.begin(progress)
+	if len(matches) > 0 {
+		i.recordStarted(ctx, grab, readFile(matches[0], release, grab.ReleaseName).Quality())
 	}
 	for _, match := range matches {
 		progress.Current = path.Base(match.File.Path)
 		i.saveProgress(ctx, grab.ID, progress)
-		imported, err := i.place(ctx, remote, grab, media, version, root, settings, target, release, match, alone)
+		track.file(progress.Current, match.File.Size)
+		imported, err := i.place(ctx, remote, grab, media, version, root, settings, target, release, match, alone, track)
 		if err != nil {
 			progress.Current = ""
 			i.saveProgress(ctx, grab.ID, progress)
@@ -798,6 +808,8 @@ func (i *Importer) run(ctx context.Context, grab core.Grab) (result ImportResult
 		if err != nil {
 			return result, failure, err
 		}
+		i.recordImported(ctx, grab, imported)
+		track.done(match.File.Size)
 		result.Imported = append(result.Imported, imported)
 		progress.FilesDone++
 		progress.BytesDone += match.File.Size
@@ -910,6 +922,33 @@ func readFile(match core.FileMatch, release core.ReleaseInfo, releaseName string
 	return info
 }
 
+// placedAlready parts the files of a download from those an earlier try of
+// the same import placed before it was stopped (ADR 0062): the version holds
+// them under the same grab, and they are on disk, whole.
+func (i *Importer) placedAlready(
+	grab core.Grab, media core.Media, version core.Version, root core.RootFolder, matches []core.FileMatch,
+) (left, placed []core.FileMatch) {
+	for _, match := range matches {
+		there := len(match.Units) > 0
+		for _, unit := range match.Units {
+			file, found := media.FileOf(unit.ID, version.ID)
+			if !found || file.GrabID != grab.ID || file.RootFolderID != root.ID || file.Size != match.File.Size ||
+				i.verify(root.Path, file.Path, file.Size) != nil {
+				there = false
+
+				break
+			}
+		}
+		if there {
+			placed = append(placed, match)
+		} else {
+			left = append(left, match)
+		}
+	}
+
+	return left, placed
+}
+
 // worthPlacing leaves out the files of a download that would take the place
 // of a file the version is better off with (ADR 0057), and says why the
 // first of them is. A release taken by hand is placed whatever it replaces;
@@ -965,6 +1004,7 @@ func worthPlacing(
 func (i *Importer) place(
 	ctx context.Context, remote core.RemoteFS, grab core.Grab, media core.Media, version core.Version, root core.RootFolder,
 	settings ImportSettings, target core.Target, release core.ReleaseInfo, match core.FileMatch, alone bool,
+	track *importTrack,
 ) (ImportedFile, error) {
 	info := readFile(match, release, grab.ReleaseName)
 
@@ -1030,10 +1070,11 @@ func (i *Importer) place(
 		err  error
 	)
 	if remote != nil && match.File.RemoteShareID != 0 {
-		kind, err = i.files.PlaceFromRemote(ctx, remote, settings.Mode, match.File.Source, match.File.Size, root.Path, destination)
+		kind, err = i.files.PlaceFromRemote(ctx, remote, settings.Mode, match.File.Source, match.File.Size, root.Path, destination, track.wrote)
 	} else {
-		kind, err = i.files.Place(ctx, settings.Mode, match.File.Source, root.Path, destination)
+		kind, err = i.files.Place(ctx, settings.Mode, match.File.Source, root.Path, destination, track.wrote)
 	}
+	track.finishing()
 	if err == nil {
 		err = i.verify(root.Path, destination, match.File.Size)
 	}

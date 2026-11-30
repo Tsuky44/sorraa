@@ -52,7 +52,7 @@ func TestNotificationOfTellsTheEvent(t *testing.T) {
 		{
 			name: "grab of an episode says why it was taken", event: daredevilGrab(), language: "fr",
 			want: core.NotificationMessage{
-				Tone: core.ToneGrab, Headline: "Release prise", Subject: "Daredevil : Born Again S01E05", Episode: "Dommages et intérêts",
+				Tone: core.ToneGrab, Headline: "Amélioration proposée", Subject: "Daredevil : Born Again S01E05", Episode: "Dommages et intérêts",
 				Release: "Daredevil.Born.Again.S01E05.MULTi.HDR.2160p.WEB.H265-TFA.mkv",
 				Fields: []core.MessageField{
 					{"Qualité", "WEBDL-2160p"},
@@ -174,11 +174,11 @@ func TestNotificationOfTellsTheEvent(t *testing.T) {
 	}
 
 	message := core.NotificationOf(daredevilGrab(), "fr")
-	if got := message.Title(); got != "Release prise · Daredevil : Born Again S01E05" {
+	if got := message.Title(); got != "Amélioration proposée · Daredevil : Born Again S01E05" {
 		t.Fatalf("title = %q", got)
 	}
 	text := message.Text()
-	if !strings.HasPrefix(text, "Release prise · Daredevil : Born Again S01E05\nDommages et intérêts\nDaredevil.Born") ||
+	if !strings.HasPrefix(text, "Amélioration proposée · Daredevil : Born Again S01E05\nDommages et intérêts\nDaredevil.Born") ||
 		!strings.Contains(text, "\nQualité : WEBDL-2160p\n") {
 		t.Fatalf("text = %q", text)
 	}
@@ -266,7 +266,7 @@ func TestALiveMessageFollowsItsDownload(t *testing.T) {
 	}{
 		{
 			name: "taken", live: live, state: core.GrabProgress{Status: core.GrabSent, Size: 4324986318},
-			stage: core.StageTaken, tone: core.ToneGrab, headline: "Release prise",
+			stage: core.StageTaken, tone: core.ToneGrab, headline: "Amélioration proposée",
 		},
 		{
 			name: "downloading", live: live,
@@ -340,5 +340,100 @@ func TestALiveMessageChangesWhenItsDownloadMoves(t *testing.T) {
 	}
 	if folded.Files != 2 || !folded.Upgraded || folded.File != "b.mkv" {
 		t.Fatalf("folded = %+v", folded)
+	}
+}
+
+func TestAMessageFollowsAnImport(t *testing.T) {
+	started := daredevilGrab()
+	started.Kind, started.ID = core.EventImportStarted, 11300
+	const gb = int64(1) << 30
+	run := core.ImportRun{
+		ImportProgress: core.ImportProgress{Files: 10, FilesDone: 3, Bytes: 20 * gb, BytesDone: 8 * gb},
+		Step:           core.ImportCopying, Speed: 24 << 20, ETA: 8*time.Minute + 30*time.Second,
+	}
+	with := func(change func(*core.ImportRun)) *core.ImportRun {
+		changed := run
+		change(&changed)
+
+		return &changed
+	}
+	importing := core.LiveMessage{GrabID: 466, Phase: core.LiveImport}
+
+	cases := []struct {
+		name     string
+		live     core.LiveMessage
+		state    core.GrabProgress
+		stage    core.DownloadStage
+		tone     core.MessageTone
+		headline string
+		progress string
+		field    core.MessageField
+	}{
+		{
+			name: "copying", live: importing, state: core.GrabProgress{Status: core.GrabCompleted, Run: &run},
+			stage: core.StageImporting, tone: core.ToneImport, headline: "Import en cours · 40 %",
+			progress: "████░░░░░░ · 8,0 Go / 20 Go · 24 Mo/s · 8 min restantes", field: core.MessageField{Name: "Fichier", Value: "4 sur 10"},
+		},
+		{
+			name: "before its first bytes", live: importing,
+			state: core.GrabProgress{Status: core.GrabCompleted, Run: with(func(r *core.ImportRun) { r.BytesDone, r.Speed, r.ETA = 0, 0, 0 })},
+			stage: core.StageImporting, tone: core.ToneImport, headline: "Import en cours", progress: "░░░░░░░░░░ · 0 o / 20 Go",
+		},
+		{
+			name: "stuck", live: importing,
+			state: core.GrabProgress{Status: core.GrabCompleted, Run: with(func(r *core.ImportRun) { r.Speed, r.Idle = 0, 95*time.Second })},
+			stage: core.StageImporting, tone: core.ToneImport, headline: "Import en cours · 40 %",
+			progress: "████░░░░░░ · 8,0 Go / 20 Go · rien n'est écrit depuis 1 min 35 s",
+		},
+		{
+			name: "being put on disk", live: importing,
+			state: core.GrabProgress{Status: core.GrabCompleted, Run: with(func(r *core.ImportRun) { r.Step = core.ImportFlushing })},
+			stage: core.StageImporting, tone: core.ToneImport, headline: "Import en cours · 40 %",
+			progress: "████░░░░░░ · 8,0 Go / 20 Go · écriture finale sur le disque",
+		},
+		{
+			name: "imported, with the time it took", live: core.LiveMessage{GrabID: 466, Phase: core.LiveImport, Files: 10},
+			state: core.GrabProgress{Status: core.GrabImported, Since: started.At.Add(14*time.Minute + 5*time.Second)},
+			stage: core.StageImported, tone: core.ToneImport, headline: "Importé", field: core.MessageField{Name: "Temps mis", Value: "14 min 05 s"},
+		},
+		{
+			name: "imported over another file", live: core.LiveMessage{GrabID: 466, Phase: core.LiveImport, Files: 1, Upgraded: true, File: "a.mkv"},
+			state: core.GrabProgress{Status: core.GrabImported, Since: started.At.Add(time.Hour + 65*time.Second)},
+			stage: core.StageImported, tone: core.ToneUpgrade, headline: "Importé", field: core.MessageField{Name: "Temps mis", Value: "1 h 01 min"},
+		},
+		{
+			name: "failed", live: core.LiveMessage{GrabID: 466, Phase: core.LiveImport, Reason: "no room"},
+			state: core.GrabProgress{Status: core.GrabImportFailed},
+			stage: core.StageImportFailed, tone: core.ToneFailure, headline: "Import échoué", field: core.MessageField{Name: "Raison", Value: "no room"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.state.StageIn(core.LiveImport); got != tc.stage {
+				t.Fatalf("stage = %q, want %q", got, tc.stage)
+			}
+			message := core.LiveNotification(started, tc.live, tc.state, "fr")
+			if message.Tone != tc.tone || message.Headline != tc.headline || message.Progress != tc.progress || message.LiveKey != "import-11300" {
+				t.Fatalf("message = %+v", message)
+			}
+			if tc.field != (core.MessageField{}) && !slices.Contains(message.Fields, tc.field) {
+				t.Fatalf("fields = %v, want %v among them", message.Fields, tc.field)
+			}
+		})
+	}
+
+	left := core.DownloadedNotification(daredevilGrab(), core.GrabProgress{Status: core.GrabImported, Size: 4324986318}, "fr")
+	if left.Headline != "Amélioration proposée" || left.Tone != core.ToneGrab || left.Progress != "██████████ · 4,0 Go / 4,0 Go · téléchargé" {
+		t.Errorf("message left = %+v, want the grab, downloaded", left)
+	}
+
+	available := core.AvailableNotification(started, core.LiveMessage{Files: 10}, nil, started.At, "fr")
+	if available.Headline != "Disponible" || available.Tone != core.ToneAvailable || available.Release != "" || available.Progress != "" ||
+		available.Subject != "Daredevil : Born Again S01E05" || available.LiveKey != "available-11300" {
+		t.Errorf("available = %+v", available)
+	}
+	request := core.DeliveredEvent{Event: core.Event{Kind: core.EventRequestChanged}, RequesterName: "Vico"}
+	if served := core.AvailableNotification(started, core.LiveMessage{Files: 1}, &request, started.At, "fr"); !strings.HasPrefix(served.Body, "La demande de Vico est satisfaite") {
+		t.Errorf("served = %q, want who asked for it", served.Body)
 	}
 }

@@ -118,6 +118,7 @@ type Notifications struct {
 	payloads   PayloadMaker
 	secrets    SecretBox
 	posterBase string
+	imports    ImportWatch
 	now        func() time.Time
 	logger     *slog.Logger
 }
@@ -138,6 +139,14 @@ func NewNotifications(
 		n.notifiers[provider] = notifier
 		n.order = append(n.order, provider)
 	}
+
+	return n
+}
+
+// WithImports makes the messages that follow an import say how far it is
+// (ADR 0062).
+func (n *Notifications) WithImports(imports ImportWatch) *Notifications {
+	n.imports = imports
 
 	return n
 }
@@ -355,11 +364,25 @@ pass:
 					continue
 				}
 			}
-			if !notification.Wants(schema, event.Kind) || !schema.Tells(event) ||
-				(!schema.WholeHistory && now.Sub(event.At) > core.NotificationBacklog) {
+			tells := notification.Wants(schema, event.Kind) && schema.Tells(event)
+			if event.Kind == core.EventImportStarted {
+				tells = follows && (notification.Wants(schema, core.EventImported) || notification.Wants(schema, core.EventUpgraded))
+			}
+			if !tells || (!schema.WholeHistory && now.Sub(event.At) > core.NotificationBacklog) {
 				cursor = event.ID
 
 				continue
+			}
+			if follows && event.Kind == core.EventRequestChanged {
+				said, err := n.saidWithItsImport(ctx, live, notification.ID, fields, event)
+				if err != nil {
+					return err
+				}
+				if said {
+					cursor = event.ID
+
+					continue
+				}
 			}
 			if sent == messagesPerPass {
 				caughtUp = false
@@ -367,9 +390,12 @@ pass:
 				break pass
 			}
 			var err error
-			if follows && event.Kind == core.EventGrabbed && event.GrabID != 0 {
+			switch {
+			case event.Kind == core.EventImportStarted:
+				err = n.startImport(ctx, live, notification.ID, fields, event)
+			case follows && event.Kind == core.EventGrabbed && event.GrabID != 0:
 				err = n.sendLive(ctx, live, schema, notification.ID, fields, event)
-			} else {
+			default:
 				err = notifier.Send(ctx, fields, n.message(ctx, schema, fields, event))
 			}
 			if err != nil {
@@ -445,7 +471,7 @@ func (n *Notifications) fold(ctx context.Context, notificationID int64, event co
 		return false, nil
 	}
 	live, ok, err := n.store.LiveMessage(ctx, notificationID, event.GrabID)
-	if err != nil || !ok {
+	if err != nil || !ok || live.Phase == core.LiveAvailable {
 		return false, err
 	}
 	live.Fold(event)
@@ -466,21 +492,194 @@ func (n *Notifications) sendLive(
 		return err
 	}
 	now := n.now()
-	state := core.GrabProgressOf(grab)
-	live := core.LiveMessage{NotificationID: notificationID, GrabID: event.GrabID, EventID: event.ID, Since: now, UpdatedAt: now}
+	live := core.LiveMessage{
+		NotificationID: notificationID, GrabID: event.GrabID, Phase: core.LiveGrab, EventID: event.ID, Since: now, UpdatedAt: now,
+	}
+
+	return n.sendFollowed(ctx, notifier, fields, event, live, n.stateOf(grab))
+}
+
+// sendFollowed sends a message at the state of its grab, and remembers it to
+// be changed as the grab moves.
+func (n *Notifications) sendFollowed(
+	ctx context.Context, notifier LiveNotifier, fields map[string]string, event core.DeliveredEvent, live core.LiveMessage, state core.GrabProgress,
+) error {
 	ref, err := notifier.SendLive(ctx, fields, n.liveMessage(fields, event, live, state))
 	if err != nil {
 		return err
 	}
-	live.Ref, live.Stage, live.Progress = ref, state.Stage(), state.Progress
+	live.Ref, live.Stage, live.Progress = ref, state.StageIn(live.Phase), state.ProgressIn(live.Phase)
+	if live.Stage.Over() {
+		// What the grab ended with is folded later in the pass: the message
+		// is changed once it is.
+		live.Stage = ""
+	}
 
 	// The message was sent: failing to remember it only stops it following
-	// the download.
+	// the grab.
 	if err := n.store.SaveLiveMessage(context.WithoutCancel(ctx), live); err != nil {
-		n.logger.WarnContext(ctx, "message not followed", "notification_id", notificationID, "grab_id", event.GrabID, "error", err)
+		n.logger.WarnContext(ctx, "message not followed", "notification_id", live.NotificationID, "grab_id", live.GrabID, "error", err)
 	}
 
 	return nil
+}
+
+// stateOf is where a grab stands, with how far its import is while it runs.
+func (n *Notifications) stateOf(grab core.Grab) core.GrabProgress {
+	if n.imports != nil {
+		if run, running := n.imports.ImportRun(grab.ID); running {
+			return core.GrabProgressOf(grab, &run)
+		}
+	}
+
+	return core.GrabProgressOf(grab, nil)
+}
+
+// startImport tells that the import of a grab began, as a message of its own
+// that follows it (ADR 0062); the message of the grab is left at
+// "downloaded". An import that resumes after a restart goes on in the message
+// it has; one relaunched after a failure has a new one.
+func (n *Notifications) startImport(
+	ctx context.Context, notifier LiveNotifier, notificationID int64, fields map[string]string, event core.DeliveredEvent,
+) error {
+	grab, err := n.store.Grab(ctx, event.GrabID)
+	if errors.Is(err, core.ErrGrabNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	state := n.stateOf(grab)
+	before, followed, err := n.store.LiveMessage(ctx, notificationID, event.GrabID)
+	if err != nil {
+		return err
+	}
+	if followed && before.Phase == core.LiveImport && before.Stage != core.StageImportFailed {
+		return nil
+	}
+	now := n.now()
+	live := core.LiveMessage{
+		NotificationID: notificationID, GrabID: event.GrabID, Phase: core.LiveImport, EventID: event.ID, Since: now, UpdatedAt: now,
+	}
+	if err := n.sendFollowed(ctx, notifier, fields, event, live, state); err != nil {
+		return err
+	}
+	if followed && before.Phase == core.LiveGrab {
+		n.leaveDownloaded(ctx, notifier, fields, before, state)
+	}
+
+	return nil
+}
+
+// leaveDownloaded leaves the message of a grab at "downloaded". Failing to
+// do so leaves it as it was: what follows is said by the next message.
+func (n *Notifications) leaveDownloaded(
+	ctx context.Context, notifier LiveNotifier, fields map[string]string, live core.LiveMessage, state core.GrabProgress,
+) {
+	grabbed, found, err := n.eventOf(ctx, live.EventID)
+	if err == nil && found {
+		message := core.DownloadedNotification(grabbed, state, fields[core.FieldKeyLanguage])
+		n.dress(&message, fields, grabbed)
+		err = notifier.Edit(ctx, fields, live.Ref, message)
+	}
+	if err != nil && !errors.Is(err, core.ErrNotificationMessageGone) {
+		n.logger.WarnContext(ctx, "followed message not changed", "notification_id", live.NotificationID, "grab_id", live.GrabID, "error", err)
+	}
+}
+
+// eventOf returns an event of the history, and whether it is still there.
+func (n *Notifications) eventOf(ctx context.Context, id int64) (core.DeliveredEvent, bool, error) {
+	events, err := n.store.EventsAfter(ctx, id-1, 1)
+	if err != nil || len(events) == 0 || events[0].ID != id {
+		return core.DeliveredEvent{}, false, err
+	}
+
+	return events[0], true, nil
+}
+
+// saidWithItsImport has a request served said by the message that tells its
+// title is available (ADR 0062), rather than by one more: it is kept for that
+// message while the import runs, and added to it once it was sent. It reports
+// whether the request is said that way.
+func (n *Notifications) saidWithItsImport(
+	ctx context.Context, notifier LiveNotifier, notificationID int64, fields map[string]string, event core.DeliveredEvent,
+) (bool, error) {
+	messages, err := n.store.LiveMessages(ctx, notificationID)
+	if err != nil {
+		return false, err
+	}
+	// The one changed last is the one that served it.
+	for _, live := range slices.Backward(messages) {
+		if live.Phase == core.LiveGrab || live.RequestEventID != 0 || live.Stage == core.StageImportFailed {
+			continue
+		}
+		started, found, err := n.eventOf(ctx, live.EventID)
+		if err != nil {
+			return false, err
+		}
+		if !found || started.MediaID != event.MediaID || event.MediaID == 0 {
+			continue
+		}
+		live.RequestEventID = event.ID
+		if live.Phase == core.LiveAvailable {
+			if n.now().Sub(live.UpdatedAt) > core.LiveAvailableFor {
+				continue
+			}
+			if err := notifier.Edit(ctx, fields, live.Ref, n.availableMessage(fields, started, live, &event, live.UpdatedAt)); err != nil {
+				// It is told on its own.
+				n.logger.WarnContext(ctx, "followed message not changed", "notification_id", notificationID, "grab_id", live.GrabID, "error", err)
+
+				return false, nil
+			}
+		}
+
+		return true, n.store.SaveLiveMessage(context.WithoutCancel(ctx), live)
+	}
+
+	return false, nil
+}
+
+// availableMessage is the message that says a grab imported is available.
+func (n *Notifications) availableMessage(
+	fields map[string]string, started core.DeliveredEvent, live core.LiveMessage, request *core.DeliveredEvent, at time.Time,
+) core.NotificationMessage {
+	message := core.AvailableNotification(started, live, request, at, fields[core.FieldKeyLanguage])
+	n.dress(&message, fields, started)
+
+	return message
+}
+
+// requestOf returns the event of the request a followed message is to say;
+// nil for none.
+func (n *Notifications) requestOf(ctx context.Context, live core.LiveMessage) (*core.DeliveredEvent, error) {
+	if live.RequestEventID == 0 {
+		return nil, nil //nolint:nilnil // no request is no event
+	}
+	event, found, err := n.eventOf(ctx, live.RequestEventID)
+	if err != nil || !found {
+		return nil, err
+	}
+
+	return &event, nil
+}
+
+// sayAvailable tells, as a new message, that a grab imported is available,
+// and keeps that message a while for the request it may serve.
+func (n *Notifications) sayAvailable(
+	ctx context.Context, notifier LiveNotifier, fields map[string]string, started core.DeliveredEvent, live core.LiveMessage,
+) error {
+	request, err := n.requestOf(ctx, live)
+	if err != nil {
+		return err
+	}
+	now := n.now()
+	ref, err := notifier.SendLive(ctx, fields, n.availableMessage(fields, started, live, request, now))
+	if err != nil {
+		return err
+	}
+	live.Phase, live.Ref, live.UpdatedAt = core.LiveAvailable, ref, now
+
+	return n.store.SaveLiveMessage(context.WithoutCancel(ctx), live)
 }
 
 // follow changes the messages of a connection whose downloads moved, at most
@@ -518,8 +717,11 @@ func (n *Notifications) followOne(ctx context.Context, notifier LiveNotifier, fi
 		return n.store.DeleteLiveMessage(context.WithoutCancel(ctx), live.NotificationID, live.GrabID)
 	}
 	now := n.now()
-	if now.Sub(live.Since) > core.LiveFor {
+	if now.Sub(live.Since) > core.LiveFor || (live.Phase == core.LiveAvailable && now.Sub(live.UpdatedAt) > core.LiveAvailableFor) {
 		return false, stop()
+	}
+	if live.Phase == core.LiveAvailable {
+		return false, nil
 	}
 	grab, err := n.store.Grab(ctx, live.GrabID)
 	if errors.Is(err, core.ErrGrabNotFound) {
@@ -528,34 +730,67 @@ func (n *Notifications) followOne(ctx context.Context, notifier LiveNotifier, fi
 	if err != nil {
 		return false, err
 	}
-	events, err := n.store.EventsAfter(ctx, live.EventID-1, 1)
+	started, found, err := n.eventOf(ctx, live.EventID)
 	if err != nil {
 		return false, err
 	}
-	if len(events) == 0 || events[0].ID != live.EventID {
+	if !found {
 		return false, stop()
 	}
 
-	state := core.GrabProgressOf(grab)
-	stage := state.Stage()
+	state := n.stateOf(grab)
+	stage, progress := state.StageIn(live.Phase), state.ProgressIn(live.Phase)
 	switch {
 	case stage.Over() && !caughtUp:
 		return false, nil
-	case !stage.Over() && !live.Due(stage, state.Progress, now):
+	case !stage.Over() && !live.Due(stage, progress, now):
+		return false, nil
+	case live.Phase == core.LiveImport && live.Stage == core.StageImportFailed && !stage.Over():
+		// Relaunched, it has a message of its own once it places files.
 		return false, nil
 	}
-	err = notifier.Edit(ctx, fields, live.Ref, n.liveMessage(fields, events[0], live, state))
+	if live.Stage != stage || !stage.Over() {
+		err = notifier.Edit(ctx, fields, live.Ref, n.liveMessage(fields, started, live, state))
+	}
+	gone := errors.Is(err, core.ErrNotificationMessageGone)
+	imported := live.Phase == core.LiveImport && stage == core.StageImported
 	switch {
-	case errors.Is(err, core.ErrNotificationMessageGone):
-		return true, stop()
-	case err != nil:
+	case err != nil && !gone:
 		return true, err
-	case stage.Over():
+	case (gone || stage.Over()) && !imported:
 		return true, stop()
 	}
-	live.Stage, live.Progress, live.UpdatedAt = stage, state.Progress, now
+	live.Stage, live.Progress, live.UpdatedAt = stage, progress, now
+	if err := n.store.SaveLiveMessage(context.WithoutCancel(ctx), live); err != nil {
+		return true, err
+	}
+	switch {
+	case imported:
+		return true, n.sayAvailable(ctx, notifier, fields, started, live)
+	case stage == core.StageImportFailed && live.RequestEventID != 0:
+		return true, n.sayRequest(ctx, notifier, fields, live)
+	}
 
-	return true, n.store.SaveLiveMessage(context.WithoutCancel(ctx), live)
+	return true, nil
+}
+
+// sayRequest tells on its own a request that was kept for a message the
+// failure of its import leaves unsent.
+func (n *Notifications) sayRequest(ctx context.Context, notifier LiveNotifier, fields map[string]string, live core.LiveMessage) error {
+	request, err := n.requestOf(ctx, live)
+	if err != nil {
+		return err
+	}
+	if request != nil {
+		message := core.NotificationOf(*request, fields[core.FieldKeyLanguage])
+		n.dress(&message, fields, *request)
+		if err := notifier.Send(ctx, fields, message); err != nil {
+			return err
+		}
+	}
+	live.RequestEventID = 0
+
+	return n.store.SaveLiveMessage(context.WithoutCancel(ctx), live)
 }
 
 // built is a notification checked against its service: as stored, its new

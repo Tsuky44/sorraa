@@ -3,16 +3,18 @@ import { useQuery } from '@tanstack/react-query'
 import { type Grab, listGrabs } from '../api/client'
 import { fill } from '../decision'
 import { t } from '../i18n'
+import { progressOf, refreshOf, stageOf } from '../grabStage'
 import { formatSize, percent } from '../search'
+import { ImportLines, StageBar } from './GrabStage'
 import { problemText } from './problem'
 
-/** How often the imports are read again while one runs. */
-const RUNNING_REFRESH = 3000
+/** How often the imports are read again while a download is about to be imported. */
+const WAITING_REFRESH = 3000
 const IDLE_REFRESH = 30000
 
 /** A download being imported, or whose import failed, has something to show. */
 function worthShowing(grab: Grab): boolean {
-  return grab.importProgress !== undefined && (grab.status === 'completed' || grab.status === 'import_failed')
+  return stageOf(grab) === 'importing' || (grab.importProgress !== undefined && (grab.status === 'completed' || grab.status === 'import_failed'))
 }
 
 /** How far the import of the downloads of a media has come: what is copied and what is left. */
@@ -20,7 +22,8 @@ export function ImportProgressSection({ mediaId }: { mediaId: number }) {
   const grabs = useQuery({
     queryKey: ['grabs', 'media', mediaId],
     queryFn: () => listGrabs({ mediaId }),
-    refetchInterval: query => (query.state.data?.some(grab => grab.status === 'completed') ? RUNNING_REFRESH : IDLE_REFRESH),
+    refetchInterval: query =>
+      refreshOf(query.state.data, query.state.data?.some(grab => grab.status === 'completed') ? WAITING_REFRESH : IDLE_REFRESH),
   })
   const shown = grabs.data?.filter(worthShowing) ?? []
   if (grabs.isError) {
@@ -38,23 +41,35 @@ export function ImportProgressSection({ mediaId }: { mediaId: number }) {
       <ul className="import-list">
         {shown.map(grab => {
           const progress = grab.importProgress
-          if (progress === undefined) return null
-          const share = progress.bytes > 0 ? progress.bytesDone / progress.bytes : 0
-          const failed = grab.status === 'import_failed'
+          const stage = stageOf(grab)
+          const running = stage === 'importing'
+          const failed = grab.status === 'import_failed' && !running
+          const { share } = progressOf(grab)
 
           return (
             <li key={grab.id}>
               <span className="path">{grab.releaseName}</span>
               <br />
-              <progress max={1} value={share} aria-label={`${grab.releaseName} : ${percent(share)}`} /> {percent(share)}{' '}
-              <span className="meta">
-                {fill(t('importprogress.files'), { done: String(progress.filesDone), total: String(progress.files) })}
-                {' · '}
-                {fill(t('importprogress.bytes'), { done: formatSize(progress.bytesDone), total: formatSize(progress.bytes) })}
-                {' · '}
-                {fill(t('importprogress.left'), { left: formatSize(progress.bytes - progress.bytesDone) })}
-              </span>
-              {progress.current !== undefined && (
+              {running ? (
+                <>
+                  <StageBar grab={grab} stage={stage} />
+                  <span className="meta">{progress === undefined ? t('stage.import.preparing') : <ImportLines grab={grab} />}</span>
+                </>
+              ) : (
+                progress !== undefined && (
+                  <>
+                    <progress max={1} value={share} aria-label={`${grab.releaseName} : ${percent(share)}`} /> {percent(share)}{' '}
+                    <span className="meta">
+                      {fill(t('importprogress.files'), { done: String(progress.filesDone), total: String(progress.files) })}
+                      {' · '}
+                      {fill(t('importprogress.bytes'), { done: formatSize(progress.bytesDone), total: formatSize(progress.bytes) })}
+                      {' · '}
+                      {fill(t('importprogress.left'), { left: formatSize(progress.bytes - progress.bytesDone) })}
+                    </span>
+                  </>
+                )
+              )}
+              {progress?.current !== undefined && (
                 <>
                   <br />
                   <span className="meta">{fill(t('importprogress.current'), { file: progress.current })}</span>

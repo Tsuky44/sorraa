@@ -104,14 +104,14 @@ func TestNotificationSamplesShowEachColour(t *testing.T) {
 
 	resp, samples := call(t, srv, http.MethodGet, "/api/v1/notification-samples?language=en", "")
 	items, _ := samples["items"].([]any)
-	if resp.StatusCode != http.StatusOK || len(items) != 12 {
-		t.Fatalf("GET /notification-samples = %d %v, want 12 messages", resp.StatusCode, samples)
+	if resp.StatusCode != http.StatusOK || len(items) != 14 {
+		t.Fatalf("GET /notification-samples = %d %v, want 14 messages", resp.StatusCode, samples)
 	}
 	var tones []string
 	for _, item := range items {
 		tones = append(tones, item.(map[string]any)["tone"].(string))
 	}
-	if want := "request grab import import available upgrade failure health_problem health_restored rename delete test"; strings.Join(tones, " ") != want {
+	if want := "request grab grab import import import available upgrade failure health_problem health_restored rename delete test"; strings.Join(tones, " ") != want {
 		t.Errorf("tones = %v, want %s", tones, want)
 	}
 	grab := items[1].(map[string]any)

@@ -103,7 +103,7 @@ func TestPlaceFromRemoteCopiesWholeAndMovesOnlyWhenAsked(t *testing.T) {
 
 	share := &memoryShare{files: map[string]string{"/seedbox/a.mkv": "video", "/seedbox/b.mkv": "other"}}
 	// A hard link cannot cross machines: the file is copied, and stays.
-	kind, err := files.PlaceFromRemote(ctx, share, core.ImportHardlink, "/seedbox/a.mkv", 5, root, "Film/a.mkv")
+	kind, err := files.PlaceFromRemote(ctx, share, core.ImportHardlink, "/seedbox/a.mkv", 5, root, "Film/a.mkv", nil)
 	if err != nil || kind != core.FileOperationCopy {
 		t.Fatalf("PlaceFromRemote(hardlink) = %q, %v; want a copy", kind, err)
 	}
@@ -111,7 +111,7 @@ func TestPlaceFromRemoteCopiesWholeAndMovesOnlyWhenAsked(t *testing.T) {
 		t.Errorf("after a hard link request: file %q, removed %v; want the content copied and the original kept", got, share.removed)
 	}
 
-	if _, err := files.PlaceFromRemote(ctx, share, core.ImportMove, "/seedbox/b.mkv", 5, root, "Film/b.mkv"); err != nil {
+	if _, err := files.PlaceFromRemote(ctx, share, core.ImportMove, "/seedbox/b.mkv", 5, root, "Film/b.mkv", nil); err != nil {
 		t.Fatalf("PlaceFromRemote(move) error = %v", err)
 	}
 	if !reflect.DeepEqual(share.removed, []string{"/seedbox/b.mkv"}) {
@@ -131,7 +131,7 @@ func TestPlaceFromRemoteIsAtomicAndNeverOverwrites(t *testing.T) {
 
 	// A copy that breaks leaves nothing at the destination, nor a partial file.
 	broken := &memoryShare{files: map[string]string{"/seedbox/a.mkv": strings.Repeat("v", 100)}, breakAfter: 10}
-	if _, err := files.PlaceFromRemote(ctx, broken, core.ImportCopy, "/seedbox/a.mkv", 100, root, "Film/a.mkv"); err == nil {
+	if _, err := files.PlaceFromRemote(ctx, broken, core.ImportCopy, "/seedbox/a.mkv", 100, root, "Film/a.mkv", nil); err == nil {
 		t.Fatal("PlaceFromRemote(broken link) succeeded, want an error")
 	}
 	entries, _ := os.ReadDir(filepath.Join(root, "Film"))
@@ -154,14 +154,14 @@ func TestPlaceFromRemoteIsAtomicAndNeverOverwrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The same size: done earlier, nothing to redo.
-	if _, err := files.PlaceFromRemote(ctx, share, core.ImportMove, "/seedbox/a.mkv", 5, root, "Film/a.mkv"); err != nil {
+	if _, err := files.PlaceFromRemote(ctx, share, core.ImportMove, "/seedbox/a.mkv", 5, root, "Film/a.mkv", nil); err != nil {
 		t.Errorf("PlaceFromRemote(already there) error = %v, want it done", err)
 	}
 	// Another size: another file, never overwritten.
-	if _, err := files.PlaceFromRemote(ctx, share, core.ImportCopy, "/seedbox/a.mkv", 99, root, "Film/a.mkv"); !errors.Is(err, fileops.ErrDestinationExists) {
+	if _, err := files.PlaceFromRemote(ctx, share, core.ImportCopy, "/seedbox/a.mkv", 99, root, "Film/a.mkv", nil); !errors.Is(err, fileops.ErrDestinationExists) {
 		t.Errorf("PlaceFromRemote(another file there) error = %v, want %v", err, fileops.ErrDestinationExists)
 	}
-	if _, err := files.PlaceFromRemote(ctx, share, core.ImportCopy, "/seedbox/a.mkv", 5, root, "../escape.mkv"); !errors.Is(err, fileops.ErrOutsideRoot) {
+	if _, err := files.PlaceFromRemote(ctx, share, core.ImportCopy, "/seedbox/a.mkv", 5, root, "../escape.mkv", nil); !errors.Is(err, fileops.ErrOutsideRoot) {
 		t.Errorf("PlaceFromRemote(outside) error = %v, want %v", err, fileops.ErrOutsideRoot)
 	}
 }
@@ -191,7 +191,7 @@ func TestPlaceFromRemoteLetsTheSourceStreamInBulk(t *testing.T) {
 	share := &bulkShare{memoryShare{files: map[string]string{"/seedbox/a.mkv": "video"}}}
 
 	files := fileops.New(&journal{}, time.Now)
-	if _, err := files.PlaceFromRemote(context.Background(), share, core.ImportCopy, "/seedbox/a.mkv", 5, root, "Film/a.mkv"); err != nil {
+	if _, err := files.PlaceFromRemote(context.Background(), share, core.ImportCopy, "/seedbox/a.mkv", 5, root, "Film/a.mkv", nil); err != nil {
 		t.Fatalf("PlaceFromRemote(bulk source) error = %v", err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(root, "Film", "a.mkv")); string(got) != "video" {

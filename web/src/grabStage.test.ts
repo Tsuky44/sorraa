@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Grab } from './api/client'
-import { groupGrabs, progressOf, secondsSince, secondsUntil, spanText, stageOf, stepsOf } from './grabStage'
+import { fileShareOf, groupGrabs, importStepOf, progressOf, refreshOf, secondsSince, secondsUntil, spanText, stageOf, stepsOf } from './grabStage'
 
 function grab(id: number, status: Grab['status'], more: Partial<Grab> = {}): Grab {
   return {
@@ -102,5 +102,36 @@ describe('times', () => {
     expect(spanText(1)).toBeUndefined()
     expect(spanText(8)).toBe('8 s')
     expect(spanText(78)).toBe('1 min')
+  })
+})
+
+describe('an import under way', () => {
+  const importing = (more: Partial<NonNullable<Grab['importProgress']>> = {}) =>
+    grab(1, 'completed', {
+      importJob: { state: 'running', attempts: 0 },
+      importProgress: { files: 10, filesDone: 3, bytes: 1000, bytesDone: 370, step: 'copying', speed: 24, idleSeconds: 0, currentBytes: 200, currentBytesDone: 120, ...more },
+    })
+
+  it('counts what is written of the file under way', () => {
+    expect(progressOf(importing())).toEqual({ share: 0.37, of: 'import' })
+    expect(fileShareOf(importing())).toBe(0.6)
+  })
+
+  it('says nothing of the file of a film, which is the whole', () => {
+    expect(fileShareOf(importing({ files: 1, filesDone: 0 }))).toBeUndefined()
+    expect(fileShareOf(importing({ currentBytes: undefined, currentBytesDone: undefined }))).toBeUndefined()
+  })
+
+  it('tells a copy that writes nothing from one that does, but not a file being put on disk', () => {
+    expect(importStepOf(importing())).toBe('copying')
+    expect(importStepOf(importing({ idleSeconds: 45 }))).toBe('stuck')
+    expect(importStepOf(importing({ step: 'flushing', idleSeconds: 45 }))).toBe('flushing')
+    expect(importStepOf(grab(1, 'completed', { importJob: { state: 'running', attempts: 0 } }))).toBe('preparing')
+  })
+
+  it('has the grabs read again closely', () => {
+    expect(refreshOf([grab(2, 'stalled'), importing()], 30000)).toBe(2000)
+    expect(refreshOf([grab(2, 'stalled')], 30000)).toBe(30000)
+    expect(refreshOf(undefined, 5000)).toBe(5000)
   })
 })

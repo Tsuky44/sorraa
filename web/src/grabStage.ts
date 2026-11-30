@@ -133,6 +133,33 @@ export function progressOf(grab: Grab): { share: number; of: 'download' | 'impor
   return { share: grab.progress, of: 'download' }
 }
 
+/** How often the grabs are read again while one is being imported (ADR 0062). */
+export const IMPORT_REFRESH = 2000
+
+/** How often to read grabs again: closely while one is being imported. */
+export function refreshOf(grabs: readonly Grab[] | undefined, otherwise: number): number {
+  return grabs?.some(grab => grab.importJob?.state === 'running') ? Math.min(IMPORT_REFRESH, otherwise) : otherwise
+}
+
+/** From how long without a byte written a copy reads as stuck, in seconds. */
+export const COPY_STUCK = 15
+
+/** What an import is doing, for its words and its tint: a copy that writes nothing for a while is stuck. */
+export function importStepOf(grab: Grab): 'preparing' | 'copying' | 'stuck' | 'flushing' | 'finishing' {
+  const progress = grab.importProgress
+  if (progress?.step === undefined) return 'preparing'
+
+  return progress.step === 'copying' && (progress.idleSeconds ?? 0) >= COPY_STUCK ? 'stuck' : progress.step
+}
+
+/** How much of the file being placed is written, from 0 to 1; undefined when there is none, or a single one to place. */
+export function fileShareOf(grab: Grab): number | undefined {
+  const progress = grab.importProgress
+  if (progress === undefined || progress.files < 2 || !progress.currentBytes) return undefined
+
+  return (progress.currentBytesDone ?? 0) / progress.currentBytes
+}
+
 /** Under this many seconds apart, two moments are the same for whoever reads them: the clocks may differ that much. */
 const SAME_MOMENT = 2
 

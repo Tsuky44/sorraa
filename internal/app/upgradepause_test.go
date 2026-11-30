@@ -143,8 +143,10 @@ func TestAFirstImportThatFailsDoesNotPause(t *testing.T) {
 // flaky share does.
 type shortChanging struct{ *fileops.Files }
 
-func (s shortChanging) Place(ctx context.Context, mode core.ImportMode, source, root, relative string) (core.FileOperationKind, error) {
-	kind, err := s.Files.Place(ctx, mode, source, root, relative)
+func (s shortChanging) Place(
+	ctx context.Context, mode core.ImportMode, source, root, relative string, watch core.CopyWatch,
+) (core.FileOperationKind, error) {
+	kind, err := s.Files.Place(ctx, mode, source, root, relative, watch)
 	if err != nil {
 		return kind, err
 	}

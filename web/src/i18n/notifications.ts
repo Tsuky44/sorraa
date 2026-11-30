@@ -63,6 +63,7 @@ export const notificationsEn = {
   'notifications.preview.text': 'Telegram, Signal…',
   'notifications.preview.loading': 'Writing the examples…',
   'notifications.preview.during': 'While it downloads: the same message, updated on Discord, Telegram and ntfy',
+  'notifications.preview.importing': 'While it is imported: a new message, updated on Discord, Telegram and ntfy',
   'notifications.preview.after': 'Once imported',
   'notifications.preview.discord.hint': 'Slack shows the same colour as a bar beside the message.',
   'notifications.preview.email.hint': 'Sent in HTML, with the same text for a mail reader that shows no HTML.',
@@ -79,7 +80,7 @@ export const notificationsEn = {
   'notifications.tone.import': 'Importing, imported',
   'notifications.tone.import.hint': 'The download moves, then its file comes into the library.',
   'notifications.tone.available': 'Available',
-  'notifications.tone.available.hint': 'Everything a request asked for is in the library.',
+  'notifications.tone.available.hint': 'A grab is in the library, ready to watch, or everything a request asked for is.',
   'notifications.tone.upgrade': 'Upgraded',
   'notifications.tone.upgrade.hint': 'A file replaces a lesser one.',
   'notifications.tone.failure': 'Failure',
@@ -111,11 +112,11 @@ export const notificationsEn = {
   'notifications.field.language': 'Language of the messages',
   'notifications.field.poster': 'Show the poster of the title (TMDb image)',
   'notifications.field.sorraaUrl': 'Address of sorraa',
-  'notifications.field.live': 'Follow each download in one message',
+  'notifications.field.live': 'Follow each grab in three messages',
   'notifications.hint.sorraaUrl':
     'The address you open sorraa at, such as http://192.168.1.10:8787: the title of a message leads to its page. Without it, to its page on TMDb.',
   'notifications.hint.live':
-    'The message of a grab changes as its download moves (yellow, then orange with its percentage, then imported or failed) instead of one message per step.',
+    'A new message when a release is grabbed or an upgrade proposed, another when its import begins, a last one when it is available. The first two change as the download, then the copy move, with their percentage.',
   'notifications.hint.ntfy.live':
     'Needs an ntfy server that replaces a notification by its sequence id: an older one sends a new notification for each change.',
   'notifications.field.username': 'User name',
@@ -259,6 +260,7 @@ export const notificationsFr = {
   'notifications.preview.text': 'Telegram, Signal…',
   'notifications.preview.loading': 'Écriture des exemples…',
   'notifications.preview.during': 'Pendant le téléchargement : le même message, mis à jour sur Discord, Telegram et ntfy',
+  'notifications.preview.importing': 'Pendant l’import : un nouveau message, mis à jour sur Discord, Telegram et ntfy',
   'notifications.preview.after': 'Une fois importé',
   'notifications.preview.discord.hint': 'Slack montre la même couleur en barre à côté du message.',
   'notifications.preview.email.hint': 'Envoyé en HTML, avec le même texte pour une messagerie qui n’affiche pas le HTML.',
@@ -275,7 +277,7 @@ export const notificationsFr = {
   'notifications.tone.import': 'Import, importé',
   'notifications.tone.import.hint': 'Le téléchargement avance, puis son fichier entre dans la bibliothèque.',
   'notifications.tone.available': 'Disponible',
-  'notifications.tone.available.hint': 'Tout ce qu’une demande voulait est dans la bibliothèque.',
+  'notifications.tone.available.hint': 'Une release prise est dans la bibliothèque, prête à regarder, ou tout ce qu’une demande voulait y est.',
   'notifications.tone.upgrade': 'Amélioré',
   'notifications.tone.upgrade.hint': 'Un fichier en remplace un moins bon.',
   'notifications.tone.failure': 'Échec',
@@ -307,11 +309,11 @@ export const notificationsFr = {
   'notifications.field.language': 'Langue des messages',
   'notifications.field.poster': 'Montrer l’affiche du titre (image TMDb)',
   'notifications.field.sorraaUrl': 'Adresse de sorraa',
-  'notifications.field.live': 'Suivre chaque téléchargement dans un seul message',
+  'notifications.field.live': 'Suivre chaque release en trois messages',
   'notifications.hint.sorraaUrl':
     'L’adresse où vous ouvrez sorraa, par exemple http://192.168.1.10:8787 : le titre d’un message mène à sa fiche. Sans elle, à sa page sur TMDb.',
   'notifications.hint.live':
-    'Le message d’une release prise change au fil du téléchargement (jaune, puis orange avec son pourcentage, puis importé ou échoué) au lieu d’un message par étape.',
+    'Un nouveau message quand une release est prise ou une amélioration proposée, un autre quand son import commence, un dernier quand c’est disponible. Les deux premiers changent au fil du téléchargement puis de la copie, avec leur pourcentage.',
   'notifications.hint.ntfy.live':
     'Demande un serveur ntfy qui remplace une notification par son identifiant de séquence : un serveur plus ancien envoie une nouvelle notification à chaque changement.',
   'notifications.field.username': 'Identifiant',

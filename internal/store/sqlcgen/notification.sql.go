@@ -58,7 +58,7 @@ func (q *Queries) DeleteNotification(ctx context.Context, id int64) (int64, erro
 }
 
 const getLiveMessage = `-- name: GetLiveMessage :one
-SELECT notification_id, grab_id, event_id, ref, stage, progress, files, upgraded, file, reason, since, updated_at
+SELECT notification_id, grab_id, event_id, ref, stage, progress, files, upgraded, file, reason, since, updated_at, phase, request_event_id
 FROM notification_live
 WHERE notification_id = ? AND grab_id = ?
 `
@@ -84,6 +84,8 @@ func (q *Queries) GetLiveMessage(ctx context.Context, arg GetLiveMessageParams) 
 		&i.Reason,
 		&i.Since,
 		&i.UpdatedAt,
+		&i.Phase,
+		&i.RequestEventID,
 	)
 	return i, err
 }
@@ -143,7 +145,7 @@ func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotification
 }
 
 const listLiveMessages = `-- name: ListLiveMessages :many
-SELECT notification_id, grab_id, event_id, ref, stage, progress, files, upgraded, file, reason, since, updated_at
+SELECT notification_id, grab_id, event_id, ref, stage, progress, files, upgraded, file, reason, since, updated_at, phase, request_event_id
 FROM notification_live
 WHERE notification_id = ?
 ORDER BY updated_at, grab_id
@@ -178,6 +180,8 @@ func (q *Queries) ListLiveMessages(ctx context.Context, arg ListLiveMessagesPara
 			&i.Reason,
 			&i.Since,
 			&i.UpdatedAt,
+			&i.Phase,
+			&i.RequestEventID,
 		); err != nil {
 			return nil, err
 		}
@@ -265,12 +269,14 @@ func (q *Queries) UpdateNotification(ctx context.Context, arg UpdateNotification
 }
 
 const upsertLiveMessage = `-- name: UpsertLiveMessage :exec
-INSERT INTO notification_live (notification_id, grab_id, event_id, ref, stage, progress, files, upgraded, file, reason, since, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO notification_live (notification_id, grab_id, event_id, ref, stage, progress, files, upgraded, file, reason, since, updated_at,
+                               phase, request_event_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (notification_id, grab_id) DO UPDATE
 SET event_id = excluded.event_id, ref = excluded.ref, stage = excluded.stage, progress = excluded.progress,
     files = excluded.files, upgraded = excluded.upgraded, file = excluded.file, reason = excluded.reason,
-    since = excluded.since, updated_at = excluded.updated_at
+    since = excluded.since, updated_at = excluded.updated_at,
+    phase = excluded.phase, request_event_id = excluded.request_event_id
 `
 
 type UpsertLiveMessageParams struct {
@@ -286,6 +292,8 @@ type UpsertLiveMessageParams struct {
 	Reason         string
 	Since          int64
 	UpdatedAt      int64
+	Phase          string
+	RequestEventID int64
 }
 
 // A message that follows its download (ADR 0053), written whole.
@@ -303,6 +311,8 @@ func (q *Queries) UpsertLiveMessage(ctx context.Context, arg UpsertLiveMessagePa
 		arg.Reason,
 		arg.Since,
 		arg.UpdatedAt,
+		arg.Phase,
+		arg.RequestEventID,
 	)
 	return err
 }

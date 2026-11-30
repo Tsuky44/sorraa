@@ -57,6 +57,9 @@ func TestWebhookEventsAreSortedAndDeduplicated(t *testing.T) {
 	if want := []core.EventKind{core.EventGrabbed, core.EventImported}; !reflect.DeepEqual(webhook.Events, want) {
 		t.Errorf("Events = %v, want %v", webhook.Events, want)
 	}
+	if every := (core.Webhook{}); !every.Wants(core.EventImported) || every.Wants(core.EventImportStarted) {
+		t.Error("a webhook with no list is sent every event but the start of an import (ADR 0062)")
+	}
 	if !webhook.Wants(core.EventGrabbed) || webhook.Wants(core.EventUpgraded) {
 		t.Errorf("Wants() = %v, %v, want the chosen events only", webhook.Wants(core.EventGrabbed), webhook.Wants(core.EventUpgraded))
 	}

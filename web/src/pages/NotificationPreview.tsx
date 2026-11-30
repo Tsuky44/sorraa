@@ -10,6 +10,9 @@ import { problemText } from './problem'
 const SHAPES = ['discord', 'email', 'text'] as const
 type Shape = (typeof SHAPES)[number]
 
+/** What the messages of the import tone are: the download, its import, then the end of it. */
+const IMPORT_CAPTIONS = ['notifications.preview.during', 'notifications.preview.importing', 'notifications.preview.after'] as const
+
 /** Up to this length, Discord puts a field beside the others, as the connector does. */
 const INLINE_UP_TO = 40
 
@@ -45,9 +48,7 @@ export function NotificationPreview({ tone }: { tone: Exclude<EventTone, 'other'
       {samples.isPending && <p className="meta">{t('notifications.preview.loading')}</p>}
       {shown.map((sample, index) => (
         <figure key={`${sample.headline}-${index}`} className="preview-sample">
-          {shown.length > 1 && (
-            <figcaption className="meta">{t(index === 0 ? 'notifications.preview.during' : 'notifications.preview.after')}</figcaption>
-          )}
+          {tone === 'import' && shown.length > 1 && <figcaption className="meta">{t(IMPORT_CAPTIONS[index] ?? 'notifications.preview.after')}</figcaption>}
           {shape === 'discord' && <DiscordMessage sample={sample} />}
           {shape === 'email' && <EmailMessage sample={sample} />}
           {shape === 'text' && <TextMessage sample={sample} mark={mark} />}

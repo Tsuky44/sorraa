@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 
 import type { Grab, ImportLoad } from '../api/client'
 import { fill } from '../decision'
-import { type Stage, type StepState, progressOf, secondsSince, secondsUntil, spanText, stageOf, stepsOf } from '../grabStage'
+import { type Stage, type StepState, fileShareOf, importStepOf, progressOf, secondsSince, secondsUntil, spanText, stageOf, stepsOf } from '../grabStage'
 import { formatDateTime, language, plural, t } from '../i18n'
 
 const timeFormat = new Intl.DateTimeFormat(language, { timeStyle: 'short' })
@@ -204,12 +204,7 @@ export function StageWhy({ grab, stage, imports, now }: { grab: Grab; stage: Sta
 
       return (
         <Why>
-          {fill(t('stage.why.importing'), {
-            file: String(Math.min(progress.filesDone + 1, progress.files)),
-            files: String(progress.files),
-            done: formatSize(progress.bytesDone) || '0 B',
-            bytes: formatSize(progress.bytes),
-          })}
+          <ImportLines grab={grab} />
           {progress.current !== undefined && (
             <>
               <br />
@@ -268,6 +263,43 @@ export function StageWhy({ grab, stage, imports, now }: { grab: Grab; stage: Sta
   }
 }
 
+/** How far an import is: how fast it copies and what is left, then, for several files, the one under way. */
+export function ImportLines({ grab }: { grab: Grab }) {
+  const progress = grab.importProgress
+  if (progress === undefined) return null
+  const step = importStepOf(grab)
+  const fileShare = fileShareOf(grab)
+  const total = [
+    fill(t('stage.why.importing.total'), { done: formatSize(progress.bytesDone) || t('stage.why.importing.nothing'), bytes: formatSize(progress.bytes) }),
+  ]
+  if (step === 'copying' && (progress.speed ?? 0) > 0) total.push(fill(t('stage.why.speed'), { speed: formatSize(progress.speed ?? 0) }))
+  if (step === 'copying' && progress.etaSeconds !== undefined) total.push(fill(t('stage.why.importing.eta'), { time: longSpan(progress.etaSeconds) }))
+
+  return (
+    <>
+      <b className={step === 'stuck' ? 'import-stuck' : undefined}>{importStepText(grab)}</b> · {total.join(' · ')}
+      {progress.files > 1 && (
+        <>
+          <br />
+          {fill(t('stage.why.importing.file'), { file: String(Math.min(progress.filesDone + 1, progress.files)), files: String(progress.files) })}
+          {fileShare !== undefined &&
+            ` · ${percent(fileShare)} (${fill(t('stage.why.importing.total'), {
+              done: formatSize(progress.currentBytesDone ?? 0) || t('stage.why.importing.nothing'),
+              bytes: formatSize(progress.currentBytes ?? 0),
+            })})`}
+        </>
+      )}
+    </>
+  )
+}
+
+/** What an import is doing, in a few words. */
+export function importStepText(grab: Grab): string {
+  const step = importStepOf(grab)
+
+  return fill(t(`stage.import.${step}`), { span: longSpan(grab.importProgress?.idleSeconds ?? 0) })
+}
+
 function Why({ children }: { children: ReactNode }) {
   return <div className="stage-why">{children}</div>
 }
@@ -322,7 +354,15 @@ export function StageActions({
 
 /** When the client was last heard about a grab followed and when it is next asked, at now. */
 export function FollowText({ grab, stage, watched, now }: { grab: Grab; stage: Stage; watched: boolean; now: number }) {
-  if (stage === 'importing') return <span className="meta">{t('stage.follow.importing')}</span>
+  if (stage === 'importing') {
+    const step = importStepOf(grab)
+    const idle = spanText(grab.importProgress?.idleSeconds ?? 0)
+    if (step === 'copying') {
+      return <span className="meta">{idle === undefined ? t('stage.follow.written.now') : fill(t('stage.follow.written'), { ago: idle })}</span>
+    }
+
+    return <span className={step === 'stuck' ? 'import-stuck' : 'meta'}>{importStepText(grab)}</span>
+  }
   if (!['sent', 'client_queue', 'downloading', 'stalled', 'paused'].includes(stage)) return <span className="meta">—</span>
   const heard = grab.updatedAt === undefined ? undefined : spanText(secondsSince(grab.updatedAt, now))
   const next = grab.nextCheckAt === undefined ? undefined : spanText(secondsUntil(grab.nextCheckAt, now))
@@ -345,7 +385,9 @@ export function StageBar({ grab, stage }: { grab: Grab; stage: Stage }) {
     of === 'import'
       ? stage === 'import_failed'
         ? 'bad'
-        : 'import'
+        : importStepOf(grab) === 'stuck'
+          ? 'stuck'
+          : 'import'
       : stage === 'stalled' || stage === 'paused'
         ? 'stuck'
         : grab.progress >= 1

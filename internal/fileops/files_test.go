@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -109,7 +110,7 @@ func TestPlaceBringsAFileInEachWay(t *testing.T) {
 			source := filepath.Join(downloads, "release", "film.mkv")
 			write(t, source, "the film")
 
-			kind, err := files.Place(ctx, mode, source, library, "The Matrix (1999)/The Matrix (1999).mkv")
+			kind, err := files.Place(ctx, mode, source, library, "The Matrix (1999)/The Matrix (1999).mkv", nil)
 			if err != nil {
 				t.Fatalf("Place() error = %v", err)
 			}
@@ -140,7 +141,7 @@ func TestPlaceBringsAFileInEachWay(t *testing.T) {
 			}
 
 			// Doing it again changes nothing and is no new operation.
-			if _, err := files.Place(ctx, mode, source, library, "The Matrix (1999)/The Matrix (1999).mkv"); err != nil {
+			if _, err := files.Place(ctx, mode, source, library, "The Matrix (1999)/The Matrix (1999).mkv", nil); err != nil {
 				t.Errorf("Place() again error = %v, want it done already", err)
 			}
 			if len(j.operations) != 1 {
@@ -172,7 +173,7 @@ func TestPlaceNeverOverwritesNorLeavesItsRoot(t *testing.T) {
 	write(t, source, "the new film")
 	write(t, filepath.Join(library, "Film", "Film.mkv"), "another")
 
-	if _, err := files.Place(ctx, core.ImportCopy, source, library, "Film/Film.mkv"); !errors.Is(err, fileops.ErrDestinationExists) {
+	if _, err := files.Place(ctx, core.ImportCopy, source, library, "Film/Film.mkv", nil); !errors.Is(err, fileops.ErrDestinationExists) {
 		t.Errorf("Place() over another file error = %v, want %v", err, fileops.ErrDestinationExists)
 	}
 	if got := read(t, filepath.Join(library, "Film", "Film.mkv")); got != "another" {
@@ -180,11 +181,11 @@ func TestPlaceNeverOverwritesNorLeavesItsRoot(t *testing.T) {
 	}
 
 	for _, relative := range []string{"../outside.mkv", "Film/../../outside.mkv", "", "/etc/passwd", `C:\Windows\x.mkv`} {
-		if _, err := files.Place(ctx, core.ImportCopy, source, library, relative); !errors.Is(err, fileops.ErrOutsideRoot) {
+		if _, err := files.Place(ctx, core.ImportCopy, source, library, relative, nil); !errors.Is(err, fileops.ErrOutsideRoot) {
 			t.Errorf("Place(%q) error = %v, want %v", relative, err, fileops.ErrOutsideRoot)
 		}
 	}
-	if _, err := files.Place(ctx, core.ImportCopy, source, "relative/root", "x.mkv"); !errors.Is(err, fileops.ErrOutsideRoot) {
+	if _, err := files.Place(ctx, core.ImportCopy, source, "relative/root", "x.mkv", nil); !errors.Is(err, fileops.ErrOutsideRoot) {
 		t.Errorf("Place() into a relative root error = %v, want %v", err, fileops.ErrOutsideRoot)
 	}
 	if len(j.operations) != 0 {
@@ -192,7 +193,7 @@ func TestPlaceNeverOverwritesNorLeavesItsRoot(t *testing.T) {
 	}
 
 	// A source that is not there fails, and the journal says so.
-	if _, err := files.Place(ctx, core.ImportCopy, filepath.Join(downloads, "missing.mkv"), library, "Other/Other.mkv"); err == nil {
+	if _, err := files.Place(ctx, core.ImportCopy, filepath.Join(downloads, "missing.mkv"), library, "Other/Other.mkv", nil); err == nil {
 		t.Error("Place() of a missing source succeeded")
 	}
 	if got := j.kinds(); len(got) != 1 || got[0] == "copy: done" || got[0] == "copy: planned" {
@@ -211,7 +212,7 @@ func TestACancelledCopyLeavesNothing(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	if _, err := files.Place(ctx, core.ImportCopy, source, library, "Film/Film.mkv"); !errors.Is(err, context.Canceled) {
+	if _, err := files.Place(ctx, core.ImportCopy, source, library, "Film/Film.mkv", nil); !errors.Is(err, context.Canceled) {
 		t.Errorf("Place() cancelled error = %v, want %v", err, context.Canceled)
 	}
 	if entries, _ := os.ReadDir(filepath.Join(library, "Film")); len(entries) != 0 {
@@ -313,7 +314,7 @@ func TestCopyNeedsRoomAndLeavesNothingWhenThereIsNone(t *testing.T) {
 	source := filepath.Join(downloads, "film.mkv")
 	write(t, source, "the film")
 
-	_, err := files.Place(ctx, core.ImportCopy, source, library, "Film/Film.mkv")
+	_, err := files.Place(ctx, core.ImportCopy, source, library, "Film/Film.mkv", nil)
 	if !errors.Is(err, core.ErrNotEnoughSpace) {
 		t.Fatalf("Place() error = %v, want ErrNotEnoughSpace", err)
 	}
@@ -332,7 +333,7 @@ func TestAHardLinkNeedsNoRoom(t *testing.T) {
 	source := filepath.Join(downloads, "film.mkv")
 	write(t, source, "the film")
 
-	kind, err := files.Place(context.Background(), core.ImportHardlink, source, library, "Film/Film.mkv")
+	kind, err := files.Place(context.Background(), core.ImportHardlink, source, library, "Film/Film.mkv", nil)
 	if err != nil {
 		// Where the volume cannot link, the copy it falls back to does need room.
 		if kind != "" || !errors.Is(err, core.ErrNotEnoughSpace) {
@@ -535,5 +536,63 @@ func TestRecoverFinishesATrashThatCopiedItsFile(t *testing.T) {
 	}
 	if got := read(t, to); got != "old" {
 		t.Errorf("the trash holds %q, want the file", got)
+	}
+}
+
+func TestACopySaysHowFarItHasCome(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	const size = 9 << 20
+	content := strings.Repeat("x", size)
+
+	// told checks what a watch was told: from nothing to the whole file, then
+	// its flush, never backwards.
+	told := func(t *testing.T, all []core.CopyProgress) {
+		t.Helper()
+		if len(all) < 3 || all[0].Written != 0 {
+			t.Fatalf("told %d times, first %+v; want a start at nothing, then the bytes as they are written", len(all), all[:min(len(all), 1)])
+		}
+		for i := 1; i < len(all); i++ {
+			if all[i].Written < all[i-1].Written {
+				t.Errorf("went back from %d to %d", all[i-1].Written, all[i].Written)
+			}
+		}
+		if last := all[len(all)-1]; last.Written != size || !last.Flushing {
+			t.Errorf("told last %+v, want the whole file being flushed", last)
+		}
+	}
+
+	t.Run("of a file of this machine", func(t *testing.T) {
+		t.Parallel()
+		files, _, downloads, library := newFiles(t)
+		source := filepath.Join(downloads, "film.mkv")
+		write(t, source, content)
+		var all []core.CopyProgress
+		watch := func(p core.CopyProgress) { all = append(all, p) }
+		if _, err := files.Place(ctx, core.ImportCopy, source, library, "Film/Film.mkv", watch); err != nil {
+			t.Fatal(err)
+		}
+		told(t, all)
+
+		// A hard link writes nothing: nothing is told.
+		all = nil
+		if _, err := files.Place(ctx, core.ImportHardlink, source, library, "Film/Link.mkv", watch); err != nil || len(all) != 0 {
+			t.Errorf("a hard link told %v, %v; want nothing", all, err)
+		}
+	})
+	for name, share := range map[string]core.RemoteFS{
+		"of a remote file":         &memoryShare{files: map[string]string{"/seedbox/a.mkv": content}},
+		"of a remote file in bulk": &bulkShare{memoryShare{files: map[string]string{"/seedbox/a.mkv": content}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			files, _, _, library := newFiles(t)
+			var all []core.CopyProgress
+			watch := func(p core.CopyProgress) { all = append(all, p) }
+			if _, err := files.PlaceFromRemote(ctx, share, core.ImportCopy, "/seedbox/a.mkv", size, library, "Film/a.mkv", watch); err != nil {
+				t.Fatal(err)
+			}
+			told(t, all)
+		})
 	}
 }

@@ -103,7 +103,7 @@ func NewWebhook(draft WebhookDraft) (Webhook, error) {
 
 // Wants reports whether the webhook is delivered events of the kind.
 func (w Webhook) Wants(kind EventKind) bool {
-	return len(w.Events) == 0 || slices.Contains(w.Events, kind)
+	return kind.Valid() && (len(w.Events) == 0 || slices.Contains(w.Events, kind))
 }
 
 // SignWebhook returns the signature of a delivery: the HMAC-SHA256, in

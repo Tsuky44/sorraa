@@ -238,7 +238,7 @@ func TestDiscordIsToldFromTheTestToTheHistory(t *testing.T) {
 // note writes an event in the history, now.
 func (f notificationFixture) note(ctx context.Context, t *testing.T, event core.Event) {
 	t.Helper()
-	event.At = now
+	event.At = *f.clock
 	if err := f.db.RecordEvent(ctx, event); err != nil {
 		t.Fatal(err)
 	}

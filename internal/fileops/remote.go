@@ -67,9 +67,11 @@ func (f *Files) ListRemote(ctx context.Context, remote core.RemoteFS, shareID in
 // relative path given with slashes. A hard link cannot cross machines: the
 // file is copied whole, and with the mode "move" removed from the share
 // once the copy is there. A file that is already there with the same size
-// is done; another is never overwritten: ErrDestinationExists.
+// is done; another is never overwritten: ErrDestinationExists. watch is told
+// how far the copy has come; it may be nil.
 func (f *Files) PlaceFromRemote(
 	ctx context.Context, remote core.RemoteFS, mode core.ImportMode, source string, size int64, root, relative string,
+	watch core.CopyWatch,
 ) (core.FileOperationKind, error) {
 	destination, err := within(root, relative)
 	if err != nil {
@@ -99,7 +101,7 @@ func (f *Files) PlaceFromRemote(
 		}
 		// Some hosts serve one transfer at a time: the source is closed
 		// before the share is asked anything else.
-		written := writeWhole(ctx, in, destination)
+		written := writeWhole(ctx, in, destination, watch)
 		closed := in.Close()
 		if written != nil {
 			return written

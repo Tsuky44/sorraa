@@ -70,8 +70,11 @@ func New(journal Journal, now func() time.Time) *Files {
 // is not possible (another volume) is done as a copy.
 //
 // Placing a file that is already there is done. A destination that holds
-// another file is never overwritten: ErrDestinationExists.
-func (f *Files) Place(ctx context.Context, mode core.ImportMode, source, root, relative string) (core.FileOperationKind, error) {
+// another file is never overwritten: ErrDestinationExists. watch is told how
+// far a copy has come; it may be nil.
+func (f *Files) Place(
+	ctx context.Context, mode core.ImportMode, source, root, relative string, watch core.CopyWatch,
+) (core.FileOperationKind, error) {
 	destination, err := within(root, relative)
 	if err != nil {
 		return "", err
@@ -95,20 +98,20 @@ func (f *Files) Place(ctx context.Context, mode core.ImportMode, source, root, r
 			// Another volume, or a file system without hard links.
 			kind = core.FileOperationCopy
 
-			return f.copyFile(ctx, source, destination)
+			return f.copyFile(ctx, source, destination, watch)
 		case core.ImportMove:
 			if os.Rename(source, destination) == nil {
 				return nil
 			}
 			// Another volume: the file is copied whole, then the
 			// original goes.
-			if err := f.copyFile(ctx, source, destination); err != nil {
+			if err := f.copyFile(ctx, source, destination, watch); err != nil {
 				return err
 			}
 
 			return os.Remove(source)
 		default:
-			return f.copyFile(ctx, source, destination)
+			return f.copyFile(ctx, source, destination, watch)
 		}
 	})
 	if err != nil {
@@ -165,7 +168,7 @@ func (f *Files) Trash(ctx context.Context, root, relative string) (string, error
 			return err
 		}
 		// The disk the file is on is full: another one may hold its copy.
-		if err := f.copyFile(ctx, source, destination); err != nil {
+		if err := f.copyFile(ctx, source, destination, nil); err != nil {
 			return err
 		}
 
@@ -466,7 +469,7 @@ func sameContent(source, destination string) (bool, error) {
 
 // copyFile copies source beside destination under a temporary name, then
 // renames it: destination is whole or absent.
-func (f *Files) copyFile(ctx context.Context, source, destination string) error {
+func (f *Files) copyFile(ctx context.Context, source, destination string, watch core.CopyWatch) error {
 	in, err := os.Open(source) //nolint:gosec // the path of a download, given by the import
 	if err != nil {
 		return fmt.Errorf("open source: %w", err)
@@ -479,12 +482,13 @@ func (f *Files) copyFile(ctx context.Context, source, destination string) error 
 		}
 	}
 
-	return writeWhole(ctx, in, destination)
+	return writeWhole(ctx, in, destination, watch)
 }
 
 // writeWhole writes what in holds beside destination under a temporary
-// name, then renames it: destination is whole or absent.
-func writeWhole(ctx context.Context, in io.Reader, destination string) (err error) {
+// name, then renames it: destination is whole or absent. watch is told what
+// is written as it is.
+func writeWhole(ctx context.Context, in io.Reader, destination string, watch core.CopyWatch) (err error) {
 	partial := destination + partialSuffix
 	out, err := os.OpenFile(partial, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644) //nolint:gosec // as the library
 	if err != nil {
@@ -497,11 +501,13 @@ func writeWhole(ctx context.Context, in io.Reader, destination string) (err erro
 		}
 	}()
 
+	written := copied{watch: watch}
+	written.add(0)
 	if bulk, ok := in.(io.WriterTo); ok && !isLocalFile(in) {
 		// A remote reader reads one packet per round trip through Read, and
 		// many at once through WriteTo: over a link with latency, the second
 		// is the speed of the link, the first a fraction of it.
-		if _, err := bulk.WriteTo(contextWriter{ctx: ctx, w: out}); err != nil {
+		if _, err := bulk.WriteTo(contextWriter{ctx: ctx, w: out, written: &written}); err != nil {
 			return fmt.Errorf("copy: %w", err)
 		}
 	} else {
@@ -509,7 +515,8 @@ func writeWhole(ctx context.Context, in io.Reader, destination string) (err erro
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			_, err := io.CopyN(out, in, copyChunk)
+			n, err := io.CopyN(out, in, copyChunk)
+			written.add(n)
 			if errors.Is(err, io.EOF) {
 				break
 			}
@@ -518,6 +525,7 @@ func writeWhole(ctx context.Context, in io.Reader, destination string) (err erro
 			}
 		}
 	}
+	written.flushing()
 	if err := out.Sync(); err != nil {
 		return fmt.Errorf("flush destination: %w", err)
 	}
@@ -539,10 +547,32 @@ func isLocalFile(in io.Reader) bool {
 	return local
 }
 
-// contextWriter stops writing once the context is done.
+// copied counts what a copy has written, for whoever watches it.
+type copied struct {
+	watch core.CopyWatch
+	bytes int64
+}
+
+func (c *copied) add(n int64) {
+	c.bytes += n
+	if c.watch != nil {
+		c.watch(core.CopyProgress{Written: c.bytes})
+	}
+}
+
+func (c *copied) flushing() {
+	if c.watch != nil {
+		c.watch(core.CopyProgress{Written: c.bytes, Flushing: true})
+	}
+}
+
+// contextWriter stops writing once the context is done, and counts what it
+// writes.
 type contextWriter struct {
 	ctx context.Context //nolint:containedctx // a writer lives as long as one copy
 	w   io.Writer
+
+	written *copied
 }
 
 func (c contextWriter) Write(p []byte) (int, error) {
@@ -550,7 +580,10 @@ func (c contextWriter) Write(p []byte) (int, error) {
 		return 0, err
 	}
 
-	return c.w.Write(p)
+	n, err := c.w.Write(p)
+	c.written.add(int64(n))
+
+	return n, err
 }
 
 // IsPartial tells a file a copy left half-written.

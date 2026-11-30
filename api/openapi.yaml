@@ -6864,10 +6864,47 @@ components:
         bytesDone:
           type: integer
           format: int64
-          description: The size of the files placed.
+          description: |
+            The size of the files placed and, while the import runs, what
+            is written of the one being placed (ADR 0062).
         current:
           type: string
           description: The file being placed now; absent between two files and once the import ended.
+        step:
+          $ref: "#/components/schemas/ImportStep"
+        currentBytes:
+          type: integer
+          format: int64
+          description: The size of the file being placed; absent when none is.
+        currentBytesDone:
+          type: integer
+          format: int64
+          description: What is written of the file being placed; absent when none is.
+        speed:
+          type: integer
+          format: int64
+          description: |
+            How many bytes a second are written, over the last ten seconds;
+            present while the import runs, 0 when nothing moves.
+        etaSeconds:
+          type: integer
+          description: |
+            The time left, at the pace of the last minute; absent when it is
+            not known.
+        idleSeconds:
+          type: integer
+          description: |
+            How long nothing was written while a file is being copied;
+            present while the import runs.
+    ImportStep:
+      type: string
+      description: |
+        What an import that runs is doing (ADR 0062): `preparing` (reading
+        the download and choosing the files), `copying` (writing a file),
+        `flushing` (the file is written, the system puts it on disk),
+        `finishing` (a file is linked or moved, checked, read and
+        recorded). Absent when the import does not run.
+      enum: [preparing, copying, flushing, finishing]
     GrabPage:
       type: object
       required: [items]

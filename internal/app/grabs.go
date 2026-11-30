@@ -97,6 +97,9 @@ type GrabStore interface {
 type ImportWatch interface {
 	// Importing returns the grabs being imported now.
 	Importing() []int64
+	// ImportRun returns where the import of a grab stands, and whether it
+	// runs.
+	ImportRun(grabID int64) (core.ImportRun, bool)
 }
 
 // JobRetryGrab looks for another release after the grab whose identifier
@@ -185,6 +188,8 @@ type GrabNext struct {
 	// Import is where the import of a downloaded grab stands while it is not
 	// done; nil when none is planned.
 	Import *ImportJob
+	// Run says how far the import is, while it runs (ADR 0062).
+	Run *core.ImportRun
 }
 
 // ImportJobState says where an import that is not done stands.
@@ -654,11 +659,24 @@ func (g *Grabs) nextOf(ctx context.Context, grabs []core.Grab, withLoad bool) (m
 	}
 	for _, grab := range grabs {
 		if grab.Status.Importable() {
-			next[grab.ID] = GrabNext{Import: importJobOf(jobs[grab.ID], running[grab.ID])}
+			next[grab.ID] = GrabNext{Import: importJobOf(jobs[grab.ID], running[grab.ID]), Run: g.importRun(grab.ID, running[grab.ID])}
 		}
 	}
 
 	return next, load, nil
+}
+
+// importRun is where the import of a grab stands, nil when it does not run.
+func (g *Grabs) importRun(grabID int64, running bool) *core.ImportRun {
+	if !running {
+		return nil
+	}
+	run, found := g.imports.ImportRun(grabID)
+	if !found {
+		return nil
+	}
+
+	return &run
 }
 
 // importJobOf is where the import of a grab stands: running while the

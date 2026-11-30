@@ -137,7 +137,9 @@ func TestACompletedDownloadIsImported(t *testing.T) {
 		t.Fatalf("history = %v, want %v", kinds, want)
 	}
 	wantImported := map[string]any{
-		"id": 3.0, "mediaId": 1.0, "mediaTitle": "The Matrix", "unitId": 1.0, "kind": "imported",
+		// The start of the import is the event before it, which nobody reads
+		// (ADR 0062).
+		"id": 4.0, "mediaId": 1.0, "mediaTitle": "The Matrix", "unitId": 1.0, "kind": "imported",
 		"releaseName": "The.Matrix.1999.1080p.BluRay.x264-FILE", "quality": "bluray-1080p", "indexer": "Tracker", "downloadClient": "qBit",
 		"message": name, "at": "2026-10-09T10:00:00Z",
 		// A first file replaces nothing (ADR 0039).

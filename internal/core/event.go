@@ -18,6 +18,10 @@ const (
 	// EventUpgraded: a downloaded file replaced the one the version held,
 	// which went to the trash; Message is where the new one is.
 	EventUpgraded EventKind = "upgraded"
+	// EventImportStarted: an import begins to place files (ADR 0062). It is
+	// what starts the message that follows the import: no webhook is sent
+	// it, no person chooses it or reads it in the history.
+	EventImportStarted EventKind = "import_started"
 	// EventDownloadFailed: a download failed or was given up on; its
 	// release is on the blocklist. Message says why.
 	EventDownloadFailed EventKind = "download_failed"

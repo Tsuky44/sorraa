@@ -214,7 +214,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		discord.New(nil), telegram.New(nil, ""), slack.New(nil), signalcli.New(nil),
 		ntfy.New(nil), gotify.New(nil), pushover.New(nil, ""),
 		email.New(time.Now), webhook.NewNotifier(nil, time.Now),
-	)
+	).WithImports(importer)
 	runner.Every(app.JobDeliverNotifications, app.NotificationInterval, notifications.DeliverJob)
 	cleanups := app.NewCleanups(db, downloadClients, db, time.Now, logger)
 	runner.Every(app.JobPlanCleanups, app.CleanupPlanInterval, cleanups.PlanJob)

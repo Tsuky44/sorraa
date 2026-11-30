@@ -50,9 +50,19 @@ func NotificationSamples(language string, at time.Time) []NotificationSample {
 		Gains: []UpgradeGain{GainQuality, GainFormatScore}, Decision: Decision{FormatScore: 1700},
 	}
 
-	importing := LiveNotification(grabbed, LiveMessage{}, GrabProgress{
+	taken := grabbed
+	taken.Choice = &Choice{Trigger: TriggerScheduled, Weighed: 14, Accepted: 6, Decision: Decision{FormatScore: 1700}}
+
+	downloading := LiveNotification(grabbed, LiveMessage{}, GrabProgress{
 		Status: GrabDownloading, Progress: 0.42, Size: grabbed.Size, Left: grabbed.Size * 58 / 100, ETA: 18 * time.Minute,
 	}, language)
+
+	started := grabbed
+	started.Kind = EventImportStarted
+	importing := LiveNotification(started, LiveMessage{Phase: LiveImport}, GrabProgress{Status: GrabCompleted, Run: &ImportRun{
+		ImportProgress: ImportProgress{Files: 1, Bytes: grabbed.Size, BytesDone: grabbed.Size * 3 / 8},
+		Step:           ImportCopying, Speed: 84 << 20, ETA: 2*time.Minute + 20*time.Second,
+	}}, language)
 
 	imported := episode
 	imported.Kind, imported.ReleaseName = EventImported, "The.Last.of.Us.S02E03.MULTi.1080p.WEB.H264-FW"
@@ -90,7 +100,7 @@ func NotificationSamples(language string, at time.Time) []NotificationSample {
 	deleted := film
 	deleted.Kind, deleted.Message = EventDeleted, DeletedFilesKept
 
-	samples := []NotificationSample{{Event: grabbed, Message: importing}}
+	samples := []NotificationSample{{Event: grabbed, Message: downloading}, {Event: started, Message: importing}}
 	for _, event := range []DeliveredEvent{imported, available, upgraded, failed, degraded, restored, renamed, deleted} {
 		samples = append(samples, NotificationSample{Event: event, Message: NotificationOf(event, language)})
 	}
@@ -98,6 +108,7 @@ func NotificationSamples(language string, at time.Time) []NotificationSample {
 
 	return append([]NotificationSample{
 		{Event: requested, Message: NotificationOf(requested, language)},
+		{Event: taken, Message: NotificationOf(taken, language)},
 		{Event: grabbed, Message: NotificationOf(grabbed, language)},
 	}, append(samples, NotificationSample{Event: DeliveredEvent{Event: Event{Kind: EventTest, At: at}}, Message: test})...)
 }

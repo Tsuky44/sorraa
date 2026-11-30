@@ -332,6 +332,8 @@ type NotificationLive struct {
 	Reason         string
 	Since          int64
 	UpdatedAt      int64
+	Phase          string
+	RequestEventID int64
 }
 
 type PathMapping struct {

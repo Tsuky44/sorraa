@@ -20,6 +20,10 @@ type importsUnderWay []int64
 
 func (i importsUnderWay) Importing() []int64 { return i }
 
+func (i importsUnderWay) ImportRun(id int64) (core.ImportRun, bool) {
+	return core.ImportRun{}, slices.Contains(i, id)
+}
+
 // stagesFixture is a store with a film and grabs of it, and the grab use
 // cases on it.
 type stagesFixture struct {

@@ -7314,6 +7314,12 @@ button.file-history:hover {
   background: var(--info);
 }
 
+/* A copy that writes nothing any more. */
+.import-stuck,
+.stage-why b.import-stuck {
+  color: var(--warning);
+}
+
 /* When the client was last heard about a grab, and when it is next asked. */
 .follow {
   font-size: 0.8125rem;

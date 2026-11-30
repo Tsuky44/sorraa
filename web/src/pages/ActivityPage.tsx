@@ -21,7 +21,7 @@ import {
 } from '../api/client'
 import type { NameOf } from '../choice'
 import { fill } from '../decision'
-import { type QueueGroup, groupGrabs, stageOf } from '../grabStage'
+import { type QueueGroup, groupGrabs, refreshOf, stageOf } from '../grabStage'
 import { formatDateTime, plural, t } from '../i18n'
 import { Page } from '../layout/Layout'
 import { useModal } from '../layout/modal'
@@ -207,7 +207,7 @@ function narrowGrabs(criteria: ActivityCriteria, apply: (criteria: ActivityCrite
  */
 function QueueSection({ whole }: { whole: number | undefined }) {
   const filters = useTabFilters('queue')
-  const queue = useQuery({ queryKey: ['grabs', 'queue-tab', filters.normal], queryFn: () => findQueue(filters.normal), refetchInterval: QUEUE_REFRESH })
+  const queue = useQuery({ queryKey: ['grabs', 'queue-tab', filters.normal], queryFn: () => findQueue(filters.normal), refetchInterval: query => refreshOf(query.state.data?.items, QUEUE_REFRESH) })
   const nameOf = useQualityNames()
   const now = useNow()
   const items = queue.data?.items ?? []

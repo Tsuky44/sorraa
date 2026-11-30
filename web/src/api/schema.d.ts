@@ -4143,12 +4143,49 @@ export interface components {
             bytes: number;
             /**
              * Format: int64
-             * @description The size of the files placed.
+             * @description The size of the files placed and, while the import runs, what
+             *     is written of the one being placed (ADR 0062).
              */
             bytesDone: number;
             /** @description The file being placed now; absent between two files and once the import ended. */
             current?: string;
+            step?: components["schemas"]["ImportStep"];
+            /**
+             * Format: int64
+             * @description The size of the file being placed; absent when none is.
+             */
+            currentBytes?: number;
+            /**
+             * Format: int64
+             * @description What is written of the file being placed; absent when none is.
+             */
+            currentBytesDone?: number;
+            /**
+             * Format: int64
+             * @description How many bytes a second are written, over the last ten seconds;
+             *     present while the import runs, 0 when nothing moves.
+             */
+            speed?: number;
+            /**
+             * @description The time left, at the pace of the last minute; absent when it is
+             *     not known.
+             */
+            etaSeconds?: number;
+            /**
+             * @description How long nothing was written while a file is being copied;
+             *     present while the import runs.
+             */
+            idleSeconds?: number;
         };
+        /**
+         * @description What an import that runs is doing (ADR 0062): `preparing` (reading
+         *     the download and choosing the files), `copying` (writing a file),
+         *     `flushing` (the file is written, the system puts it on disk),
+         *     `finishing` (a file is linked or moved, checked, read and
+         *     recorded). Absent when the import does not run.
+         * @enum {string}
+         */
+        ImportStep: "preparing" | "copying" | "flushing" | "finishing";
         GrabPage: {
             items: components["schemas"]["Grab"][];
             /** @description Pass it as `cursor` to get the next page; absent on the last one. */

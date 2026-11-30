@@ -30,12 +30,14 @@ WHERE id = ?;
 
 -- name: UpsertLiveMessage :exec
 -- A message that follows its download (ADR 0053), written whole.
-INSERT INTO notification_live (notification_id, grab_id, event_id, ref, stage, progress, files, upgraded, file, reason, since, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO notification_live (notification_id, grab_id, event_id, ref, stage, progress, files, upgraded, file, reason, since, updated_at,
+                               phase, request_event_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (notification_id, grab_id) DO UPDATE
 SET event_id = excluded.event_id, ref = excluded.ref, stage = excluded.stage, progress = excluded.progress,
     files = excluded.files, upgraded = excluded.upgraded, file = excluded.file, reason = excluded.reason,
-    since = excluded.since, updated_at = excluded.updated_at;
+    since = excluded.since, updated_at = excluded.updated_at,
+    phase = excluded.phase, request_event_id = excluded.request_event_id;
 
 -- name: GetLiveMessage :one
 SELECT *
