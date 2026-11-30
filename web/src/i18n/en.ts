@@ -1479,6 +1479,7 @@ export const en = {
   'choice.formats.forbidden': 'forbidden',
   'choice.formats.terms': 'Total {score} · profile minimum {minimum} · least gain {gain}',
   'choice.formats.cutoff': ' · cutoff {cutoff}',
+  'choice.formats.asFile': '{score} against a held file (what the indexer adds does not count)',
   'choice.ranking.none': 'Nothing else ranked it.',
   'choice.replaces.none': 'Nothing: the version held no file.',
   'choice.gains': 'Gain: {gains}.',

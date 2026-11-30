@@ -20,7 +20,7 @@ func choice() core.Choice {
 		RetryOf: &core.GrabRef{ID: 7, ReleaseName: "Show.S03E236.VOF.1080p.WEB-BYOR"},
 		Decision: core.Decision{
 			Accepted: true, Upgrade: true, Quality: core.QualityWebDL1080p, QualityRank: 2, QualityCount: 8, Revision: 1,
-			Language: core.LanguageWanted, FormatScore: 690, Health: core.HealthHealthy, SizeFit: core.SizeNear,
+			Language: core.LanguageWanted, FormatScore: 690, FileFormatScore: 650, Health: core.HealthHealthy, SizeFit: core.SizeNear,
 			PerMinute: 28, IdealPerMinute: 30, IndexerPriority: 1, Protocol: core.DownloadTorrent, ProtocolPreferred: true,
 			Formats: []core.FormatMatch{{ID: 3, Name: "0.5 to 1 GB", Score: 600, Ladder: "Size"}, {ID: 4, Name: "French", Score: 100}},
 		},
@@ -31,7 +31,7 @@ func choice() core.Choice {
 		Others: []core.Alternative{
 			{
 				ReleaseName: "Show.S03E236.MULTi.720p.WEB", Indexer: "YGG", Size: 1 << 29, Seeders: 12, Behind: core.RankedByQuality,
-				Decision: core.Decision{Accepted: true, Quality: core.QualityWebDL720p, QualityRank: 3, QualityCount: 8},
+				Decision: core.Decision{Accepted: true, Quality: core.QualityWebDL720p, QualityRank: 3, QualityCount: 8, FormatScore: 100, FileFormatScore: 100},
 			},
 			{ReleaseName: "Show.S03E236.VOF.1080p.WEB-BYOR", Indexer: "C411", Decision: core.Decision{
 				Quality: core.QualityWebDL1080p, Rejections: []core.Rejection{

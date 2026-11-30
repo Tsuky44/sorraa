@@ -15,6 +15,7 @@ import {
   searchMedia,
   searchReleases,
 } from '../api/client'
+import { fileScoreText } from '../choice'
 import { fill, rankingNotes, rejectionValues } from '../decision'
 import { type MessageKey, formatDateTime, plural, t } from '../i18n'
 import { seasonsOf } from '../library'
@@ -333,6 +334,7 @@ function ReleaseRow({
           <span className="meta">
             <br />
             {t('tester.formats')} {decision.formats.map(format => `${format.name} (${format.score})`).join(', ')}
+            {fileScoreText(decision) !== undefined && ` · ${fileScoreText(decision)}`}
           </span>
         )}
         {rankingNotes(decision).length > 0 && (

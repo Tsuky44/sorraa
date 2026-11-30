@@ -5,6 +5,7 @@ import {
   alternativeText,
   choiceSummary,
   failureText,
+  fileScoreText,
   formatChips,
   formatTerms,
   gainsText,
@@ -85,6 +86,14 @@ describe('formatTerms', () => {
     expect(terms).toContain('10')
     expect(terms).toContain('1000')
     expect(formatTerms({ ...choice, profile: { ...choice.profile, formatScoreCutoff: undefined } })).not.toContain('1000')
+  })
+
+  it('says the score as a file when the indexer adds to it', () => {
+    expect(fileScoreText(taken)).toBeUndefined()
+    expect(formatTerms(choice)).not.toContain('650')
+    const flagged = { ...taken, fileFormatScore: 650 }
+    expect(fileScoreText(flagged)).toContain('650')
+    expect(formatTerms({ ...choice, decision: flagged })).toContain('650')
   })
 })
 

@@ -366,7 +366,8 @@ const (
 	RejectFormatScoreCutoffReached RejectionReason = "format_score_cutoff_reached"
 	// RejectFormatScoreGainTooLow: the release scores better than what is
 	// held, of the same quality, by less than the profile asks for.
-	// Rejection.Score is its score and Minimum the least that replaces.
+	// Rejection.Score is its score as a file (Decision.FileFormatScore) and
+	// Minimum the least that replaces.
 	RejectFormatScoreGainTooLow RejectionReason = "format_score_gain_too_low"
 )
 
@@ -447,6 +448,11 @@ type Decision struct {
 	// revision.
 	Formats     []FormatMatch
 	FormatScore int
+	// FileFormatScore is what the release scores as the file it would
+	// become: without what is its indexer's, a flag or the name of the
+	// indexer (ADR 0060). It is what is compared with the score of a file
+	// held; FormatScore ranks the release among the others.
+	FileFormatScore int
 	// AfterEpisodes tells a season pack weighed for one episode, which the
 	// profile ranks after the releases of the episode itself, whatever
 	// their quality.
@@ -524,6 +530,10 @@ func Decide(target Target, release ReleaseInfo) Decision {
 	}
 
 	decision.Formats, decision.FormatScore = formatsOf(target, release)
+	decision.FileFormatScore = decision.FormatScore
+	if len(release.Flags) > 0 || release.Indexer != "" {
+		_, decision.FileFormatScore = formatsOf(target, release.asFile())
+	}
 	for _, match := range decision.Formats {
 		if match.Forbidden {
 			reject(Rejection{Reason: RejectFormatForbidden, Format: match.Name})
@@ -565,19 +575,22 @@ func Decide(target Target, release ReleaseInfo) Decision {
 		// same score, a proper or a repack does.
 		// A better score has to be worth it: the held one under the
 		// cutoff of the profile, and passed by the gain it asks for.
-		revised := quality == held.Quality && decision.FormatScore == held.FormatScore && release.Revision > held.Revision
+		// The score is that of the file the release would become: what
+		// is its indexer's betters no file (ADR 0060).
+		score := decision.FileFormatScore
+		revised := quality == held.Quality && score == held.FormatScore && release.Revision > held.Revision
 		var unworthy *Rejection
-		if quality == held.Quality && decision.FormatScore > held.FormatScore {
+		if quality == held.Quality && score > held.FormatScore {
 			switch {
 			case profile.FormatScoreCutoff > 0 && held.FormatScore >= profile.FormatScoreCutoff:
 				unworthy = &Rejection{
 					Reason: RejectFormatScoreCutoffReached, Quality: held.Quality,
 					Score: held.FormatScore, Minimum: profile.FormatScoreCutoff,
 				}
-			case decision.FormatScore-held.FormatScore < profile.formatGain():
+			case score-held.FormatScore < profile.formatGain():
 				unworthy = &Rejection{
 					Reason: RejectFormatScoreGainTooLow, Quality: held.Quality,
-					Score: decision.FormatScore, Minimum: held.FormatScore + profile.formatGain(),
+					Score: score, Minimum: held.FormatScore + profile.formatGain(),
 				}
 			default:
 				revised = true
@@ -636,6 +649,14 @@ func Decide(target Target, release ReleaseInfo) Decision {
 	decision.Upgrade = decision.Accepted && replaces
 
 	return decision
+}
+
+// asFile is the release as the file it would become: without what is its
+// indexer's, the flags and the name of the indexer (ADR 0060).
+func (r ReleaseInfo) asFile() ReleaseInfo {
+	r.Flags, r.Indexer = nil, ""
+
+	return r
 }
 
 // Same reports two held files that are worth the same to a profile: their

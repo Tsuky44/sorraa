@@ -96,9 +96,12 @@ func TestAGrabKeepsWhyItsReleaseWasTaken(t *testing.T) {
 	}
 	held := core.HeldFile{Quality: core.QualityWebDL720p, Revision: 1, FormatScore: 80}
 	target := core.Target{Profile: profile, Held: &held}
-	best := core.Decision{Accepted: true, Upgrade: true, Quality: core.QualityWebDL1080p, QualityRank: 2, QualityCount: 3, FormatScore: 690}
+	// Its indexer adds 40 to what it scores as a file (ADR 0060).
+	best := core.Decision{
+		Accepted: true, Upgrade: true, Quality: core.QualityWebDL1080p, QualityRank: 2, QualityCount: 3, FormatScore: 690, FileFormatScore: 650,
+	}
 	next := best
-	next.FormatScore = 600
+	next.FormatScore, next.FileFormatScore = 600, 600
 	blocked := core.Decision{Quality: core.QualityWebDL1080p, Rejections: []core.Rejection{{Reason: core.RejectBlocklisted}}}
 	f.finder.search = app.ReleaseSearch{Releases: []app.FoundRelease{
 		f.found("1", "The.Matrix.1999.FRENCH.1080p-BYOR", 38, best, target),

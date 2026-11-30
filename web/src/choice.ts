@@ -104,7 +104,17 @@ export function formatTerms(choice: GrabChoice): string {
     gain: String(profile.minFormatScoreGain),
   })
 
-  return profile.formatScoreCutoff === undefined ? terms : terms + fill(t('choice.formats.cutoff'), { cutoff: String(profile.formatScoreCutoff) })
+  const cutoff = profile.formatScoreCutoff === undefined ? '' : fill(t('choice.formats.cutoff'), { cutoff: String(profile.formatScoreCutoff) })
+  const asFile = fileScoreText(choice.decision)
+
+  return terms + cutoff + (asFile === undefined ? '' : ` · ${asFile}`)
+}
+
+/** What a release scores as the file it would become, when its indexer adds to its score: what a held file is compared with. */
+export function fileScoreText(decision: Decision): string | undefined {
+  if (decision.fileFormatScore === undefined) return undefined
+
+  return fill(t('choice.formats.asFile'), { score: String(decision.fileFormatScore) })
 }
 
 /** Why another release was not taken: its reasons, or what put it after. */

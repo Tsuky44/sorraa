@@ -420,7 +420,8 @@ func choiceFor(trigger core.GrabTrigger, found FoundRelease, weighed []FoundRele
 	if target.Held != nil {
 		choice.Gains = target.Profile.Gains(*target.Held, core.HeldFile{
 			Quality: found.Decision.Quality, Revision: found.Info.Revision, Languages: found.Info.Languages,
-			SubtitleLanguages: found.Info.SubtitleLanguages, FormatScore: found.Decision.FormatScore,
+			// What the file will score, not what its indexer adds (ADR 0060).
+			SubtitleLanguages: found.Info.SubtitleLanguages, FormatScore: found.Decision.FileFormatScore,
 		}, target.OriginalLanguage)
 	}
 	var others []core.Contender

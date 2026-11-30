@@ -189,6 +189,9 @@ func toDecision(decision core.Decision) apigen.Decision {
 	if decision.QualityRank != 0 {
 		out.QualityRank = &decision.QualityRank
 	}
+	if decision.FileFormatScore != decision.FormatScore {
+		out.FileFormatScore = &decision.FileFormatScore
+	}
 	if decision.Language != "" {
 		language := apigen.LanguageMatch(decision.Language)
 		out.Language = &language

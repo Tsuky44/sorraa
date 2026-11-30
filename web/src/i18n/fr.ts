@@ -1489,6 +1489,7 @@ export const fr: Messages = {
   'choice.formats.forbidden': 'interdit',
   'choice.formats.terms': 'Total {score} · minimum du profil {minimum} · gain minimum {gain}',
   'choice.formats.cutoff': ' · plafond {cutoff}',
+  'choice.formats.asFile': '{score} face à un fichier détenu (ce qu’ajoute l’indexeur ne compte pas)',
   'choice.ranking.none': 'Rien d’autre ne l’a classée.',
   'choice.replaces.none': 'Rien : la version n’avait pas de fichier.',
   'choice.gains': 'Gain : {gains}.',

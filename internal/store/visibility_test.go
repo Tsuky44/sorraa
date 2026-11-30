@@ -41,7 +41,7 @@ func TestUnitDecisionKeepsTheLastSearch(t *testing.T) {
 			ReleaseName: "The.Matrix.1999.720p-GRP", Indexer: "Tracker",
 			Decision: core.Decision{
 				Quality: core.QualityBluray720p, QualityRank: 2, QualityCount: 3, Revision: 1, Language: core.LanguageOther,
-				Formats: []core.FormatMatch{{ID: 4, Name: "x265", Score: -10}}, FormatScore: -10,
+				Formats: []core.FormatMatch{{ID: 4, Name: "x265", Score: -10}}, FormatScore: -10, FileFormatScore: -10,
 				Rejections: []core.Rejection{
 					{Reason: core.RejectFormatScoreTooLow, Score: -10, Minimum: 0},
 					{Reason: core.RejectCutoffMet, Quality: core.QualityBluray1080p, Cutoff: core.QualityBluray720p},

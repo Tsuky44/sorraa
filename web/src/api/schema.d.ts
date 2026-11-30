@@ -5580,6 +5580,13 @@ export interface components {
             /** @description The sum of the scores; settles between two releases of the same quality and health, before the revision. */
             formatScore: number;
             /**
+             * @description What the release scores as the file it would become: without the
+             *     formats that are its indexer's, a flag or the name of the
+             *     indexer. It is the score compared with that of a held file, and
+             *     the one a gain is counted from. Absent when it is `formatScore`.
+             */
+            fileFormatScore?: number;
+            /**
              * @description The release is a season pack weighed for one episode, and the
              *     profile ranks it after every release of the episode itself.
              */

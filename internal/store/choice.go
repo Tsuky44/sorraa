@@ -13,16 +13,18 @@ import (
 // not invalidate what is stored: a field added later reads as its zero.
 
 type decisionJSON struct {
-	Accepted          bool                `json:"accepted"`
-	Upgrade           bool                `json:"upgrade,omitempty"`
-	Quality           string              `json:"quality,omitempty"`
-	QualityRank       int                 `json:"qualityRank,omitempty"`
-	QualityCount      int                 `json:"qualityCount,omitempty"`
-	Revision          int                 `json:"revision,omitempty"`
-	Language          string              `json:"language,omitempty"`
-	Multilingual      bool                `json:"multilingual,omitempty"`
-	Formats           []fullFormatJSON    `json:"formats,omitempty"`
-	FormatScore       int                 `json:"formatScore,omitempty"`
+	Accepted     bool             `json:"accepted"`
+	Upgrade      bool             `json:"upgrade,omitempty"`
+	Quality      string           `json:"quality,omitempty"`
+	QualityRank  int              `json:"qualityRank,omitempty"`
+	QualityCount int              `json:"qualityCount,omitempty"`
+	Revision     int              `json:"revision,omitempty"`
+	Language     string           `json:"language,omitempty"`
+	Multilingual bool             `json:"multilingual,omitempty"`
+	Formats      []fullFormatJSON `json:"formats,omitempty"`
+	FormatScore  int              `json:"formatScore,omitempty"`
+	// FileFormatScore is kept when it differs from FormatScore (ADR 0060).
+	FileFormatScore   *int                `json:"fileFormatScore,omitempty"`
 	AfterEpisodes     bool                `json:"afterEpisodes,omitempty"`
 	Health            string              `json:"health,omitempty"`
 	SizeFit           string              `json:"sizeFit,omitempty"`
@@ -271,6 +273,9 @@ func toDecisionJSON(decision core.Decision) decisionJSON {
 		PerMinute: decision.PerMinute, IdealPerMinute: decision.IdealPerMinute, IndexerPriority: decision.IndexerPriority,
 		Protocol: string(decision.Protocol), ProtocolPreferred: decision.ProtocolPreferred,
 	}
+	if decision.FileFormatScore != decision.FormatScore {
+		out.FileFormatScore = &decision.FileFormatScore
+	}
 	for _, format := range decision.Formats {
 		out.Formats = append(out.Formats, fullFormatJSON{
 			ID: format.ID, Name: format.Name, Score: format.Score, Ladder: format.Ladder, Forbidden: format.Forbidden,
@@ -301,6 +306,7 @@ func fromDecisionJSON(stored decisionJSON) core.Decision {
 		PerMinute: stored.PerMinute, IdealPerMinute: stored.IdealPerMinute, IndexerPriority: stored.IndexerPriority,
 		Protocol: core.DownloadProtocol(stored.Protocol), ProtocolPreferred: stored.ProtocolPreferred,
 	}
+	decision.FileFormatScore = fileScore(stored.FormatScore, stored.FileFormatScore)
 	for _, format := range stored.Formats {
 		decision.Formats = append(decision.Formats, core.FormatMatch{
 			ID: format.ID, Name: format.Name, Score: format.Score, Ladder: format.Ladder, Forbidden: format.Forbidden,

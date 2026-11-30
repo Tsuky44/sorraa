@@ -16,18 +16,20 @@ import (
 // the engine concluded, so that a change of the domain types does not
 // invalidate what is stored.
 type candidateJSON struct {
-	ReleaseName  string          `json:"releaseName"`
-	Indexer      string          `json:"indexer"`
-	Accepted     bool            `json:"accepted"`
-	Upgrade      bool            `json:"upgrade,omitempty"`
-	Quality      string          `json:"quality,omitempty"`
-	QualityRank  int             `json:"qualityRank,omitempty"`
-	QualityCount int             `json:"qualityCount,omitempty"`
-	Language     string          `json:"language,omitempty"`
-	FormatScore  int             `json:"formatScore,omitempty"`
-	Revision     int             `json:"revision,omitempty"`
-	Formats      []formatJSON    `json:"formats,omitempty"`
-	Rejections   []rejectionJSON `json:"rejections,omitempty"`
+	ReleaseName  string `json:"releaseName"`
+	Indexer      string `json:"indexer"`
+	Accepted     bool   `json:"accepted"`
+	Upgrade      bool   `json:"upgrade,omitempty"`
+	Quality      string `json:"quality,omitempty"`
+	QualityRank  int    `json:"qualityRank,omitempty"`
+	QualityCount int    `json:"qualityCount,omitempty"`
+	Language     string `json:"language,omitempty"`
+	FormatScore  int    `json:"formatScore,omitempty"`
+	// FileFormatScore is kept when it differs from FormatScore (ADR 0060).
+	FileFormatScore *int            `json:"fileFormatScore,omitempty"`
+	Revision        int             `json:"revision,omitempty"`
+	Formats         []formatJSON    `json:"formats,omitempty"`
+	Rejections      []rejectionJSON `json:"rejections,omitempty"`
 }
 
 type formatJSON struct {
@@ -134,6 +136,9 @@ func toCandidateJSON(candidate core.Candidate) candidateJSON {
 		FormatScore:  decision.FormatScore,
 		Revision:     decision.Revision,
 	}
+	if decision.FileFormatScore != decision.FormatScore {
+		out.FileFormatScore = &decision.FileFormatScore
+	}
 	for _, format := range decision.Formats {
 		out.Formats = append(out.Formats, formatJSON{ID: format.ID, Name: format.Name, Score: format.Score})
 	}
@@ -147,6 +152,17 @@ func toCandidateJSON(candidate core.Candidate) candidateJSON {
 	return out
 }
 
+// fileScore is the score of a release as a file (ADR 0060): the one kept
+// when it differs from its score, else its score, as for every decision
+// kept before the two were told apart.
+func fileScore(score int, kept *int) int {
+	if kept != nil {
+		return *kept
+	}
+
+	return score
+}
+
 func fromCandidateJSON(stored candidateJSON) core.Candidate {
 	decision := core.Decision{
 		Accepted:     stored.Accepted,
@@ -158,6 +174,7 @@ func fromCandidateJSON(stored candidateJSON) core.Candidate {
 		FormatScore:  stored.FormatScore,
 		Revision:     stored.Revision,
 	}
+	decision.FileFormatScore = fileScore(stored.FormatScore, stored.FileFormatScore)
 	for _, format := range stored.Formats {
 		decision.Formats = append(decision.Formats, core.FormatMatch{ID: format.ID, Name: format.Name, Score: format.Score})
 	}

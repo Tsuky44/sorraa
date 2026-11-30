@@ -277,3 +277,40 @@ func TestPreviewCustomFormatImport(t *testing.T) {
 		t.Errorf("a text that is not JSON: status %d, body %v", resp.StatusCode, problem)
 	}
 }
+
+// A decision says what a release scores as a file when its indexer adds to
+// it, and it is that score a held file is compared with (ADR 0060).
+func TestADecisionTellsTheScoreOfAReleaseAsAFile(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+
+	if resp, created := call(t, srv, http.MethodPost, "/api/v1/custom-formats",
+		`{"name":"FreeLeech","conditions":[{"kind":"indexer_flag","value":"freeleech"}]}`); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("POST format: status %d, body %v", resp.StatusCode, created)
+	}
+	resp, simulated := call(t, srv, http.MethodPost, "/api/v1/quality-profile-simulations",
+		`{"heldQuality":"webdl-1080p","heldFormatScore":0,
+		  "profiles":[{"name":"Draft","qualities":["webdl-1080p"],"formatScores":[{"formatId":1,"score":40}]}],
+		  "releases":[{"name":"Show.S01E01.1080p.WEB-DL.x264-GRP","flags":["freeleech"]},
+		              {"name":"Show.S01E01.1080p.WEB-DL.x264-GRP"}]}`)
+	items, _ := simulated["items"].([]any)
+	if resp.StatusCode != http.StatusOK || len(items) != 2 {
+		t.Fatalf("simulation: status %d, body %v", resp.StatusCode, simulated)
+	}
+	decision := func(i int) map[string]any {
+		return items[i].(map[string]any)["decisions"].([]any)[0].(map[string]any)
+	}
+
+	// The flag alone no longer passes the file held: its quality, the
+	// cutoff of the draft, settles it as for the release with no flag.
+	settled := []any{map[string]any{"reason": "cutoff_met", "quality": "webdl-1080p", "cutoff": "webdl-1080p"}}
+	if got := decision(0); got["formatScore"] != 40.0 || got["fileFormatScore"] != 0.0 || got["accepted"] != false ||
+		!reflect.DeepEqual(got["rejections"], settled) {
+		t.Errorf("the release held, free of ratio: %v; want 40, 0 as a file, and not taken", got)
+	}
+	if got := decision(1); got["formatScore"] != 0.0 || got["accepted"] != false || !reflect.DeepEqual(got["rejections"], settled) {
+		t.Errorf("the release held: %v; want it not taken", got)
+	} else if _, told := got["fileFormatScore"]; told {
+		t.Errorf("the release held: %v; want no score as a file, it is its score", got)
+	}
+}
