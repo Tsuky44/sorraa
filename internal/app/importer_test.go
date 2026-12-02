@@ -483,3 +483,48 @@ func TestImportASeasonPackWhoseFilesNumberOnlyTheirEpisode(t *testing.T) {
 		t.Errorf("Import() = %+v, want S01E01 and S01E02", result.Imported)
 	}
 }
+
+// A French tracker's pack of a range of episodes, of a series whose seasons
+// count their episodes from the first of the series: each file numbers its
+// episode alone, before the title of the episode and a year, and the first
+// names its season after them.
+func TestImportARangeOfEpisodesNumberedFromTheFirst(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newImporter(t)
+	series := f.media(t, core.TitleMetadata{
+		Kind: core.MediaKindSeries, TMDBID: 37854, Title: "One Piece", ReleaseDate: time.Date(1999, 10, 20, 0, 0, 0, 0, time.UTC),
+		Seasons: []core.SeasonMetadata{
+			{Number: 1, Title: "East Blue", Episodes: []core.EpisodeMetadata{{Number: 1, Title: "Un"}, {Number: 2, Title: "Deux"}}},
+			{Number: 2, Title: "Grand Line", Episodes: []core.EpisodeMetadata{{Number: 3, Title: "Trois"}, {Number: 4, Title: "Quatre"}}},
+		},
+	})
+	var first core.Unit
+	for _, unit := range series.Units {
+		if unit.Kind == core.UnitKindEpisode && unit.SeasonNumber == 2 && unit.EpisodeNumber == 3 {
+			first = unit
+		}
+	}
+
+	const release = "One.Piece.S02E03.a.04.1999.MULTI.VFF.1080p.WEBRip.AC3.2.0.x264-Chris44"
+	f.download(t, release+"/One Piece 003 MULTI ''Le Premier Obstacle ! Laboon'' ... WebDl1080p ! {Chris44} (Saison 02) 'Arc Laboon' 2001.mkv", 1000)
+	f.download(t, release+"/One Piece 004 MULTI ''Luffy & La Baleine'' ... WebDl1080p ! 2001.mkv", 1000)
+	grab := f.completed(t, series, first.ID, release, "/remote/"+release)
+
+	result, err := f.importer.Import(ctx, grab.ID)
+	if err != nil {
+		t.Fatalf("Import() error = %v", err)
+	}
+	if result.Grab.Status != core.GrabImported || len(result.Imported) != 2 {
+		t.Fatalf("Import() = %+v, %q; want both episodes imported", result.Imported, result.Grab.Message)
+	}
+	held := map[int]bool{}
+	for _, imported := range result.Imported {
+		for _, unit := range imported.Units {
+			held[unit.SeasonNumber*100+unit.EpisodeNumber] = true
+		}
+	}
+	if !held[203] || !held[204] || len(held) != 2 {
+		t.Errorf("Import() = %+v, want S02E03 and S02E04", result.Imported)
+	}
+}

@@ -178,6 +178,18 @@ The.Office.US.S03E01-E02.DVDRip.XviD-TOPAZ
 Show.Title.S01E01-E03.720p.HDTV.x264-GRP
     title="Show Title" seasons=1 episodes=1,2,3 source=tv res=720 video=h264 group=GRP
 
+# A range may name its last episode by its number alone, after a hyphen or
+# a word: "à" or "a" on French trackers, "to".
+
+Show.Title.S01E01-03.720p.HDTV.x264-GRP
+    title="Show Title" seasons=1 episodes=1,2,3 source=tv res=720 video=h264 group=GRP
+
+One.Piece.S02E62.a.77.1999.MULTI.VFF.1080p.WEBRip.AC3.2.0.x264-Chris44
+    title="One Piece" seasons=2 episodes=62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77 source=webrip res=1080 video=h264 audio=ac3 channels=2.0 lang=fr,multi variant=vff group=Chris44
+
+Show.Title.S01E05.to.E08.1080p.WEB.H264-GRP
+    title="Show Title" seasons=1 episodes=5,6,7,8 source=webdl res=1080 video=h264 group=GRP
+
 Show.Title.S01E100.720p.HDTV.x264-GRP
     title="Show Title" seasons=1 episodes=100 source=tv res=720 video=h264 group=GRP
 
@@ -383,6 +395,15 @@ One.Piece.1089v2.VOSTFR.1080p.WEB.x264-GROUP
 
 Fahrenheit.451.1966.1080p.BluRay.x264-GRP
     title="Fahrenheit 451" year=1966 source=bluray res=1080 video=h264 group=GRP
+
+# A language tag right after the number makes it the episode, whatever
+# follows: the title of the episode, a year, or the season it is of.
+
+One Piece 063 MULTI ''Luffy & La Baleine ! La Promesse D'Une Future Rencontre'' ... WebDl1080p ! 2001.mkv
+    title="One Piece" abs=63 lang=multi
+
+One Piece 062 MULTI ''Le Premier Obstacle ! Laboon, La Baleine Géante'' ... WebDl1080p ! {Chris44} (Saison 02) 'Arc Laboon' 2001.mkv
+    title="One Piece" abs=62 lang=multi
 
 Apollo.13.1080p.BluRay.x264-GRP
     title="Apollo 13" source=bluray res=1080 video=h264 group=GRP

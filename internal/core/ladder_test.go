@@ -183,6 +183,15 @@ func TestDecideOnLadders(t *testing.T) {
 			wantFormats: []core.FormatMatch{match(2, "2 to 5", 700)}, wantScore: 700,
 		},
 		{
+			// One.Piece.S02E62.a.77…: sixteen episodes in 24 GB.
+			name: "a range of episodes is weighed per episode with the option", formats: perEpisode,
+			release: core.ReleaseInfo{
+				Name: "Show.S01E01-E10.1080p.WEB", Source: core.SourceWebDL, Resolution: 1080, Revision: 1, Size: 30 * gigabyte,
+				Seasons: []int{1}, Episodes: []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
+			},
+			wantFormats: []core.FormatMatch{match(2, "2 to 5", 700)}, wantScore: 700,
+		},
+		{
 			name: "a pack whose episodes are not counted is weighed whole", formats: perEpisode, release: pack,
 			wantFormats:   []core.FormatMatch{{ID: 3, Name: "Over 5", Ladder: "Ladder", Forbidden: true}},
 			wantForbidden: "Over 5",

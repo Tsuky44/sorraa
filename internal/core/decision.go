@@ -249,8 +249,8 @@ func matchedFormats(formats []CustomFormat, release ReleaseInfo, packEpisodes in
 			continue
 		}
 		weighed := release
-		if tier.PerEpisode && packEpisodes > 1 && isSeasonPack(release) {
-			weighed.Size /= int64(packEpisodes)
+		if tier.PerEpisode {
+			weighed.Size /= int64(episodesHeld(release, packEpisodes))
 		}
 		if tier.matches(weighed, true) {
 			settled = tier.LadderID
@@ -259,6 +259,22 @@ func matchedFormats(formats []CustomFormat, release ReleaseInfo, packEpisodes in
 	}
 
 	return matched
+}
+
+// episodesHeld returns how many episodes a release holds, by what is known:
+// those of a season pack, counted by the library, or those its name lists;
+// 1 when it is one episode or the count is unknown.
+func episodesHeld(release ReleaseInfo, packEpisodes int) int {
+	switch {
+	case isSeasonPack(release) && packEpisodes > 1:
+		return packEpisodes
+	case len(release.Episodes) > 1:
+		return len(release.Episodes)
+	case len(release.Seasons) == 0 && len(release.Absolute) > 1:
+		return len(release.Absolute)
+	}
+
+	return 1
 }
 
 // LanguageMatch says how the audio of a release stands against the languages

@@ -34,6 +34,9 @@ var (
 	// "Saison 1 Episode 5".
 	wordMarker    = regexp.MustCompile(`(?i)\b(?:season|saison|staffel|temporada)[. ]?(\d{1,2})\b(?:[. -]*` + episodeWord + `[. ]?(\d{1,4})\b)?`)
 	episodeNumber = regexp.MustCompile(`(?i)E(\d{1,4})`)
+	// episodeRangeEnd is the last episode of a range named after the
+	// marker of its first: "S01E01-03", "S02E62.a.77", "S01E05.to.E08".
+	episodeRangeEnd = regexp.MustCompile(`(?i)^(?:-|[. ](?:a|à|au|to)[. ])E?(\d{1,4})\b`)
 
 	// episodeAlone is an episode numbered without its season, as the files
 	// of a season pack are: "Title.E05", "Title - Ep 05", "Title Episode 5".
@@ -224,7 +227,13 @@ func Parse(name string) Release {
 			titleEnd = found[0]
 		}
 	}
-	if start, end, ok := readMarker(name, &release); ok {
+	start, end, marked := readMarker(name, &release)
+	if marked && len(release.Episodes) == 0 && taggedNumberBefore(name, start) {
+		// "One Piece 062 MULTI Title (Saison 02)": the number is the
+		// episode, the season only places it.
+		release.Seasons, marked = nil, false
+	}
+	if marked {
 		endTitle(start, end)
 	} else if found := absoluteMarker.FindStringSubmatchIndex(name); found != nil && readAbsolute(name, found, &release) {
 		titleEnd, details = found[5], found[1]
@@ -286,7 +295,14 @@ func readMarker(name string, release *Release) (start, end int, ok bool) {
 	}
 
 	if found := episodesMarker.FindStringSubmatchIndex(name); found != nil {
-		take(found, []int{atoi(name[found[2]:found[3]])}, readEpisodes(name[found[4]:found[5]]))
+		season, episodes := atoi(name[found[2]:found[3]]), readEpisodes(name[found[4]:found[5]])
+		if last := episodeRangeEnd.FindStringSubmatchIndex(name[found[1]:]); last != nil && len(episodes) == 1 {
+			if to := atoi(name[found[1]+last[2] : found[1]+last[3]]); to > episodes[0] {
+				episodes = span(episodes[0], to)
+				found = []int{found[0], found[1] + last[1]}
+			}
+		}
+		take(found, []int{season}, episodes)
 	}
 	if found := seasonsMarker.FindStringSubmatchIndex(name); found != nil {
 		if first, last := atoi(name[found[2]:found[3]]), atoi(name[found[4]:found[5]]); first < last {
@@ -334,21 +350,47 @@ func findEpisodeAlone(name string) []int {
 // name (300, 1917).
 func findBareNumber(name string) []int {
 	strong := firstStrongWord(name)
-	var last []int
+	var (
+		last   []int
+		tagged bool
+	)
 	for _, found := range bareNumber.FindAllStringSubmatchIndex(name, -1) {
 		if found[0] == 0 || found[2] >= strong {
 			break
 		}
 		last = found
+		if tagged = isTaggedNumber(name, found); tagged {
+			break
+		}
 	}
 	if last == nil {
 		return nil
 	}
-	if number := atoi(name[last[2]:last[3]]); number == 0 || number >= 1900 && number <= 2099 || year.MatchString(name[last[3]:]) {
+	if number := atoi(name[last[2]:last[3]]); number == 0 || number >= 1900 && number <= 2099 || !tagged && year.MatchString(name[last[3]:]) {
 		return nil
 	}
 
 	return last
+}
+
+// isTaggedNumber reports whether a language tag follows the bare number
+// found: "One Piece 062 MULTI Title … 2001". The tag closes the title,
+// so the number is the episode whatever comes after it, a year included.
+func isTaggedNumber(name string, found []int) bool {
+	rest := strings.TrimLeft(name[found[3]:], " .")
+	if end := strings.IndexAny(rest, " ."); end >= 0 {
+		rest = rest[:end]
+	}
+
+	return rest != "" && isLanguageTag(rest)
+}
+
+// taggedNumberBefore reports whether name numbers its episode with a bare
+// number that a language tag follows, before end.
+func taggedNumberBefore(name string, end int) bool {
+	found := findBareNumber(name)
+
+	return found != nil && found[3] <= end && isTaggedNumber(name, found)
 }
 
 // withoutTags returns where the title of a name ends when the technical

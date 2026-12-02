@@ -137,8 +137,9 @@ type CustomFormat struct {
 type FormatLadder struct {
 	ID   int64
 	Name string
-	// PerEpisode tells to weigh a season pack by the size of one episode:
-	// its size divided by the episodes it holds, when that count is known.
+	// PerEpisode tells to weigh a season pack, or a release of several
+	// episodes, by the size of one episode: its size divided by the
+	// episodes it holds, when that count is known.
 	PerEpisode bool
 }
 

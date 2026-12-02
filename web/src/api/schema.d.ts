@@ -4958,9 +4958,9 @@ export interface components {
         FormatLadderDraft: {
             name: string;
             /**
-             * @description Weigh a season pack by the size of one episode: its size divided
-             *     by the episodes it holds, when that count is known. False when
-             *     absent.
+             * @description Weigh a season pack, or a release of several episodes, by the
+             *     size of one episode: its size divided by the episodes it holds,
+             *     when that count is known. False when absent.
              */
             perEpisode?: boolean;
             /**
