@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -196,6 +197,8 @@ var messageWords = map[string]map[string]string{
 		"indexer":                               "Indexeur",
 		"client":                                "Client",
 		"why":                                   "Pourquoi",
+		"score":                                 "Score",
+		"formats":                               "Formats",
 		"replaces":                              "Remplace",
 		"brings":                                "Apporte",
 		"reason":                                "Raison",
@@ -208,7 +211,6 @@ var messageWords = map[string]map[string]string{
 		"files.imported":                        "%d fichiers importés",
 		"season":                                ", saison %d",
 		"healthy":                               "Tout fonctionne de nouveau.",
-		"held":                                  "%s, formats %d",
 		"weighed":                               "1re des %d acceptées sur %d pesées",
 		"weighed.alone":                         "seule acceptée sur %d pesées",
 		"trigger.manual":                        "Prise à la main",
@@ -221,7 +223,7 @@ var messageWords = map[string]map[string]string{
 		"gain.language":                         "une langue voulue",
 		"gain.tracks":                           "plus de pistes audio",
 		"gain.quality":                          "une meilleure qualité",
-		"gain.format_score":                     "un meilleur score de formats (%d)",
+		"gain.format_score":                     "un meilleur score de formats",
 		"gain.revision":                         "une révision plus récente",
 		"failure.blocked":                       "mise en liste noire",
 		"failure.searched":                      "une autre release est cherchée",
@@ -295,6 +297,8 @@ var messageWords = map[string]map[string]string{
 		"indexer":                               "Indexer",
 		"client":                                "Client",
 		"why":                                   "Why",
+		"score":                                 "Score",
+		"formats":                               "Formats",
 		"replaces":                              "Replaces",
 		"brings":                                "Brings",
 		"reason":                                "Reason",
@@ -307,7 +311,6 @@ var messageWords = map[string]map[string]string{
 		"files.imported":                        "%d files imported",
 		"season":                                ", season %d",
 		"healthy":                               "Everything works again.",
-		"held":                                  "%s, formats %d",
 		"weighed":                               "first of %d accepted out of %d weighed",
 		"weighed.alone":                         "the only one accepted out of %d weighed",
 		"trigger.manual":                        "Taken by hand",
@@ -320,7 +323,7 @@ var messageWords = map[string]map[string]string{
 		"gain.language":                         "a wanted language",
 		"gain.tracks":                           "more audio tracks",
 		"gain.quality":                          "a better quality",
-		"gain.format_score":                     "a better format score (%d)",
+		"gain.format_score":                     "a better format score",
 		"gain.revision":                         "a later revision",
 		"failure.blocked":                       "blocklisted",
 		"failure.searched":                      "another release is looked for",
@@ -531,12 +534,15 @@ func (m messageWriter) byRequester(named, anonymous string) string {
 	return fmt.Sprintf(m.w[named], m.event.RequesterName)
 }
 
-// releaseFields are the quality, the size and where the release came from
-// and went to.
+// releaseFields are the quality, the score, the size and where the release
+// came from and went to.
 func (m messageWriter) releaseFields() []MessageField {
 	var fields []MessageField
 	if m.event.Quality != "" {
 		fields = append(fields, m.field("quality", qualityName(m.event.Quality, m.event.MediaKind)))
+	}
+	if score := m.score(); score != "" {
+		fields = append(fields, m.field("score", score))
 	}
 	if m.event.Size > 0 {
 		fields = append(fields, m.field("size", FormatSize(m.language, m.event.Size)))
@@ -559,6 +565,9 @@ func (m messageWriter) grabFields() []MessageField {
 	if choice == nil {
 		return fields
 	}
+	if formats := m.formats(choice.Decision.Formats); formats != "" {
+		fields = append(fields, m.field("formats", formats))
+	}
 	why := m.w["trigger."+string(choice.Trigger)]
 	switch {
 	case choice.Weighed > 0 && choice.Accepted > 1:
@@ -576,7 +585,14 @@ func (m messageWriter) grabFields() []MessageField {
 // startFields say the release an import places, and what it replaces and
 // brings.
 func (m messageWriter) startFields() []MessageField {
-	return append(m.releaseFields(), m.replacedFields()...)
+	fields := m.releaseFields()
+	if choice := m.event.Choice; choice != nil {
+		if formats := m.formats(choice.Decision.Formats); formats != "" {
+			fields = append(fields, m.field("formats", formats))
+		}
+	}
+
+	return append(fields, m.replacedFields()...)
 }
 
 // replacedFields are the file the release was taken to replace and what it
@@ -587,7 +603,7 @@ func (m messageWriter) replacedFields() []MessageField {
 		return nil
 	}
 	fields := []MessageField{m.field("replaces", m.heldName(*choice.Held))}
-	if gains := m.gains(choice.Gains, choice.Decision.FormatScore); gains != "" {
+	if gains := m.gains(choice.Gains); gains != "" {
 		fields = append(fields, m.field("brings", gains))
 	}
 
@@ -602,7 +618,7 @@ func (m messageWriter) importFields() []MessageField {
 		if replacement.Replaced != nil {
 			fields = append(fields, m.field("replaces", m.heldName(*replacement.Replaced)))
 		}
-		if gains := m.gains(replacement.Gains, replacement.File.FormatScore); gains != "" {
+		if gains := m.gains(replacement.Gains); gains != "" {
 			fields = append(fields, m.field("brings", gains))
 		}
 	}
@@ -639,28 +655,65 @@ func (m messageWriter) when(condition bool, key string) string {
 	return m.w[key]
 }
 
-// heldName names a file held: its quality, and its score when it has one.
+// heldName names a file held by its quality; its score is said with the
+// score of the release.
 func (m messageWriter) heldName(held HeldFile) string {
-	name := qualityName(held.Quality, m.event.MediaKind)
-	if held.FormatScore == 0 {
-		return name
+	return qualityName(held.Quality, m.event.MediaKind)
+}
+
+// score says the format score of the release and, for one that replaces a
+// file, the score of that file before it and the difference: "1000 → 2960
+// (+1960)". Nothing when neither has a score nor a format.
+func (m messageWriter) score() string {
+	var (
+		after   int
+		before  *int
+		formats bool
+	)
+	switch {
+	case m.event.Replacement != nil:
+		after = m.event.Replacement.File.FormatScore
+		if replaced := m.event.Replacement.Replaced; replaced != nil && m.event.Kind == EventUpgraded {
+			before = &replaced.FormatScore
+		}
+	case m.event.Choice != nil:
+		after, formats = m.event.Choice.Decision.FormatScore, len(m.event.Choice.Decision.Formats) > 0
+		if held := m.event.Choice.Held; held != nil {
+			before = &held.FormatScore
+		}
+	default:
+		return ""
+	}
+	switch {
+	case after == 0 && !formats && (before == nil || *before == 0):
+		return ""
+	case before == nil:
+		return strconv.Itoa(after)
 	}
 
-	return fmt.Sprintf(m.w["held"], name, held.FormatScore)
+	return fmt.Sprintf("%d → %d (%+d)", *before, after, after-*before)
+}
+
+// formats lists the custom formats that score, the highest first, each with
+// what it adds: "MULTi +1000, 1080p +500".
+func (m messageWriter) formats(matched []FormatMatch) string {
+	scoring := slices.DeleteFunc(slices.Clone(matched), func(f FormatMatch) bool { return f.Forbidden || f.Score == 0 })
+	slices.SortStableFunc(scoring, func(a, b FormatMatch) int { return b.Score - a.Score })
+	parts := make([]string, 0, len(scoring))
+	for _, format := range scoring {
+		parts = append(parts, fmt.Sprintf("%s %+d", format.Name, format.Score))
+	}
+
+	return strings.Join(parts, ", ")
 }
 
 // gains says what a file brings over the one it replaces.
-func (m messageWriter) gains(gains []UpgradeGain, score int) string {
+func (m messageWriter) gains(gains []UpgradeGain) string {
 	parts := make([]string, 0, len(gains))
 	for _, gain := range gains {
-		text, ok := m.w["gain."+string(gain)]
-		if !ok {
-			continue
+		if text, ok := m.w["gain."+string(gain)]; ok {
+			parts = append(parts, text)
 		}
-		if gain == GainFormatScore {
-			text = fmt.Sprintf(text, score)
-		}
-		parts = append(parts, text)
 	}
 
 	return strings.Join(parts, ", ")
