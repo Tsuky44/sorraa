@@ -414,7 +414,7 @@ pass:
 		}
 	}
 	if follows {
-		n.follow(ctx, live, notification.ID, fields, caughtUp)
+		n.follow(ctx, live, notification.ID, fields, cursor, caughtUp)
 	}
 
 	if cursor != notification.Cursor || notification.LastError != "" {
@@ -471,8 +471,15 @@ func (n *Notifications) fold(ctx context.Context, notificationID int64, event co
 		return false, nil
 	}
 	live, ok, err := n.store.LiveMessage(ctx, notificationID, event.GrabID)
-	if err != nil || !ok || live.Phase == core.LiveAvailable {
+	if err != nil || !ok {
 		return false, err
+	}
+	if live.Phase == core.LiveAvailable {
+		// Its title was said available: the import was told already, by the
+		// message that ended it.
+		imported := event.Kind == core.EventImported || event.Kind == core.EventUpgraded
+
+		return imported, nil
 	}
 	live.Fold(event)
 
@@ -692,10 +699,13 @@ func (n *Notifications) sayAvailable(
 
 // follow changes the messages of a connection whose downloads moved, at most
 // editsPerPass of them, the longest unchanged first. A message whose grab is
-// over gets its last change once the pass told every event, so that its
-// imports were folded into it. A message that cannot be changed is tried
-// again at the next pass; it never stops the delivery.
-func (n *Notifications) follow(ctx context.Context, notifier LiveNotifier, notificationID int64, fields map[string]string, caughtUp bool) {
+// over gets its last change once the pass told every event up to cursor and
+// none came after it, so that its imports were folded into it. A message that
+// cannot be changed is tried again at the next pass; it never stops the
+// delivery.
+func (n *Notifications) follow(
+	ctx context.Context, notifier LiveNotifier, notificationID int64, fields map[string]string, cursor int64, caughtUp bool,
+) {
 	messages, err := n.store.LiveMessages(ctx, notificationID)
 	if err != nil {
 		n.logger.WarnContext(ctx, "followed messages not read", "notification_id", notificationID, "error", err)
@@ -707,7 +717,7 @@ func (n *Notifications) follow(ctx context.Context, notifier LiveNotifier, notif
 		if edits == editsPerPass || ctx.Err() != nil {
 			return
 		}
-		edited, err := n.followOne(ctx, notifier, fields, live, caughtUp)
+		edited, err := n.followOne(ctx, notifier, fields, live, cursor, caughtUp)
 		if edited {
 			edits++
 		}
@@ -720,7 +730,9 @@ func (n *Notifications) follow(ctx context.Context, notifier LiveNotifier, notif
 // followOne changes one message when its download moved, and stops
 // following it once its grab is over or gone, after core.LiveFor, or when
 // the service no longer has it. It reports whether it called the service.
-func (n *Notifications) followOne(ctx context.Context, notifier LiveNotifier, fields map[string]string, live core.LiveMessage, caughtUp bool) (bool, error) {
+func (n *Notifications) followOne(
+	ctx context.Context, notifier LiveNotifier, fields map[string]string, live core.LiveMessage, cursor int64, caughtUp bool,
+) (bool, error) {
 	stop := func() error {
 		return n.store.DeleteLiveMessage(context.WithoutCancel(ctx), live.NotificationID, live.GrabID)
 	}
@@ -748,6 +760,13 @@ func (n *Notifications) followOne(ctx context.Context, notifier LiveNotifier, fi
 
 	state := n.stateOf(grab)
 	stage, progress := state.StageIn(live.Phase), state.ProgressIn(live.Phase)
+	if stage.Over() && caughtUp {
+		// An import records its files before it ends its grab: one that
+		// ended since the pass read the history has events it did not tell.
+		if caughtUp, err = n.toldAll(ctx, cursor); err != nil {
+			return false, err
+		}
+	}
 	switch {
 	case stage.Over() && !caughtUp:
 		return false, nil
@@ -780,6 +799,13 @@ func (n *Notifications) followOne(ctx context.Context, notifier LiveNotifier, fi
 	}
 
 	return true, nil
+}
+
+// toldAll reports whether no event came after cursor.
+func (n *Notifications) toldAll(ctx context.Context, cursor int64) (bool, error) {
+	events, err := n.store.EventsAfter(ctx, cursor, 1)
+
+	return len(events) == 0, err
 }
 
 // sayRequest tells on its own a request that was kept for a message the

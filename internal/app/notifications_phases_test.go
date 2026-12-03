@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -212,6 +214,71 @@ func TestAGrabIsThreeMessages(t *testing.T) {
 	if followed, err := p.db.LiveMessages(context.Background(), 1); err != nil || len(followed) != 0 {
 		t.Errorf("followed = %+v, %v; want none once it is over", followed, err)
 	}
+}
+
+// racingStore runs ended once, the next time a grab is read: an import that
+// records its file and ends between the moment a pass read the history and
+// the moment it looks at the grab.
+type racingStore struct {
+	app.NotificationStore
+	ended func()
+}
+
+func (s *racingStore) Grab(ctx context.Context, id int64) (core.Grab, error) {
+	if ended := s.ended; ended != nil {
+		s.ended = nil
+		ended()
+	}
+
+	return s.NotificationStore.Grab(ctx, id)
+}
+
+func TestAnImportThatEndsDuringAPassIsToldInItsMessage(t *testing.T) {
+	t.Parallel()
+	p := newPhases(t)
+	racing := &racingStore{NotificationStore: p.db}
+	p.notifications = app.NewNotifications(
+		racing, p.webhooks, p.box, "https://image.tmdb.org/t/p", func() time.Time { return *p.clock },
+		slog.New(slog.NewTextHandler(io.Discard, nil)), p.board,
+	).WithImports(p.running)
+
+	p.tell(t, core.EventGrabbed, "")
+	p.status(t, core.GrabCompleted)
+	p.copying(0)
+	p.tell(t, core.EventImportStarted, "")
+	p.want(t, "Téléchargé", "Import en cours")
+
+	p.after(time.Minute)
+	racing.ended = func() {
+		delete(p.running, p.grab.ID)
+		p.tell(t, core.EventImported, "The Matrix (1999)/The Matrix (1999).mkv")
+		p.status(t, core.GrabImported)
+	}
+	p.want(t, "Téléchargé", "Import en cours")
+	p.after(10 * time.Second)
+	p.want(t, "Téléchargé", "Importé", "Disponible")
+	if ended := p.board.messages[1]; !containsField(ended.Fields, "Fichier", "The Matrix (1999).mkv") {
+		t.Errorf("import = %+v, want the file it placed", ended)
+	}
+	p.want(t, "Téléchargé", "Importé", "Disponible")
+}
+
+// An import told once its title was said available, as after a restart, is
+// not told again on its own.
+func TestAnImportToldAfterItsTitleIsAvailableIsNotToldAgain(t *testing.T) {
+	t.Parallel()
+	p := newPhases(t)
+	p.tell(t, core.EventGrabbed, "")
+	p.status(t, core.GrabCompleted)
+	p.copying(0)
+	p.tell(t, core.EventImportStarted, "")
+	p.want(t, "Téléchargé", "Import en cours")
+	delete(p.running, p.grab.ID)
+	p.status(t, core.GrabImported)
+	p.want(t, "Téléchargé", "Importé", "Disponible")
+
+	p.tell(t, core.EventImported, "The Matrix (1999)/The Matrix (1999).mkv")
+	p.want(t, "Téléchargé", "Importé", "Disponible")
 }
 
 func TestARequestServedWhileItsImportEndsIsSaidOnce(t *testing.T) {
