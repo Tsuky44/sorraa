@@ -442,13 +442,21 @@ func TestAMessageFollowsAnImport(t *testing.T) {
 		t.Errorf("fields = %v, want the time the download took, after its client", timed.Fields)
 	}
 
-	available := core.AvailableNotification(started, core.LiveMessage{Files: 10}, nil, started.At, "fr")
+	grabbedAt := daredevilGrab().At
+	available := core.AvailableNotification(started, core.LiveMessage{Files: 10}, nil, grabbedAt, grabbedAt.Add(time.Hour+25*time.Minute), "fr")
 	if available.Headline != "Disponible" || available.Tone != core.ToneAvailable || available.Release != "" || available.Progress != "" ||
 		available.Subject != "Daredevil : Born Again S01E05" || available.LiveKey != "available-11300" {
 		t.Errorf("available = %+v", available)
 	}
+	if last := available.Fields[len(available.Fields)-1]; last != (core.MessageField{Name: "Disponible en", Value: "1 h 25 min"}) {
+		t.Errorf("fields = %v, want last the time from the grab to the library", available.Fields)
+	}
 	request := core.DeliveredEvent{Event: core.Event{Kind: core.EventRequestChanged}, RequesterName: "Vico"}
-	if served := core.AvailableNotification(started, core.LiveMessage{Files: 1}, &request, started.At, "fr"); !strings.HasPrefix(served.Body, "La demande de Vico est satisfaite") {
+	served := core.AvailableNotification(started, core.LiveMessage{Files: 1}, &request, time.Time{}, started.At, "fr")
+	if !strings.HasPrefix(served.Body, "La demande de Vico est satisfaite") {
 		t.Errorf("served = %q, want who asked for it", served.Body)
+	}
+	if slices.ContainsFunc(served.Fields, func(f core.MessageField) bool { return f.Name == "Disponible en" }) {
+		t.Errorf("fields = %v, want no time when the grab is not known", served.Fields)
 	}
 }

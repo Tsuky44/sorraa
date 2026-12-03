@@ -193,15 +193,18 @@ func TestAGrabIsThreeMessages(t *testing.T) {
 	if ended := p.board.messages[1]; !containsField(ended.Fields, "Temps mis", "2 min 00 s") || ended.Progress != "" {
 		t.Errorf("import = %+v, want the time it took", ended)
 	}
-	if third := p.board.messages[2]; third.Body != "C'est dans la bibliothèque, prêt à regarder." || third.Tone != core.ToneAvailable {
-		t.Errorf("third message = %+v", third)
+	if third := p.board.messages[2]; third.Body != "C'est dans la bibliothèque, prêt à regarder." || third.Tone != core.ToneAvailable ||
+		!containsField(third.Fields, "Disponible en", "50 h 14 min") {
+		t.Errorf("third message = %+v, want the time from the grab to the library", third)
 	}
 
-	// The request it serves is said in it, once.
+	// The request it serves is said in it, once, the time kept.
+	p.after(time.Minute)
 	p.served(t)
 	p.want(t, "Téléchargé", "Importé", "Disponible")
-	if third := p.board.messages[2]; !strings.HasPrefix(third.Body, "La demande de Vico est satisfaite") {
-		t.Errorf("third message = %q, want who asked for it", third.Body)
+	if third := p.board.messages[2]; !strings.HasPrefix(third.Body, "La demande de Vico est satisfaite") ||
+		!containsField(third.Fields, "Disponible en", "50 h 14 min") {
+		t.Errorf("third message = %+v, want who asked for it, and the same time", third)
 	}
 
 	p.after(core.LiveAvailableFor + time.Minute)

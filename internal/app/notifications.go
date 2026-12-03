@@ -625,7 +625,7 @@ func (n *Notifications) saidWithItsImport(
 			if n.now().Sub(live.UpdatedAt) > core.LiveAvailableFor {
 				continue
 			}
-			if err := notifier.Edit(ctx, fields, live.Ref, n.availableMessage(fields, started, live, &event, live.UpdatedAt)); err != nil {
+			if err := notifier.Edit(ctx, fields, live.Ref, n.availableMessage(ctx, fields, started, live, &event, live.UpdatedAt)); err != nil {
 				// It is told on its own.
 				n.logger.WarnContext(ctx, "followed message not changed", "notification_id", notificationID, "grab_id", live.GrabID, "error", err)
 
@@ -639,11 +639,19 @@ func (n *Notifications) saidWithItsImport(
 	return false, nil
 }
 
-// availableMessage is the message that says a grab imported is available.
+// availableMessage is the message that says a grab imported is available,
+// and how long it took since its release was taken: not said of a grab that
+// cannot be read.
 func (n *Notifications) availableMessage(
-	fields map[string]string, started core.DeliveredEvent, live core.LiveMessage, request *core.DeliveredEvent, at time.Time,
+	ctx context.Context, fields map[string]string, started core.DeliveredEvent, live core.LiveMessage, request *core.DeliveredEvent, at time.Time,
 ) core.NotificationMessage {
-	message := core.AvailableNotification(started, live, request, at, fields[core.FieldKeyLanguage])
+	var grabbedAt time.Time
+	if grab, err := n.store.Grab(ctx, live.GrabID); err == nil {
+		grabbedAt = grab.GrabbedAt
+	} else if !errors.Is(err, core.ErrGrabNotFound) {
+		n.logger.WarnContext(ctx, "grab of an available message not read, its time is left out", "grab_id", live.GrabID, "error", err)
+	}
+	message := core.AvailableNotification(started, live, request, grabbedAt, at, fields[core.FieldKeyLanguage])
 	n.dress(&message, fields, started)
 
 	return message
@@ -673,7 +681,7 @@ func (n *Notifications) sayAvailable(
 		return err
 	}
 	now := n.now()
-	ref, err := notifier.SendLive(ctx, fields, n.availableMessage(fields, started, live, request, now))
+	ref, err := notifier.SendLive(ctx, fields, n.availableMessage(ctx, fields, started, live, request, now))
 	if err != nil {
 		return err
 	}
