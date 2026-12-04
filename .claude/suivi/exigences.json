@@ -482,9 +482,10 @@
       "titre": "Suppression : corbeille ou définitive au choix",
       "preuves": [
         "internal/fileops/delete_test.go",
-        "internal/app/removal_test.go"
+        "internal/app/removal_test.go",
+        "internal/api/imports_test.go"
       ],
-      "notes": "Décision de l'utilisateur du 2026-11-13 (ADR 0031) : un retrait avec deleteFiles supprime définitivement (plus de corbeille pour les retraits), avec le dossier laissé sans vidéo ; le choix est garder les fichiers ou les supprimer pour de bon."
+      "notes": "Décision de l'utilisateur du 2026-11-13 (ADR 0031) : un retrait avec deleteFiles supprime définitivement (plus de corbeille pour les retraits), avec le dossier laissé sans vidéo ; le choix est garder les fichiers ou les supprimer pour de bon. | Retrait d'un seul fichier (ADR 0068, 2026-12-05) : DELETE /media/{mediaId}/files/{fileId} envoie le fichier à la corbeille de son dossier racine (récupérable jusqu'au vidage de minuit) et l'oublie pour chacun de ses épisodes ; le film ou l'épisode reste surveillé et sera recherché de nouveau ; événement deleted dont le message est le chemin. Les fichiers portent leur id dans Media.files et le détail des fichiers. Pas de bouton dans l'interface, à la demande de l'utilisateur."
     },
     {
       "id": "EF-40",

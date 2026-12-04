@@ -218,6 +218,7 @@ func newAPIOn(t *testing.T, places ...core.ServerPlace) (*httptest.Server, metad
 		}, clock, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		Accounts: accounts,
 		Rescan:   app.NewLibraryRescan(db, folders, fileops.Dirs{}, nil, nil, nil),
+		Removal:  app.NewLibraryRemoval(db, fileops.New(db, clock)).WithEvents(db, clock),
 		Tidy:     app.NewLibraryTidy(db, db, fileops.Dirs{}, fileops.New(db, clock), clock, nil).WithScoring(db).WithIgnores(db),
 		Renamer:  app.NewLibraryRenamer(db, fileops.Dirs{}, fileops.New(db, clock), nil, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		Trash: app.NewTrash(db, fileops.New(db, clock), clock, slog.New(slog.NewTextHandler(io.Discard, nil))).WithRestore(db, fileops.New(db, clock), app.NewFolderImporter(

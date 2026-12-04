@@ -12,6 +12,16 @@ import (
 type Removal interface {
 	RemoveMedia(ctx context.Context, id int64, deleteFiles bool) error
 	RemoveSeason(ctx context.Context, id int64, season int, deleteFiles bool) (core.Media, error)
+	RemoveFile(ctx context.Context, mediaID, fileID int64) (core.Media, error)
+}
+
+func (s *server) RemoveMediaFile(ctx context.Context, request apigen.RemoveMediaFileRequestObject) (apigen.RemoveMediaFileResponseObject, error) {
+	media, err := s.Removal.RemoveFile(ctx, request.MediaId, request.FileId)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.RemoveMediaFile200JSONResponse(toMedia(media)), nil
 }
 
 func (s *server) RemoveMedia(ctx context.Context, request apigen.RemoveMediaRequestObject) (apigen.RemoveMediaResponseObject, error) {

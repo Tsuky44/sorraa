@@ -25,6 +25,7 @@ var problems = []struct {
 	{core.ErrRootFolderInUse, http.StatusConflict, apigen.RootFolderInUse, "Root folder in use"},
 	{core.ErrFolderNotFound, http.StatusBadRequest, apigen.FolderNotFound, "Folder not found on disk"},
 	{core.ErrTrashedFileNotFound, http.StatusNotFound, apigen.TrashedFileNotFound, "File not found in the trash"},
+	{core.ErrMediaFileNotFound, http.StatusNotFound, apigen.MediaFileNotFound, "Media file not found"},
 	{core.ErrFolderNotBrowsable, http.StatusBadRequest, apigen.FolderNotBrowsable, "Folder not shown by the folder browser"},
 	{core.ErrQualityProfileNotFound, http.StatusNotFound, apigen.QualityProfileNotFound, "Quality profile not found"},
 	{core.ErrQualityProfileInUse, http.StatusConflict, apigen.QualityProfileInUse, "Quality profile in use"},

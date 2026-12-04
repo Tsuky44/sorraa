@@ -395,6 +395,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/media/{mediaId}/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take one file out of the library
+         * @description The file goes to the trash of its root folder, where it can be taken
+         *     back until the trash is emptied at midnight, and the media forgets
+         *     it. Its film or episode stays as it was monitored, so the next
+         *     search looks for it again: what to do with a wrong file. The history
+         *     gets a `deleted` event about the film or episode, whose `message`
+         *     is the path of the file (ADR 0068). A file the media does not hold
+         *     answers `media_file_not_found`.
+         */
+        delete: operations["removeMediaFile"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/wanted/missing": {
         parameters: {
             query?: never;
@@ -3396,6 +3422,11 @@ export interface components {
         };
         /** @description The file a version of a media holds for one unit. */
         MediaFile: {
+            /**
+             * Format: int64
+             * @description What `removeMediaFile` takes the file out by.
+             */
+            id: number;
             /** Format: int64 */
             unitId: number;
             /** Format: int64 */
@@ -3434,6 +3465,11 @@ export interface components {
          *     of it. A file holding several episodes appears once per episode.
          */
         MediaFileDetail: {
+            /**
+             * Format: int64
+             * @description What `removeMediaFile` takes the file out by.
+             */
+            id: number;
             /** Format: int64 */
             unitId: number;
             /** Format: int64 */
@@ -3786,7 +3822,8 @@ export interface components {
          *     download could not be brought into the library. For the last two
          *     `message` says why. `renamed`: files of the media were renamed
          *     (`message` is the new path, or `<n> files`). `deleted`: a season was
-         *     taken out of the library (`message` is `files deleted` or `files kept`);
+         *     taken out of the library (`message` is `files deleted` or `files kept`),
+         *     or one file of a film or an episode (`message` is its path);
          *     the removal of a whole media goes with its history.
          * @enum {string}
          */
@@ -6458,7 +6495,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "trashed_file_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "grab_not_followable" | "grab_not_stuck" | "grab_under_way" | "download_not_in_client" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "notification_not_found" | "notification_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "activity_filter_not_found" | "activity_filter_exists" | "api_key_not_found" | "tidy_scan_not_found" | "tidy_ignore_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "trashed_file_not_found" | "media_file_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "grab_not_followable" | "grab_not_stuck" | "grab_under_way" | "download_not_in_client" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "notification_not_found" | "notification_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "activity_filter_not_found" | "activity_filter_exists" | "api_key_not_found" | "tidy_scan_not_found" | "tidy_ignore_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
         };
     };
     responses: {
@@ -7346,6 +7383,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MediaFileDetails"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeMediaFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+                fileId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The media after the change, with all its units. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Media"];
                 };
             };
             404: components["responses"]["Problem"];

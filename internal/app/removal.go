@@ -24,9 +24,11 @@ type RemovalStore interface {
 }
 
 // FileRemover is the port that deletes a file of a root folder for good,
-// with the folder it leaves without a video.
+// with the folder it leaves without a video, or sends it to the trash of
+// the root folder, where it stays until the trash is emptied.
 type FileRemover interface {
 	Delete(ctx context.Context, root, relative string) error
+	Trash(ctx context.Context, root, relative string) (string, error)
 }
 
 // LibraryRemoval is the use cases that take a media, or a season, out of
@@ -143,6 +145,55 @@ func (l *LibraryRemoval) RemoveSeason(ctx context.Context, id int64, season int,
 	updated, err := l.store.Media(ctx, id)
 	if err != nil {
 		return core.Media{}, fmt.Errorf("remove season %d of media %d: %w", season, id, err)
+	}
+
+	return updated, nil
+}
+
+// RemoveFile takes one file out of the library: it goes to the trash of its
+// root folder, where it can be taken back until the trash is emptied at
+// midnight (ADR 0031), and the media forgets it. Its film or episode stays
+// as it was monitored: a wrong file is replaced by the next search. A file
+// holding several episodes is forgotten for each of them. The
+// history says it, the message naming the file. It returns
+// core.ErrMediaNotFound for an unknown media and core.ErrMediaFileNotFound
+// for a file the media does not hold.
+func (l *LibraryRemoval) RemoveFile(ctx context.Context, mediaID, fileID int64) (core.Media, error) {
+	media, err := l.store.Media(ctx, mediaID)
+	if err != nil {
+		return core.Media{}, fmt.Errorf("remove file %d of media %d: %w", fileID, mediaID, err)
+	}
+	i := slices.IndexFunc(media.Files, func(file core.MediaFile) bool { return file.ID == fileID })
+	if i < 0 {
+		return core.Media{}, fmt.Errorf("remove file %d of media %d: %w", fileID, mediaID, core.ErrMediaFileNotFound)
+	}
+	file := media.Files[i]
+	root, err := l.store.RootFolder(ctx, file.RootFolderID)
+	if err != nil && !errors.Is(err, core.ErrRootFolderNotFound) {
+		return core.Media{}, fmt.Errorf("remove file %d of media %d: %w", fileID, mediaID, err)
+	}
+	if root.Path != "" {
+		if _, err := l.files.Trash(ctx, root.Path, file.Path); err != nil {
+			return core.Media{}, fmt.Errorf("remove file %d of media %d: %w", fileID, mediaID, err)
+		}
+	}
+	// A file of several episodes is one row for each: all go with it.
+	for _, other := range media.Files {
+		if other.RootFolderID != file.RootFolderID || other.Path != file.Path {
+			continue
+		}
+		if err := l.store.DeleteMediaFile(ctx, mediaID, other.ID); err != nil {
+			return core.Media{}, fmt.Errorf("remove file %d of media %d: %w", fileID, mediaID, err)
+		}
+	}
+	if l.events != nil {
+		event := core.Event{MediaID: mediaID, UnitID: file.UnitID, Kind: core.EventDeleted, At: l.now().UTC(), Message: file.Path}
+		_ = l.events.RecordEvent(context.WithoutCancel(ctx), event)
+	}
+
+	updated, err := l.store.Media(ctx, mediaID)
+	if err != nil {
+		return core.Media{}, fmt.Errorf("remove file %d of media %d: %w", fileID, mediaID, err)
 	}
 
 	return updated, nil

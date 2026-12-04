@@ -122,6 +122,8 @@ var (
 	// ErrTrashedFileNotFound reports a path the trash of a root folder does
 	// not hold (ADR 0056).
 	ErrTrashedFileNotFound = errors.New("file not found in the trash")
+	// ErrMediaFileNotFound reports a file a media does not hold.
+	ErrMediaFileNotFound = errors.New("media file not found")
 	// ErrFolderNotFound reports a path that is not a directory on disk.
 	ErrFolderNotFound = errors.New("folder not found on disk")
 	// ErrFolderNotBrowsable reports a folder of the server the folder

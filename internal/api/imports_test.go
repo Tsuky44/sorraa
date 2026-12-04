@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -104,7 +105,7 @@ func TestACompletedDownloadIsImported(t *testing.T) {
 	held, _ := media["files"].([]any)
 	unit, _ := media["units"].([]any)[0].(map[string]any)
 	wantFile := map[string]any{
-		"unitId": 1.0, "versionId": 1.0, "path": name, "absolutePath": core.AbsolutePath(library, name), "size": 8.0, "quality": "bluray-1080p",
+		"id": 1.0, "unitId": 1.0, "versionId": 1.0, "path": name, "absolutePath": core.AbsolutePath(library, name), "size": 8.0, "quality": "bluray-1080p",
 		"releaseName": "The.Matrix.1999.1080p.BluRay.x264-FILE", "importedAt": "2026-10-09T10:00:00Z",
 	}
 	if len(held) != 1 || !reflect.DeepEqual(held[0], wantFile) || unit["status"] != "downloaded" {
@@ -191,6 +192,18 @@ func TestACompletedDownloadIsImported(t *testing.T) {
 	}
 	if resp, problem := call(t, srv, http.MethodGet, "/api/v1/media/99/files", ""); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("GET files of an unknown media: status %d, body %v; want 404", resp.StatusCode, problem)
+	}
+
+	// A wrong file is taken out, to the trash; the film is looked for again (ADR 0068).
+	fileID := strconv.FormatFloat(detail["id"].(float64), 'f', 0, 64)
+	if resp, media := call(t, srv, http.MethodDelete, "/api/v1/media/1/files/"+fileID, ""); resp.StatusCode != http.StatusOK || media["files"] != nil {
+		t.Errorf("DELETE the file: status %d, body %v; want the film without its file", resp.StatusCode, media)
+	}
+	if resp, listed := call(t, srv, http.MethodGet, "/api/v1/trash/files", ""); resp.StatusCode != http.StatusOK || len(listed["items"].([]any)) != 1 {
+		t.Errorf("GET trash files: status %d, body %v; want the file in the trash", resp.StatusCode, listed)
+	}
+	if resp, problem := call(t, srv, http.MethodDelete, "/api/v1/media/1/files/"+fileID, ""); resp.StatusCode != http.StatusNotFound || problem["code"] != "media_file_not_found" {
+		t.Errorf("DELETE the file twice: status %d, body %v; want 404 media_file_not_found", resp.StatusCode, problem)
 	}
 
 	tests := []struct {

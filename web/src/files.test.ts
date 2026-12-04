@@ -21,6 +21,7 @@ const name: ReleaseInfo = {
 /** A file of the live library, taken over from Sonarr: S08E03 of Game of Thrones. */
 function file(overrides: Partial<MediaFileDetail> = {}): MediaFileDetail {
   return {
+    id: 7,
     unitId: 2990,
     versionId: 462,
     path: 'Game Of Thrones/Season 08/Game of Thrones - S08 E03 [FR+EN] Bluray-2160p.mkv',

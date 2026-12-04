@@ -40,7 +40,7 @@ func (s *server) ListMediaFiles(ctx context.Context, request apigen.ListMediaFil
 func toMediaFileDetail(detail app.FileDetail) apigen.MediaFileDetail {
 	file := detail.File
 	out := apigen.MediaFileDetail{
-		UnitId: file.UnitID, VersionId: file.VersionID, Path: file.Path, AbsolutePath: optional(file.AbsolutePath()), Size: file.Size,
+		Id: file.ID, UnitId: file.UnitID, VersionId: file.VersionID, Path: file.Path, AbsolutePath: optional(file.AbsolutePath()), Size: file.Size,
 		Quality: string(file.Quality), Revision: max(file.Revision, 1), Languages: nonNil(file.Languages),
 		SubtitleLanguages: nonNil(file.SubtitleLanguages), TracksProbed: file.TracksProbed, FormatScore: file.FormatScore,
 		ReleaseName: file.ReleaseName, ImportedAt: file.ImportedAt, Upgraded: detail.Upgraded,

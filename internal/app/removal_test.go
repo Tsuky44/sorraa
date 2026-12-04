@@ -11,8 +11,14 @@ import (
 	"github.com/Tsuky44/sorraa/internal/core"
 )
 
-// fakeRemover records the files deleted.
-type fakeRemover struct{ deleted []string }
+// fakeRemover records the files deleted and those sent to the trash.
+type fakeRemover struct{ deleted, trashed []string }
+
+func (f *fakeRemover) Trash(_ context.Context, root, relative string) (string, error) {
+	f.trashed = append(f.trashed, root+"|"+relative)
+
+	return ".trash/" + relative, nil
+}
 
 func (f *fakeRemover) Delete(_ context.Context, root, relative string) error {
 	f.deleted = append(f.deleted, root+"|"+relative)
@@ -177,6 +183,52 @@ func TestRemovingASeasonDeletesItsFilesAndLeavesTheRest(t *testing.T) {
 
 	if _, err := removal.RemoveSeason(ctx, media.ID, 9, false); !errors.Is(err, core.ErrUnitNotFound) {
 		t.Errorf("RemoveSeason() of a missing season error = %v, want ErrUnitNotFound", err)
+	}
+}
+
+func TestRemovingAFileSendsItToTheTrash(t *testing.T) {
+	t.Parallel()
+	f := newRequests(t)
+	ctx := context.Background()
+	_, media := heldShow(t, f)
+	remover := &fakeRemover{}
+	removal := app.NewLibraryRemoval(f.db, remover).WithEvents(f.db, func() time.Time { return now })
+	media, err := f.db.Media(ctx, media.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wrong core.MediaFile
+	for _, file := range media.Files {
+		if file.Path == "Breaking Bad/S02E01.mkv" {
+			wrong = file
+		}
+	}
+
+	updated, err := removal.RemoveFile(ctx, media.ID, wrong.ID)
+	if err != nil {
+		t.Fatalf("RemoveFile() error = %v", err)
+	}
+	// To the trash, not deleted for good: it can come back until the trash is emptied.
+	if want := []string{"/library/tv|Breaking Bad/S02E01.mkv"}; !slices.Equal(remover.trashed, want) || len(remover.deleted) != 0 {
+		t.Errorf("trashed %v, deleted %v; want the file in the trash only", remover.trashed, remover.deleted)
+	}
+	if len(updated.Files) != 1 || updated.Files[0].ID == wrong.ID {
+		t.Errorf("files = %+v, want the other file only", updated.Files)
+	}
+	// Its episode is still looked for.
+	if units := f.units(ctx, t, media.ID); !units["s2"] || !units["s2e1"] {
+		t.Errorf("monitored = %v, want season 2 still looked for", units)
+	}
+	history, err := f.db.Events(ctx, media.ID, 0, 10)
+	if err != nil || len(history) != 1 || history[0].Kind != core.EventDeleted || history[0].UnitID != wrong.UnitID || history[0].Message != wrong.Path {
+		t.Errorf("history = %+v, %v; want one deleted event for the episode, naming the file", history, err)
+	}
+
+	if _, err := removal.RemoveFile(ctx, media.ID, wrong.ID); !errors.Is(err, core.ErrMediaFileNotFound) {
+		t.Errorf("RemoveFile() twice error = %v, want %v", err, core.ErrMediaFileNotFound)
+	}
+	if _, err := removal.RemoveFile(ctx, 4242, wrong.ID); !errors.Is(err, core.ErrMediaNotFound) {
+		t.Errorf("RemoveFile() of an unknown media error = %v, want %v", err, core.ErrMediaNotFound)
 	}
 }
 
