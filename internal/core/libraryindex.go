@@ -111,8 +111,9 @@ func (t titleTable) match(key string, kind MediaKind, year int) ([]MediaTitle, b
 	candidates := ofKind(t.byTitle[key], kind)
 	var matches []MediaTitle
 	for _, media := range candidates {
-		if kind == MediaKindMovie && year != 0 && media.Year != 0 &&
-			(year < media.Year-yearTolerance || year > media.Year+yearTolerance) {
+		// A release that gives another year is for another film, or another
+		// series of the same title.
+		if year != 0 && media.Year != 0 && (year < media.Year-yearTolerance || year > media.Year+yearTolerance) {
 			continue
 		}
 		matches = append(matches, media)

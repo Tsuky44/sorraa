@@ -37,8 +37,8 @@ type Wanted struct {
 	TVDBID int64
 }
 
-// yearTolerance is how far the year of a film release may be from the year
-// of the film: release dates differ by country.
+// yearTolerance is how far the year of a release may be from the year of
+// its film or series: release dates differ by country.
 const yearTolerance = 1
 
 // rejections lists the reasons a release is not what is wanted.
@@ -49,8 +49,11 @@ func (w Wanted) rejections(release ReleaseInfo) []Rejection {
 	if !identified && !w.named(release.Title) {
 		rejections = append(rejections, Rejection{Reason: RejectWrongTitle})
 	}
-	if w.Kind == MediaKindMovie && w.Year != 0 && release.Year != 0 &&
-		(release.Year < w.Year-yearTolerance || release.Year > w.Year+yearTolerance) {
+	// A series is named with the year it began when another goes by its
+	// title (One Piece 1999 and 2023): a release of the other year is for
+	// the other one, unless the indexer numbers it as the wanted one.
+	if w.Year != 0 && release.Year != 0 && (release.Year < w.Year-yearTolerance || release.Year > w.Year+yearTolerance) &&
+		(w.Kind == MediaKindMovie || !identified) {
 		rejections = append(rejections, Rejection{Reason: RejectWrongYear})
 	}
 	// A film the indexer identifies by its numbers is not its homonym.

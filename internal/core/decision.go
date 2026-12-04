@@ -326,8 +326,8 @@ const (
 	// RejectWrongTitle: the release is for another title than the wanted
 	// one, or its title could not be read.
 	RejectWrongTitle RejectionReason = "wrong_title"
-	// RejectWrongYear: the release is a film of the wanted title, from
-	// another year.
+	// RejectWrongYear: the release is a film or a series of the wanted
+	// title, from another year (ADR 0067).
 	RejectWrongYear RejectionReason = "wrong_year"
 	// RejectYearUnknown: the release names a film of the wanted title
 	// without a year, and another film goes by that title (a remake, an

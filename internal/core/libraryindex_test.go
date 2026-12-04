@@ -25,6 +25,7 @@ func TestLibraryIndexFindsTheMediaOfARelease(t *testing.T) {
 		{ID: 12, Kind: core.MediaKindSeries, Title: "The Tunnel", Year: 2013},
 		{ID: 13, Kind: core.MediaKindSeries, Title: "Le Tunnel", Year: 2016},
 		{ID: 14, Kind: core.MediaKindMovie, Title: "Les Misérables", Year: 2012},
+		{ID: 15, Kind: core.MediaKindSeries, Title: "One Piece", Year: 1999},
 	})
 
 	tests := []struct {
@@ -50,6 +51,9 @@ func TestLibraryIndexFindsTheMediaOfARelease(t *testing.T) {
 		{"a series named with its article, another one without", core.ReleaseInfo{Title: "The Tunnel", Seasons: []int{1}}, []int64{12}},
 		{"two series the article alone tells apart, named without", core.ReleaseInfo{Title: "Tunnel", Seasons: []int{1}}, nil},
 		{"a name whose title could not be read", core.ReleaseInfo{}, nil},
+		{"a series with its year", core.ReleaseInfo{Title: "One Piece", Year: 1999, Seasons: []int{1}, Episodes: []int{8}}, []int64{15}},
+		{"a series of the same title from another year", core.ReleaseInfo{Title: "One Piece", Year: 2023, Seasons: []int{1}, Episodes: []int{8}}, nil},
+		{"a series without a year", core.ReleaseInfo{Title: "One Piece", Seasons: []int{1}, Episodes: []int{8}}, []int64{15}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -25,6 +25,9 @@ func TestDecideRejectsAReleaseThatIsNotWhatIsWanted(t *testing.T) {
 	episode.Season, episode.Episode = number(2), number(5)
 	season := series
 	season.Season = number(2)
+	anime := core.Wanted{Kind: core.MediaKindSeries, Titles: []string{"One Piece"}, Year: 1999, Season: number(1), Episode: number(8)}
+	animeNumbered := anime
+	animeNumbered.TVDBID = 81797
 
 	tests := []struct {
 		name    string
@@ -64,6 +67,18 @@ func TestDecideRejectsAReleaseThatIsNotWhatIsWanted(t *testing.T) {
 			nil,
 		},
 
+		{"the episode of the series of its year", anime, core.ReleaseInfo{Title: "One Piece", Year: 1999, Seasons: []int{1}, Episodes: []int{8}}, nil},
+		{"the episode of a series dated a year off", anime, core.ReleaseInfo{Title: "One Piece", Year: 2000, Seasons: []int{1}, Episodes: []int{8}}, nil},
+		{
+			"the episode of another series of the same title", anime,
+			core.ReleaseInfo{Title: "One Piece", Year: 2023, Seasons: []int{1}, Episodes: []int{8}},
+			[]core.RejectionReason{core.RejectWrongYear},
+		},
+		{
+			"another series of the same title the indexer numbers as the wanted one", animeNumbered,
+			core.ReleaseInfo{Title: "One Piece", Year: 2023, Seasons: []int{1}, Episodes: []int{8}, TVDBID: 81797},
+			nil,
+		},
 		{"the episode", episode, core.ReleaseInfo{Title: "Marvels Agents of S H I E L D", Seasons: []int{2}, Episodes: []int{5}}, nil},
 		{"the episode, the title followed by the year", episode, core.ReleaseInfo{Title: "Marvels Agents of SHIELD 2013", Seasons: []int{2}, Episodes: []int{5}}, nil},
 		{"the episode among several", episode, core.ReleaseInfo{Title: "Marvel's Agents of S.H.I.E.L.D.", Seasons: []int{2}, Episodes: []int{4, 5}}, nil},
