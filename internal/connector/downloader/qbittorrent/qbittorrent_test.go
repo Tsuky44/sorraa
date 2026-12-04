@@ -124,6 +124,17 @@ func newFake(t *testing.T) *fake {
 				"bbbb":{"name":"Pack","category":"","tags":"","size":50,"progress":0.5,"content_path":"/dl/Pack","added_on":1700000000,"completion_on":-1,"last_activity":0}
 			}}`))
 	}))
+	mux.HandleFunc("GET /api/v2/torrents/files", authorized(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("hash") != "aaaa" {
+			http.NotFound(w, r)
+
+			return
+		}
+		_, _ = w.Write([]byte(`[
+			{"index":0,"name":"Film/Film.2024.1080p.mkv","size":4000000000,"progress":1,"priority":1},
+			{"index":1,"name":"Film/Film.nfo","size":2048,"progress":1,"priority":1}
+		]`))
+	}))
 	mux.HandleFunc("POST /api/v2/torrents/delete", authorized(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -460,6 +471,23 @@ func TestSpace(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got.Torrents, want) {
 		t.Errorf("Torrents = %+v\nwant %+v", got.Torrents, want)
+	}
+}
+
+func TestTorrentFiles(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+
+	got, err := qbittorrent.New(nil).TorrentFiles(context.Background(), f.client(), "aaaa")
+	if err != nil {
+		t.Fatalf("TorrentFiles() error = %v", err)
+	}
+	want := []core.TorrentFile{{Path: "Film/Film.2024.1080p.mkv", Size: 4000000000}, {Path: "Film/Film.nfo", Size: 2048}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("TorrentFiles() = %+v, want %+v", got, want)
+	}
+	if _, err := qbittorrent.New(nil).TorrentFiles(context.Background(), f.client(), "ffff"); err == nil {
+		t.Error("TorrentFiles() of a torrent the client does not hold: no error")
 	}
 }
 

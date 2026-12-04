@@ -28,6 +28,10 @@ type fakeSeedbox struct {
 	removed  [][]string
 	refuse   error
 	down     error
+	// files are the files of the torrents, by hash; read counts the
+	// readings, by hash.
+	files map[string][]core.TorrentFile
+	read  map[string]int
 }
 
 func (f *fakeSeedbox) Client(_ context.Context, id int64) (core.DownloadClient, error) {
@@ -40,6 +44,15 @@ func (f *fakeSeedbox) Space(context.Context, core.DownloadClient) (core.ClientSp
 	}
 
 	return core.ClientSpace{FreeBytes: f.free, Torrents: f.torrents}, nil
+}
+
+func (f *fakeSeedbox) TorrentFiles(_ context.Context, _ core.DownloadClient, hash string) ([]core.TorrentFile, error) {
+	if f.read == nil {
+		f.read = map[string]int{}
+	}
+	f.read[hash]++
+
+	return f.files[hash], nil
 }
 
 func (f *fakeSeedbox) RemoveTorrents(_ context.Context, _ core.DownloadClient, hashes []string) error {
@@ -302,5 +315,47 @@ func TestACleanupRuleIsValidatedAndKeepsItsName(t *testing.T) {
 	}
 	if err := f.cleanups.Remove(ctx, 9999); !errors.Is(err, core.ErrCleanupRuleNotFound) {
 		t.Errorf("Remove(unknown) error = %v, want %v", err, core.ErrCleanupRuleNotFound)
+	}
+}
+
+// cross-seed in link mode puts a cross-seed in another folder, its files
+// links to those of the base under other names: it is told by its files,
+// read only when the rule has to make room, once per torrent (ADR 0065).
+func TestACleanupTellsALinkedCrossSeedByItsFiles(t *testing.T) {
+	t.Parallel()
+	f := newCleanups(t)
+	ctx := context.Background()
+	f.keepAGrab(t)
+	film := core.TorrentFile{Path: "Old.Film.2020.1080p/Old.Film.2020.1080p.mkv", Size: 300*cleanupGiB - 77}
+	f.seedbox.torrents[1].ContentPath = "/links/TrackerB/Old Film (2020)"
+	f.seedbox.files = map[string][]core.TorrentFile{
+		"old":     {film, {Path: "Old.Film.2020.1080p/old.nfo", Size: 4096}},
+		"oldx":    {{Path: "Old Film (2020)/old film.mkv", Size: film.Size}},
+		"fresh":   {{Path: "fresh.mkv", Size: 300 * cleanupGiB}},
+		"pending": {{Path: "pending.mkv", Size: 300 * cleanupGiB}},
+	}
+
+	rule, err := f.cleanups.Add(ctx, f.settings())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		plan, err := f.cleanups.Preview(ctx, rule.ID)
+		if err != nil {
+			t.Fatalf("Preview() error = %v", err)
+		}
+		if len(plan.Items) == 0 || plan.Items[0].Base.Hash != "old" || len(plan.Items[0].CrossSeeds) != 1 || plan.Items[0].CrossSeeds[0].Hash != "oldx" {
+			t.Fatalf("Preview() items = %+v, want the old film with its linked cross-seed", plan.Items)
+		}
+	}
+	if want := map[string]int{"old": 1, "oldx": 1, "fresh": 1, "pending": 1}; !reflect.DeepEqual(f.seedbox.read, want) {
+		t.Errorf("files read %v, want each torrent once", f.seedbox.read)
+	}
+
+	// With room enough, nothing is read.
+	f.seedbox.free, f.seedbox.read = 900*cleanupGiB, nil
+	f.seedbox.torrents = append(f.seedbox.torrents, core.ClientTorrent{Hash: "new", Size: cleanupGiB, Complete: true, ContentPath: "/dl/new"})
+	if _, err := f.cleanups.Preview(ctx, rule.ID); err != nil || len(f.seedbox.read) != 0 {
+		t.Errorf("Preview() error = %v, files read %v; want none read with room enough", err, f.seedbox.read)
 	}
 }

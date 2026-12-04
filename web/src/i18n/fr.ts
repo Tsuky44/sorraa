@@ -755,7 +755,7 @@ export const fr: Messages = {
     'Supprimer {name} ? sorraa cesse d’appeler cette adresse, et ce qu’elle n’a pas encore reçu n’est pas envoyé.',
   'settings.cleanup.title': 'Nettoyage',
   'settings.cleanup.hint': 'Libère la place d’un client de téléchargement : quand il en reste trop peu, les torrents terminés depuis longtemps et inactifs sont supprimés, avec leurs fichiers, les plus inactifs d’abord, jusqu’à retrouver la place voulue. L’espace libre est celui que le client indique.',
-  'settings.cleanup.crossseed': 'Les torrents qui partagent les mêmes fichiers partent ensemble : seul le plus ancien, celui qui n’a pas le tag des cross-seeds, est jugé, et ses cross-seeds sont supprimés avec lui pour qu’aucun ne reste sans fichiers. Les torrents d’une prise de sorraa pas encore importée ne sont jamais supprimés.',
+  'settings.cleanup.crossseed': 'Les torrents qui partagent les mêmes fichiers partent ensemble, y compris un cross-seed lié depuis un autre dossier : seul le plus ancien, celui qui n’a pas le tag des cross-seeds, est jugé, et ses cross-seeds sont supprimés avec lui pour qu’aucun ne reste sans fichiers. Les torrents d’une prise de sorraa pas encore importée ne sont jamais supprimés.',
   'settings.cleanup.none': 'Aucune règle de nettoyage.',
   'settings.cleanup.noclient': 'Déclarez d’abord un client de téléchargement.',
   'settings.cleanup.add': 'Ajouter une règle',

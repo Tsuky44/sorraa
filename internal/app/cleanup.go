@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -48,6 +50,8 @@ type CleanupStore interface {
 type CleanupClients interface {
 	Client(ctx context.Context, id int64) (core.DownloadClient, error)
 	Space(ctx context.Context, client core.DownloadClient) (core.ClientSpace, error)
+	// TorrentFiles returns the files of a torrent the client holds.
+	TorrentFiles(ctx context.Context, client core.DownloadClient, hash string) ([]core.TorrentFile, error)
 	RemoveTorrents(ctx context.Context, client core.DownloadClient, hashes []string) error
 }
 
@@ -81,11 +85,26 @@ type Cleanups struct {
 	queue   CleanupQueue
 	now     func() time.Time
 	logger  *slog.Logger
+
+	// files are the files of the torrents read so far, by client and hash:
+	// those of a torrent never change (ADR 0065).
+	mu    sync.Mutex
+	files map[torrentKey][]core.TorrentFile
 }
+
+// torrentKey is a torrent of a client.
+type torrentKey struct {
+	client int64
+	hash   string
+}
+
+// filesPace is the least time between two readings of the files of a
+// torrent: a first run reads them all, and the client goes on serving.
+const filesPace = 20 * time.Millisecond
 
 // NewCleanups wires the cleanup use cases to their ports.
 func NewCleanups(store CleanupStore, clients CleanupClients, queue CleanupQueue, now func() time.Time, logger *slog.Logger) *Cleanups {
-	return &Cleanups{store: store, clients: clients, queue: queue, now: now, logger: logger}
+	return &Cleanups{store: store, clients: clients, queue: queue, now: now, logger: logger, files: map[torrentKey][]core.TorrentFile{}}
 }
 
 // List returns the rules by name.
@@ -245,8 +264,58 @@ func (c *Cleanups) plan(ctx context.Context, rule core.CleanupRule) (core.Cleanu
 	for _, id := range ids {
 		protected[strings.ToLower(id)] = true
 	}
+	if rule.Triggers(space.FreeBytes) && hasCrossSeed(rule, space.Torrents) {
+		if err := c.readFiles(ctx, client, space.Torrents); err != nil {
+			return core.CleanupPlan{}, err
+		}
+	}
 
 	return core.PlanCleanup(rule, space.FreeBytes, space.Torrents, protected, c.now()), nil
+}
+
+// hasCrossSeed reports whether a torrent carries the cross-seed tag of the
+// rule: only then are the files of the torrents worth reading.
+func hasCrossSeed(rule core.CleanupRule, torrents []core.ClientTorrent) bool {
+	return slices.ContainsFunc(torrents, func(t core.ClientTorrent) bool { return t.HasTag(rule.CrossSeedTag) })
+}
+
+// readFiles gives each torrent its files, read from the client the first
+// time only, one torrent at a time. A torrent whose files cannot be read
+// fails the plan: a cross-seed it would not know might lose its files.
+func (c *Cleanups) readFiles(ctx context.Context, client core.DownloadClient, torrents []core.ClientTorrent) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	held := make(map[torrentKey]bool, len(torrents))
+	read := 0
+	for i := range torrents {
+		key := torrentKey{client: client.ID, hash: torrents[i].Hash}
+		held[key] = true
+		files, known := c.files[key]
+		if !known {
+			if read > 0 {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(filesPace):
+				}
+			}
+			var err error
+			if files, err = c.clients.TorrentFiles(ctx, client, torrents[i].Hash); err != nil {
+				return fmt.Errorf("read the files of torrent %s: %w", torrents[i].Hash, err)
+			}
+			c.files[key], read = files, read+1
+		}
+		torrents[i].Files = files
+	}
+	// The torrents gone from the client are forgotten.
+	for key := range c.files {
+		if key.client == client.ID && !held[key] {
+			delete(c.files, key)
+		}
+	}
+
+	return nil
 }
 
 // run plans, removes (unless the rule is a dry run) and records. A run that

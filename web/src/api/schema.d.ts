@@ -2495,8 +2495,10 @@ export interface paths {
          *     has less than `freeBelowGB` free, it removes the torrents that have
          *     been complete for `minAgeHours` and idle for `minInactiveHours`, the
          *     idlest first, until `freeTargetGB` are free. The torrents that seed
-         *     the same files go together, so that none is left without its files;
-         *     the one that counts is the oldest without the `crossSeedTag`. Torrents
+         *     the same files go together, so that none is left without its files,
+         *     a cross-seed linked from another folder included (it holds a file of
+         *     the size of one of theirs, ADR 0065); the one that counts is the
+         *     oldest without the `crossSeedTag`. Torrents
          *     of a grab not imported yet, and groups with a tag of `keepTags`, are
          *     never removed. The room is the one the client reports.
          *

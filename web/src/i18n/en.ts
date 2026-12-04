@@ -746,7 +746,7 @@ export const en = {
   'settings.webhooks.remove.question': 'Delete {name}? sorraa stops calling this address, and what it was not told yet is not sent.',
   'settings.cleanup.title': 'Cleanup',
   'settings.cleanup.hint': 'Frees the room of a download client: when too little is left, the torrents that have been complete for long and are idle are deleted, with their files, the idlest first, until the room wanted is back. The free space is the one the client reports.',
-  'settings.cleanup.crossseed': 'Torrents that share the same files go together: only the oldest one, the one without the cross-seed tag, is judged, and its cross-seeds are deleted with it so that none is left without files. Torrents of a sorraa grab that is not imported yet are never deleted.',
+  'settings.cleanup.crossseed': 'Torrents that share the same files go together, a cross-seed linked from another folder included: only the oldest one, the one without the cross-seed tag, is judged, and its cross-seeds are deleted with it so that none is left without files. Torrents of a sorraa grab that is not imported yet are never deleted.',
   'settings.cleanup.none': 'No cleanup rule.',
   'settings.cleanup.noclient': 'Declare a download client first.',
   'settings.cleanup.add': 'Add a rule',

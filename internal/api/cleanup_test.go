@@ -44,6 +44,15 @@ func newFakeSeedbox(t *testing.T) *fakeSeedbox {
 			int64(300)<<30, now.Add(-7*week).Unix(), now.Add(-7*week).Unix(), now.Add(-time.Hour).Unix(),
 			int64(300)<<30, now.Add(-time.Hour).Unix(), now.Add(-time.Hour).Unix(), now.Unix())
 	})
+	mux.HandleFunc("GET /api/v2/torrents/files", func(w http.ResponseWriter, r *http.Request) {
+		// The old film and its cross-seed hold the same video; the fresh film
+		// another one.
+		size := int64(300) << 30
+		if r.URL.Query().Get("hash") == "cccc" {
+			size -= 12345
+		}
+		_, _ = fmt.Fprintf(w, `[{"name":"%s.mkv","size":%d}]`, r.URL.Query().Get("hash"), size)
+	})
 	mux.HandleFunc("POST /api/v2/torrents/delete", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()

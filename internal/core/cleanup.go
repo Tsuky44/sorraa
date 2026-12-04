@@ -174,7 +174,20 @@ type ClientTorrent struct {
 	AddedAt      time.Time
 	CompletedAt  time.Time
 	LastActivity time.Time
+	// Files are the files it holds; nil when they were not read.
+	Files []TorrentFile
 }
+
+// TorrentFile is a file of a torrent: its path in the torrent and its size.
+type TorrentFile struct {
+	Path string
+	Size int64
+}
+
+// SharedFileMinBytes is the size from which a file of a cross-seed of the
+// same size as a file of another torrent is taken for that file: a video, not
+// a text or an image that many releases have alike (ADR 0065).
+const SharedFileMinBytes = int64(64) << 20
 
 // HasTag reports whether the torrent carries a tag, case apart.
 func (t ClientTorrent) HasTag(tag string) bool {
@@ -263,6 +276,12 @@ type group struct {
 	all     []ClientTorrent
 }
 
+// Triggers reports whether the room left on the client is short enough for
+// the rule to make room.
+func (r CleanupRule) Triggers(free int64) bool {
+	return free < int64(r.FreeBelowGB)*bytesPerGB
+}
+
 // PlanCleanup decides which torrents a rule removes. free is the room left
 // on the client; protected holds the info hashes (lower case) of grabs not
 // in the library yet. It is a pure function of its arguments.
@@ -273,7 +292,7 @@ func PlanCleanup(rule CleanupRule, free int64, torrents []ClientTorrent, protect
 		TargetBytes: int64(rule.FreeTargetGB) * bytesPerGB,
 		Skipped:     map[CleanupSkip]int{},
 	}
-	if free >= plan.BelowBytes {
+	if !rule.Triggers(free) {
 		return plan
 	}
 	plan.Triggered = true
@@ -310,22 +329,66 @@ func PlanCleanup(rule CleanupRule, free int64, torrents []ClientTorrent, protect
 	return plan
 }
 
-// groupTorrents puts together the torrents on the same files. A torrent
-// whose client said no content path is a group of its own. The base of a
-// group is its oldest torrent without the cross-seed tag; the others follow
-// it, the oldest first.
+// groupTorrents puts together the torrents on the same files: those with the
+// same content path, and a cross-seed with any torrent that holds a file of
+// the exact size of one of its own, from SharedFileMinBytes: a cross-seed
+// linked from another folder, or under other names, is on the files of its
+// base (ADR 0065). Torrents not marked as cross-seeds are put together by
+// their path only. The base of a group is its oldest torrent without the
+// cross-seed tag; the others follow it, the oldest first.
 func groupTorrents(rule CleanupRule, torrents []ClientTorrent) []group {
-	byPath := map[string]*group{}
-	var groups []*group
-	for _, torrent := range torrents {
-		key := torrent.ContentPath
-		g := byPath[key]
-		if key == "" || g == nil {
-			g = &group{}
-			groups = append(groups, g)
-			if key != "" {
-				byPath[key] = g
+	parent := make([]int, len(torrents))
+	for i := range parent {
+		parent[i] = i
+	}
+	var find func(int) int
+	find = func(i int) int {
+		if parent[i] != i {
+			parent[i] = find(parent[i])
+		}
+
+		return parent[i]
+	}
+	union := func(a, b int) {
+		if ra, rb := find(a), find(b); ra != rb {
+			parent[max(ra, rb)] = min(ra, rb)
+		}
+	}
+
+	byPath := map[string]int{}
+	bySize := map[int64][]int{}
+	for i, torrent := range torrents {
+		if key := torrent.ContentPath; key != "" {
+			if first, seen := byPath[key]; seen {
+				union(first, i)
+			} else {
+				byPath[key] = i
 			}
+		}
+		for _, file := range torrent.Files {
+			if file.Size >= SharedFileMinBytes && !slices.Contains(bySize[file.Size], i) {
+				bySize[file.Size] = append(bySize[file.Size], i)
+			}
+		}
+	}
+	for _, holders := range bySize {
+		seed := slices.IndexFunc(holders, func(i int) bool { return torrents[i].HasTag(rule.CrossSeedTag) })
+		if seed < 0 {
+			continue
+		}
+		for _, i := range holders {
+			union(holders[seed], i)
+		}
+	}
+
+	byRoot := map[int]*group{}
+	var groups []*group
+	for i, torrent := range torrents {
+		g := byRoot[find(i)]
+		if g == nil {
+			g = &group{}
+			byRoot[find(i)] = g
+			groups = append(groups, g)
 		}
 		g.all = append(g.all, torrent)
 	}

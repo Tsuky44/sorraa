@@ -45,6 +45,10 @@ func (l *loginDownloader) Remove(context.Context, core.DownloadClient, []string)
 	return errors.New("not asked to remove")
 }
 
+func (l *loginDownloader) TorrentFiles(context.Context, core.DownloadClient, string) ([]core.TorrentFile, error) {
+	return nil, errors.New("not asked for files")
+}
+
 func newDownloadClients(t *testing.T) (*app.DownloadClients, *loginDownloader) {
 	t.Helper()
 

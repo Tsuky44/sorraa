@@ -31,6 +31,8 @@ type Downloader interface {
 	// Space returns the torrents the client holds and the room left on its
 	// disk.
 	Space(ctx context.Context, client core.DownloadClient) (core.ClientSpace, error)
+	// TorrentFiles returns the files of a torrent the client holds.
+	TorrentFiles(ctx context.Context, client core.DownloadClient, hash string) ([]core.TorrentFile, error)
 	// Remove deletes torrents from the client, with their files.
 	Remove(ctx context.Context, client core.DownloadClient, hashes []string) error
 }
@@ -232,6 +234,17 @@ func (d *DownloadClients) Space(ctx context.Context, client core.DownloadClient)
 	}
 
 	return d.downloader.Space(ctx, opened)
+}
+
+// TorrentFiles returns the files of a torrent a client holds: a cleanup
+// rule tells a cross-seed by them (ADR 0065).
+func (d *DownloadClients) TorrentFiles(ctx context.Context, client core.DownloadClient, hash string) ([]core.TorrentFile, error) {
+	opened, err := d.opened(client)
+	if err != nil {
+		return nil, err
+	}
+
+	return d.downloader.TorrentFiles(ctx, opened, hash)
 }
 
 // RemoveTorrents deletes torrents from a client, with their files: it is

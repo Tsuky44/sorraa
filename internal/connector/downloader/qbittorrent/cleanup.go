@@ -74,6 +74,32 @@ func (c *Client) Space(ctx context.Context, client core.DownloadClient) (core.Cl
 	return space, nil
 }
 
+// TorrentFiles returns the files of a torrent: their paths in it and their
+// sizes.
+func (c *Client) TorrentFiles(ctx context.Context, client core.DownloadClient, hash string) ([]core.TorrentFile, error) {
+	session, err := c.login(ctx, client)
+	if err != nil {
+		return nil, fmt.Errorf("ask download client %q: %w", client.Name, err)
+	}
+	answer, err := c.callLimited(ctx, client, session, http.MethodGet, "torrents/files?"+url.Values{"hash": {hash}}.Encode(), "", nil, maxListBytes)
+	if err != nil {
+		return nil, fmt.Errorf("ask download client %q for the files of %s: %w", client.Name, hash, err)
+	}
+	var listed []struct {
+		Name string `json:"name"`
+		Size int64  `json:"size"`
+	}
+	if err := json.Unmarshal([]byte(answer), &listed); err != nil {
+		return nil, fmt.Errorf("ask download client %q for the files of %s: %w: not a list of files", client.Name, hash, core.ErrDownloadClientInvalidResponse)
+	}
+	files := make([]core.TorrentFile, 0, len(listed))
+	for _, file := range listed {
+		files = append(files, core.TorrentFile{Path: file.Name, Size: max(file.Size, 0)})
+	}
+
+	return files, nil
+}
+
 // Remove deletes torrents, with the files they downloaded, in one call.
 func (c *Client) Remove(ctx context.Context, client core.DownloadClient, hashes []string) error {
 	if len(hashes) == 0 {

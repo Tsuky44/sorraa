@@ -28,6 +28,13 @@ func torrentIdle(hash, path string, sizeGiB int64, completedHoursAgo, idleHoursA
 	}
 }
 
+// withFiles gives a torrent the files it holds.
+func withFiles(torrent core.ClientTorrent, files ...core.TorrentFile) core.ClientTorrent {
+	torrent.Files = files
+
+	return torrent
+}
+
 func cleanupRule() core.CleanupRule {
 	return core.CleanupRule{
 		Enabled:          true,
@@ -124,6 +131,42 @@ func TestPlanCleanup(t *testing.T) {
 				torrentIdle("x2", "/d/film", 100, 2*week, 1, "cross-seed"),
 			},
 			want: [][]string{{"base", "x1", "x2"}},
+		},
+		{
+			// cross-seed in link mode: the files of x1 are links in another
+			// folder, under other names, to those of the base.
+			name:      "a cross-seed linked elsewhere leaves with the base whose files it shares",
+			free:      400 * gib,
+			triggered: true,
+			torrents: []core.ClientTorrent{
+				withFiles(torrentIdle("base", "/data/sorraa-films/Film.2024.1080p", 100, 3*week, 3*week),
+					core.TorrentFile{Path: "Film.2024.1080p/Film.2024.1080p.mkv", Size: 100*gib + 4321}, core.TorrentFile{Path: "Film.2024.1080p/Film.nfo", Size: 2048}),
+				withFiles(torrentIdle("x1", "/links/TrackerB/Film (2024) 1080p", 100, 2*week, 1, "cross-seed"),
+					core.TorrentFile{Path: "Film (2024) 1080p/film.2024.mkv", Size: 100*gib + 4321}),
+			},
+			want: [][]string{{"base", "x1"}},
+		},
+		{
+			name:      "torrents not marked as cross-seeds stay apart, a file of the same size or not",
+			free:      400 * gib,
+			triggered: true,
+			reached:   true,
+			torrents: []core.ClientTorrent{
+				withFiles(torrentIdle("a", "/d/a", 200, 2*week, 3*week), core.TorrentFile{Path: "a.mkv", Size: 200 * gib}),
+				withFiles(torrentIdle("b", "/d/b", 200, 2*week, 4*week), core.TorrentFile{Path: "b.mkv", Size: 200 * gib}),
+			},
+			want: [][]string{{"b"}, {"a"}},
+		},
+		{
+			name:      "a small file of the same size does not tie a cross-seed to a torrent",
+			free:      400 * gib,
+			triggered: true,
+			torrents: []core.ClientTorrent{
+				withFiles(torrentIdle("a", "/d/a", 100, 3*week, 3*week), core.TorrentFile{Path: "a.mkv", Size: 100 * gib}, core.TorrentFile{Path: "a.nfo", Size: 2048}),
+				withFiles(torrentIdle("x1", "/links/x1", 1, 2*week, 1, "cross-seed"), core.TorrentFile{Path: "x1.nfo", Size: 2048}),
+			},
+			want:    [][]string{{"a"}},
+			skipped: map[core.CleanupSkip]int{core.CleanupSkipCrossSeedOnly: 1},
 		},
 		{
 			name:      "a cross-seed alone is never a candidate",
