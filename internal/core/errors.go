@@ -107,6 +107,9 @@ var (
 	// (ADR 0061): it is neither failed nor missing, or its client reports
 	// its download failed.
 	ErrGrabNotFollowable = errors.New("grab cannot be followed again")
+	// ErrGrabNotStuck reports a grab that is not stuck (ADR 0066): its
+	// search cannot be relaunched.
+	ErrGrabNotStuck = errors.New("grab is not stuck")
 	// ErrGrabUnderWay reports that another grab is under way for the same
 	// film, season or episode.
 	ErrGrabUnderWay = errors.New("another grab is under way for it")

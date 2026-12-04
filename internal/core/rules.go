@@ -24,6 +24,9 @@ const (
 	// DefaultPackUpgradeMinEpisodes is the number of held episodes a season
 	// pack has to improve to be worth downloading again.
 	DefaultPackUpgradeMinEpisodes = 2
+	// DefaultMinSeeders is the least seeders of a torrent a new profile asks
+	// for: a release with fewer will hardly download (ADR 0066).
+	DefaultMinSeeders = 2
 	// DefaultUpgradePauseHours is how long a unit rests after an upgrade
 	// that failed, could not be imported or gained next to nothing.
 	DefaultUpgradePauseHours = 24
@@ -76,6 +79,7 @@ type ReleaseRules struct {
 func DefaultReleaseRules() ReleaseRules {
 	return ReleaseRules{
 		SizeLimits:             []SizeLimit{},
+		MinSeeders:             DefaultMinSeeders,
 		PackUpgradeMinEpisodes: DefaultPackUpgradeMinEpisodes,
 		UpgradePauseHours:      DefaultUpgradePauseHours,
 		PackForEpisode:         PackAfterEpisodes,

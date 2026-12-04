@@ -162,6 +162,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	grabs := app.NewGrabs(decisions, indexerClient, downloadClients, db, db, library, time.Now, logger)
 	runner.Every(app.JobTrackDownloads, app.TrackInterval, grabs.TrackJob)
 	runner.Handle(app.JobRetryGrab, grabs.RetryJob)
+	runner.Handle(app.JobStuckGrab, grabs.StuckJob)
 	runner.Handle(app.JobSearchMedia, grabs.SearchJob)
 	runner.Every(app.JobSyncFeeds, app.FeedInterval, grabs.SyncFeedsJob)
 	sweeper := app.NewSweeper(grabs, db, db, time.Now, logger)
@@ -245,7 +246,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	runner.Daily(app.JobEmptyTrash, trash.EmptyJob)
 	// What decides which release is taken runs one job at a time, or two
 	// jobs could take the same release for the same unit.
-	runner.Lane("grabbing", 1, app.JobSearchMedia, app.JobRetryGrab, app.JobSweepSearches, app.JobSearchUnit, app.JobSyncFeeds)
+	runner.Lane("grabbing", 1, app.JobSearchMedia, app.JobRetryGrab, app.JobStuckGrab, app.JobSweepSearches, app.JobSearchUnit, app.JobSyncFeeds)
 	accounts, err := app.NewAccounts(db, time.Now)
 	if err != nil {
 		return err

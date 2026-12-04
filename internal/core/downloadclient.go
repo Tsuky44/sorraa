@@ -477,6 +477,10 @@ type Grab struct {
 	ClientDetail ClientDetail
 	Swarm        Swarm
 	LastActivity time.Time
+	// RelaunchedAt is when its user asked for another release while it is
+	// stuck, which lifts StuckLimit off its unit (ADR 0066); zero when they
+	// never did.
+	RelaunchedAt time.Time
 	// Import says how far the import of the download has come; zero until
 	// one began. ImportFailure says why the last one failed.
 	Import        ImportProgress

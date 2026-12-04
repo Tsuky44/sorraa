@@ -25,7 +25,7 @@ const (
 // a webhook can be given.
 func EventKinds() []EventKind {
 	return []EventKind{
-		EventSearched, EventGrabbed, EventImported, EventUpgraded, EventDownloadFailed, EventImportFailed, EventRequested,
+		EventSearched, EventGrabbed, EventImported, EventUpgraded, EventDownloadFailed, EventDownloadStuck, EventImportFailed, EventRequested,
 		EventRequestChanged, EventHealthDegraded, EventHealthRestored, EventRenamed, EventDeleted,
 	}
 }

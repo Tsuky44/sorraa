@@ -142,7 +142,7 @@ export function profileEditOf(profile: QualityProfile | null): ProfileEdit {
     languages: [...(profile?.languages ?? [])],
     languageRequired: profile?.languageRequired ?? false,
     limits: limitRows(rules?.sizeLimits ?? []),
-    minSeeders: String(rules?.minSeeders ?? 0),
+    minSeeders: String(rules?.minSeeders ?? 2),
     rejectUndersized: rules?.rejectUndersized ?? false,
     packEpisodes: String(rules?.packUpgradeMinEpisodes ?? 2),
     pauseHours: String(rules?.upgradePauseHours ?? 24),

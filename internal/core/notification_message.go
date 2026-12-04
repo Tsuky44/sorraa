@@ -163,6 +163,8 @@ var messageWords = map[string]map[string]string{
 		string(EventImported):                   "Importé",
 		string(EventUpgraded):                   "Amélioré",
 		string(EventDownloadFailed):             "Téléchargement échoué",
+		string(EventDownloadStuck):              "Téléchargements bloqués",
+		"stuck.body":                            "%s torrents sont bloqués depuis plus de 24 h : plus aucune release n'est cherchée. Relance la recherche depuis l'Activité.",
 		string(EventImportFailed):               "Import échoué",
 		string(EventRequestChanged):             "Demande modifiée",
 		string(EventHealthDegraded):             "Problème de santé",
@@ -263,6 +265,8 @@ var messageWords = map[string]map[string]string{
 		string(EventImported):                   "Imported",
 		string(EventUpgraded):                   "Upgraded",
 		string(EventDownloadFailed):             "Download failed",
+		string(EventDownloadStuck):              "Downloads stuck",
+		"stuck.body":                            "%s torrents have been stuck for over 24 h: no release is looked for any more. Relaunch the search from the Activity.",
 		string(EventImportFailed):               "Import failed",
 		string(EventRequestChanged):             "Request changed",
 		string(EventHealthDegraded):             "Health issue",
@@ -435,6 +439,9 @@ func NotificationOf(event DeliveredEvent, language string) NotificationMessage {
 	case EventDownloadFailed, EventImportFailed:
 		message.Release = event.ReleaseName
 		message.Fields = words.failureFields(event.Message)
+	case EventDownloadStuck:
+		message.Release = event.ReleaseName
+		message.Body = fmt.Sprintf(w["stuck.body"], event.Message)
 	case EventRenamed:
 		if match := renamedCount.FindStringSubmatch(event.Message); match != nil {
 			count, _ := strconv.Atoi(match[1])
@@ -474,7 +481,7 @@ func toneOf(event DeliveredEvent) MessageTone {
 		return ToneImport
 	case EventUpgraded:
 		return ToneUpgrade
-	case EventDownloadFailed, EventImportFailed:
+	case EventDownloadFailed, EventDownloadStuck, EventImportFailed:
 		return ToneFailure
 	case EventHealthDegraded:
 		return ToneHealthProblem

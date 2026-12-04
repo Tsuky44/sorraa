@@ -7,7 +7,7 @@ import { formatDateTime, t } from '../i18n'
 import { ChoiceDisclosure, useQualityNames } from './ChoiceView'
 import { problemText } from './problem'
 
-const BAD: ReadonlySet<Event['kind']> = new Set(['download_failed', 'import_failed'])
+const BAD: ReadonlySet<Event['kind']> = new Set(['download_failed', 'download_stuck', 'import_failed'])
 const GOOD: ReadonlySet<Event['kind']> = new Set(['imported', 'upgraded'])
 
 /** The film, season or episode whose history is asked for, named for the title bar. */

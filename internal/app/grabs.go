@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -79,6 +80,9 @@ type GrabStore interface {
 	// remembers of the units of a media (EF-10).
 	UnitSearches(ctx context.Context, mediaID int64) (map[int64]core.UnitSearch, error)
 	SaveUnitSearch(ctx context.Context, search core.UnitSearch) error
+	// RelaunchGrab records that the user of a stuck grab asked for another
+	// release (ADR 0066); core.ErrGrabNotFound for an unknown grab.
+	RelaunchGrab(ctx context.Context, id int64, at time.Time) error
 	// ForgetGrab removes a grab; core.ErrGrabNotFound for an unknown one.
 	ForgetGrab(ctx context.Context, id int64) error
 	// UnblockGrab takes off the blocklist what a failed grab put there and
@@ -105,6 +109,10 @@ type ImportWatch interface {
 // JobRetryGrab looks for another release after the grab whose identifier
 // is the key failed (EF-23).
 const JobRetryGrab = "grab.retry"
+
+// JobStuckGrab looks for another release past the grab whose identifier is
+// the key, stuck (ADR 0066).
+const JobStuckGrab = "grab.stuck"
 
 // failedByUser is the message of a grab its user gave up on.
 const failedByUser = string(core.ReasonFailedByUser)
@@ -787,12 +795,11 @@ func (g *Grabs) trackClient(ctx context.Context, clientID int64, grabs []core.Gr
 	g.heard(ctx, clientID)
 
 	// What changed is recorded at once, then acted on.
-	var followed []core.Grab
-	var was []core.GrabStatus
+	var followed, before []core.Grab
 	for _, grab := range grabs {
 		state, known := states[grab.DownloadID]
 		if next := grab.Followed(state, known, now); next != grab {
-			followed, was = append(followed, next), append(was, grab.Status)
+			followed, before = append(followed, next), append(before, grab)
 		}
 	}
 	if err := g.store.UpdateGrabStates(ctx, followed); err != nil {
@@ -800,13 +807,19 @@ func (g *Grabs) trackClient(ctx context.Context, clientID int64, grabs []core.Gr
 	}
 
 	for i, grab := range followed {
-		if grab.Status != was[i] {
+		if was := before[i].Status; grab.Status != was {
 			level := slog.LevelInfo
-			if onlyTheFlowChanged(was[i], grab.Status) {
+			if onlyTheFlowChanged(was, grab.Status) {
 				level = slog.LevelDebug
 			}
 			g.logger.Log(ctx, level, "grab changed", "grab_id", grab.ID, "release", grab.ReleaseName,
-				"status", string(grab.Status), "previous_status", string(was[i]))
+				"status", string(grab.Status), "previous_status", string(was))
+		}
+		if grab.BecameStuck(before[i], now) {
+			g.logger.InfoContext(ctx, "grab stuck", "grab_id", grab.ID, "release", grab.ReleaseName, "stalled_since", grab.StatusSince)
+			if err := g.queue.EnqueueJob(ctx, JobStuckGrab, strconv.FormatInt(grab.ID, 10), now); err != nil {
+				return fmt.Errorf("queue the search past stuck grab %d: %w", grab.ID, err)
+			}
 		}
 		if grab.Status == core.GrabFailed {
 			if err := g.failed(ctx, grab, GiveUpOptions{Blocklist: true, SearchAgain: true}); err != nil {
@@ -1012,6 +1025,10 @@ func (g *Grabs) TakeBest(ctx context.Context, request ReleaseSearchRequest, pref
 	return g.takeBest(ctx, request, preferPacks, core.TriggerSearch, nil)
 }
 
+// maxStuckSkipped bounds the releases a search tries, past those under way
+// with a stuck grab: each costs a torrent file fetched.
+const maxStuckSkipped = 5
+
 // takeBest is TakeBest for what started it, and the grab it follows when it
 // is a retry.
 func (g *Grabs) takeBest(
@@ -1023,40 +1040,42 @@ func (g *Grabs) takeBest(
 	}
 
 	// The releases come the one to prefer first, the accepted ones before
-	// the others.
-	var best *FoundRelease
-	for i := range search.Releases {
-		found := &search.Releases[i]
+	// the others; with preferPacks, the packs go first.
+	var accepted []FoundRelease
+	for _, found := range search.Releases {
 		if !found.Decision.Accepted {
 			break
 		}
-		if best == nil {
-			best = found
-		}
-		if !preferPacks {
+		accepted = append(accepted, found)
+	}
+	if preferPacks {
+		slices.SortStableFunc(accepted, func(a, b FoundRelease) int {
+			return cmp.Compare(min(len(a.Info.Episodes), 1), min(len(b.Info.Episodes), 1))
+		})
+	}
+
+	// A release under way with a stuck grab gives way to the next one
+	// (ADR 0066): that is what the search is for.
+	for i, best := range accepted {
+		if i == maxStuckSkipped {
 			break
 		}
-		if len(found.Info.Episodes) == 0 {
-			best = found
-
-			break
+		choice := choiceFor(trigger, best, search.Releases)
+		choice.RetryOf = retryOf
+		grab, err := g.take(ctx, best, choice)
+		switch {
+		case errors.Is(err, errUnderWay) && grab.Stuck(g.now()):
+			continue
+		case errors.Is(err, errUnderWay):
+			return nil, nil //nolint:nilnil // no grab made and no error: it is under way already
+		case err != nil:
+			return nil, err
 		}
-	}
-	if best == nil {
-		return nil, nil //nolint:nilnil // no release and no error: nothing is accepted
+
+		return &grab, nil
 	}
 
-	choice := choiceFor(trigger, *best, search.Releases)
-	choice.RetryOf = retryOf
-	grab, err := g.take(ctx, *best, choice)
-	switch {
-	case errors.Is(err, errUnderWay):
-		return nil, nil //nolint:nilnil // no grab made and no error: it is under way already
-	case err != nil:
-		return nil, err
-	}
-
-	return &grab, nil
+	return nil, nil //nolint:nilnil // no release and no error: nothing is accepted
 }
 
 // JobSearchMedia looks for what the media whose identifier is the key is
@@ -1170,7 +1189,7 @@ func (g *Grabs) searchSeasons(ctx context.Context, mediaID int64, seasons []int)
 	if err != nil {
 		return nil, fmt.Errorf("search media %d: %w", mediaID, err)
 	}
-	busy := busyUnitsOf(media, grabs, version.ID)
+	busy := searchBusyUnitsOf(media, grabs, version.ID, g.now())
 
 	var taken []core.Grab
 	targets := media.SearchTargets(version.ID, busy, g.now(), maxSearchTargets)

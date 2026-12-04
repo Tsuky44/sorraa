@@ -543,6 +543,7 @@ export const en = {
   'event.imported': 'Imported',
   'event.upgraded': 'Upgraded',
   'event.download_failed': 'Download failed',
+  'event.download_stuck': 'Downloads stuck',
   'event.import_failed': 'Import failed',
   'add.search.now': 'Search and download as soon as it is added',
   'search.automatic': 'Automatic search',
@@ -1528,6 +1529,9 @@ export const en = {
   'activity.action.follow': 'Follow again ({count})',
   'activity.action.follow.hint':
     'For a failed or missing grab whose download is still in its client: it is followed again, its release off the blocklist, and imported once complete.',
+  'activity.action.relaunch': 'Relaunch the search ({count})',
+  'activity.action.relaunch.hint':
+    'For a download stuck for over 24 h: another release is looked for and taken, even a lesser one. The stuck torrent stays followed and replaces it should it complete and be better. The limit of 3 stuck torrents no longer applies to this episode.',
   'activity.action.remove': 'Remove from the history',
   'activity.action.remove.hint': 'Removes these grabs from sorraa. Imported files and downloads stay.',
   'activity.giveup.title.one': 'Give up on {count} download',
@@ -1546,6 +1550,7 @@ export const en = {
   'history.action.remove.hint': 'Removes these events for good.',
   'history.removed': 'Events removed: {count}.',
   'problem.grab_importing': 'This grab is being imported.',
+  'problem.grab_not_stuck': 'This download has not been stuck for 24 h: its search cannot be relaunched.',
   'problem.grab_not_followable': 'This grab cannot be followed again: it is neither failed nor missing, or its client reports its download failed.',
   'problem.grab_under_way': 'Another grab is under way for the same film, season or episode.',
   'problem.download_not_in_client': 'The download client no longer lists this download.',

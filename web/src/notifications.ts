@@ -10,6 +10,7 @@ export const DEFAULT_EVENTS = [
   'imported',
   'upgraded',
   'download_failed',
+  'download_stuck',
   'import_failed',
   'health_degraded',
   'health_restored',
@@ -17,7 +18,7 @@ export const DEFAULT_EVENTS = [
 
 /** The events of the form, in groups; a service shows those of them it takes. */
 export const EVENT_GROUPS: readonly { label: MessageKey; events: readonly WebhookEventKind[] }[] = [
-  { label: 'notifications.events.downloads', events: ['grabbed', 'imported', 'upgraded', 'download_failed', 'import_failed'] },
+  { label: 'notifications.events.downloads', events: ['grabbed', 'imported', 'upgraded', 'download_failed', 'download_stuck', 'import_failed'] },
   { label: 'notifications.events.library', events: ['renamed', 'deleted'] },
   { label: 'notifications.events.health', events: ['health_degraded', 'health_restored'] },
   { label: 'notifications.events.requests', events: ['requested', 'request_changed'] },
@@ -47,6 +48,7 @@ export const EVENT_TONES: Readonly<Record<WebhookEventKind, EventTone>> = {
   imported: 'import',
   upgraded: 'upgrade',
   download_failed: 'failure',
+  download_stuck: 'failure',
   import_failed: 'failure',
   request_changed: 'available',
   health_degraded: 'health_problem',

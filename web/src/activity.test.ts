@@ -7,6 +7,7 @@ import {
   countActivity,
   foldBursts,
   followable,
+  relaunchable,
   highlightParts,
   periodOf,
   sameActivity,
@@ -137,5 +138,18 @@ describe('followable', () => {
       { id: 4, status: 'downloading' as const },
     ]
     expect(followable(grabs)).toEqual([1, 3])
+  })
+})
+
+describe('relaunchable', () => {
+  it('keeps the grabs stalled for a day', () => {
+    const now = Date.parse('2026-12-05T12:00:00Z')
+    const grabs = [
+      { id: 1, status: 'stalled' as const, statusSince: '2026-12-04T11:00:00Z' },
+      { id: 2, status: 'stalled' as const, statusSince: '2026-12-05T00:00:00Z' },
+      { id: 3, status: 'downloading' as const, statusSince: '2026-12-01T00:00:00Z' },
+      { id: 4, status: 'stalled' as const },
+    ]
+    expect(relaunchable(grabs, now)).toEqual([1])
   })
 })

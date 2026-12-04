@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { Fragment, type ReactNode, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
-import { type ActivityScope, followable } from '../activity'
+import { type ActivityScope, followable, relaunchable } from '../activity'
 import {
   type ActivityCriteria,
   type GiveUpOptions,
@@ -223,6 +223,7 @@ function QueueSection({ whole }: { whole: number | undefined }) {
   const chosen = items.filter(grab => selection.selected.has(grab.id))
   const importable = chosen.filter(grab => (grab.status === 'completed' || grab.status === 'import_failed') && grab.importJob === undefined).map(grab => grab.id)
   const followed = chosen.filter(grab => ACTIVE.has(grab.status)).map(grab => grab.id)
+  const toRelaunch = relaunchable(chosen, now)
 
   return (
     <section aria-labelledby="queue-title">
@@ -258,6 +259,15 @@ function QueueSection({ whole }: { whole: number | undefined }) {
           onClick={() => act.mutate({ action: 'import', ids: importable })}
         >
           {fill(t('activity.action.import'), { count: String(importable.length) })}
+        </button>
+        <button
+          type="button"
+          className="quiet"
+          disabled={act.isPending || toRelaunch.length === 0}
+          title={t('activity.action.relaunch.hint')}
+          onClick={() => act.mutate({ action: 'relaunch', ids: toRelaunch })}
+        >
+          {fill(t('activity.action.relaunch'), { count: String(toRelaunch.length) })}
         </button>
         <button
           type="button"

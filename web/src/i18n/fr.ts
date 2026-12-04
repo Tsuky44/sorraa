@@ -546,6 +546,7 @@ export const fr: Messages = {
   'event.imported': 'Importé',
   'event.upgraded': 'Amélioré',
   'event.download_failed': 'Téléchargement échoué',
+  'event.download_stuck': 'Téléchargements bloqués',
   'event.import_failed': 'Import échoué',
   'add.search.now': 'Chercher et télécharger dès l’ajout',
   'search.automatic': 'Recherche automatique',
@@ -1538,6 +1539,9 @@ export const fr: Messages = {
   'activity.action.follow': 'Reprendre le suivi ({count})',
   'activity.action.follow.hint':
     'Pour une prise en échec ou disparue dont le téléchargement est encore dans son client : elle est suivie de nouveau, sa release sort de la liste noire, et elle est importée une fois terminée.',
+  'activity.action.relaunch': 'Relancer la recherche ({count})',
+  'activity.action.relaunch.hint':
+    'Pour un téléchargement bloqué depuis plus de 24 h : une autre release est cherchée et prise, même moins bonne. Le torrent bloqué reste suivi et la remplace s’il finit et qu’il est meilleur. La limite de 3 torrents bloqués ne s’applique plus à cet épisode.',
   'activity.action.remove': 'Retirer de l’historique',
   'activity.action.remove.hint': 'Efface ces prises de sorraa. Les fichiers importés et les téléchargements restent.',
   'activity.giveup.title.one': 'Abandonner {count} téléchargement',
@@ -1556,6 +1560,7 @@ export const fr: Messages = {
   'history.action.remove.hint': 'Efface ces événements pour de bon.',
   'history.removed': 'Événements retirés : {count}.',
   'problem.grab_importing': 'Cette prise est en cours d’import.',
+  'problem.grab_not_stuck': 'Ce téléchargement n’est pas bloqué depuis 24 h : sa recherche ne peut pas être relancée.',
   'problem.grab_not_followable': 'Cette prise ne peut pas être suivie de nouveau : elle n’est ni en échec ni disparue, ou son client dit le téléchargement en échec.',
   'problem.grab_under_way': 'Une autre prise est en cours pour le même film, la même saison ou le même épisode.',
   'problem.download_not_in_client': 'Le client de téléchargement ne liste plus ce téléchargement.',

@@ -139,6 +139,11 @@ UPDATE grabs
 SET import_files = ?, import_files_done = ?, import_bytes = ?, import_bytes_done = ?, import_current = ?
 WHERE id = ?;
 
+-- name: UpdateGrabRelaunched :execrows
+UPDATE grabs
+SET relaunched_at = ?
+WHERE id = ?;
+
 -- name: DeleteGrab :execrows
 DELETE FROM grabs
 WHERE id = ?;

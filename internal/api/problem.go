@@ -45,6 +45,7 @@ var problems = []struct {
 	{core.ErrBlockedReleaseNotFound, http.StatusNotFound, apigen.BlockedReleaseNotFound, "Blocked release not found"},
 	{core.ErrGrabNotImportable, http.StatusConflict, apigen.GrabNotImportable, "Grab cannot be imported"},
 	{core.ErrGrabNotFollowable, http.StatusConflict, apigen.GrabNotFollowable, "Grab cannot be followed again"},
+	{core.ErrGrabNotStuck, http.StatusConflict, apigen.GrabNotStuck, "Grab is not stuck"},
 	{core.ErrGrabUnderWay, http.StatusConflict, apigen.GrabUnderWay, "Another grab is under way"},
 	{core.ErrDownloadNotListed, http.StatusConflict, apigen.DownloadNotInClient, "Download no longer in its client"},
 	{core.ErrPathMappingNotFound, http.StatusNotFound, apigen.PathMappingNotFound, "Path mapping not found"},

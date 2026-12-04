@@ -25,6 +25,10 @@ const (
 	// EventDownloadFailed: a download failed or was given up on; its
 	// release is on the blocklist. Message says why.
 	EventDownloadFailed EventKind = "download_failed"
+	// EventDownloadStuck: StuckLimit downloads are stuck for a unit, and no
+	// release is looked for past them until its user relaunches the search
+	// (ADR 0066). Message is how many.
+	EventDownloadStuck EventKind = "download_stuck"
 	// EventImportFailed: a completed download could not be brought into
 	// the library. Message says why.
 	EventImportFailed EventKind = "import_failed"

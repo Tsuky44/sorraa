@@ -1233,8 +1233,12 @@ export interface paths {
          *     `download_not_in_client`, one that is neither failed nor missing or
          *     that its client reports failed `grab_not_followable`, one whose
          *     film, season or episode another grab is under way for
-         *     `grab_under_way`. A grab that cannot be done is answered with its
-         *     problem and does not stop the others.
+         *     `grab_under_way`. `relaunch` asks for another release past grabs
+         *     stuck (stalled for 24 h without a break, ADR 0066), whatever how many
+         *     are stuck for their film, season or episode: the limit of 3 is lifted
+         *     off it for good, and the stuck grab stays followed; a grab that is not
+         *     stuck answers `grab_not_stuck`. A grab that cannot be done is
+         *     answered with its problem and does not stop the others.
          */
         post: operations["actOnGrabs"];
         delete?: never;
@@ -3775,7 +3779,10 @@ export interface components {
          *     file was brought into the library (`message` is where).
          *     `upgraded`: it replaced the file the version held, which went to
          *     the trash. `download_failed`: a download failed or was given up on
-         *     and its release is on the blocklist. `import_failed`: a completed
+         *     and its release is on the blocklist. `download_stuck`: 3 downloads
+         *     are stuck (stalled for 24 h) for a film or an episode, and nothing is
+         *     looked for past them until the search is relaunched (`message` is
+         *     how many; ADR 0066). `import_failed`: a completed
          *     download could not be brought into the library. For the last two
          *     `message` says why. `renamed`: files of the media were renamed
          *     (`message` is the new path, or `<n> files`). `deleted`: a season was
@@ -3783,7 +3790,7 @@ export interface components {
          *     the removal of a whole media goes with its history.
          * @enum {string}
          */
-        EventKind: "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed" | "renamed" | "deleted";
+        EventKind: "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "download_stuck" | "import_failed" | "renamed" | "deleted";
         Event: {
             /** Format: int64 */
             id: number;
@@ -3928,7 +3935,7 @@ export interface components {
         };
         GrabActionRequest: {
             /** @enum {string} */
-            action: "fail" | "forget" | "import" | "unblock" | "follow";
+            action: "fail" | "forget" | "import" | "unblock" | "follow" | "relaunch";
             grabIds: number[];
             /** @description For `fail`; true when absent. */
             blocklist?: boolean;
@@ -4351,7 +4358,7 @@ export interface components {
          *     for a whole media, `media` is what it was.
          * @enum {string}
          */
-        WebhookEventKind: "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed" | "requested" | "request_changed" | "health_degraded" | "health_restored" | "renamed" | "deleted";
+        WebhookEventKind: "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "download_stuck" | "import_failed" | "requested" | "request_changed" | "health_degraded" | "health_restored" | "renamed" | "deleted";
         Webhook: {
             /** Format: int64 */
             id: number;
@@ -4789,7 +4796,7 @@ export interface components {
              */
             id: number;
             /** @enum {string} */
-            event: "test" | "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "import_failed" | "requested" | "request_changed" | "health_degraded" | "health_restored" | "renamed" | "deleted";
+            event: "test" | "searched" | "grabbed" | "imported" | "upgraded" | "download_failed" | "download_stuck" | "import_failed" | "requested" | "request_changed" | "health_degraded" | "health_restored" | "renamed" | "deleted";
             /** Format: date-time */
             at: string;
             media?: {
@@ -6451,7 +6458,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "trashed_file_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "grab_not_followable" | "grab_under_way" | "download_not_in_client" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "notification_not_found" | "notification_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "activity_filter_not_found" | "activity_filter_exists" | "api_key_not_found" | "tidy_scan_not_found" | "tidy_ignore_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "trashed_file_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "grab_not_followable" | "grab_not_stuck" | "grab_under_way" | "download_not_in_client" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "notification_not_found" | "notification_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "activity_filter_not_found" | "activity_filter_exists" | "api_key_not_found" | "tidy_scan_not_found" | "tidy_ignore_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
         };
     };
     responses: {

@@ -9,6 +9,7 @@ export const EVENT_KINDS = [
   'imported',
   'upgraded',
   'download_failed',
+  'download_stuck',
   'import_failed',
   'searched',
   'renamed',
@@ -25,6 +26,16 @@ export const ENDED_STATUSES = ['imported', 'failed', 'missing'] as const satisfi
 /** The grabs that can be followed again: those that failed or went missing, whose download may still be in its client. */
 export function followable<G extends { id: number; status: GrabStatus }>(grabs: readonly G[]): number[] {
   return grabs.filter(grab => grab.status === 'failed' || grab.status === 'missing').map(grab => grab.id)
+}
+
+/** How long a grab stays stalled, without a break, before it is stuck (ADR 0066). */
+export const STUCK_AFTER_MS = 24 * 3600 * 1000
+
+/** The grabs whose search can be relaunched: those stalled for STUCK_AFTER_MS at now. */
+export function relaunchable<G extends { id: number; status: GrabStatus; statusSince?: string }>(grabs: readonly G[], now: number): number[] {
+  return grabs
+    .filter(grab => grab.status === 'stalled' && grab.statusSince !== undefined && now - Date.parse(grab.statusSince) >= STUCK_AFTER_MS)
+    .map(grab => grab.id)
 }
 
 const LIST_KEYS = ['kind', 'status', 'indexer', 'downloadClient'] as const

@@ -109,7 +109,7 @@ func (s NotificationSchema) Field(key string) (NotificationField, bool) {
 // 0053); not the searches that found nothing, which are for a companion.
 func PersonEvents() []EventKind {
 	return []EventKind{
-		EventRequested, EventGrabbed, EventImported, EventUpgraded, EventDownloadFailed, EventImportFailed,
+		EventRequested, EventGrabbed, EventImported, EventUpgraded, EventDownloadFailed, EventDownloadStuck, EventImportFailed,
 		EventRequestChanged, EventRenamed, EventDeleted, EventHealthDegraded, EventHealthRestored,
 	}
 }

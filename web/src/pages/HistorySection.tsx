@@ -21,7 +21,7 @@ import {
 import { ChoiceDisclosure, type Selection, SelectAllBox, SelectBar, SelectBox, useQualityNames, useSelection } from './ChoiceView'
 import { problemText } from './problem'
 
-const BAD: ReadonlySet<Event['kind']> = new Set(['download_failed', 'import_failed'])
+const BAD: ReadonlySet<Event['kind']> = new Set(['download_failed', 'download_stuck', 'import_failed'])
 const GOOD: ReadonlySet<Event['kind']> = new Set(['imported', 'upgraded'])
 
 /** How many events a page of the history brings; the next comes while scrolling. */

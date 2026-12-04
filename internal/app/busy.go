@@ -2,6 +2,7 @@ package app
 
 import (
 	"slices"
+	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
 )
@@ -37,6 +38,12 @@ func busyUnitsOf(media core.Media, grabs []core.Grab, versionID int64) []int64 {
 	}
 
 	return busy
+}
+
+// searchBusyUnitsOf is busyUnitsOf for a search at now: a stuck grab does
+// not hold its unit, but StuckLimit of them do (ADR 0066).
+func searchBusyUnitsOf(media core.Media, grabs []core.Grab, versionID int64, now time.Time) []int64 {
+	return busyUnitsOf(media, core.Holding(grabs, now), versionID)
 }
 
 // holds tells whether the units a release is read as hold the unit it was

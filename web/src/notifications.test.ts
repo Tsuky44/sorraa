@@ -24,6 +24,7 @@ const personEvents = [
   'imported',
   'upgraded',
   'download_failed',
+  'download_stuck',
   'import_failed',
   'request_changed',
   'renamed',

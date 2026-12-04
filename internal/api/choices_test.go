@@ -109,6 +109,12 @@ func TestActOnManyGrabsEventsAndBlockedReleases(t *testing.T) {
 	if problem, _ := results[0].(map[string]any)["problem"].(map[string]any); problem["code"] != "grab_not_followable" {
 		t.Errorf("following a grab under way is answered %v, want grab_not_followable", problem)
 	}
+	// Only a stuck grab has its search relaunched (ADR 0066).
+	_, report = call(t, srv, http.MethodPost, "/api/v1/grab-actions", `{"action":"relaunch","grabIds":[2]}`)
+	results, _ = report["results"].([]any)
+	if problem, _ := results[0].(map[string]any)["problem"].(map[string]any); problem["code"] != "grab_not_stuck" {
+		t.Errorf("relaunching a grab that is not stuck is answered %v, want grab_not_stuck", problem)
+	}
 
 	// What a batch must be.
 	for _, bad := range []string{`{"action":"explode","grabIds":[2]}`, `{"action":"forget","grabIds":[]}`} {

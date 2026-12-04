@@ -134,7 +134,7 @@ describe('the profile screen', () => {
     expect(draft).toMatchObject({ minFormatScore: 0, formatScoreCutoff: 0, minFormatScoreGain: 1, delayHours: 0, defaultFor: [] })
     expect(draft.rules).toEqual({
       sizeLimits: [],
-      minSeeders: 0,
+      minSeeders: 2,
       rejectUndersized: false,
       packUpgradeMinEpisodes: 2,
       upgradePauseHours: 24,

@@ -329,7 +329,7 @@ func (q *Queries) ListDownloadLoads(ctx context.Context, pageSize int64) ([]List
 }
 
 const listGrabs = `-- name: ListGrabs :many
-SELECT grabs.id, grabs.media_id, grabs.unit_id, grabs.version_id, grabs.indexer_id, grabs.indexer_name, grabs.download_client_id, grabs.download_client_name, grabs.release_name, grabs.guid, grabs.protocol, grabs.size, grabs.download_id, grabs.status, grabs.grabbed_at, grabs.progress, grabs.left_bytes, grabs.speed, grabs.eta_seconds, grabs.download_path, grabs.message, grabs.updated_at, grabs.import_files, grabs.import_files_done, grabs.import_bytes, grabs.import_bytes_done, grabs.import_current, grabs.choice, grabs.status_since, grabs.client_detail, grabs.seeds, grabs.swarm_seeds, grabs.peers, grabs.availability, grabs.last_activity_at, grabs.import_failure, grabs.downloaded_at, media.title AS media_title
+SELECT grabs.id, grabs.media_id, grabs.unit_id, grabs.version_id, grabs.indexer_id, grabs.indexer_name, grabs.download_client_id, grabs.download_client_name, grabs.release_name, grabs.guid, grabs.protocol, grabs.size, grabs.download_id, grabs.status, grabs.grabbed_at, grabs.progress, grabs.left_bytes, grabs.speed, grabs.eta_seconds, grabs.download_path, grabs.message, grabs.updated_at, grabs.import_files, grabs.import_files_done, grabs.import_bytes, grabs.import_bytes_done, grabs.import_current, grabs.choice, grabs.status_since, grabs.client_detail, grabs.seeds, grabs.swarm_seeds, grabs.peers, grabs.availability, grabs.last_activity_at, grabs.import_failure, grabs.downloaded_at, grabs.relaunched_at, media.title AS media_title
 FROM grabs
 JOIN media ON media.id = grabs.media_id
 WHERE grabs.id < ?1
@@ -435,6 +435,7 @@ func (q *Queries) ListGrabs(ctx context.Context, arg ListGrabsParams) ([]ListGra
 			&i.Grab.LastActivityAt,
 			&i.Grab.ImportFailure,
 			&i.Grab.DownloadedAt,
+			&i.Grab.RelaunchedAt,
 			&i.MediaTitle,
 		); err != nil {
 			return nil, err
@@ -515,6 +516,25 @@ func (q *Queries) UpdateGrabImport(ctx context.Context, arg UpdateGrabImportPara
 		arg.ImportCurrent,
 		arg.ID,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updateGrabRelaunched = `-- name: UpdateGrabRelaunched :execrows
+UPDATE grabs
+SET relaunched_at = ?
+WHERE id = ?
+`
+
+type UpdateGrabRelaunchedParams struct {
+	RelaunchedAt int64
+	ID           int64
+}
+
+func (q *Queries) UpdateGrabRelaunched(ctx context.Context, arg UpdateGrabRelaunchedParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateGrabRelaunched, arg.RelaunchedAt, arg.ID)
 	if err != nil {
 		return 0, err
 	}

@@ -85,7 +85,7 @@ func (q *Queries) DeleteBlockedReleasesOfGrab(ctx context.Context, arg DeleteBlo
 }
 
 const getGrab = `-- name: GetGrab :one
-SELECT grabs.id, grabs.media_id, grabs.unit_id, grabs.version_id, grabs.indexer_id, grabs.indexer_name, grabs.download_client_id, grabs.download_client_name, grabs.release_name, grabs.guid, grabs.protocol, grabs.size, grabs.download_id, grabs.status, grabs.grabbed_at, grabs.progress, grabs.left_bytes, grabs.speed, grabs.eta_seconds, grabs.download_path, grabs.message, grabs.updated_at, grabs.import_files, grabs.import_files_done, grabs.import_bytes, grabs.import_bytes_done, grabs.import_current, grabs.choice, grabs.status_since, grabs.client_detail, grabs.seeds, grabs.swarm_seeds, grabs.peers, grabs.availability, grabs.last_activity_at, grabs.import_failure, grabs.downloaded_at, media.title AS media_title
+SELECT grabs.id, grabs.media_id, grabs.unit_id, grabs.version_id, grabs.indexer_id, grabs.indexer_name, grabs.download_client_id, grabs.download_client_name, grabs.release_name, grabs.guid, grabs.protocol, grabs.size, grabs.download_id, grabs.status, grabs.grabbed_at, grabs.progress, grabs.left_bytes, grabs.speed, grabs.eta_seconds, grabs.download_path, grabs.message, grabs.updated_at, grabs.import_files, grabs.import_files_done, grabs.import_bytes, grabs.import_bytes_done, grabs.import_current, grabs.choice, grabs.status_since, grabs.client_detail, grabs.seeds, grabs.swarm_seeds, grabs.peers, grabs.availability, grabs.last_activity_at, grabs.import_failure, grabs.downloaded_at, grabs.relaunched_at, media.title AS media_title
 FROM grabs
 JOIN media ON media.id = grabs.media_id
 WHERE grabs.id = ?
@@ -137,6 +137,7 @@ func (q *Queries) GetGrab(ctx context.Context, id int64) (GetGrabRow, error) {
 		&i.Grab.LastActivityAt,
 		&i.Grab.ImportFailure,
 		&i.Grab.DownloadedAt,
+		&i.Grab.RelaunchedAt,
 		&i.MediaTitle,
 	)
 	return i, err

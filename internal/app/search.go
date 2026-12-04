@@ -489,7 +489,7 @@ func (r *Releases) feedMedia(ctx context.Context, known map[int64]*feedMedia, me
 		return nil, err
 	}
 	for i := range versions {
-		versions[i].busy = busyUnitsOf(media, grabs, versions[i].version.ID)
+		versions[i].busy = searchBusyUnitsOf(media, grabs, versions[i].version.ID, r.now())
 	}
 	entry.media, entry.versions = media, versions
 

@@ -39,7 +39,7 @@ func (t ActivityTab) Valid() bool {
 
 // historyKinds are the kinds of event the history lists.
 var historyKinds = []EventKind{
-	EventSearched, EventGrabbed, EventImported, EventUpgraded, EventDownloadFailed, EventImportFailed, EventRenamed, EventDeleted,
+	EventSearched, EventGrabbed, EventImported, EventUpgraded, EventDownloadFailed, EventDownloadStuck, EventImportFailed, EventRenamed, EventDeleted,
 }
 
 // Listed tells whether the history lists the events of the kind.

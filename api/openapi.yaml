@@ -1907,8 +1907,12 @@ paths:
         `download_not_in_client`, one that is neither failed nor missing or
         that its client reports failed `grab_not_followable`, one whose
         film, season or episode another grab is under way for
-        `grab_under_way`. A grab that cannot be done is answered with its
-        problem and does not stop the others.
+        `grab_under_way`. `relaunch` asks for another release past grabs
+        stuck (stalled for 24 h without a break, ADR 0066), whatever how many
+        are stuck for their film, season or episode: the limit of 3 is lifted
+        off it for good, and the stuck grab stays followed; a grab that is not
+        stuck answers `grab_not_stuck`. A grab that cannot be done is
+        answered with its problem and does not stop the others.
       tags: [releases]
       requestBody:
         required: true
@@ -6301,13 +6305,16 @@ components:
         file was brought into the library (`message` is where).
         `upgraded`: it replaced the file the version held, which went to
         the trash. `download_failed`: a download failed or was given up on
-        and its release is on the blocklist. `import_failed`: a completed
+        and its release is on the blocklist. `download_stuck`: 3 downloads
+        are stuck (stalled for 24 h) for a film or an episode, and nothing is
+        looked for past them until the search is relaunched (`message` is
+        how many; ADR 0066). `import_failed`: a completed
         download could not be brought into the library. For the last two
         `message` says why. `renamed`: files of the media were renamed
         (`message` is the new path, or `<n> files`). `deleted`: a season was
         taken out of the library (`message` is `files deleted` or `files kept`);
         the removal of a whole media goes with its history.
-      enum: [searched, grabbed, imported, upgraded, download_failed, import_failed, renamed, deleted]
+      enum: [searched, grabbed, imported, upgraded, download_failed, download_stuck, import_failed, renamed, deleted]
     Event:
       type: object
       required: [id, mediaId, mediaTitle, kind, at]
@@ -6549,7 +6556,7 @@ components:
       properties:
         action:
           type: string
-          enum: [fail, forget, import, unblock, follow]
+          enum: [fail, forget, import, unblock, follow, relaunch]
         grabIds:
           type: array
           minItems: 1
@@ -7159,6 +7166,7 @@ components:
         - imported
         - upgraded
         - download_failed
+        - download_stuck
         - import_failed
         - requested
         - request_changed
@@ -7920,7 +7928,7 @@ components:
           description: The event in the history; 0 for a test.
         event:
           type: string
-          enum: [test, searched, grabbed, imported, upgraded, download_failed, import_failed, requested, request_changed, health_degraded, health_restored, renamed, deleted]
+          enum: [test, searched, grabbed, imported, upgraded, download_failed, download_stuck, import_failed, requested, request_changed, health_degraded, health_restored, renamed, deleted]
         at:
           type: string
           format: date-time
@@ -10672,6 +10680,7 @@ components:
             - blocked_release_not_found
             - grab_not_importable
             - grab_not_followable
+            - grab_not_stuck
             - grab_under_way
             - download_not_in_client
             - path_mapping_not_found

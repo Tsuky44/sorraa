@@ -181,6 +181,9 @@ const (
 	// GrabActionFollow follows the failed or missing grabs again, as Follow
 	// does.
 	GrabActionFollow GrabActionKind = "follow"
+	// GrabActionRelaunch asks for another release past stuck grabs, as
+	// Relaunch does.
+	GrabActionRelaunch GrabActionKind = "relaunch"
 )
 
 // GrabAction is one call that acts on many grabs.
@@ -223,6 +226,12 @@ func (g *Grabs) Act(ctx context.Context, action GrabAction) ([]GrabActionOutcome
 	case GrabActionFollow:
 		do = func(id int64) error {
 			_, err := g.Follow(ctx, id)
+
+			return err
+		}
+	case GrabActionRelaunch:
+		do = func(id int64) error {
+			_, err := g.Relaunch(ctx, id)
 
 			return err
 		}

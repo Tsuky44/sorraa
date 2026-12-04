@@ -323,7 +323,7 @@ func (g *Grabs) busyUnits(ctx context.Context, media core.Media, versionID int64
 		return nil, err
 	}
 
-	return busyUnitsOf(media, grabs, versionID), nil
+	return searchBusyUnitsOf(media, grabs, versionID, g.now()), nil
 }
 
 // search looks for one unit. It reports false when the search could not be

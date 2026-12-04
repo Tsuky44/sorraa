@@ -310,6 +310,7 @@ func toGrab(grab sqlcgen.Grab, mediaTitle string) core.Grab {
 		UpdatedAt:        timeOrZero(grab.UpdatedAt),
 		StatusSince:      timeOrZero(grab.StatusSince),
 		DownloadedAt:     timeOrZero(grab.DownloadedAt),
+		RelaunchedAt:     timeOrZero(grab.RelaunchedAt),
 		ClientDetail:     core.ClientDetail(grab.ClientDetail),
 		Swarm:            toSwarm(grab),
 		LastActivity:     timeOrZero(grab.LastActivityAt),
@@ -355,6 +356,22 @@ func (s *Store) ForgetGrab(ctx context.Context, id int64) error {
 			return fmt.Errorf("delete grab %d: %w", id, err)
 		}
 		if deleted == 0 {
+			return core.ErrGrabNotFound
+		}
+
+		return nil
+	})
+}
+
+// RelaunchGrab records that the user of a stuck grab asked for another
+// release at at (ADR 0066); core.ErrGrabNotFound for an unknown grab.
+func (s *Store) RelaunchGrab(ctx context.Context, id int64, at time.Time) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		updated, err := sqlcgen.New(tx).UpdateGrabRelaunched(ctx, sqlcgen.UpdateGrabRelaunchedParams{RelaunchedAt: at.Unix(), ID: id})
+		if err != nil {
+			return fmt.Errorf("relaunch grab %d: %w", id, err)
+		}
+		if updated == 0 {
 			return core.ErrGrabNotFound
 		}
 
