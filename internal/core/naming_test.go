@@ -263,7 +263,7 @@ func TestRenamedEpisodePath(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, renamed := core.RenamedEpisodePath(tt.current, tt.before, tt.after)
+			got, renamed := core.RenamedEpisodePath(tt.current, core.Media{}, tt.before, tt.after)
 			if got != tt.want || renamed != tt.renamed {
 				t.Errorf("RenamedEpisodePath() = %q, %v; want %q, %v", got, renamed, tt.want, tt.renamed)
 			}

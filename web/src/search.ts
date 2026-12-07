@@ -17,11 +17,13 @@ export function formatSize(bytes: number): string {
   return `${value >= 100 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${UNITS[unit]}`
 }
 
-/** S01E02, or S01 for a season. */
+/** S01E02, or S01 for a season; an episode is numbered in the episode group its series follows. */
 export function unitCode(unit: Unit): string {
   const two = (n: number | undefined) => String(n ?? 0).padStart(2, '0')
 
-  return unit.kind === 'episode' ? `S${two(unit.seasonNumber)}E${two(unit.episodeNumber)}` : `S${two(unit.seasonNumber)}`
+  return unit.kind === 'episode'
+    ? `S${two(unit.groupSeasonNumber ?? unit.seasonNumber)}E${two(unit.groupEpisodeNumber ?? unit.episodeNumber)}`
+    : `S${two(unit.seasonNumber)}`
 }
 
 /** One thing a search can be for: a unit of the media, or all of it. */

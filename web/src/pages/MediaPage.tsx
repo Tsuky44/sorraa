@@ -16,6 +16,7 @@ import {
   refreshMedia,
   removeMedia,
   searchMedia,
+  setEpisodeOrder,
   setMediaMonitored,
   setUnitMonitored,
   setVersionQualityProfile,
@@ -29,7 +30,7 @@ import { Icon } from '../layout/Icon'
 import { Page } from '../layout/Layout'
 import { MonitorToggle } from '../layout/Monitored'
 import { Poster } from '../layout/Poster'
-import { LIBRARY, availability, countChanges, seasonsOf } from '../library'
+import { LIBRARY, availability, countChanges, shownSeasonsOf } from '../library'
 import { formatSize, unitCode } from '../search'
 import { useQualityNames } from './ChoiceView'
 import { type FileContext, Seasons } from './EpisodeSeasons'
@@ -91,6 +92,17 @@ export function MediaPage() {
   const setProfile = useMutation({ mutationFn: setVersionQualityProfile, onSuccess })
   const setFolder = useMutation({ mutationFn: setVersionRootFolder, onSuccess })
   const automatic = useMutation({ mutationFn: searchMedia })
+  // Whether the order of the episodes was changed here: its files are then
+  // to be renamed, which is proposed, never done behind the user's back.
+  const [reordered, setReordered] = useState(false)
+  const reorder = useMutation({
+    mutationFn: setEpisodeOrder,
+    onSuccess: changed => {
+      setReordered(true)
+
+      return onSuccess(changed)
+    },
+  })
   const navigate = useNavigate()
   const remove = useMutation({
     mutationFn: removeMedia,
@@ -110,7 +122,8 @@ export function MediaPage() {
   // The unit whose history is open, if any.
   const [history, setHistory] = useState<HistoryTarget>()
   const [params, setParams] = useSearchParams()
-  const failure = monitorMedia.error ?? monitorUnit.error ?? refresh.error ?? setProfile.error ?? setFolder.error ?? remove.error ?? automatic.error
+  const failure =
+    monitorMedia.error ?? monitorUnit.error ?? refresh.error ?? setProfile.error ?? setFolder.error ?? remove.error ?? automatic.error ?? reorder.error
 
   const back = { to: '/', label: t('library.title') }
   const toolbar = (
@@ -175,6 +188,12 @@ export function MediaPage() {
       <p role="status" className="notice">
         {refresh.isSuccess ? changesText(refresh.data.changes) : ''}
         {automatic.isSuccess ? t('search.automatic.queued') : ''}
+        {reordered && (media.data.files?.length ?? 0) > 0 && (
+          <>
+            {t('media.order.changed')}{' '}
+            <Link to={`/maintenance?tab=rename&mediaId=${mediaId}`}>{t('media.order.rename')}</Link>
+          </>
+        )}
       </p>
       {removing && (
         <section className="summary" aria-labelledby="remove-title">
@@ -224,8 +243,9 @@ export function MediaPage() {
       {/* Every part stays mounted: a search or a scroll survives a look at another. */}
       {media.data.kind === 'series' && (
         <div className="tab-panel" hidden={tab !== 'episodes'}>
+          <EpisodeOrder media={media.data} pending={reorder.isPending} onChange={groupId => reorder.mutate({ mediaId, groupId })} />
           <Seasons
-            seasons={seasonsOf(media.data.units)}
+            seasons={shownSeasonsOf(media.data.units)}
             context={fileContext}
             actions={{ onMonitorUnit, onSearch: setSearched, onWhy, onHistory }}
           />
@@ -456,4 +476,26 @@ function whyLabel(title: string, unit: Unit): string {
   if (unit.kind === 'movie') return title
 
   return `${title} · ${unitCode(unit)}${unit.kind === 'episode' ? ` · ${unit.title}` : ''}`
+}
+
+/** Chooses the order the episodes of a series are numbered, named and shelved in. */
+function EpisodeOrder({ media, pending, onChange }: { media: Media; pending: boolean; onChange: (groupId: string) => void }) {
+  const id = useId()
+  const groups = media.episodeGroups ?? []
+  if (groups.length === 0) return null
+
+  return (
+    <p className="episode-order">
+      <label htmlFor={id}>{t('media.order')}</label>{' '}
+      <select id={id} value={media.episodeGroupId ?? ''} disabled={pending} onChange={event => onChange(event.target.value)}>
+        <option value="">{t('media.order.aired')}</option>
+        {groups.map(group => (
+          <option key={group.id} value={group.id}>
+            {group.name}
+          </option>
+        ))}
+      </select>
+      <span className="meta"> {t('media.order.hint')}</span>
+    </p>
+  )
 }

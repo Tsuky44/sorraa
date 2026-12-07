@@ -757,7 +757,10 @@ export interface paths {
          * @description Computes the destination path of each library file using the configured
          *     naming templates, checks for missing sources and collisions, and — when
          *     `apply` is true — renames the selected (or all ready) files on disk and
-         *     updates the library database.
+         *     updates the library database. Episodes are named in the episode order
+         *     their series follows (`episodeGroupId`), so a change of order shows
+         *     here as the moves it calls for. Each media whose files were renamed
+         *     gets a `renamed` event, which lists every file it moved.
          */
         post: operations["renameLibrary"];
         delete?: never;
@@ -1790,7 +1793,11 @@ export interface paths {
          * @description Release groups of some series number episodes by another order than
          *     the aired one (production order, a single run for anime...). Choose
          *     one of the episode groups of the media, or an empty `groupId` for the
-         *     aired order.
+         *     aired order. Seasons and episodes are then numbered by that order in
+         *     the names of new files, in `groupSeasonNumber` and
+         *     `groupEpisodeNumber` of the units, and in webhooks. Files already in
+         *     the library keep their names until renamed: preview the moves with
+         *     `POST /library/renames` and this `mediaId`, then apply them.
          */
         put: operations["setEpisodeOrder"];
         post?: never;
@@ -3209,6 +3216,15 @@ export interface components {
             monitored: boolean;
             /** @description Present for films and episodes. */
             status?: components["schemas"]["UnitStatus"];
+            /**
+             * @description For an episode of a series that follows an episode group
+             *     (`episodeGroupId`), the season the group puts it in: the season
+             *     its file is named and shelved under. Absent in the aired order and
+             *     for an episode the group does not list.
+             */
+            groupSeasonNumber?: number;
+            /** @description The number of the episode in `groupSeasonNumber`; present with it. */
+            groupEpisodeNumber?: number;
         };
         Version: {
             /** Format: int64 */
@@ -4396,7 +4412,7 @@ export interface components {
          *     `health_degraded` and `health_restored` are about no media: a problem
          *     appeared (`message` names the problems), and the installation is
          *     healthy again. `renamed`: files of a media were renamed (`message` is
-         *     the new path, or `<n> files`). `deleted`: a media or a season was
+         *     the new path, or `<n> files`; `renames` lists each file moved). `deleted`: a media or a season was
          *     taken out of the library (`message` is `files deleted` or `files kept`);
          *     for a whole media, `media` is what it was.
          * @enum {string}
@@ -4826,6 +4842,21 @@ export interface components {
             items: components["schemas"]["Availability"][];
         };
         /**
+         * @description The film, season or episode an event is about. `season` and `episode`
+         *     follow `media.episodeGroupId`; a season that order spreads over
+         *     several of its own keeps its aired number.
+         */
+        WebhookUnit: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            kind: "movie" | "season" | "episode";
+            season?: number;
+            episode?: number;
+            /** @description The title of the film, season or episode; absent when it has none. */
+            title?: string;
+        };
+        /**
          * @description The body of a delivery. It changes additively. `media` and `unit` are
          *     absent from a `test` and from the health events; for the `deleted`
          *     event of a whole media, `media` is what it was; `unit` is absent
@@ -4856,24 +4887,38 @@ export interface components {
                 /** @description Absent while unknown. */
                 imdbId?: string;
                 title: string;
+                /**
+                 * @description Present for a series: the order its seasons and episodes are
+                 *     numbered in, in `unit` and `renames` as in the names of its
+                 *     files. Empty for the aired order of TMDb, otherwise the id of
+                 *     the TMDb episode group it follows.
+                 */
+                episodeGroupId?: string;
             };
-            unit?: {
-                /** Format: int64 */
-                id: number;
-                /** @enum {string} */
-                kind: "movie" | "season" | "episode";
-                season?: number;
-                episode?: number;
-                /** @description The title of the film, season or episode; absent when it has none. */
-                title?: string;
-            };
+            unit?: components["schemas"]["WebhookUnit"];
+            /**
+             * @description For `renamed`: each file moved, with where it was and where it is.
+             *     When one file was, `path`, `absolutePath`, `previousPath`,
+             *     `previousAbsolutePath` and `unit` also say it.
+             */
+            renames?: {
+                /** @description Where the file is now, relative to its root folder. */
+                path: string;
+                /** @description `path` under its root folder; absent when the media no longer holds the file. */
+                absolutePath?: string;
+                /** @description Where the file was, relative to the same root folder. */
+                previousPath: string;
+                /** @description `previousPath` under that root folder; absent with `absolutePath`. */
+                previousAbsolutePath?: string;
+                unit?: components["schemas"]["WebhookUnit"];
+            }[];
             quality?: string;
             release?: string;
             message?: string;
             /**
              * @description For `imported` and `upgraded`: where the file was put, relative to
              *     the root folder of the version, with slashes. The same as
-             *     `message`.
+             *     `message`. For `renamed` of one file, where it is now.
              */
             path?: string;
             /**
@@ -4883,6 +4928,10 @@ export interface components {
              *     `path` stands alone.
              */
             absolutePath?: string;
+            /** @description For `renamed` of one file, where it was, relative to the same root folder. */
+            previousPath?: string;
+            /** @description For `renamed` of one file, `previousPath` under its root folder. */
+            previousAbsolutePath?: string;
             /**
              * Format: int64
              * @description For `requested`, the request made; for `request_changed`, the request whose state changed.

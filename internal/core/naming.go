@@ -261,6 +261,8 @@ func (n NamingTemplates) MoviePath(media Media, facts FileFacts) string {
 // EpisodePath returns where the file of one or several episodes of the
 // same season goes, from the root folder of the series: the folder of the
 // series, the folder of the season and the file name, separated by slashes.
+// Seasons and episodes are numbered in the order the series follows: its
+// episode group when one is chosen, the aired order otherwise (ADR 0069).
 // It returns "" without episodes.
 func (n NamingTemplates) EpisodePath(media Media, episodes []Unit, facts FileFacts) string {
 	if len(episodes) == 0 {
@@ -268,7 +270,7 @@ func (n NamingTemplates) EpisodePath(media Media, episodes []Unit, facts FileFac
 	}
 	c := n.context(media, episodes, facts, n.Series)
 	season := n.SeasonFolder
-	if episodes[0].SeasonNumber == 0 {
+	if c.episodes[0].SeasonNumber == 0 {
 		season = n.SpecialsFolder
 	}
 
@@ -290,12 +292,15 @@ func (n NamingTemplates) RenderTemplate(template string, media Media, episodes [
 	return tidy(n.context(media, episodes, facts, options).render(parts))
 }
 
-// context gathers what the tokens stand for.
+// context gathers what the tokens stand for. The episodes are numbered in
+// the order the media follows; aired keeps their numbers of the aired order.
 func (n NamingTemplates) context(media Media, episodes []Unit, facts FileFacts, options NamingOptions) *renderContext {
-	c := &renderContext{media: media, episodes: episodes, facts: facts, options: options, style: n.MultiEpisode, legacy: facts.values(media)}
+	c := &renderContext{
+		media: media, episodes: media.inOrder(episodes), aired: episodes, facts: facts, options: options, style: n.MultiEpisode, legacy: facts.values(media),
+	}
 	if len(episodes) > 0 {
 		titles := make([]string, 0, len(episodes))
-		for _, episode := range episodes {
+		for _, episode := range c.episodes {
 			// Each title is tidied on its own: "Bag..." then "...And"
 			// would otherwise meet as dots around the plus.
 			titles = append(titles, safe(episode.NamingTitle(), options))
@@ -370,11 +375,13 @@ func (u Unit) NamingTitle() string {
 // titles of its episodes went from before to after, and whether it changed.
 // Only a name that carries the provisional title of every episode is
 // renamed: a file the user named otherwise, or whose template has no
-// {episode_title}, stays as it is. Folders are never touched.
-func RenamedEpisodePath(current string, before, after []Unit) (string, bool) {
+// {episode_title}, stays as it is. Folders are never touched. The
+// provisional title is read in the order media follows.
+func RenamedEpisodePath(current string, media Media, before, after []Unit) (string, bool) {
 	if len(before) == 0 || len(before) != len(after) {
 		return "", false
 	}
+	before, after = media.inOrder(before), media.inOrder(after)
 	var old, fresh []string
 	for i := range before {
 		if before[i].HasTitle() || !after[i].HasTitle() {

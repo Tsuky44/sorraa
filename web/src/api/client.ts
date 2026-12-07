@@ -363,6 +363,20 @@ export async function setUnitMonitored(change: { mediaId: number; unitId: number
   return data
 }
 
+/**
+ * Chooses the episode group a series is numbered by, or the aired order with
+ * an empty id. Answers the whole media; files keep their names until renamed.
+ */
+export async function setEpisodeOrder(change: { mediaId: number; groupId: string }): Promise<Media> {
+  const { data, error } = await api.PUT('/media/{mediaId}/episode-order', {
+    params: { path: { mediaId: change.mediaId } },
+    body: { groupId: change.groupId },
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
 /** Adds a title, under the given root folder or the default one of its kind. */
 export async function addMedia(title: { kind: MediaKind; tmdbId: number; rootFolderId?: number; search?: boolean }): Promise<Media> {
   const { data, error } = await api.POST('/media', { body: title })

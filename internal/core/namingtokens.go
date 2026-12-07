@@ -569,8 +569,11 @@ func tokensOf(parts []templatePart) []*placedToken {
 
 // renderContext is what the tokens of a template stand for.
 type renderContext struct {
-	media    Media
+	media Media
+	// episodes are numbered in the order the media follows, aired in the
+	// aired order.
 	episodes []Unit
+	aired    []Unit
 	facts    FileFacts
 	options  NamingOptions
 	style    MultiEpisodeStyle
@@ -728,8 +731,8 @@ func (c *renderContext) absoluteNumbers() []int {
 	slices.SortFunc(all, func(a, b Unit) int {
 		return cmp.Or(cmp.Compare(a.SeasonNumber, b.SeasonNumber), cmp.Compare(a.EpisodeNumber, b.EpisodeNumber))
 	})
-	numbers := make([]int, 0, len(c.episodes))
-	for _, episode := range c.episodes {
+	numbers := make([]int, 0, len(c.aired))
+	for _, episode := range c.aired {
 		at := slices.IndexFunc(all, func(unit Unit) bool {
 			return unit.SeasonNumber == episode.SeasonNumber && unit.EpisodeNumber == episode.EpisodeNumber
 		})

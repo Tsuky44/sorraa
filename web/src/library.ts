@@ -28,13 +28,74 @@ export function seasonsOf(units: readonly Unit[]): Season[] {
   return [...seasons.values()]
 }
 
-/** How many seasons and episodes a series has, specials (season 0) aside. */
-export function countUnits(units: readonly Unit[]): { seasons: number; episodes: number } {
-  const regular = units.filter(unit => unit.seasonNumber !== 0)
+/**
+ * A season as the series is numbered and shelved: by the episode group it
+ * follows when it follows one, as the names of its files are (ADR 0038).
+ */
+export interface ShownSeason {
+  number: number
+  /**
+   * The season of the aired order this one is, when it is exactly that one:
+   * it carries the monitoring, the search and the reason of the season.
+   * Undefined for a season the group cuts out of the aired ones.
+   */
+  unit: Unit | undefined
+  episodes: Unit[]
+}
 
+/** The season an episode is shown under: its season in the episode group, else its aired one. */
+export function shownSeasonNumber(unit: Unit): number {
+  return unit.groupSeasonNumber ?? unit.seasonNumber ?? 0
+}
+
+/** The number an episode is shown with: its number in the episode group, else its aired one. */
+export function shownEpisodeNumber(unit: Unit): number {
+  return unit.groupEpisodeNumber ?? unit.episodeNumber ?? 0
+}
+
+/**
+ * Groups the episodes of a series by the season it is shown under, in the
+ * order it follows. In the aired order these are the seasons of the series.
+ */
+export function shownSeasonsOf(units: readonly Unit[]): ShownSeason[] {
+  const aired = seasonsOf(units)
+  const episodes = units.filter(unit => unit.kind === 'episode')
+  if (!episodes.some(unit => unit.groupSeasonNumber !== undefined)) {
+    return aired.map(season => ({ number: season.unit.seasonNumber ?? 0, unit: season.unit, episodes: season.episodes }))
+  }
+
+  const shown = new Map<number, Unit[]>()
+  for (const episode of episodes) {
+    const number = shownSeasonNumber(episode)
+    shown.set(number, [...(shown.get(number) ?? []), episode])
+  }
+  const seasons: ShownSeason[] = [...shown].map(([number, list]) => {
+    const airedNumbers = new Set(list.map(episode => episode.seasonNumber))
+    const whole = aired.find(
+      season =>
+        airedNumbers.size === 1 &&
+        airedNumbers.has(season.unit.seasonNumber) &&
+        season.episodes.every(episode => shownSeasonNumber(episode) === number),
+    )
+
+    return { number, unit: whole?.unit, episodes: list.sort((a, b) => shownEpisodeNumber(a) - shownEpisodeNumber(b)) }
+  })
+  // A season with no episode yet keeps its place when no shown season has its number.
+  for (const season of aired) {
+    const number = season.unit.seasonNumber ?? 0
+    if (season.episodes.length === 0 && !shown.has(number)) {
+      seasons.push({ number, unit: season.unit, episodes: [] })
+    }
+  }
+
+  return seasons.sort((a, b) => a.number - b.number)
+}
+
+/** How many seasons and episodes a series has, specials (season 0) aside, seasons as they are shown. */
+export function countUnits(units: readonly Unit[]): { seasons: number; episodes: number } {
   return {
-    seasons: regular.filter(unit => unit.kind === 'season').length,
-    episodes: regular.filter(unit => unit.kind === 'episode').length,
+    seasons: shownSeasonsOf(units).filter(season => season.number !== 0).length,
+    episodes: units.filter(unit => unit.kind === 'episode' && unit.seasonNumber !== 0).length,
   }
 }
 

@@ -120,6 +120,13 @@ type failureJSON struct {
 	SearchedAgain bool `json:"searchedAgain"`
 }
 
+// renameJSON is one file a renamed event moved (ADR 0069).
+type renameJSON struct {
+	Unit int64  `json:"unit,omitempty"`
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
 // eventDetailJSON is the detail of an event: one key per kind of detail.
 type eventDetailJSON struct {
 	Choice      *choiceJSON      `json:"choice,omitempty"`
@@ -128,6 +135,8 @@ type eventDetailJSON struct {
 	// Grab and Size are the grab of the release and its size (ADR 0053).
 	Grab int64 `json:"grab,omitempty"`
 	Size int64 `json:"size,omitempty"`
+	// Renames are the files a renamed event moved (ADR 0069).
+	Renames []renameJSON `json:"renames,omitempty"`
 }
 
 // encodeChoice writes a choice as kept by a grab; empty for none.
@@ -174,7 +183,10 @@ func encodeEventDetail(event core.Event) (string, error) {
 	if event.Failure != nil {
 		detail.Failure = &failureJSON{Blocklisted: event.Failure.Blocklisted, SearchedAgain: event.Failure.SearchedAgain}
 	}
-	if detail == (eventDetailJSON{}) {
+	for _, file := range event.Renames {
+		detail.Renames = append(detail.Renames, renameJSON{Unit: file.UnitID, From: file.From, To: file.To})
+	}
+	if detail.Choice == nil && detail.Replacement == nil && detail.Failure == nil && detail.Grab == 0 && detail.Size == 0 && len(detail.Renames) == 0 {
 		return "", nil
 	}
 	encoded, err := json.Marshal(detail)
@@ -207,6 +219,9 @@ func decodeEventDetail(stored string, event *core.Event) {
 	}
 	if detail.Failure != nil {
 		event.Failure = &core.FailureOutcome{Blocklisted: detail.Failure.Blocklisted, SearchedAgain: detail.Failure.SearchedAgain}
+	}
+	for _, file := range detail.Renames {
+		event.Renames = append(event.Renames, core.RenamedFile{UnitID: file.Unit, From: file.From, To: file.To})
 	}
 }
 

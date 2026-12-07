@@ -107,16 +107,68 @@ func (m Media) airedSeason(season int) (int, bool) {
 // in the order the media is numbered by: the aired ones unless an episode
 // group is chosen and lists the episode.
 func (m Media) ReleaseNumbers(unit Unit) (season, episode int) {
-	group, ok := m.group()
-	if ok {
-		for _, entry := range group.Entries {
-			if entry.Season == unit.SeasonNumber && entry.Episode == unit.EpisodeNumber {
-				return entry.GroupSeason, entry.GroupEpisode
-			}
-		}
+	if season, episode, ok := m.GroupNumbers(unit); ok {
+		return season, episode
 	}
 
 	return unit.SeasonNumber, unit.EpisodeNumber
+}
+
+// GroupNumbers returns the season and episode the chosen episode group
+// gives an episode. It reports false without a chosen group and for an
+// episode the group does not list.
+func (m Media) GroupNumbers(unit Unit) (season, episode int, ok bool) {
+	group, chosen := m.group()
+	if !chosen {
+		return 0, 0, false
+	}
+	for _, entry := range group.Entries {
+		if entry.Season == unit.SeasonNumber && entry.Episode == unit.EpisodeNumber {
+			return entry.GroupSeason, entry.GroupEpisode, true
+		}
+	}
+
+	return 0, 0, false
+}
+
+// inOrder returns copies of episodes numbered as the media follows them:
+// what their names are written with (ADR 0069).
+func (m Media) inOrder(episodes []Unit) []Unit {
+	numbered := make([]Unit, len(episodes))
+	for i, episode := range episodes {
+		numbered[i] = episode
+		numbered[i].SeasonNumber, numbered[i].EpisodeNumber = m.ReleaseNumbers(episode)
+	}
+
+	return numbered
+}
+
+// OrderSeason returns the number a season of the aired order has in the
+// order the media follows. It reports false when the chosen episode group
+// spreads the episodes of the season over several of its own: no single
+// season of the group is that season. Without a chosen group, or for a
+// season the group does not list, it is the aired number.
+func (m Media) OrderSeason(season Unit) (int, bool) {
+	group, ok := m.group()
+	if !ok {
+		return season.SeasonNumber, true
+	}
+	number, found := 0, false
+	for _, entry := range group.Entries {
+		switch {
+		case entry.Season != season.SeasonNumber:
+			continue
+		case !found:
+			number, found = entry.GroupSeason, true
+		case number != entry.GroupSeason:
+			return 0, false
+		}
+	}
+	if !found {
+		return season.SeasonNumber, true
+	}
+
+	return number, true
 }
 
 // AbsoluteNumber returns the number of an episode counted from the first

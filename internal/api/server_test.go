@@ -156,6 +156,20 @@ func newAPIOn(t *testing.T, places ...core.ServerPlace) (*httptest.Server, metad
 				}},
 			},
 		},
+		// Blue Box airs as one season that its "Seasons" episode group
+		// splits in two.
+		207347: {
+			Kind: core.MediaKindSeries, TMDBID: 207347, Title: "Blue Box", ReleaseDate: time.Date(2024, 10, 3, 0, 0, 0, 0, time.UTC),
+			Seasons: []core.SeasonMetadata{{Number: 1, Title: "Season 1", Episodes: []core.EpisodeMetadata{
+				{Number: 1, Title: "Chinatsu"}, {Number: 2, Title: "Nationals"}, {Number: 3, Title: "Winter"},
+			}}},
+			EpisodeGroups: []core.EpisodeGroup{{ID: "seasons", Name: "Seasons", Entries: []core.EpisodeMapping{
+				{GroupSeason: 1, GroupEpisode: 1, Season: 1, Episode: 1},
+				{GroupSeason: 1, GroupEpisode: 2, Season: 1, Episode: 2},
+				{GroupSeason: 2, GroupEpisode: 1, Season: 1, Episode: 3},
+			}}},
+			EpisodeGroupsRead: true,
+		},
 	}
 	clock := func() time.Time { return time.Date(2026, 10, 9, 10, 0, 0, 0, time.UTC) }
 	folders := app.NewRootFolders(db, fileops.Dirs{})

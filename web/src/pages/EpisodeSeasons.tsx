@@ -7,7 +7,7 @@ import { type Recap, type TermsOf, audioLanguages, languageCode, pendingGrab, re
 import { formatDate, plural, t } from '../i18n'
 import { Icon } from '../layout/Icon'
 import { MonitorToggle } from '../layout/Monitored'
-import { type Season, availability, formatSize } from '../library'
+import { type ShownSeason, availability, formatSize, shownEpisodeNumber } from '../library'
 import { ArrivalButton, FileFacts, QualityChip, ScoreCell } from './FileFacts'
 import { SearchButton, Status, WhyButton } from './UnitParts'
 
@@ -30,11 +30,15 @@ export interface FileContext {
   versionName: (versionId: number) => string
 }
 
-/** The seasons of a series, the latest first, each with what its files hold (ADR 0046). */
-export function Seasons({ seasons, context, actions }: { seasons: Season[]; context: FileContext; actions: UnitActions }) {
+/**
+ * The seasons of a series, the latest first, each with what its files hold
+ * (ADR 0046), as the series is numbered: by its episode group when it
+ * follows one (ADR 0069).
+ */
+export function Seasons({ seasons, context, actions }: { seasons: ShownSeason[]; context: FileContext; actions: UnitActions }) {
   // The latest season first, the specials last: what is being watched now
   // sits on top.
-  const ordered = [...seasons].sort((a, b) => order(b.unit) - order(a.unit))
+  const ordered = [...seasons].sort((a, b) => order(b.number) - order(a.number))
 
   return (
     <section aria-labelledby="seasons-title">
@@ -44,18 +48,34 @@ export function Seasons({ seasons, context, actions }: { seasons: Season[]; cont
       {ordered.length === 0 && <p className="empty">{t('media.seasons.none')}</p>}
       <div className="season-list">
         {ordered.map((season, index) => (
-          <SeasonBlock key={season.unit.id} season={season} open={index === 0} context={context} actions={actions} />
+          <SeasonBlock
+            key={season.unit?.id ?? `shown-${season.number}`}
+            season={season}
+            open={index === 0}
+            context={context}
+            actions={actions}
+          />
         ))}
       </div>
     </section>
   )
 }
 
-function order(season: Unit): number {
-  return season.seasonNumber === 0 ? -1 : (season.seasonNumber ?? 0)
+/** Where a season sorts: the specials after every other. */
+function order(season: number): number {
+  return season === 0 ? -1 : season
 }
 
-function SeasonBlock({ season, open, context, actions }: { season: Season; open: boolean; context: FileContext; actions: UnitActions }) {
+/** The title of a season the episode group cuts out of the aired ones. */
+function seasonTitle(number: number): string {
+  return number === 0 ? t('media.season.specials') : fill(t('media.season.numbered'), { number: String(number) })
+}
+
+function SeasonBlock({ season, open, context, actions }: { season: ShownSeason; open: boolean; context: FileContext; actions: UnitActions }) {
+  // The season of the aired order this one is, which carries its controls;
+  // none for a season the episode group cuts out of the aired ones.
+  const { unit } = season
+  const title = unit?.title ?? seasonTitle(season.number)
   const { held, aired } = availability(season.episodes)
   const count = season.episodes.length
   const seasonFiles = season.episodes.flatMap(episode => context.files?.get(episode.id) ?? [])
@@ -77,8 +97,10 @@ function SeasonBlock({ season, open, context, actions }: { season: Season; open:
   return (
     <details className="season" open={open}>
       <summary>
-        <MonitorToggle monitored={season.unit.monitored} name={season.unit.title} onToggle={monitored => actions.onMonitorUnit(season.unit, monitored)} />
-        <span className="title">{season.unit.title}</span>
+        {unit !== undefined && (
+          <MonitorToggle monitored={unit.monitored} name={unit.title} onToggle={monitored => actions.onMonitorUnit(unit, monitored)} />
+        )}
+        <span className="title">{title}</span>
         {context.files !== undefined && <RecapChips recap={recapOf(seasonFiles, context.terms)} pending={pending.length} nameOf={context.nameOf} />}
         <span className="season-progress">
           {aired > 0 && (
@@ -90,10 +112,12 @@ function SeasonBlock({ season, open, context, actions }: { season: Season; open:
             {held}/{count} {plural(held, 'library.available')}
           </span>
         </span>
-        <span className="actions">
-          <SearchButton name={season.unit.title} onSearch={() => actions.onSearch(season.unit)} />
-          <WhyButton name={season.unit.title} onWhy={() => actions.onWhy(season.unit)} />
-        </span>
+        {unit !== undefined && (
+          <span className="actions">
+            <SearchButton name={unit.title} onSearch={() => actions.onSearch(unit)} />
+            <WhyButton name={unit.title} onWhy={() => actions.onWhy(unit)} />
+          </span>
+        )}
       </summary>
       {count === 0 ? (
         <p className="empty">{t('media.episodes.none')}</p>
@@ -130,7 +154,7 @@ function SeasonBlock({ season, open, context, actions }: { season: Season; open:
               {season.episodes.map(episode => (
                 <EpisodeRows
                   key={episode.id}
-                  season={season.unit}
+                  seasonTitle={title}
                   episode={episode}
                   unfolded={unfolded.has(episode.id)}
                   onToggle={() => toggle(episode.id)}
@@ -197,14 +221,14 @@ function RecapChips({ recap, pending, nameOf }: { recap: Recap; pending: number;
 
 /** An episode, and when unfolded everything known of its files. */
 function EpisodeRows({
-  season,
+  seasonTitle,
   episode,
   unfolded,
   onToggle,
   context,
   actions,
 }: {
-  season: Unit
+  seasonTitle: string
   episode: Unit
   unfolded: boolean
   onToggle: () => void
@@ -215,7 +239,7 @@ function EpisodeRows({
   const files = context.files?.get(episode.id) ?? []
   const file = files[0]
   const grab = file === undefined ? pendingGrab(context.grabs, episode.id) : undefined
-  const name = `${season.title}, ${episode.episodeNumber}. ${episode.title}`
+  const name = `${seasonTitle}, ${shownEpisodeNumber(episode)}. ${episode.title}`
   const history = { label: t('files.history.episode'), onOpen: () => actions.onHistory(episode) }
 
   return (
@@ -239,7 +263,7 @@ function EpisodeRows({
         <td className="narrow">
           <MonitorToggle monitored={episode.monitored} name={name} onToggle={monitored => actions.onMonitorUnit(episode, monitored)} />
         </td>
-        <td className="narrow episode-number">{episode.episodeNumber}</td>
+        <td className="narrow episode-number">{shownEpisodeNumber(episode)}</td>
         <th scope="row">{episode.title}</th>
         <td className="wide-only nowrap">{episode.releaseDate === undefined ? t('media.date.unknown') : formatDate(episode.releaseDate)}</td>
         <td className="nowrap">

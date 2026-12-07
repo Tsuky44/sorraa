@@ -90,12 +90,20 @@ type WebhookPayload struct {
 	Quality string         `json:"quality,omitempty"`
 	Release string         `json:"release,omitempty"`
 	Message string         `json:"message,omitempty"`
-	// Path is where a file was put, for an import or an upgrade: relative
-	// to the root folder of the version, with slashes.
+	// Path is where a file was put, for an import, an upgrade or the
+	// renaming of one file: relative to the root folder of the version,
+	// with slashes.
 	Path string `json:"path,omitempty"`
 	// AbsolutePath is Path under its root folder, as the service sees it.
 	// Absent when the file is no longer the one the media holds.
 	AbsolutePath string `json:"absolutePath,omitempty"`
+	// PreviousPath and PreviousAbsolutePath are where the one file a
+	// renaming moved was.
+	PreviousPath         string `json:"previousPath,omitempty"`
+	PreviousAbsolutePath string `json:"previousAbsolutePath,omitempty"`
+	// Renames are the files a renamed event moved, each with where it was
+	// and where it is (ADR 0069).
+	Renames []PayloadRename `json:"renames,omitempty"`
 	// RequestID is the request an event is about, for request_changed.
 	RequestID int64 `json:"requestId,omitempty"`
 	// Requests are the requests for the media, as they stand after the
@@ -111,10 +119,26 @@ type PayloadMedia struct {
 	TVDBID int64          `json:"tvdbId,omitempty"`
 	IMDBID string         `json:"imdbId,omitempty"`
 	Title  string         `json:"title"`
+	// EpisodeGroupID is, for a series, the order its seasons and episodes
+	// are numbered in, in the units as in the names of its files (ADR
+	// 0069): empty for the aired order, else the episode group of the
+	// metadata source it follows. Absent for a film.
+	EpisodeGroupID *string `json:"episodeGroupId,omitempty"`
+}
+
+// PayloadRename is one file a renaming moved.
+type PayloadRename struct {
+	Path                 string       `json:"path"`
+	AbsolutePath         string       `json:"absolutePath,omitempty"`
+	PreviousPath         string       `json:"previousPath"`
+	PreviousAbsolutePath string       `json:"previousAbsolutePath,omitempty"`
+	Unit                 *PayloadUnit `json:"unit,omitempty"`
 }
 
 // PayloadUnit is the film, season or episode an event is about; absent for
-// an event about the whole media.
+// an event about the whole media. Season and Episode are numbered in the
+// order of PayloadMedia.EpisodeGroupID; a season that order spreads over
+// several of its own keeps its aired number.
 type PayloadUnit struct {
 	ID      int64         `json:"id"`
 	Kind    core.UnitKind `json:"kind"`
@@ -372,10 +396,6 @@ func (w *Webhooks) Payload(ctx context.Context, event core.DeliveredEvent) Webho
 		Release: event.ReleaseName,
 		Message: event.Message,
 	}
-	if event.Kind == core.EventImported || event.Kind == core.EventUpgraded {
-		payload.Path = event.Message
-		payload.AbsolutePath = w.absolutePath(ctx, event)
-	}
 	if event.Kind == core.EventRequestChanged || event.Kind == core.EventRequested {
 		payload.RequestID = event.RequestID
 	}
@@ -399,6 +419,7 @@ func (w *Webhooks) Payload(ctx context.Context, event core.DeliveredEvent) Webho
 			ID: event.UnitID, Kind: event.UnitKind, Season: event.Season, Episode: event.Episode, Title: event.UnitTitle,
 		}
 	}
+	w.describeFiles(ctx, event, &payload)
 
 	page, err := w.requests.List(ctx, core.RequestFilter{Kind: event.MediaKind, TMDBID: event.TMDBID}, 0, requestsPerEvent)
 	if err != nil {
@@ -428,27 +449,114 @@ func (w *Webhooks) Payload(ctx context.Context, event core.DeliveredEvent) Webho
 	return payload
 }
 
-// absolutePath puts the path an import reported under the root folder of the
-// file the media holds at that path. It is empty when the media holds no such
-// file any more (replaced or removed since): the event is still worth
-// delivering with the relative path.
-func (w *Webhooks) absolutePath(ctx context.Context, event core.DeliveredEvent) string {
-	if event.MediaID == 0 || event.Message == "" {
-		return ""
+// describeFiles adds to the payload of an event about a media what its files
+// say: where the file of an import or an upgrade is, which files a renaming
+// moved, and for a series the order it is numbered in, with the numbers of
+// its units in that order (ADR 0069). A media that cannot be read leaves the
+// payload with the relative paths and the aired numbers of the history: the
+// event is still worth delivering.
+func (w *Webhooks) describeFiles(ctx context.Context, event core.DeliveredEvent, payload *WebhookPayload) {
+	placed := (event.Kind == core.EventImported || event.Kind == core.EventUpgraded) && event.Message != ""
+	if placed {
+		payload.Path = event.Message
+	}
+	for _, file := range event.Renames {
+		payload.Renames = append(payload.Renames, PayloadRename{Path: file.To, PreviousPath: file.From})
+	}
+	series := event.MediaKind == core.MediaKindSeries
+	if !series && !placed && len(payload.Renames) == 0 {
+		return
 	}
 	media, err := w.store.Media(ctx, event.MediaID)
 	if err != nil {
-		w.logger.WarnContext(ctx, "files not read for a delivery", "event_id", event.ID, "error", err)
+		w.logger.WarnContext(ctx, "media not read for a delivery", "event_id", event.ID, "error", err)
+		oneRename(payload)
 
-		return ""
+		return
 	}
+
+	if series {
+		order := media.EpisodeGroupID
+		payload.Media.EpisodeGroupID = &order
+		numberInOrder(media, payload.Unit)
+	}
+	if placed {
+		// The file the media holds at that path, now: absent when it was
+		// replaced or removed since.
+		if file, found := heldAt(media, event.Message, event.UnitID); found {
+			payload.AbsolutePath = file.AbsolutePath()
+		}
+	}
+	for i, file := range event.Renames {
+		rename := &payload.Renames[i]
+		if held, found := heldAt(media, file.To, 0); found {
+			rename.AbsolutePath = held.AbsolutePath()
+			rename.PreviousAbsolutePath = core.AbsolutePath(held.RootPath, file.From)
+		}
+		if unit, found := unitOf(media, file.UnitID); found {
+			rename.Unit = &PayloadUnit{
+				ID: unit.ID, Kind: unit.Kind, Season: unit.SeasonNumber, Episode: unit.EpisodeNumber, Title: unit.Title,
+			}
+			numberInOrder(media, rename.Unit)
+		}
+	}
+	oneRename(payload)
+}
+
+// oneRename says the one file a renaming moved as an import says its file,
+// for a receiver that reads path and unit.
+func oneRename(payload *WebhookPayload) {
+	if len(payload.Renames) != 1 {
+		return
+	}
+	only := payload.Renames[0]
+	payload.Path, payload.AbsolutePath = only.Path, only.AbsolutePath
+	payload.PreviousPath, payload.PreviousAbsolutePath = only.PreviousPath, only.PreviousAbsolutePath
+	if payload.Unit == nil && only.Unit != nil {
+		unit := *only.Unit
+		payload.Unit = &unit
+	}
+}
+
+// heldAt returns the file the media holds at a path, for the unit given
+// unless it is 0.
+func heldAt(media core.Media, path string, unitID int64) (core.MediaFile, bool) {
 	for _, file := range media.Files {
-		if file.Path == event.Message && (event.UnitID == 0 || file.UnitID == event.UnitID) {
-			return file.AbsolutePath()
+		if file.Path == path && (unitID == 0 || file.UnitID == unitID) {
+			return file, true
 		}
 	}
 
-	return ""
+	return core.MediaFile{}, false
+}
+
+// unitOf returns the unit of the media with that id.
+func unitOf(media core.Media, id int64) (core.Unit, bool) {
+	for _, unit := range media.Units {
+		if unit.ID == id && id != 0 {
+			return unit, true
+		}
+	}
+
+	return core.Unit{}, false
+}
+
+// numberInOrder gives a unit of a series the numbers of the order the
+// series follows: those of its file name.
+func numberInOrder(media core.Media, unit *PayloadUnit) {
+	if unit == nil {
+		return
+	}
+	aired := core.Unit{ID: unit.ID, Kind: unit.Kind, SeasonNumber: unit.Season, EpisodeNumber: unit.Episode}
+	switch unit.Kind {
+	case core.UnitKindEpisode:
+		unit.Season, unit.Episode = media.ReleaseNumbers(aired)
+	case core.UnitKindSeason:
+		if season, ok := media.OrderSeason(aired); ok {
+			unit.Season = season
+		}
+	case core.UnitKindMovie:
+	}
 }
 
 // build validates settings and seals the secret they state; without one the

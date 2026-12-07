@@ -68,7 +68,7 @@ func (n *renaming) run(ctx context.Context, before, after core.Media, changes []
 		path string
 	}
 	done := map[location]bool{}
-	var renamedTo []string
+	var moved []core.RenamedFile
 	for _, file := range before.Files {
 		at := location{file.RootFolderID, file.Path}
 		if done[at] {
@@ -84,17 +84,16 @@ func (n *renaming) run(ctx context.Context, before, after core.Media, changes []
 			was = append(was, unitsBefore[held.UnitID])
 			now = append(now, unitsAfter[held.UnitID])
 		}
-		target, changed := core.RenamedEpisodePath(file.Path, was, now)
+		target, changed := core.RenamedEpisodePath(file.Path, before, was, now)
 		if !changed {
 			continue
 		}
 		if n.rename(ctx, before.ID, at.root, at.path, target) {
-			renamedTo = append(renamedTo, target)
+			moved = append(moved, core.RenamedFile{UnitID: was[0].ID, From: at.path, To: target})
 		}
 	}
-	if len(renamedTo) > 0 && n.events != nil {
-		event := core.Event{MediaID: before.ID, Kind: core.EventRenamed, Message: renamedMessage(renamedTo), At: n.now().UTC()}
-		if err := n.events.RecordEvent(context.WithoutCancel(ctx), event); err != nil {
+	if len(moved) > 0 && n.events != nil {
+		if err := n.events.RecordEvent(context.WithoutCancel(ctx), renamedEvent(before.ID, moved, n.now())); err != nil {
 			n.logger.WarnContext(ctx, "rename not recorded in the history", "media_id", before.ID, "error", err)
 		}
 	}

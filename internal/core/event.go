@@ -107,6 +107,19 @@ type Event struct {
 	// Removed is what the media was, for the removal of a whole media;
 	// nil otherwise.
 	Removed *RemovedMedia
+
+	// Renames are the files a renamed event moved (ADR 0069); none for
+	// every other kind of event, and for the renamed events written before.
+	Renames []RenamedFile
+}
+
+// RenamedFile is one file of a media that a renaming moved: where it was and
+// where it is, relative to its root folder, and the first unit it holds (0
+// when it holds none the media still has).
+type RenamedFile struct {
+	UnitID int64
+	From   string
+	To     string
 }
 
 // Event returns the line of history a grab stands for, of the kind and

@@ -518,7 +518,11 @@ func toMedia(media core.Media) apigen.Media {
 		out.EpisodeGroupId = &media.EpisodeGroupID
 	}
 	for _, unit := range media.Units {
-		out.Units = append(out.Units, toUnit(unit))
+		mapped := toUnit(unit)
+		if season, episode, ok := media.GroupNumbers(unit); ok && unit.Kind == core.UnitKindEpisode {
+			mapped.GroupSeasonNumber, mapped.GroupEpisodeNumber = &season, &episode
+		}
+		out.Units = append(out.Units, mapped)
 	}
 	for _, version := range media.Versions {
 		out.Versions = append(out.Versions, toVersion(version))

@@ -156,6 +156,12 @@ function RescanReport({ report, pending, onApply, onCancel }: { report: LibraryR
                 {media.order === undefined
                   ? fill(t('health.rescan.linked'), { title: media.title, count: String(media.files) })
                   : fill(t('health.rescan.order'), { title: media.title, count: String(media.files), order: media.order })}
+                {media.order !== undefined && report.applied && (
+                  <>
+                    {' '}
+                    <Link to={`/maintenance?tab=rename&mediaId=${media.id}`}>{t('media.order.rename')}</Link>
+                  </>
+                )}
               </li>
             ))}
           </ul>

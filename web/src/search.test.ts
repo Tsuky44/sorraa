@@ -43,6 +43,7 @@ describe('unitCode', () => {
     expect(unitCode(unit(1, 'season', 2))).toBe('S02')
     expect(unitCode(unit(2, 'episode', 2, 5))).toBe('S02E05')
     expect(unitCode(unit(3, 'episode', 0, 12))).toBe('S00E12')
+    expect(unitCode({ ...unit(4, 'episode', 1, 30), groupSeasonNumber: 2, groupEpisodeNumber: 5 })).toBe('S02E05')
   })
 })
 

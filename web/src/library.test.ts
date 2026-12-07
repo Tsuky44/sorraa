@@ -21,6 +21,7 @@ import {
   readDisplay,
   sameCriteria,
   seasonsOf,
+  shownSeasonsOf,
   seriesOver,
   titleState,
   toggleFact,
@@ -58,6 +59,49 @@ describe('seasonsOf', () => {
 
   it('finds no season in a film', () => {
     expect(seasonsOf([{ id: 1, kind: 'movie', title: 'The Matrix', monitored: true }])).toEqual([])
+  })
+})
+
+describe('shownSeasonsOf', () => {
+  // A season TMDb airs whole, which the episode group the series follows splits in two.
+  const inGroup = (number: number, groupSeason: number, groupEpisode: number): Unit => ({
+    ...episode(1, number),
+    groupSeasonNumber: groupSeason,
+    groupEpisodeNumber: groupEpisode,
+  })
+  const split = [season(0), episode(0, 1), season(1), inGroup(1, 1, 1), inGroup(2, 1, 2), inGroup(3, 2, 1), inGroup(4, 2, 2)]
+
+  it('keeps the aired seasons when the series follows the aired order', () => {
+    const shown = shownSeasonsOf(series)
+
+    expect(shown.map(s => [s.number, s.unit?.id])).toEqual([
+      [0, 0],
+      [1, 100],
+      [2, 200],
+    ])
+  })
+
+  it('splits the episodes as the episode group does', () => {
+    const shown = shownSeasonsOf(split)
+
+    expect(shown.map(s => s.number)).toEqual([0, 1, 2])
+    expect(shown.map(s => s.episodes.map(e => e.groupEpisodeNumber ?? e.episodeNumber))).toEqual([[1], [1, 2], [1, 2]])
+  })
+
+  it('gives no aired season to a season the group cuts out of one', () => {
+    const shown = shownSeasonsOf(split)
+
+    expect(shown.map(s => s.unit?.id)).toEqual([0, undefined, undefined])
+  })
+
+  it('keeps the aired season of a group season that is exactly it', () => {
+    const whole = [season(1), inGroup(1, 3, 1), inGroup(2, 3, 2)]
+
+    expect(shownSeasonsOf(whole).map(s => [s.number, s.unit?.id])).toEqual([[3, 100]])
+  })
+
+  it('counts the seasons as they are shown', () => {
+    expect(countUnits(split)).toEqual({ seasons: 2, episodes: 4 })
   })
 })
 

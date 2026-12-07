@@ -66,7 +66,10 @@ type RenameRequest struct {
 
 // RenameItem is one file whose folder or filename differs from the current naming template.
 type RenameItem struct {
-	MediaID      int64
+	MediaID int64
+	// UnitID is the first unit the file holds, the one its renaming is
+	// told about; 0 when it holds none the media still has.
+	UnitID       int64
 	MediaKind    core.MediaKind
 	MediaTitle   string
 	RootFolderID int64
@@ -309,8 +312,13 @@ func (r *LibraryRenamer) planMedia(
 			continue
 		}
 
+		var unitID int64
+		if len(units) > 0 {
+			unitID = units[0].ID
+		}
 		item := RenameItem{
 			MediaID:      media.ID,
+			UnitID:       unitID,
 			MediaKind:    media.Kind,
 			MediaTitle:   media.Title,
 			RootFolderID: loc.rootID,
@@ -429,7 +437,7 @@ func (r *LibraryRenamer) apply(
 	ctx context.Context, items []RenameItem, roots map[int64]core.RootFolder, targets []RenameTarget, report *RenameReport,
 ) {
 	selected := map[fileLocation]bool{}
-	renamed := map[int64][]string{}
+	renamed := map[int64][]core.RenamedFile{}
 	var order []int64
 	for _, t := range targets {
 		selected[fileLocation{rootID: t.RootFolderID, path: t.From}] = true
@@ -469,7 +477,7 @@ func (r *LibraryRenamer) apply(
 		if _, seen := renamed[item.MediaID]; !seen {
 			order = append(order, item.MediaID)
 		}
-		renamed[item.MediaID] = append(renamed[item.MediaID], item.To)
+		renamed[item.MediaID] = append(renamed[item.MediaID], core.RenamedFile{UnitID: item.UnitID, From: item.From, To: item.To})
 		r.logger.InfoContext(ctx, "file renamed by library rename", "media_id", item.MediaID, "from", item.From, "to", item.To)
 	}
 
@@ -480,8 +488,7 @@ func (r *LibraryRenamer) apply(
 		return
 	}
 	for _, mediaID := range order {
-		event := core.Event{MediaID: mediaID, Kind: core.EventRenamed, Message: renamedMessage(renamed[mediaID]), At: r.now().UTC()}
-		if err := r.events.RecordEvent(context.WithoutCancel(ctx), event); err != nil {
+		if err := r.events.RecordEvent(context.WithoutCancel(ctx), renamedEvent(mediaID, renamed[mediaID], r.now())); err != nil {
 			r.logger.WarnContext(ctx, "rename not recorded in the history", "media_id", mediaID, "error", err)
 		}
 	}
