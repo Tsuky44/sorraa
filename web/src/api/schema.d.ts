@@ -2077,7 +2077,8 @@ export interface paths {
         /**
          * List the unimported items of a root folder
          * @description What a root folder held before the library knew of it: for `series`,
-         *     each of its folders the library holds no file in, by name; for `movie`,
+         *     each of its folders the library holds no file in and that holds a
+         *     video (outside hidden folders, extras and samples), by name; for `movie`,
          *     each video file under the root folder (including subfolders, skipping
          *     extras and samples) not yet in the library, by relative path. Each item
          *     costs a question to the metadata source: pages are small.

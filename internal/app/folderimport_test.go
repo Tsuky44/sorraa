@@ -307,6 +307,34 @@ func TestFoldersRecognisesExternalIDsTagsInvertedArticlesAndIgnoresSystemFolders
 	}
 }
 
+func TestFoldersOfSeriesLeaveOutThoseThatHoldNoVideo(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFolderImporter(t)
+	f.file(t, "Breaking Bad/Season 01/Breaking.Bad.S01E01.mkv", 1000)
+	// What a rename leaves behind in the old folder of a series: no video.
+	f.file(t, "Loki/Season 01/.chapters/Loki - S01 E01_chapters.xml", 10)
+	f.file(t, "Loki/theme.mp3", 10)
+	f.file(t, "Loki/tvshow.nfo", 10)
+	f.file(t, "Dark/.hidden/Dark.S01E01.mkv", 1000)
+	f.file(t, "Dark/sample.mkv", 100)
+	if err := os.MkdirAll(filepath.Join(f.root.Path, "Empty"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	page, err := f.importer.Folders(ctx, f.root.ID, core.MediaKindSeries, "", 0)
+	if err != nil {
+		t.Fatalf("Folders() error = %v", err)
+	}
+	names := make([]string, 0, len(page.Items))
+	for _, item := range page.Items {
+		names = append(names, item.Name)
+	}
+	if want := []string{"Breaking Bad"}; !reflect.DeepEqual(names, want) || page.Total != 1 {
+		t.Errorf("Folders() = %v, total %d; want %v, total 1", names, page.Total, want)
+	}
+}
+
 func TestImportNewSeriesChoosesMatchingEpisodeGroup(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

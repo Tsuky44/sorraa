@@ -229,6 +229,15 @@ func (f *FolderImporter) Folders(ctx context.Context, rootFolderID int64, kind c
 			if !importable(entry) || slices.Contains(known, entry.Name) {
 				continue
 			}
+			if entry.Dir {
+				held, err := f.holdsVideo(filepath.Join(root.Path, entry.Name))
+				if err != nil {
+					return ExistingFolderPage{}, fmt.Errorf("folders of root folder %d: %w", rootFolderID, err)
+				}
+				if !held {
+					continue
+				}
+			}
 			total++
 			if after != "" && entry.Name <= after {
 				continue
@@ -290,6 +299,21 @@ func knownFilePaths(ctx context.Context, store FolderImportStore, rootFolderID i
 	}
 
 	return known, nil
+}
+
+// holdsVideo tells whether a folder holds a video that may be an episode:
+// one left only with what a rename leaves behind (chapters, artwork, .nfo)
+// has nothing to import. A folder gone in between holds none.
+func (f *FolderImporter) holdsVideo(folder string) (bool, error) {
+	videos, err := f.folders.Videos(folder)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+
+	return len(videos) > 0, nil
 }
 
 // importable tells what of a root folder may be a title: a folder, or a
