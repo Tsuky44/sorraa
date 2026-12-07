@@ -4892,6 +4892,10 @@ components:
         posterPath:
           type: string
           description: The path of the poster at the metadata source, served at `/posters{posterPath}`; empty when there is none.
+        mediaId:
+          type: integer
+          format: int64
+          description: The media of the library the title already is; absent when the library does not have it.
     TitleList:
       type: object
       required: [items]

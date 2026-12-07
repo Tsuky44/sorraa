@@ -376,6 +376,23 @@ func TestSearchTitles(t *testing.T) {
 	if items, _ := found["items"].([]any); resp.StatusCode != http.StatusOK || items == nil || len(items) != 0 {
 		t.Errorf("GET /titles without a match = %d %v, want 200 and an empty list", resp.StatusCode, found)
 	}
+
+	// A title the library has says which media it is, found by words or by number.
+	resp, added := call(t, srv, http.MethodPost, "/api/v1/media", `{"kind":"movie","tmdbId":604}`)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("POST /media status = %d, body %v", resp.StatusCode, added)
+	}
+	for _, path := range []string{"/api/v1/titles?kind=movie&query=the%20matrix", "/api/v1/titles?kind=movie&tmdbId=604"} {
+		_, found = call(t, srv, http.MethodGet, path, "")
+		held := map[any]any{}
+		for _, item := range found["items"].([]any) {
+			title := item.(map[string]any)
+			held[title["tmdbId"]] = title["mediaId"]
+		}
+		if held[604.0] != added["id"] || held[603.0] != nil {
+			t.Errorf("GET %s media of the titles = %v, want %v for 604 only", path, held, added["id"])
+		}
+	}
 }
 
 func TestListFollowsTheCursor(t *testing.T) {

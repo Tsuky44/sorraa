@@ -119,6 +119,8 @@ function Result({ title, rootFolderId, searchNow }: { title: Title; rootFolderId
   })
   const exists = add.isError && add.error instanceof ApiError && add.error.problem.code === 'media_exists'
   const inLibrary = add.isSuccess || exists
+  // The title the library already has, or has just taken: its page is a click away.
+  const mediaId = add.data?.id ?? title.mediaId
 
   return (
     <li>
@@ -133,8 +135,8 @@ function Result({ title, rootFolderId, searchNow }: { title: Title; rootFolderId
           {add.isError && !exists ? problemText(add.error) : ''}
         </p>
       </div>
-      {add.data ? (
-        <Link to={`/media/${add.data.id}`} className="button quiet">
+      {mediaId !== undefined ? (
+        <Link to={`/media/${mediaId}`} className="button quiet">
           {t('add.done')}
           <Icon name="forward" size={16} />
         </Link>

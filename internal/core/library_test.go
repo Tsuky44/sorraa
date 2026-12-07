@@ -116,6 +116,23 @@ func TestMediaSummaryWithProfiles(t *testing.T) {
 	})
 }
 
+func TestLibraryCriteriaSearchLeavesOutAccentsAndApostrophes(t *testing.T) {
+	summary := MediaSummary{Kind: MediaKindSeries, Title: "L'amour est dans le pré", OriginalTitle: "L'amour est dans le pré"}
+	for search, keep := range map[string]bool{
+		"L'amour est dans le pré": true,
+		"L’amour est dans le pré": true,
+		"amour est dans le pre":   true,
+		"LAMOUR EST DANS LE PRÉ":  true,
+		"l amour":                 true,
+		"pré-":                    true,
+		"l'amour est encore":      false,
+	} {
+		if got := (LibraryCriteria{Search: search}).Keep(summary); got != keep {
+			t.Errorf("Keep(search %q) = %v, want %v", search, got, keep)
+		}
+	}
+}
+
 func TestLibraryCriteriaKeep(t *testing.T) {
 	yes, no := true, false
 	size := func(n int64) *int64 { return &n }

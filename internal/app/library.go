@@ -277,6 +277,24 @@ func (l *Library) ResolveTMDB(ctx context.Context, kind core.MediaKind, ref core
 	return tmdbID, nil
 }
 
+// HeldMedia returns, for each of the titles the library already has, the
+// media it is, by TMDb number: what a search for titles to add shows as
+// already there.
+func (l *Library) HeldMedia(ctx context.Context, titles []core.TitleMetadata) (map[int64]int64, error) {
+	held := map[int64]int64{}
+	for _, title := range titles {
+		id, err := l.store.MediaIDByRef(ctx, title.Kind, core.TitleRef{TMDBID: title.TMDBID})
+		if err != nil {
+			return nil, fmt.Errorf("media of %s %d: %w", title.Kind, title.TMDBID, err)
+		}
+		if id != 0 {
+			held[title.TMDBID] = id
+		}
+	}
+
+	return held, nil
+}
+
 // LookupTitle returns the title a reference names as the metadata source
 // describes it, with its TVDB and IMDb numbers when the source has them.
 func (l *Library) LookupTitle(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (core.TitleMetadata, error) {

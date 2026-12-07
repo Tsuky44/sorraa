@@ -38,6 +38,7 @@ var capabilities = []string{
 // Library is the port to the library use cases.
 type Library interface {
 	SearchTitles(ctx context.Context, kind core.MediaKind, query string) ([]core.TitleMetadata, error)
+	HeldMedia(ctx context.Context, titles []core.TitleMetadata) (map[int64]int64, error)
 	AddMediaWithProfile(ctx context.Context, kind core.MediaKind, tmdbID, rootFolderID, qualityProfileID int64) (core.Media, error)
 	ResolveTMDB(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error)
 	LookupTitle(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (core.TitleMetadata, error)
@@ -219,9 +220,15 @@ func (s *server) SearchTitles(ctx context.Context, request apigen.SearchTitlesRe
 		return nil, err
 	}
 
+	held, err := s.Library.HeldMedia(ctx, titles)
+	if err != nil {
+		return nil, err
+	}
 	response := apigen.SearchTitles200JSONResponse{Items: make([]apigen.Title, 0, len(titles))}
 	for _, title := range titles {
-		response.Items = append(response.Items, toTitle(title))
+		out := toTitle(title)
+		out.MediaId = optionalID(held[title.TMDBID])
+		response.Items = append(response.Items, out)
 	}
 
 	return response, nil

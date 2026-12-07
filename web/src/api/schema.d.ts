@@ -2945,6 +2945,11 @@ export interface components {
             overview: string;
             /** @description The path of the poster at the metadata source, served at `/posters{posterPath}`; empty when there is none. */
             posterPath: string;
+            /**
+             * Format: int64
+             * @description The media of the library the title already is; absent when the library does not have it.
+             */
+            mediaId?: number;
         };
         TitleList: {
             items: components["schemas"]["Title"][];

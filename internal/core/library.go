@@ -407,13 +407,20 @@ func (c LibraryCriteria) Keep(s MediaSummary) bool {
 	return c.keepsColumns(s) && c.keepsVersions(s) && c.keepsFiles(s) && c.keepsStates(s)
 }
 
+// searchKey is what a search and a title are compared by: no case, no
+// accent, no apostrophe, punctuation or space, so that "L’amour est dans le
+// pre" finds "L'amour est dans le pré".
+func searchKey(text string) string {
+	return strings.ReplaceAll(strings.ToLower(plain(text)), " ", "")
+}
+
 // keepsColumns judges what the media itself says.
 func (c LibraryCriteria) keepsColumns(s MediaSummary) bool {
 	if c.Kind != "" && s.Kind != c.Kind {
 		return false
 	}
-	if search := strings.ToLower(strings.TrimSpace(c.Search)); search != "" &&
-		!strings.Contains(strings.ToLower(s.Title), search) && !strings.Contains(strings.ToLower(s.OriginalTitle), search) {
+	if search := searchKey(c.Search); search != "" &&
+		!strings.Contains(searchKey(s.Title), search) && !strings.Contains(searchKey(s.OriginalTitle), search) {
 		return false
 	}
 	if (c.TMDBID != 0 && s.TMDBID != c.TMDBID) || (c.TVDBID != 0 && s.TVDBID != c.TVDBID) ||
