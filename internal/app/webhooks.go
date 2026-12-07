@@ -547,16 +547,25 @@ func numberInOrder(media core.Media, unit *PayloadUnit) {
 	if unit == nil {
 		return
 	}
-	aired := core.Unit{ID: unit.ID, Kind: unit.Kind, SeasonNumber: unit.Season, EpisodeNumber: unit.Episode}
-	switch unit.Kind {
+	unit.Season, unit.Episode = numbersInOrder(media, unit.Kind, unit.Season, unit.Episode)
+}
+
+// numbersInOrder returns the aired season and episode of a unit of a series
+// in the order the series follows. A season that order spreads over several
+// of its own keeps its aired number.
+func numbersInOrder(media core.Media, kind core.UnitKind, season, episode int) (int, int) {
+	aired := core.Unit{Kind: kind, SeasonNumber: season, EpisodeNumber: episode}
+	switch kind {
 	case core.UnitKindEpisode:
-		unit.Season, unit.Episode = media.ReleaseNumbers(aired)
+		return media.ReleaseNumbers(aired)
 	case core.UnitKindSeason:
-		if season, ok := media.OrderSeason(aired); ok {
-			unit.Season = season
+		if number, ok := media.OrderSeason(aired); ok {
+			return number, episode
 		}
 	case core.UnitKindMovie:
 	}
+
+	return season, episode
 }
 
 // build validates settings and seals the secret they state; without one the

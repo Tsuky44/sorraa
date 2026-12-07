@@ -50,6 +50,8 @@ type NotificationStore interface {
 	// EventsAfter returns at most limit events above afterID, oldest first.
 	EventsAfter(ctx context.Context, afterID int64, limit int) ([]core.DeliveredEvent, error)
 
+	// Media returns a media, for the order a series is numbered in.
+	Media(ctx context.Context, id int64) (core.Media, error)
 	// Grab returns a grab, or core.ErrGrabNotFound.
 	Grab(ctx context.Context, id int64) (core.Grab, error)
 	// The messages that follow their downloads (ADR 0053), by connection
@@ -428,9 +430,10 @@ pass:
 // language of the connection, the poster when it asks for it, the link to
 // the title, and the body a machine reads for a service that is one.
 func (n *Notifications) message(ctx context.Context, schema core.NotificationSchema, fields map[string]string, event core.DeliveredEvent) core.NotificationMessage {
-	message := core.NotificationOf(event, fields[core.FieldKeyLanguage])
+	message := core.NotificationOf(n.inOrder(ctx, event), fields[core.FieldKeyLanguage])
 	n.dress(&message, fields, event)
 	if schema.WholeHistory {
+		// The payload numbers the event in that order itself.
 		payload, err := json.Marshal(n.payloads.Payload(ctx, event))
 		if err != nil {
 			n.logger.WarnContext(ctx, "delivery not encoded", "event_id", event.ID, "error", err)
@@ -450,10 +453,32 @@ func (n *Notifications) dress(message *core.NotificationMessage, fields map[stri
 	message.Link = core.TitleLink(fields[core.FieldKeyAddress], event)
 }
 
+// inOrder returns an event about a season or an episode of a series as its
+// message names it: in the order the series follows, as its releases and
+// its files are numbered (ADR 0069). A media that cannot be read keeps the
+// aired numbers of the history.
+func (n *Notifications) inOrder(ctx context.Context, event core.DeliveredEvent) core.DeliveredEvent {
+	if event.MediaKind != core.MediaKindSeries || event.MediaID == 0 ||
+		(event.UnitKind != core.UnitKindEpisode && event.UnitKind != core.UnitKindSeason) {
+		return event
+	}
+	media, err := n.store.Media(ctx, event.MediaID)
+	if err != nil {
+		n.logger.WarnContext(ctx, "media of a message not read, its aired numbers are kept", "event_id", event.ID, "error", err)
+
+		return event
+	}
+	event.Season, event.Episode = numbersInOrder(media, event.UnitKind, event.Season, event.Episode)
+
+	return event
+}
+
 // liveMessage is the message of a grab followed, at the state its download
 // is in.
-func (n *Notifications) liveMessage(fields map[string]string, grabbed core.DeliveredEvent, live core.LiveMessage, state core.GrabProgress) core.NotificationMessage {
-	message := core.LiveNotification(grabbed, live, state, fields[core.FieldKeyLanguage])
+func (n *Notifications) liveMessage(
+	ctx context.Context, fields map[string]string, grabbed core.DeliveredEvent, live core.LiveMessage, state core.GrabProgress,
+) core.NotificationMessage {
+	message := core.LiveNotification(n.inOrder(ctx, grabbed), live, state, fields[core.FieldKeyLanguage])
 	n.dress(&message, fields, grabbed)
 
 	return message
@@ -511,7 +536,7 @@ func (n *Notifications) sendLive(
 func (n *Notifications) sendFollowed(
 	ctx context.Context, notifier LiveNotifier, fields map[string]string, event core.DeliveredEvent, live core.LiveMessage, state core.GrabProgress,
 ) error {
-	ref, err := notifier.SendLive(ctx, fields, n.liveMessage(fields, event, live, state))
+	ref, err := notifier.SendLive(ctx, fields, n.liveMessage(ctx, fields, event, live, state))
 	if err != nil {
 		return err
 	}
@@ -585,7 +610,7 @@ func (n *Notifications) leaveDownloaded(
 ) {
 	grabbed, found, err := n.eventOf(ctx, live.EventID)
 	if err == nil && found {
-		message := core.DownloadedNotification(grabbed, state, fields[core.FieldKeyLanguage])
+		message := core.DownloadedNotification(n.inOrder(ctx, grabbed), state, fields[core.FieldKeyLanguage])
 		n.dress(&message, fields, grabbed)
 		err = notifier.Edit(ctx, fields, live.Ref, message)
 	}
@@ -658,7 +683,11 @@ func (n *Notifications) availableMessage(
 	} else if !errors.Is(err, core.ErrGrabNotFound) {
 		n.logger.WarnContext(ctx, "grab of an available message not read, its time is left out", "grab_id", live.GrabID, "error", err)
 	}
-	message := core.AvailableNotification(started, live, request, grabbedAt, at, fields[core.FieldKeyLanguage])
+	if request != nil {
+		numbered := n.inOrder(ctx, *request)
+		request = &numbered
+	}
+	message := core.AvailableNotification(n.inOrder(ctx, started), live, request, grabbedAt, at, fields[core.FieldKeyLanguage])
 	n.dress(&message, fields, started)
 
 	return message
@@ -777,7 +806,7 @@ func (n *Notifications) followOne(
 		return false, nil
 	}
 	if live.Stage != stage || !stage.Over() {
-		err = notifier.Edit(ctx, fields, live.Ref, n.liveMessage(fields, started, live, state))
+		err = notifier.Edit(ctx, fields, live.Ref, n.liveMessage(ctx, fields, started, live, state))
 	}
 	gone := errors.Is(err, core.ErrNotificationMessageGone)
 	imported := live.Phase == core.LiveImport && stage == core.StageImported
@@ -816,7 +845,7 @@ func (n *Notifications) sayRequest(ctx context.Context, notifier LiveNotifier, f
 		return err
 	}
 	if request != nil {
-		message := core.NotificationOf(*request, fields[core.FieldKeyLanguage])
+		message := core.NotificationOf(n.inOrder(ctx, *request), fields[core.FieldKeyLanguage])
 		n.dress(&message, fields, *request)
 		if err := notifier.Send(ctx, fields, message); err != nil {
 			return err
