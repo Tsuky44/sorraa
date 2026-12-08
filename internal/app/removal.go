@@ -102,15 +102,12 @@ func (l *LibraryRemoval) RemoveSeason(ctx context.Context, id int64, season int,
 	if err != nil {
 		return core.Media{}, fmt.Errorf("remove season %d of media %d: %w", season, id, err)
 	}
-	i := slices.IndexFunc(media.Units, func(unit core.Unit) bool {
-		return unit.Kind == core.UnitKindSeason && unit.SeasonNumber == season
-	})
-	if media.Kind != core.MediaKindSeries || i < 0 {
+	// The season is one of the order the series follows (ADR 0070): season
+	// 2 of Blue Box split as streaming platforms split it is its last 12
+	// episodes.
+	scope := media.SeasonScope(season)
+	if media.Kind != core.MediaKindSeries || len(scope) == 0 {
 		return core.Media{}, fmt.Errorf("remove season %d of media %d: %w", season, id, core.ErrUnitNotFound)
-	}
-	scope, err := media.MonitoringScope(media.Units[i].ID)
-	if err != nil {
-		return core.Media{}, err
 	}
 
 	if deleteFiles {
@@ -140,7 +137,17 @@ func (l *LibraryRemoval) RemoveSeason(ctx context.Context, id int64, season int,
 		}
 	}
 
-	l.record(ctx, core.Event{MediaID: id, UnitID: media.Units[i].ID}, deleteFiles)
+	// The history names the season unit when one lies wholly in the
+	// season, else its first episode.
+	named := scope[0]
+	for _, unit := range media.Units {
+		if unit.Kind == core.UnitKindSeason && slices.Contains(scope, unit.ID) {
+			named = unit.ID
+
+			break
+		}
+	}
+	l.record(ctx, core.Event{MediaID: id, UnitID: named}, deleteFiles)
 
 	updated, err := l.store.Media(ctx, id)
 	if err != nil {

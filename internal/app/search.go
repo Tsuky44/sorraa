@@ -265,7 +265,9 @@ func wantedOf(media core.Media, unitID int64) (core.Wanted, error) {
 		// Releases number a unit by the order the media is followed in.
 		season, episode := media.ReleaseNumbers(unit)
 		if unit.Kind == core.UnitKindSeason {
-			season = unit.SeasonNumber
+			// A season pack is named by the number the order gives it
+			// (ADR 0070): the aired one unless the group renumbers it.
+			season = media.SeasonOf(unit)
 		}
 		if unit.Kind == core.UnitKindSeason || unit.Kind == core.UnitKindEpisode {
 			wanted.Season = &season

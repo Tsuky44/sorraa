@@ -198,6 +198,10 @@ func TestAvailabilityOfTitlesByNumber(t *testing.T) {
 		series["tmdbId"] != 1396.0 || series["tvdbId"] != 81189.0 || series["title"] != "Breaking Bad" || series["monitored"] != true {
 		t.Fatalf("GET /availability of the requested series: status %d, body %v", resp.StatusCode, series)
 	}
+	// The order the seasons are numbered in: the aired one (ADR 0070).
+	if series["episodeGroupId"] != "" {
+		t.Errorf("episodeGroupId = %v, want the aired order", series["episodeGroupId"])
+	}
 	seasons := series["seasons"].([]any)
 	first := seasons[1].(map[string]any)
 	if len(seasons) != 2 || first["number"] != 1.0 || first["monitored"] != true || first["episodesTotal"] != 2.0 || first["episodesReleased"] != 1.0 {

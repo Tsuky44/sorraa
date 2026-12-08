@@ -76,9 +76,11 @@ func TestRequestSeasonsOfASeries(t *testing.T) {
 		status     int
 	}{
 		"a season the series lacks": {`{"kind":"series","tmdbId":1396,"seasons":[9],"requester":{"name":"Bo"}}`, "invalid_request", 400},
-		"seasons of a film":         {`{"kind":"movie","tmdbId":603,"seasons":[1],"requester":{"name":"Bo"}}`, "invalid_request", 400},
-		"nobody asking":             {`{"kind":"movie","tmdbId":603,"requester":{"name":" "}}`, "invalid_request", 400},
-		"an unknown title":          {`{"kind":"movie","tmdbId":1,"requester":{"name":"Bo"}}`, "title_not_found", 404},
+		// The seasons are numbered in an order the series must have (ADR 0070).
+		"an episode group the series lacks": {`{"kind":"series","tmdbId":1396,"seasons":[1],"episodeGroupId":"dvd","requester":{"name":"Bo"}}`, "invalid_request", 400},
+		"seasons of a film":                 {`{"kind":"movie","tmdbId":603,"seasons":[1],"requester":{"name":"Bo"}}`, "invalid_request", 400},
+		"nobody asking":                     {`{"kind":"movie","tmdbId":603,"requester":{"name":" "}}`, "invalid_request", 400},
+		"an unknown title":                  {`{"kind":"movie","tmdbId":1,"requester":{"name":"Bo"}}`, "title_not_found", 404},
 	} {
 		if resp, problem := call(t, srv, http.MethodPost, "/api/v1/requests", tt.body); resp.StatusCode != tt.status || problem["code"] != tt.code {
 			t.Errorf("POST /requests, %s: status %d, body %v; want %d %s", name, resp.StatusCode, problem, tt.status, tt.code)

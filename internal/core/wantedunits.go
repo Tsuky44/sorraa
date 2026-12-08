@@ -94,7 +94,9 @@ func (m Media) SearchTargets(versionID int64, busy []int64, now time.Time, limit
 					missing = append(missing, episode)
 				}
 			}
-			if unit.SeasonNumber != 0 && len(missing) >= 2 && len(missing) == out {
+			// A season the chosen group spreads over several of its own has
+			// no pack of its own: its episodes are looked for one by one.
+			if unit.SeasonNumber != 0 && !m.SpreadSeason(unit) && len(missing) >= 2 && len(missing) == out {
 				targets = append(targets, SearchTarget{UnitID: unit.ID, Season: true})
 
 				continue

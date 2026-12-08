@@ -1179,9 +1179,8 @@ func (g *Grabs) searchSeasons(ctx context.Context, mediaID int64, seasons []int)
 		return nil, nil
 	}
 	if len(seasons) > 0 {
-		media.Units = slices.DeleteFunc(slices.Clone(media.Units), func(unit core.Unit) bool {
-			return unit.Kind != core.UnitKindMovie && !slices.Contains(seasons, unit.SeasonNumber)
-		})
+		// The seasons are those of the order the series follows (ADR 0070).
+		media.Units = media.UnitsInSeasons(seasons)
 	}
 	version := media.Versions[0]
 

@@ -3,6 +3,7 @@ package core_test
 import (
 	"errors"
 	"math"
+	"reflect"
 	"testing"
 
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -149,12 +150,19 @@ func TestRequestProgress(t *testing.T) {
 	}
 }
 
-func TestRequestProgressRefusesWhatTheMediaLacks(t *testing.T) {
+// A request keeps the season numbers it was made with, while the order the
+// series follows can change since (ADR 0070): a season the order no longer
+// has is served by nothing, and does not fail the request or its listing.
+func TestRequestProgressOfASeasonTheOrderLacksIsPending(t *testing.T) {
 	t.Parallel()
 
-	_, err := core.RequestProgress(core.Request{Kind: core.MediaKindSeries, Seasons: []int{3}}, core.Media{ID: 7}, nil)
-	if err == nil {
-		t.Fatal("RequestProgress() of a season the media lacks = nil, want an error")
+	got, err := core.RequestProgress(core.Request{Kind: core.MediaKindSeries, Seasons: []int{3}}, core.Media{ID: 7}, nil)
+	if err != nil {
+		t.Fatalf("RequestProgress() error = %v", err)
+	}
+	want := core.Progress{State: core.RequestPending, Seasons: []core.SeasonProgress{{Season: 3, State: core.RequestPending}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("RequestProgress() = %+v, want %+v", got, want)
 	}
 }
 

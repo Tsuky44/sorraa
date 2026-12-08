@@ -84,9 +84,13 @@ type DownloadSummary struct {
 // media, or of a unit that is no season of the media, counts for any. It
 // returns false when no grab is under way.
 func SummariseDownloads(media Media, seasons []int, grabs []Grab) (DownloadSummary, bool) {
+	// A grab counts for the season of the order its unit is in; a grab of a
+	// season the order spreads over several counts for any (ADR 0070).
 	season := make(map[int64]int, len(media.Units))
 	for _, unit := range media.Units {
-		season[unit.ID] = unit.SeasonNumber
+		if !media.SpreadSeason(unit) {
+			season[unit.ID] = media.SeasonOf(unit)
+		}
 	}
 
 	var total, left float64
@@ -129,6 +133,14 @@ func RequestProgress(request Request, media Media, busy []int64) (Progress, erro
 	progress := Progress{Seasons: make([]SeasonProgress, 0, len(request.Seasons))}
 	states := make([]RequestState, 0, len(request.Seasons))
 	for _, number := range request.Seasons {
+		if len(media.SeasonScope(number)) == 0 {
+			// A season asked for in an order the series has left since:
+			// nothing serves it, which is no reason to fail the request.
+			progress.Seasons = append(progress.Seasons, SeasonProgress{Season: number, State: RequestPending})
+			states = append(states, RequestPending)
+
+			continue
+		}
 		season, err := SeasonStatus(media, number, busy)
 		if err != nil {
 			return Progress{}, err
@@ -183,23 +195,30 @@ func boolToCount(b bool) int {
 }
 
 // SeasonStatus returns how far a season of a series is served and how many
-// of its episodes are held. media must be evaluated at the time of the call
-// and busy lists the units a download is under way for.
+// of its episodes are held. The season is one of the order the series
+// follows (ADR 0070). media must be evaluated at the time of the call and
+// busy lists the units a download is under way for.
 func SeasonStatus(media Media, number int, busy []int64) (SeasonProgress, error) {
-	known := false
+	scope := media.SeasonScope(number)
+	if len(scope) == 0 {
+		return SeasonProgress{}, fmt.Errorf("%w: media %d has no season %d", ErrInvalid, media.ID, number)
+	}
+
 	progress := SeasonProgress{Season: number}
-	working := false
+	working, seasonUnit, episodeMonitored := false, false, false
 	for _, unit := range media.Units {
-		if unit.SeasonNumber != number {
+		if !slices.Contains(scope, unit.ID) {
 			continue
 		}
 		switch unit.Kind {
 		case UnitKindSeason:
-			known = true
-			progress.Monitored = unit.Monitored
+			seasonUnit = true
+			progress.Monitored = progress.Monitored || unit.Monitored
 			working = working || slices.Contains(busy, unit.ID)
 		case UnitKindEpisode:
-			working = working || slices.Contains(busy, unit.ID)
+			// busyUnit: a pack of the aired season under way holds it too.
+			working = working || media.busyUnit(unit, busy)
+			episodeMonitored = episodeMonitored || unit.Monitored
 			progress.Total++
 			switch unit.Status {
 			case UnitStatusDownloaded:
@@ -208,10 +227,13 @@ func SeasonStatus(media Media, number int, busy []int64) (SeasonProgress, error)
 			case UnitStatusMissing:
 				progress.Released++
 			}
+		case UnitKindMovie:
 		}
 	}
-	if !known {
-		return SeasonProgress{}, fmt.Errorf("%w: media %d has no season %d", ErrInvalid, media.ID, number)
+	// A season of the group that no aired season lies wholly in has no unit
+	// of its own: it is monitored when its episodes are.
+	if !seasonUnit {
+		progress.Monitored = episodeMonitored
 	}
 
 	switch {

@@ -81,11 +81,9 @@ func (r *Requests) Availability(ctx context.Context, ask AvailabilityAsk) (Avail
 	} else {
 		var counted []core.RequestState
 		var followed []int
-		for _, unit := range media.Units {
-			if unit.Kind != core.UnitKindSeason {
-				continue
-			}
-			season, err := core.SeasonStatus(media, unit.SeasonNumber, busy)
+		// The seasons of the order the series follows (ADR 0070).
+		for _, number := range media.Seasons() {
+			season, err := core.SeasonStatus(media, number, busy)
 			if err != nil {
 				return Availability{}, fmt.Errorf("availability of media %d: %w", id, err)
 			}

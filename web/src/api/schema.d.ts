@@ -4335,12 +4335,30 @@ export interface components {
             qualityProfileId?: number;
             /**
              * @description The seasons of a series to ask for. All of them, specials left
-             *     out, when absent. A film takes none.
+             *     out, when absent. A film takes none. They are numbered in the
+             *     order the series follows: `episodeGroupId` when given, else the
+             *     one it has (its `episodeGroupId`, the aired order when empty).
              */
             seasons?: number[];
+            /**
+             * @description The order `seasons` are numbered in, which the series follows from
+             *     then on: one of its episode groups (TMDb), or empty for the aired
+             *     order. Absent keeps the order the series has. A companion that
+             *     showed the seasons of an episode group sends it, so that asking
+             *     for season 2 of a series TMDb airs as one season asks for the
+             *     episodes that group puts in its season 2. Files already in the
+             *     library keep their names until renamed. A group the series does
+             *     not have is a 400.
+             */
+            episodeGroupId?: string;
             requester: components["schemas"]["Requester"];
         };
         RequestSeason: {
+            /**
+             * @description The season in the order the series follows (`episodeGroupId` of
+             *     the media): a season of its episode group counts the episodes
+             *     that group puts in it.
+             */
             number: number;
             state: components["schemas"]["RequestState"];
             /** @description How many episodes a version holds a file of. */
@@ -4826,8 +4844,15 @@ export interface components {
             /** @description Whether the media is monitored; absent when the title is absent. */
             monitored?: boolean;
             /**
-             * @description The seasons of a series, specials included, or the film as a
-             *     season 0; absent when the title is absent.
+             * @description For a series in the library: the order its `seasons` are numbered
+             *     in, empty for the aired order of TMDb, otherwise the id of the
+             *     TMDb episode group it follows.
+             */
+            episodeGroupId?: string;
+            /**
+             * @description The seasons of a series, specials included, in the order it
+             *     follows (its `episodeGroupId`), or the film as a season 0;
+             *     absent when the title is absent.
              */
             seasons?: components["schemas"]["RequestSeason"][];
             /**

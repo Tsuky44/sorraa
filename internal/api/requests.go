@@ -44,6 +44,7 @@ func (s *server) CreateRequest(ctx context.Context, request apigen.CreateRequest
 	if draft.Seasons != nil {
 		in.Seasons = *draft.Seasons
 	}
+	in.EpisodeGroupID = draft.EpisodeGroupId
 	if draft.Requester.Ref != nil {
 		in.RequesterRef = *draft.Requester.Ref
 	}
@@ -263,6 +264,10 @@ func toAvailability(item app.Availability) apigen.Availability {
 	media := item.Media
 	out.MediaId, out.Title, out.Monitored = &media.ID, &media.Title, &media.Monitored
 	out.TmdbId, out.TvdbId, out.ImdbId = &media.TMDBID, optionalID(media.TVDBID), optional(media.IMDBID)
+	if media.Kind == core.MediaKindSeries {
+		order := media.EpisodeGroupID
+		out.EpisodeGroupId = &order
+	}
 	seasons := make([]apigen.RequestSeason, 0, len(item.Seasons))
 	for _, season := range item.Seasons {
 		seasons = append(seasons, toRequestSeason(season, true))

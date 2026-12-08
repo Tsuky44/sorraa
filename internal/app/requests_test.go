@@ -50,8 +50,9 @@ func newRequests(t *testing.T) requestsFixture {
 		}
 	})
 	metadata := fakeMetadata{titles: map[titleKey]core.TitleMetadata{
-		{core.MediaKindMovie, 603}:   matrix.titles[titleKey{core.MediaKindMovie, 603}],
-		{core.MediaKindSeries, 1396}: requestedShow,
+		{core.MediaKindMovie, 603}:     matrix.titles[titleKey{core.MediaKindMovie, 603}],
+		{core.MediaKindSeries, 1396}:   requestedShow,
+		{core.MediaKindSeries, 207347}: splitShow,
 	}}
 	library := app.NewLibrary(metadata, db, unplaced{}, fakeProfiles{}, func() time.Time { return now })
 	queue := &fakeQueue{}

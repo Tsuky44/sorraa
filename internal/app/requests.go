@@ -58,6 +58,9 @@ type RequestLibrary interface {
 	Media(ctx context.Context, id int64) (core.Media, error)
 	// ResolveTMDB returns the TMDb number of the title a reference names.
 	ResolveTMDB(ctx context.Context, kind core.MediaKind, ref core.TitleRef) (int64, error)
+	// SetEpisodeOrder chooses an episode group of a series, or the aired
+	// order with an empty id; core.ErrInvalid for a group it does not have.
+	SetEpisodeOrder(ctx context.Context, mediaID int64, groupID string) (core.Media, error)
 }
 
 // SearchQueue is the port to the automatic search of a media.
@@ -78,8 +81,14 @@ type NewRequest struct {
 	RootFolderID     int64
 	QualityProfileID int64
 	// Seasons are the seasons of a series asked for; none means all of
-	// them, specials left out. A film takes none.
+	// them, specials left out. A film takes none. They are numbered in the
+	// order the series follows: EpisodeGroupID when set, else its own.
 	Seasons []int
+	// EpisodeGroupID is the order the asker numbers the seasons in, and the
+	// one the series follows from then on (ADR 0070): an episode group of
+	// the series, or "" for the aired order. nil keeps the order the series
+	// has.
+	EpisodeGroupID *string
 	// RequesterName is how the requester is shown; RequesterRef is what
 	// the calling application knows them by, and may be empty.
 	RequesterName string
@@ -147,6 +156,9 @@ func (r *Requests) Create(ctx context.Context, in NewRequest) (RequestView, bool
 	if err != nil {
 		return RequestView{}, false, err
 	}
+	if media, err = r.followOrder(ctx, media, in.EpisodeGroupID); err != nil {
+		return RequestView{}, false, fmt.Errorf("request %s %d: %w", in.Kind, in.TMDBID, err)
+	}
 	seasons, err := seasonsAsked(media, in.Seasons)
 	if err != nil {
 		return RequestView{}, false, fmt.Errorf("request %s %d: %w", in.Kind, in.TMDBID, err)
@@ -189,6 +201,24 @@ func (r *Requests) Create(ctx context.Context, in NewRequest) (RequestView, bool
 	}
 
 	return view, true, nil
+}
+
+// followOrder makes a series follow the order a request numbers its seasons
+// in (ADR 0070). The asker showed the seasons in that order: asking for
+// season 2 of Blue Box split as streaming platforms split it is asking for
+// its last 12 episodes, not for a season TMDb does not have. Files already
+// held keep their names until the library is renamed (ADR 0069).
+func (r *Requests) followOrder(ctx context.Context, media core.Media, groupID *string) (core.Media, error) {
+	if groupID == nil || media.Kind != core.MediaKindSeries || *groupID == media.EpisodeGroupID {
+		return media, nil
+	}
+	followed, err := r.library.SetEpisodeOrder(ctx, media.ID, *groupID)
+	if err != nil {
+		return core.Media{}, err
+	}
+	r.logger.InfoContext(ctx, "series follows the order of a request", "media_id", media.ID, "episode_group_id", *groupID)
+
+	return followed, nil
 }
 
 // Request returns one request. It returns core.ErrRequestNotFound for an
@@ -318,15 +348,13 @@ func (r *Requests) stopSearching(ctx context.Context, request core.Request, gone
 	}
 	var unwanted []int64
 	for _, unit := range media.Units {
-		switch {
-		case unit.Kind == core.UnitKindMovie:
+		if unit.Kind == core.UnitKindMovie {
 			unwanted = append(unwanted, unit.ID)
-		case unit.Kind == core.UnitKindSeason && slices.Contains(gone, unit.SeasonNumber) && !wanted[unit.SeasonNumber]:
-			ids, err := media.MonitoringScope(unit.ID)
-			if err != nil {
-				return err
-			}
-			unwanted = append(unwanted, ids...)
+		}
+	}
+	for _, season := range gone {
+		if !wanted[season] {
+			unwanted = append(unwanted, media.SeasonScope(season)...)
 		}
 	}
 	if len(unwanted) == 0 {
@@ -374,19 +402,32 @@ func (r *Requests) monitor(ctx context.Context, media core.Media, seasons []int,
 
 	var wanted, unwanted []int64
 	for _, unit := range media.Units {
-		switch {
-		case unit.Kind == core.UnitKindMovie:
+		if unit.Kind == core.UnitKindMovie {
 			wanted = append(wanted, unit.ID)
-		case unit.Kind == core.UnitKindSeason && (added || slices.Contains(seasons, unit.SeasonNumber)):
-			ids, err := media.MonitoringScope(unit.ID)
-			if err != nil {
-				return err
-			}
-			if slices.Contains(seasons, unit.SeasonNumber) {
-				wanted = append(wanted, ids...)
-			} else {
-				unwanted = append(unwanted, ids...)
-			}
+		}
+	}
+	// The seasons are those of the order the series follows (ADR 0070).
+	for _, season := range media.Seasons() {
+		switch {
+		case slices.Contains(seasons, season):
+			wanted = append(wanted, media.SeasonScope(season)...)
+		case added:
+			unwanted = append(unwanted, media.SeasonScope(season)...)
+		}
+	}
+	// A season of the aired order the group spreads is in no season of the
+	// group: it is watched while one of its episodes is.
+	for _, unit := range media.Units {
+		if !media.SpreadSeason(unit) {
+			continue
+		}
+		switch {
+		case slices.ContainsFunc(media.Units, func(episode core.Unit) bool {
+			return episode.Kind == core.UnitKindEpisode && episode.SeasonNumber == unit.SeasonNumber && slices.Contains(wanted, episode.ID)
+		}):
+			wanted = append(wanted, unit.ID)
+		case added:
+			unwanted = append(unwanted, unit.ID)
 		}
 	}
 	if len(unwanted) > 0 {
@@ -441,7 +482,7 @@ func (r *Requests) waiting(ctx context.Context, request core.Request, media core
 	}
 	var waiting *RequestWaiting
 	for _, unit := range media.Units {
-		if request.Kind == core.MediaKindSeries && !slices.Contains(request.Seasons, unit.SeasonNumber) {
+		if request.Kind == core.MediaKindSeries && !slices.Contains(request.Seasons, media.SeasonOf(unit)) {
 			continue
 		}
 		search, ok := searches[unit.ID]
@@ -509,12 +550,8 @@ func seasonsAsked(media core.Media, asked []int) ([]int, error) {
 		return nil, nil
 	}
 
-	var known []int
-	for _, unit := range media.Units {
-		if unit.Kind == core.UnitKindSeason {
-			known = append(known, unit.SeasonNumber)
-		}
-	}
+	// The seasons of the order the series follows (ADR 0070).
+	known := media.Seasons()
 	if len(asked) == 0 {
 		known = slices.DeleteFunc(known, func(number int) bool { return number == 0 })
 		if len(known) == 0 {
