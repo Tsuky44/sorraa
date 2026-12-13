@@ -29,6 +29,21 @@ func (q *Queries) AdvanceNotification(ctx context.Context, arg AdvanceNotificati
 	return result.RowsAffected()
 }
 
+const deleteHealthMessage = `-- name: DeleteHealthMessage :exec
+DELETE FROM notification_health
+WHERE notification_id = ? AND event_id = ?
+`
+
+type DeleteHealthMessageParams struct {
+	NotificationID int64
+	EventID        int64
+}
+
+func (q *Queries) DeleteHealthMessage(ctx context.Context, arg DeleteHealthMessageParams) error {
+	_, err := q.db.ExecContext(ctx, deleteHealthMessage, arg.NotificationID, arg.EventID)
+	return err
+}
+
 const deleteLiveMessage = `-- name: DeleteLiveMessage :exec
 DELETE FROM notification_live
 WHERE notification_id = ? AND grab_id = ?
@@ -113,6 +128,30 @@ func (q *Queries) GetNotification(ctx context.Context, id int64) (Notification, 
 	return i, err
 }
 
+const getOutageStart = `-- name: GetOutageStart :one
+SELECT id, at
+FROM events
+WHERE kind = 'health_degraded'
+  AND id < CAST(?1 AS INTEGER)
+  AND id > COALESCE((SELECT MAX(restored.id) FROM events AS restored
+                     WHERE restored.kind = 'health_restored' AND restored.id < CAST(?1 AS INTEGER)), 0)
+ORDER BY id
+LIMIT 1
+`
+
+type GetOutageStartRow struct {
+	ID int64
+	At int64
+}
+
+// The first health problem since the return to health before an event.
+func (q *Queries) GetOutageStart(ctx context.Context, beforeID int64) (GetOutageStartRow, error) {
+	row := q.db.QueryRowContext(ctx, getOutageStart, beforeID)
+	var i GetOutageStartRow
+	err := row.Scan(&i.ID, &i.At)
+	return i, err
+}
+
 const insertNotification = `-- name: InsertNotification :one
 INSERT INTO notifications (name, provider, settings, secrets, events, enabled, cursor)
 VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -142,6 +181,43 @@ func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotification
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const listHealthMessages = `-- name: ListHealthMessages :many
+SELECT notification_id, event_id, ref
+FROM notification_health
+WHERE notification_id = ?
+ORDER BY event_id
+LIMIT ?2
+`
+
+type ListHealthMessagesParams struct {
+	NotificationID int64
+	PageSize       int64
+}
+
+// Those of a connection, the oldest first.
+func (q *Queries) ListHealthMessages(ctx context.Context, arg ListHealthMessagesParams) ([]NotificationHealth, error) {
+	rows, err := q.db.QueryContext(ctx, listHealthMessages, arg.NotificationID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NotificationHealth{}
+	for rows.Next() {
+		var i NotificationHealth
+		if err := rows.Scan(&i.NotificationID, &i.EventID, &i.Ref); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listLiveMessages = `-- name: ListLiveMessages :many
@@ -266,6 +342,24 @@ func (q *Queries) UpdateNotification(ctx context.Context, arg UpdateNotification
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const upsertHealthMessage = `-- name: UpsertHealthMessage :exec
+INSERT INTO notification_health (notification_id, event_id, ref)
+VALUES (?, ?, ?)
+ON CONFLICT (notification_id, event_id) DO UPDATE SET ref = excluded.ref
+`
+
+type UpsertHealthMessageParams struct {
+	NotificationID int64
+	EventID        int64
+	Ref            string
+}
+
+// A message that told a health problem (ADR 0071).
+func (q *Queries) UpsertHealthMessage(ctx context.Context, arg UpsertHealthMessageParams) error {
+	_, err := q.db.ExecContext(ctx, upsertHealthMessage, arg.NotificationID, arg.EventID, arg.Ref)
+	return err
 }
 
 const upsertLiveMessage = `-- name: UpsertLiveMessage :exec

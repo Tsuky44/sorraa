@@ -55,3 +55,32 @@ LIMIT sqlc.arg(page_size);
 -- name: DeleteLiveMessage :exec
 DELETE FROM notification_live
 WHERE notification_id = ? AND grab_id = ?;
+
+-- name: UpsertHealthMessage :exec
+-- A message that told a health problem (ADR 0071).
+INSERT INTO notification_health (notification_id, event_id, ref)
+VALUES (?, ?, ?)
+ON CONFLICT (notification_id, event_id) DO UPDATE SET ref = excluded.ref;
+
+-- name: ListHealthMessages :many
+-- Those of a connection, the oldest first.
+SELECT *
+FROM notification_health
+WHERE notification_id = ?
+ORDER BY event_id
+LIMIT sqlc.arg(page_size);
+
+-- name: DeleteHealthMessage :exec
+DELETE FROM notification_health
+WHERE notification_id = ? AND event_id = ?;
+
+-- name: GetOutageStart :one
+-- The first health problem since the return to health before an event.
+SELECT id, at
+FROM events
+WHERE kind = 'health_degraded'
+  AND id < CAST(sqlc.arg(before_id) AS INTEGER)
+  AND id > COALESCE((SELECT MAX(restored.id) FROM events AS restored
+                     WHERE restored.kind = 'health_restored' AND restored.id < CAST(sqlc.arg(before_id) AS INTEGER)), 0)
+ORDER BY id
+LIMIT 1;

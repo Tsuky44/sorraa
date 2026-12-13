@@ -62,6 +62,13 @@ type NotificationStore interface {
 	// first.
 	LiveMessages(ctx context.Context, notificationID int64) ([]core.LiveMessage, error)
 	DeleteLiveMessage(ctx context.Context, notificationID, grabID int64) error
+	// The messages that told a health problem (ADR 0071), by connection and
+	// event, the oldest first. One of a connection that is gone is not saved.
+	SaveHealthMessage(ctx context.Context, message core.HealthMessage) error
+	HealthMessages(ctx context.Context, notificationID int64) ([]core.HealthMessage, error)
+	DeleteHealthMessage(ctx context.Context, notificationID, eventID int64) error
+	// HealthOutageBefore returns the outage a return to health ended.
+	HealthOutageBefore(ctx context.Context, restoredID int64) (core.HealthOutage, error)
 }
 
 // Notifier is the port to one service. fields holds every field of the
@@ -346,6 +353,9 @@ func (n *Notifications) deliver(ctx context.Context, notification core.Notificat
 
 	live, follows := notifier.(LiveNotifier)
 	follows = follows && fields[core.FieldKeyLive] == "true"
+	if !follows {
+		live = nil
+	}
 	cursor, sent, caughtUp := notification.Cursor, 0, true
 	now := n.now()
 pass:
@@ -392,11 +402,16 @@ pass:
 				break pass
 			}
 			var err error
+			left := false
 			switch {
 			case event.Kind == core.EventImportStarted:
 				err = n.startImport(ctx, live, notification.ID, fields, event)
 			case follows && event.Kind == core.EventGrabbed && event.GrabID != 0:
 				err = n.sendLive(ctx, live, schema, notification.ID, fields, event)
+			case follows && event.Kind == core.EventHealthDegraded && notification.Wants(schema, core.EventHealthRestored):
+				err = n.sendProblem(ctx, live, notification.ID, fields, event)
+			case event.Kind == core.EventHealthRestored && !schema.WholeHistory:
+				left, err = n.sayRestored(ctx, notifier, live, notification.ID, fields, event)
 			default:
 				err = notifier.Send(ctx, fields, n.message(ctx, schema, fields, event))
 			}
@@ -407,6 +422,12 @@ pass:
 				}
 
 				return err
+			}
+			if left {
+				// The rest of its messages are changed at the next pass.
+				caughtUp = false
+
+				break pass
 			}
 			sent++
 			cursor = event.ID

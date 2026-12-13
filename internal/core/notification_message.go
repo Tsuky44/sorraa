@@ -82,9 +82,9 @@ type NotificationMessage struct {
 	PosterURL string
 	// Link is the page of the title, in sorraa or on TMDb; may be empty.
 	Link string
-	// LiveKey names the grab a message follows, for a service that changes
-	// the message as the download moves (ADR 0053); empty for a message
-	// told once.
+	// LiveKey names what a message follows, for a service that changes the
+	// message as it moves: a grab (ADR 0053), or a health problem until it
+	// is over (ADR 0071). Empty for a message told once.
 	LiveKey string
 	// Payload is the body a machine receives: the WebhookPayload of the
 	// event, in JSON.
@@ -213,6 +213,8 @@ var messageWords = map[string]map[string]string{
 		"files.imported":                        "%d fichiers importés",
 		"season":                                ", saison %d",
 		"healthy":                               "Tout fonctionne de nouveau.",
+		"health.problem":                        "Problème",
+		"health.lasted":                         "Durée",
 		"weighed":                               "1re des %d acceptées sur %d pesées",
 		"weighed.alone":                         "seule acceptée sur %d pesées",
 		"trigger.manual":                        "Prise à la main",
@@ -315,6 +317,8 @@ var messageWords = map[string]map[string]string{
 		"files.imported":                        "%d files imported",
 		"season":                                ", season %d",
 		"healthy":                               "Everything works again.",
+		"health.problem":                        "Problem",
+		"health.lasted":                         "Lasted",
 		"weighed":                               "first of %d accepted out of %d weighed",
 		"weighed.alone":                         "the only one accepted out of %d weighed",
 		"trigger.manual":                        "Taken by hand",

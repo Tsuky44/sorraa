@@ -102,8 +102,14 @@ func NotificationSamples(language string, at time.Time) []NotificationSample {
 	deleted := film
 	deleted.Kind, deleted.Message = EventDeleted, DeletedFilesKept
 
+	recovered := HealthRestoredNotification(restored, degraded.Message, at.Add(-15*time.Minute), language)
+
 	samples := []NotificationSample{{Event: grabbed, Message: downloading}, {Event: grabbed, Message: downloaded}, {Event: started, Message: importing}}
-	for _, event := range []DeliveredEvent{imported, available, upgraded, failed, degraded, restored, renamed, deleted} {
+	for _, event := range []DeliveredEvent{imported, available, upgraded, failed, degraded} {
+		samples = append(samples, NotificationSample{Event: event, Message: NotificationOf(event, language)})
+	}
+	samples = append(samples, NotificationSample{Event: restored, Message: recovered})
+	for _, event := range []DeliveredEvent{renamed, deleted} {
 		samples = append(samples, NotificationSample{Event: event, Message: NotificationOf(event, language)})
 	}
 	test := NotificationTest("Discord", language, at)

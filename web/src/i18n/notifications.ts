@@ -112,11 +112,11 @@ export const notificationsEn = {
   'notifications.field.language': 'Language of the messages',
   'notifications.field.poster': 'Show the poster of the title (TMDb image)',
   'notifications.field.sorraaUrl': 'Address of sorraa',
-  'notifications.field.live': 'Follow each grab in three messages',
+  'notifications.field.live': 'Follow each grab and each health problem',
   'notifications.hint.sorraaUrl':
     'The address you open sorraa at, such as http://192.168.1.10:8787: the title of a message leads to its page. Without it, to its page on TMDb.',
   'notifications.hint.live':
-    'A new message when a release is grabbed or an upgrade proposed, another when its import begins, a last one when it is available. The first two change as the download, then the copy move, with their percentage.',
+    'A new message when a release is grabbed or an upgrade proposed, another when its import begins, a last one when it is available. The first two change as the download, then the copy move, with their percentage. The message of a health problem changes once all is well, with how long it lasted.',
   'notifications.hint.ntfy.live':
     'Needs an ntfy server that replaces a notification by its sequence id: an older one sends a new notification for each change.',
   'notifications.field.username': 'User name',
@@ -309,11 +309,11 @@ export const notificationsFr = {
   'notifications.field.language': 'Langue des messages',
   'notifications.field.poster': 'Montrer l’affiche du titre (image TMDb)',
   'notifications.field.sorraaUrl': 'Adresse de sorraa',
-  'notifications.field.live': 'Suivre chaque release en trois messages',
+  'notifications.field.live': 'Suivre chaque release et chaque problème de santé',
   'notifications.hint.sorraaUrl':
     'L’adresse où vous ouvrez sorraa, par exemple http://192.168.1.10:8787 : le titre d’un message mène à sa fiche. Sans elle, à sa page sur TMDb.',
   'notifications.hint.live':
-    'Un nouveau message quand une release est prise ou une amélioration proposée, un autre quand son import commence, un dernier quand c’est disponible. Les deux premiers changent au fil du téléchargement puis de la copie, avec leur pourcentage.',
+    'Un nouveau message quand une release est prise ou une amélioration proposée, un autre quand son import commence, un dernier quand c’est disponible. Les deux premiers changent au fil du téléchargement puis de la copie, avec leur pourcentage. Le message d’un problème de santé change une fois tout rétabli, avec sa durée.',
   'notifications.hint.ntfy.live':
     'Demande un serveur ntfy qui remplace une notification par son identifiant de séquence : un serveur plus ancien envoie une nouvelle notification à chaque changement.',
   'notifications.field.username': 'Identifiant',

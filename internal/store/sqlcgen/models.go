@@ -321,6 +321,12 @@ type Notification struct {
 	LastError string
 }
 
+type NotificationHealth struct {
+	NotificationID int64
+	EventID        int64
+	Ref            string
+}
+
 type NotificationLive struct {
 	NotificationID int64
 	GrabID         int64
