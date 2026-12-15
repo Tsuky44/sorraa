@@ -299,3 +299,70 @@ func TestReleaseRulesAreChecked(t *testing.T) {
 		})
 	}
 }
+
+func TestDecideTheReleaseAFileCameFrom(t *testing.T) {
+	t.Parallel()
+
+	const name = "Show.S01.FRENCH.1080p.WEB.H264-GROUP"
+	from := func(episode int, release string) core.HeldEpisode {
+		held := heldEpisode(episode, core.QualityWebDL720p)
+		held.File.ReleaseName = release
+
+		return held
+	}
+	pack := core.ReleaseInfo{Name: name, Source: core.SourceWebDL, Resolution: 1080, Revision: 1, Seasons: []int{1}}
+	episode := core.ReleaseInfo{Name: "Show.S01E01.1080p.WEB.H264-GROUP", Source: core.SourceWebDL, Resolution: 1080, Revision: 1, Seasons: []int{1}, Episodes: []int{1}}
+
+	tests := []struct {
+		name     string
+		held     string
+		release  core.ReleaseInfo
+		accepted bool
+	}{
+		{name: "the file came from the release", held: episode.Name, release: episode},
+		{name: "the name is read whatever its case", held: "show.s01e01.1080P.web.h264-group", release: episode},
+		{name: "another release", held: "Show.S01E01.720p.WEB.H264-OTHER", release: episode, accepted: true},
+		{name: "a file whose release is unknown", release: core.ReleaseInfo{Source: core.SourceWebDL, Resolution: 1080, Revision: 1}, accepted: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			held := from(1, tt.held).File
+			decision := core.Decide(core.Target{Profile: hd(t), Held: &held}, tt.release)
+			if decision.Accepted != tt.accepted {
+				t.Errorf("accepted = %v, want %v; rejections %v", decision.Accepted, tt.accepted, decision.Rejections)
+			}
+			if !tt.accepted && !slices.Equal(reasons(decision), []core.RejectionReason{core.RejectNotAnUpgrade}) {
+				t.Errorf("reasons = %v, want not_an_upgrade", reasons(decision))
+			}
+		})
+	}
+
+	t.Run("a season pack betters none of the episodes it gave", func(t *testing.T) {
+		t.Parallel()
+
+		profile := withRules(t, hd(t), func(r *core.ReleaseRules) { r.PackUpgradeMinEpisodes = 2 })
+		target := core.Target{Profile: profile, HeldEpisodes: []core.HeldEpisode{from(1, name), from(2, name), from(3, "Show.S01E03.720p-OTHER")}}
+		decision := core.Decide(target, pack)
+		want := []core.EpisodeVerdict{
+			{Episode: 1, Change: core.EpisodeUnchanged, Held: core.QualityWebDL720p, Reason: core.RejectNotAnUpgrade},
+			{Episode: 2, Change: core.EpisodeUnchanged, Held: core.QualityWebDL720p, Reason: core.RejectNotAnUpgrade},
+			{Episode: 3, Change: core.EpisodeUpgraded, Held: core.QualityWebDL720p},
+		}
+		if !slices.Equal(decision.Episodes, want) {
+			t.Errorf("episodes = %+v, want %+v", decision.Episodes, want)
+		}
+		if decision.Accepted || !slices.Equal(reasons(decision), []core.RejectionReason{core.RejectPackNotEnoughUpgrades}) {
+			t.Errorf("accepted = %v, reasons = %v", decision.Accepted, reasons(decision))
+		}
+	})
+
+	t.Run("a file held tells the release it came from", func(t *testing.T) {
+		t.Parallel()
+
+		if got := (core.MediaFile{ReleaseName: name}).Held().ReleaseName; got != name {
+			t.Errorf("release name = %q, want %q", got, name)
+		}
+	})
+}

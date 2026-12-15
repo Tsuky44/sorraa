@@ -3,6 +3,7 @@ package core
 import (
 	"cmp"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -130,6 +131,9 @@ type HeldFile struct {
 	SubtitleLanguages []string
 	// FormatScore is the score the custom formats of the file add up to.
 	FormatScore int
+	// ReleaseName is the name of the release the file came from; empty
+	// when unknown.
+	ReleaseName string
 }
 
 // HeldEpisode is the file a version holds for one episode of a season, as a
@@ -587,6 +591,12 @@ func Decide(target Target, release ReleaseInfo) Decision {
 	// againstHeld says why a release does not replace a held file, if it
 	// does not.
 	againstHeld := func(held HeldFile) (Rejection, bool) {
+		// The release a file came from betters it in nothing, whatever an
+		// estimate of its score says: a season pack weighs its size by the
+		// episodes the library counts, the file by its own.
+		if held.ReleaseName != "" && strings.EqualFold(held.ReleaseName, release.Name) {
+			return Rejection{Reason: RejectNotAnUpgrade, Quality: held.Quality}, true
+		}
 		// Of the quality held, a better score replaces the file; at the
 		// same score, a proper or a repack does.
 		// A better score has to be worth it: the held one under the
