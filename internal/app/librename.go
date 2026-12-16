@@ -115,9 +115,11 @@ type LibraryRenamer struct {
 
 	// The runs started in the background (ADR 0073): the latest, how many
 	// since the service started, and what waits for them.
-	mu      sync.Mutex
-	latest  *RenameRun
-	runs    int64
+	mu     sync.Mutex
+	latest *RenameRun
+	runs   int64
+	// stop cancels the latest run while it runs.
+	stop    context.CancelFunc
 	wg      sync.WaitGroup
 	stopped <-chan struct{}
 }
@@ -169,7 +171,8 @@ func (r *LibraryRenamer) Run(ctx context.Context, req RenameRequest) (RenameRepo
 }
 
 // run is Run telling track how far it has come; track may be nil. Once ctx
-// is done, no file is renamed any more: those left stay ready.
+// is done, nothing more is read or checked, and no file is renamed any
+// more: those left stay ready.
 func (r *LibraryRenamer) run(ctx context.Context, req RenameRequest, track *renameTracker) (RenameReport, error) {
 	if err := req.check(); err != nil {
 		return RenameReport{}, err
@@ -218,6 +221,9 @@ func (r *LibraryRenamer) run(ctx context.Context, req RenameRequest, track *rena
 	}
 	track.step(RenameStepLibrary, len(mediaList))
 	for _, media := range mediaList {
+		if err := ctx.Err(); err != nil {
+			return RenameReport{}, fmt.Errorf("rename library: %w", err)
+		}
 		report.MediaScanned++
 		planned, err := r.planMedia(ctx, media, naming, formats, roots, skippedRoots, &report)
 		if err != nil {
@@ -234,7 +240,9 @@ func (r *LibraryRenamer) run(ctx context.Context, req RenameRequest, track *rena
 	}
 	slices.Sort(report.SkippedRoots)
 
-	r.verifyCollisions(items, roots, &report, track)
+	if err := r.verifyCollisions(ctx, items, roots, &report, track); err != nil {
+		return RenameReport{}, err
+	}
 
 	if req.Apply {
 		r.apply(ctx, items, roots, req.Targets, &report, track)
@@ -416,8 +424,8 @@ func factsForExistingFile(file core.MediaFile) core.FileFacts {
 }
 
 func (r *LibraryRenamer) verifyCollisions(
-	items []RenameItem, roots map[int64]core.RootFolder, report *RenameReport, track *renameTracker,
-) {
+	ctx context.Context, items []RenameItem, roots map[int64]core.RootFolder, report *RenameReport, track *renameTracker,
+) error {
 	targetCounts := map[fileLocation]int{}
 	for _, item := range items {
 		if item.Status != RenameReady {
@@ -429,6 +437,9 @@ func (r *LibraryRenamer) verifyCollisions(
 
 	track.step(RenameStepCheck, len(items))
 	for i := range items {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("rename library: %w", err)
+		}
 		track.advance()
 		item := &items[i]
 		if item.Status == RenameMissing {
@@ -461,6 +472,8 @@ func (r *LibraryRenamer) verifyCollisions(
 
 		report.Ready++
 	}
+
+	return nil
 }
 
 func (r *LibraryRenamer) apply(
@@ -485,8 +498,11 @@ func (r *LibraryRenamer) apply(
 	}
 
 	track.step(RenameStepRename, len(picked))
+	// A file begun is finished whatever happens to ctx: its move on disk
+	// and in the library go together.
+	fileCtx := context.WithoutCancel(ctx)
 	for _, i := range picked {
-		// A stopped service renames nothing more: what is left stays ready.
+		// A stopped run renames nothing more: what is left stays ready.
 		if ctx.Err() != nil {
 			break
 		}
@@ -494,7 +510,7 @@ func (r *LibraryRenamer) apply(
 		track.renaming(*item)
 
 		root := roots[item.RootFolderID]
-		if err := r.files.Rename(ctx, root.Path, item.From, item.To); err != nil {
+		if err := r.files.Rename(fileCtx, root.Path, item.From, item.To); err != nil {
 			item.Status = RenameFailed
 			item.Reason = err.Error()
 			report.Failed++
@@ -503,7 +519,7 @@ func (r *LibraryRenamer) apply(
 
 			continue
 		}
-		if err := r.store.MoveMediaFiles(ctx, item.RootFolderID, item.From, item.To); err != nil {
+		if err := r.store.MoveMediaFiles(fileCtx, item.RootFolderID, item.From, item.To); err != nil {
 			item.Status = RenameFailed
 			item.Reason = err.Error()
 			report.Failed++
@@ -512,7 +528,7 @@ func (r *LibraryRenamer) apply(
 
 			continue
 		}
-		if err := r.files.PruneEmptyDirs(ctx, root.Path, item.From); err != nil {
+		if err := r.files.PruneEmptyDirs(fileCtx, root.Path, item.From); err != nil {
 			r.logger.WarnContext(ctx, "prune empty dirs after rename", "media_id", item.MediaID, "from", item.From, "error", err)
 		}
 		item.Status = RenameRenamed

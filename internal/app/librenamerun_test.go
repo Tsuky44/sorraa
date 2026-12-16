@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -19,20 +20,42 @@ type sourceDisk map[string]bool
 
 func (d sourceDisk) Exists(path string) (bool, error) { return d[path], nil }
 
+// gatedDisk is a sourceDisk that says when it is first asked, and waits
+// for release before answering.
+type gatedDisk struct {
+	sourceDisk
+	entered chan string
+	release chan struct{}
+}
+
+func (d gatedDisk) Exists(path string) (bool, error) {
+	select {
+	case d.entered <- path:
+	default:
+	}
+	<-d.release
+
+	return d.sourceDisk.Exists(path)
+}
+
 // gatedRenamer renames nothing on disk: it says when a rename begins, waits
-// for release, and fails the files it is told to.
+// for release, and fails the files it is told to. A rename whose context
+// is done once released fails as a context would make it.
 type gatedRenamer struct {
 	entered chan string
 	release chan struct{}
 	fail    map[string]bool
 }
 
-func (g *gatedRenamer) Rename(_ context.Context, _, from, _ string) error {
+func (g *gatedRenamer) Rename(ctx context.Context, _, from, _ string) error {
 	select {
 	case g.entered <- from:
 	default:
 	}
 	<-g.release
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if g.fail[from] {
 		return errors.New("disk refused")
 	}
@@ -213,4 +236,100 @@ func slicesHasFrom(items []app.RenameItem, from string) bool {
 	}
 
 	return false
+}
+
+func TestRenameRunStopsAfterTheFileBeingRenamed(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := openAppTestDB(t)
+	disk, paths := seedRenames(t, db, []string{"Alpha", "Beta", "Gamma"})
+	gate := &gatedRenamer{entered: make(chan string, 1), release: make(chan struct{})}
+	renamer := app.NewLibraryRenamer(db, disk, gate, nil, discardLogger()).WithLifetime(ctx, time.Now)
+
+	started, err := renamer.StartRun(ctx, app.RenameRequest{Apply: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := waitRename(t, gate.entered)
+	if _, err := renamer.StopRun(started.ID + 1); !errors.Is(err, core.ErrRenameRunNotFound) {
+		t.Errorf("StopRun(another run) error = %v, want rename run not found", err)
+	}
+	stopping, err := renamer.StopRun(started.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stopping.Status != app.RenameRunRunning || !stopping.Stopping {
+		t.Errorf("run asked to stop = %s, stopping %v; want running and stopping", stopping.Status, stopping.Stopping)
+	}
+
+	close(gate.release)
+	renamer.Wait()
+	stopped, _ := renamer.LatestRun()
+	if stopped.Status != app.RenameRunStopped || stopped.Stopping || stopped.Renamed != 1 || stopped.Done != 1 || stopped.Total != 3 {
+		t.Fatalf("stopped run = %s, stopping %v, %d/%d, %d renamed; want stopped, 1/3, the file begun renamed",
+			stopped.Status, stopped.Stopping, stopped.Done, stopped.Total, stopped.Renamed)
+	}
+	if stopped.Report == nil || stopped.Report.Renamed != 1 {
+		t.Fatalf("report = %+v, want one file renamed", stopped.Report)
+	}
+	statuses := map[string]app.RenameStatus{}
+	for _, item := range stopped.Report.Items {
+		statuses[item.From] = item.Status
+	}
+	for _, path := range paths {
+		want := app.RenameReady
+		if path == first {
+			want = app.RenameRenamed
+		}
+		if statuses[path] != want {
+			t.Errorf("status of %q = %q, want %q", path, statuses[path], want)
+		}
+	}
+	// The file begun was recorded in the library as on the disk.
+	media, err := db.ListMedia(ctx, core.MediaKindMovie, "", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := 0
+	for _, m := range media {
+		for _, file := range m.Files {
+			if !slices.Contains(paths, file.Path) {
+				moved++
+			}
+		}
+	}
+	if moved != 1 {
+		t.Errorf("files moved in the library = %d, want the one renamed", moved)
+	}
+
+	again, err := renamer.StopRun(started.ID)
+	if err != nil || again.Status != app.RenameRunStopped {
+		t.Errorf("StopRun of a stopped run = %s, %v; want it as it is", again.Status, err)
+	}
+}
+
+func TestRenameRunStoppedWhileReadingHasNoReport(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := openAppTestDB(t)
+	disk, _ := seedRenames(t, db, []string{"Alpha", "Beta"})
+	gate := gatedDisk{sourceDisk: disk, entered: make(chan string, 1), release: make(chan struct{})}
+	renamer := app.NewLibraryRenamer(db, gate, &gatedRenamer{release: make(chan struct{})}, nil, discardLogger()).
+		WithLifetime(ctx, time.Now)
+
+	started, err := renamer.StartRun(ctx, app.RenameRequest{Apply: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitRename(t, gate.entered)
+	if _, err := renamer.StopRun(started.ID); err != nil {
+		t.Fatal(err)
+	}
+	close(gate.release)
+	renamer.Wait()
+	run, _ := renamer.LatestRun()
+	if run.Status != app.RenameRunStopped || run.Step != app.RenameStepLibrary || run.Report != nil || run.Renamed != 0 || run.Error != "" {
+		t.Errorf("run stopped while reading = %s at %s, report %v, %d renamed, error %q; want stopped at library, no report, nothing renamed",
+			run.Status, run.Step, run.Report, run.Renamed, run.Error)
+	}
 }

@@ -1211,6 +1211,37 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /library/rename-runs/{renameRunId}/stop:
+    parameters:
+      - name: renameRunId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+    post:
+      operationId: stopLibraryRename
+      summary: Stop a rename run once the file being renamed is done
+      description: |
+        Asks the run to stop: the file being renamed is finished, no other
+        is begun, and those left stay ready for another run. The answer is
+        the run, `stopping` until it has stopped; it then ends as
+        `stopped`, with its report when it stopped while renaming. A run
+        that has ended already is answered as it is. Only the latest run
+        can be stopped (ADR 0074).
+      tags: [media]
+      responses:
+        "202":
+          description: The run, stopping or ended.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryRenameRun"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /custom-formats:
     get:
       operationId: listCustomFormats
@@ -10731,7 +10762,10 @@ components:
             $ref: "#/components/schemas/LibraryRenameItem"
     RenameRunStatus:
       type: string
-      enum: [running, done, failed]
+      description: |
+        `stopped`: stopped when asked, before its end; what it renamed
+        until then stays renamed.
+      enum: [running, done, failed, stopped]
     RenameRunStep:
       type: string
       description: |
@@ -10742,7 +10776,7 @@ components:
       enum: [library, check, rename]
     LibraryRenameRun:
       type: object
-      required: [id, status, step, apply, startedAt, stepStartedAt, durationMs, done, total, renamed, failed, recent]
+      required: [id, status, step, apply, stopping, startedAt, stepStartedAt, durationMs, done, total, renamed, failed, recent]
       properties:
         id:
           type: integer
@@ -10755,6 +10789,9 @@ components:
         apply:
           type: boolean
           description: The run renames the files; without it, it only checks them.
+        stopping:
+          type: boolean
+          description: The run was asked to stop and finishes the file being renamed.
         startedAt:
           type: string
           format: date-time

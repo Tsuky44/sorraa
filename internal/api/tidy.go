@@ -105,6 +105,7 @@ type LibraryRenamer interface {
 	Run(ctx context.Context, req app.RenameRequest) (app.RenameReport, error)
 	StartRun(ctx context.Context, req app.RenameRequest) (app.RenameRun, error)
 	LatestRun() (app.RenameRun, bool)
+	StopRun(id int64) (app.RenameRun, error)
 }
 
 func (s *server) ScanLibraryTidy(ctx context.Context, _ apigen.ScanLibraryTidyRequestObject) (apigen.ScanLibraryTidyResponseObject, error) {
@@ -386,6 +387,15 @@ func (s *server) GetLatestLibraryRename(_ context.Context, _ apigen.GetLatestLib
 	return apigen.GetLatestLibraryRename200JSONResponse(renameRunOut(run)), nil
 }
 
+func (s *server) StopLibraryRename(_ context.Context, request apigen.StopLibraryRenameRequestObject) (apigen.StopLibraryRenameResponseObject, error) {
+	run, err := s.Renamer.StopRun(request.RenameRunId)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.StopLibraryRename202JSONResponse(renameRunOut(run)), nil
+}
+
 func renameRequestIn(body *apigen.LibraryRenameRequest) app.RenameRequest {
 	var asked app.RenameRequest
 	if body == nil {
@@ -414,6 +424,7 @@ func renameRunOut(run app.RenameRun) apigen.LibraryRenameRun {
 		Status:        apigen.RenameRunStatus(run.Status),
 		Step:          apigen.RenameRunStep(run.Step),
 		Apply:         run.Apply,
+		Stopping:      run.Stopping,
 		StartedAt:     run.StartedAt,
 		StepStartedAt: run.StepStartedAt,
 		DurationMs:    run.Elapsed.Milliseconds(),

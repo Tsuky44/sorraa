@@ -11,6 +11,7 @@ import {
   getImportSettings,
   getLatestLibraryRename,
   startLibraryRename,
+  stopLibraryRename,
 } from '../api/client'
 import { fill } from '../decision'
 import { language, plural, t } from '../i18n'
@@ -97,6 +98,12 @@ function RenameSection({ initialMediaId, onClearMedia }: { initialMediaId?: numb
     },
   })
 
+  // Stopping finishes the file being renamed; the run then ends as stopped.
+  const stop = useMutation({
+    mutationFn: stopLibraryRename,
+    onSuccess: data => queryClient.setQueryData(RENAME_RUN, data),
+  })
+
   useEffect(() => {
     if (initialMediaId !== undefined) {
       start.mutate({ apply: false, mediaId: initialMediaId })
@@ -107,7 +114,7 @@ function RenameSection({ initialMediaId, onClearMedia }: { initialMediaId?: numb
 
   const run = latest.data !== null && latest.data !== undefined && latest.data.id !== hidden ? latest.data : undefined
   const running = start.isPending || run?.status === 'running'
-  const report = run?.status === 'done' ? run.report : undefined
+  const report = run !== undefined && run.status !== 'running' ? run.report : undefined
   // A run that renamed files changes the library and what its health says.
   const appliedEnded = run !== undefined && run.apply && run.status !== 'running' ? run.id : undefined
   useEffect(() => {
@@ -233,18 +240,30 @@ function RenameSection({ initialMediaId, onClearMedia }: { initialMediaId?: numb
       <p role="alert" className="error">
         {start.isError
           ? problemText(start.error)
-          : run?.status === 'failed'
-            ? fill(t('rename.progress.failed'), { error: run.error ?? '' })
-            : ''}
+          : stop.isError
+            ? problemText(stop.error)
+            : run?.status === 'failed'
+              ? fill(t('rename.progress.failed'), { error: run.error ?? '' })
+              : ''}
       </p>
 
-      {run?.status === 'running' && <RenameProgress run={run} />}
+      {run?.status === 'running' && (
+        <RenameProgress run={run} stopping={run.stopping || stop.isPending} onStop={() => stop.mutate(run.id)} />
+      )}
+
+      {run?.status === 'stopped' && (
+        <p role="status" className="notice">
+          {report !== undefined && report.applied
+            ? fill(t('rename.stopped.summary'), { renamed: String(report.renamed), failed: String(report.failed) })
+            : t(run.apply ? 'rename.stopped.before' : 'rename.stopped.preview')}
+        </p>
+      )}
 
       {run === undefined && !running && <p className="empty">{t('rename.empty.unscanned')}</p>}
 
       {report !== undefined && (
         <>
-          {report.applied && (
+          {report.applied && run?.status === 'done' && (
             <p role="status" className="notice">
               {fill(t('rename.applied.summary'), {
                 renamed: String(report.renamed),
@@ -397,7 +416,7 @@ function RenameSection({ initialMediaId, onClearMedia }: { initialMediaId?: numb
 }
 
 /** How far a rename run has come: its step, a share of it, the file being renamed and the last ones done (ADR 0073). */
-function RenameProgress({ run }: { run: LibraryRenameRun }) {
+function RenameProgress({ run, stopping, onStop }: { run: LibraryRenameRun; stopping: boolean; onStop: () => void }) {
   const steps: readonly RenameRunStep[] = run.apply ? ['library', 'check', 'rename'] : ['library', 'check']
   const reached = steps.indexOf(run.step)
   const share = renameRunShare(run)
@@ -411,7 +430,12 @@ function RenameProgress({ run }: { run: LibraryRenameRun }) {
         {remaining !== undefined && (
           <span className="ratio">{fill(t('rename.progress.remaining'), { duration: formatDuration(remaining) })}</span>
         )}
+        <button type="button" className="quiet rename-run-stop" disabled={stopping} onClick={onStop}>
+          <Icon name="close" size={16} />
+          {stopping ? t('rename.stopping') : t('rename.stop')}
+        </button>
       </div>
+      {stopping && <p className="meta">{t('rename.stopping.hint')}</p>}
       <ol className="tidy-steps">
         {steps.map((step, at) => (
           <li key={step} data-state={at < reached ? 'done' : at === reached ? 'now' : 'later'}>

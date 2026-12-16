@@ -1624,6 +1624,10 @@ section > .meta {
 }
 
 /* A rename run: the file being renamed and the last ones done (ADR 0073). */
+.rename-run-stop {
+  margin-left: auto;
+}
+
 .rename-run-counts {
   margin: 0.6rem 0 0;
 }

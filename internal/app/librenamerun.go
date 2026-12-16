@@ -18,6 +18,8 @@ const (
 	RenameRunRunning RenameRunStatus = "running"
 	RenameRunDone    RenameRunStatus = "done"
 	RenameRunFailed  RenameRunStatus = "failed"
+	// RenameRunStopped is a run stopped when asked, before its end.
+	RenameRunStopped RenameRunStatus = "stopped"
 )
 
 // RenameRunStep is what a running rename run is doing.
@@ -49,7 +51,10 @@ type RenameRun struct {
 	Step   RenameRunStep
 	// Apply tells a run that renames the files from one that only checks
 	// them.
-	Apply         bool
+	Apply bool
+	// Stopping tells a run asked to stop that finishes the file being
+	// renamed.
+	Stopping      bool
 	StartedAt     time.Time
 	StepStartedAt time.Time
 	EndedAt       time.Time
@@ -65,7 +70,7 @@ type RenameRun struct {
 	Current *RenameItem
 	// Recent holds the last files renamed or failed, the latest first.
 	Recent []RenameItem
-	// Report is there once the run is done.
+	// Report is there once the run is done, or stopped while renaming.
 	Report *RenameReport
 	Error  string
 }
@@ -166,6 +171,7 @@ func (r *LibraryRenamer) StartRun(ctx context.Context, req RenameRequest) (Renam
 	r.latest = track.run
 
 	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	r.stop = cancel
 	r.wg.Go(func() {
 		defer cancel()
 		go func() {
@@ -180,6 +186,17 @@ func (r *LibraryRenamer) StartRun(ctx context.Context, req RenameRequest) (Renam
 		track.update(func(run *RenameRun) {
 			run.EndedAt = ended
 			run.Current = nil
+			r.stop = nil
+			if run.Stopping {
+				// A stop asked for cuts the reading short with an error,
+				// and the renaming with a report of what was renamed.
+				run.Status, run.Stopping = RenameRunStopped, false
+				if err == nil {
+					run.Report = &report
+				}
+
+				return
+			}
 			if err != nil {
 				run.Status = RenameRunFailed
 				run.Error = err.Error()
@@ -192,6 +209,24 @@ func (r *LibraryRenamer) StartRun(ctx context.Context, req RenameRequest) (Renam
 	})
 
 	return r.snapshot(track.run), nil
+}
+
+// StopRun asks the run id to stop and returns it: the file being renamed
+// is finished, no other is begun, and those left stay ready. A run that
+// ended already is returned as it is; only the latest run can be stopped
+// (core.ErrRenameRunNotFound).
+func (r *LibraryRenamer) StopRun(id int64) (RenameRun, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.latest == nil || r.latest.ID != id {
+		return RenameRun{}, core.ErrRenameRunNotFound
+	}
+	if r.latest.Status == RenameRunRunning && r.stop != nil {
+		r.latest.Stopping = true
+		r.stop()
+	}
+
+	return r.snapshot(r.latest), nil
 }
 
 // LatestRun returns the run started last since the service started,

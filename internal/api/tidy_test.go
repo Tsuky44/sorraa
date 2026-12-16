@@ -248,6 +248,14 @@ func TestRenameRunEndpoints(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(films, "The Matrix (1999)", "The Matrix (1999) Bluray-1080p.mkv")); err != nil {
 		t.Errorf("renamed file missing: %v", err)
 	}
+
+	stop := fmt.Sprintf("/api/v1/library/rename-runs/%d/stop", int(applied["id"].(float64)))
+	if resp, ended := call(t, srv, http.MethodPost, stop, ""); resp.StatusCode != http.StatusAccepted || ended["status"] != "done" || ended["stopping"] != false {
+		t.Errorf("POST %s on an ended run = %d %v, want it as it is", stop, resp.StatusCode, ended)
+	}
+	if resp, refused := call(t, srv, http.MethodPost, "/api/v1/library/rename-runs/999/stop", ""); resp.StatusCode != http.StatusNotFound || refused["code"] != "rename_run_not_found" {
+		t.Errorf("POST /library/rename-runs/999/stop = %d %v, want 404", resp.StatusCode, refused)
+	}
 }
 
 // runRename starts a rename run and reads it until it ends.

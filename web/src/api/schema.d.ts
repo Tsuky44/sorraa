@@ -817,6 +817,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/library/rename-runs/{renameRunId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                renameRunId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop a rename run once the file being renamed is done
+         * @description Asks the run to stop: the file being renamed is finished, no other
+         *     is begun, and those left stay ready for another run. The answer is
+         *     the run, `stopping` until it has stopped; it then ends as
+         *     `stopped`, with its report when it stopped while renaming. A run
+         *     that has ended already is answered as it is. Only the latest run
+         *     can be stopped (ADR 0074).
+         */
+        post: operations["stopLibraryRename"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/custom-formats": {
         parameters: {
             query?: never;
@@ -6551,8 +6578,12 @@ export interface components {
             skippedRoots: string[];
             items: components["schemas"]["LibraryRenameItem"][];
         };
-        /** @enum {string} */
-        RenameRunStatus: "running" | "done" | "failed";
+        /**
+         * @description `stopped`: stopped when asked, before its end; what it renamed
+         *     until then stays renamed.
+         * @enum {string}
+         */
+        RenameRunStatus: "running" | "done" | "failed" | "stopped";
         /**
          * @description What a rename run is doing: `library` reads the files of the library
          *     and works out their new names, `check` looks on the disk for what
@@ -6571,6 +6602,8 @@ export interface components {
             step: components["schemas"]["RenameRunStep"];
             /** @description The run renames the files; without it, it only checks them. */
             apply: boolean;
+            /** @description The run was asked to stop and finishes the file being renamed. */
+            stopping: boolean;
             /** Format: date-time */
             startedAt: string;
             /**
@@ -8030,6 +8063,30 @@ export interface operations {
         responses: {
             /** @description The latest run. */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryRenameRun"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    stopLibraryRename: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                renameRunId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run, stopping or ended. */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

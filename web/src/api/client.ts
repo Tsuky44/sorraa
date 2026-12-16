@@ -1383,6 +1383,14 @@ export async function startLibraryRename(request: LibraryRenameRequest): Promise
   return data
 }
 
+/** Asks a rename run to stop once the file being renamed is done; returns the run, stopping or ended. */
+export async function stopLibraryRename(renameRunId: number): Promise<LibraryRenameRun> {
+  const { data, error } = await api.POST('/library/rename-runs/{renameRunId}/stop', { params: { path: { renameRunId } } })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
 /** The rename run started last, running or ended; null when none was started since the service started. */
 export async function getLatestLibraryRename(): Promise<LibraryRenameRun | null> {
   const { data, error, response } = await api.GET('/library/rename-runs/latest')
