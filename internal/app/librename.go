@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -111,6 +112,14 @@ type LibraryRenamer struct {
 	// events, when set, is told of each media whose files were renamed.
 	events EventRecorder
 	now    func() time.Time
+
+	// The runs started in the background (ADR 0073): the latest, how many
+	// since the service started, and what waits for them.
+	mu      sync.Mutex
+	latest  *RenameRun
+	runs    int64
+	wg      sync.WaitGroup
+	stopped <-chan struct{}
 }
 
 // WithEvents makes the renamer write a renamed event in the history of each
@@ -141,14 +150,29 @@ type fileLocation struct {
 	path   string
 }
 
+// check refuses a request no run can follow.
+func (req RenameRequest) check() error {
+	if req.Kind != "" && !req.Kind.Valid() {
+		return fmt.Errorf("%w: unknown kind %q", core.ErrInvalid, req.Kind)
+	}
+	if req.MediaID < 0 {
+		return fmt.Errorf("%w: media id must be positive", core.ErrInvalid)
+	}
+
+	return nil
+}
+
 // Run computes a verified rename plan and, when Apply is true, executes the
 // selected (or all ready) renames on disk and in the database.
 func (r *LibraryRenamer) Run(ctx context.Context, req RenameRequest) (RenameReport, error) {
-	if req.Kind != "" && !req.Kind.Valid() {
-		return RenameReport{}, fmt.Errorf("%w: unknown kind %q", core.ErrInvalid, req.Kind)
-	}
-	if req.MediaID < 0 {
-		return RenameReport{}, fmt.Errorf("%w: media id must be positive", core.ErrInvalid)
+	return r.run(ctx, req, nil)
+}
+
+// run is Run telling track how far it has come; track may be nil. Once ctx
+// is done, no file is renamed any more: those left stay ready.
+func (r *LibraryRenamer) run(ctx context.Context, req RenameRequest, track *renameTracker) (RenameReport, error) {
+	if err := req.check(); err != nil {
+		return RenameReport{}, err
 	}
 
 	naming, err := readNamingTemplates(ctx, r.store)
@@ -192,6 +216,7 @@ func (r *LibraryRenamer) Run(ctx context.Context, req RenameRequest) (RenameRepo
 			return RenameReport{}, fmt.Errorf("rename library: custom formats: %w", err)
 		}
 	}
+	track.step(RenameStepLibrary, len(mediaList))
 	for _, media := range mediaList {
 		report.MediaScanned++
 		planned, err := r.planMedia(ctx, media, naming, formats, roots, skippedRoots, &report)
@@ -199,6 +224,7 @@ func (r *LibraryRenamer) Run(ctx context.Context, req RenameRequest) (RenameRepo
 			return RenameReport{}, err
 		}
 		items = append(items, planned...)
+		track.advance()
 	}
 
 	for rootID := range skippedRoots {
@@ -208,10 +234,10 @@ func (r *LibraryRenamer) Run(ctx context.Context, req RenameRequest) (RenameRepo
 	}
 	slices.Sort(report.SkippedRoots)
 
-	r.verifyCollisions(items, roots, &report)
+	r.verifyCollisions(items, roots, &report, track)
 
 	if req.Apply {
-		r.apply(ctx, items, roots, req.Targets, &report)
+		r.apply(ctx, items, roots, req.Targets, &report, track)
 	}
 
 	if len(items) > maxRenameItems {
@@ -389,7 +415,9 @@ func factsForExistingFile(file core.MediaFile) core.FileFacts {
 	return core.FileFactsFrom(file, parsed, path.Ext(file.Path))
 }
 
-func (r *LibraryRenamer) verifyCollisions(items []RenameItem, roots map[int64]core.RootFolder, report *RenameReport) {
+func (r *LibraryRenamer) verifyCollisions(
+	items []RenameItem, roots map[int64]core.RootFolder, report *RenameReport, track *renameTracker,
+) {
 	targetCounts := map[fileLocation]int{}
 	for _, item := range items {
 		if item.Status != RenameReady {
@@ -399,7 +427,9 @@ func (r *LibraryRenamer) verifyCollisions(items []RenameItem, roots map[int64]co
 		targetCounts[key]++
 	}
 
+	track.step(RenameStepCheck, len(items))
 	for i := range items {
+		track.advance()
 		item := &items[i]
 		if item.Status == RenameMissing {
 			report.Missing++
@@ -434,7 +464,8 @@ func (r *LibraryRenamer) verifyCollisions(items []RenameItem, roots map[int64]co
 }
 
 func (r *LibraryRenamer) apply(
-	ctx context.Context, items []RenameItem, roots map[int64]core.RootFolder, targets []RenameTarget, report *RenameReport,
+	ctx context.Context, items []RenameItem, roots map[int64]core.RootFolder, targets []RenameTarget,
+	report *RenameReport, track *renameTracker,
 ) {
 	selected := map[fileLocation]bool{}
 	renamed := map[int64][]core.RenamedFile{}
@@ -442,15 +473,25 @@ func (r *LibraryRenamer) apply(
 	for _, t := range targets {
 		selected[fileLocation{rootID: t.RootFolderID, path: t.From}] = true
 	}
-
-	for i := range items {
-		item := &items[i]
+	var picked []int
+	for i, item := range items {
 		if item.Status != RenameReady {
 			continue
 		}
 		if len(targets) > 0 && !selected[fileLocation{rootID: item.RootFolderID, path: item.From}] {
 			continue
 		}
+		picked = append(picked, i)
+	}
+
+	track.step(RenameStepRename, len(picked))
+	for _, i := range picked {
+		// A stopped service renames nothing more: what is left stays ready.
+		if ctx.Err() != nil {
+			break
+		}
+		item := &items[i]
+		track.renaming(*item)
 
 		root := roots[item.RootFolderID]
 		if err := r.files.Rename(ctx, root.Path, item.From, item.To); err != nil {
@@ -458,6 +499,7 @@ func (r *LibraryRenamer) apply(
 			item.Reason = err.Error()
 			report.Failed++
 			r.logger.WarnContext(ctx, "bulk rename failed", "media_id", item.MediaID, "from", item.From, "to", item.To, "error", err)
+			track.finished(*item)
 
 			continue
 		}
@@ -466,6 +508,7 @@ func (r *LibraryRenamer) apply(
 			item.Reason = err.Error()
 			report.Failed++
 			r.logger.WarnContext(ctx, "bulk rename not recorded", "media_id", item.MediaID, "from", item.From, "to", item.To, "error", err)
+			track.finished(*item)
 
 			continue
 		}
@@ -479,6 +522,7 @@ func (r *LibraryRenamer) apply(
 		}
 		renamed[item.MediaID] = append(renamed[item.MediaID], core.RenamedFile{UnitID: item.UnitID, From: item.From, To: item.To})
 		r.logger.InfoContext(ctx, "file renamed by library rename", "media_id", item.MediaID, "from", item.From, "to", item.To)
+		track.finished(*item)
 	}
 
 	if report.Renamed > 0 && r.afterwards != nil {

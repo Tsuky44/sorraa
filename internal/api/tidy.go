@@ -103,6 +103,8 @@ func (s *server) ClearLibraryTidyIgnores(ctx context.Context, _ apigen.ClearLibr
 // across existing library files (EF-31).
 type LibraryRenamer interface {
 	Run(ctx context.Context, req app.RenameRequest) (app.RenameReport, error)
+	StartRun(ctx context.Context, req app.RenameRequest) (app.RenameRun, error)
+	LatestRun() (app.RenameRun, bool)
 }
 
 func (s *server) ScanLibraryTidy(ctx context.Context, _ apigen.ScanLibraryTidyRequestObject) (apigen.ScanLibraryTidyResponseObject, error) {
@@ -358,50 +360,97 @@ func (s *server) DeleteLibraryTidyItems(ctx context.Context, request apigen.Dele
 }
 
 func (s *server) RenameLibrary(ctx context.Context, request apigen.RenameLibraryRequestObject) (apigen.RenameLibraryResponseObject, error) {
-	var asked app.RenameRequest
-	if body := request.Body; body != nil {
-		asked.Apply = body.Apply != nil && *body.Apply
-		if body.Kind != nil {
-			asked.Kind = core.MediaKind(*body.Kind)
-		}
-		if body.MediaId != nil {
-			asked.MediaID = *body.MediaId
-		}
-		if body.Targets != nil {
-			asked.Targets = make([]app.RenameTarget, 0, len(*body.Targets))
-			for _, target := range *body.Targets {
-				asked.Targets = append(asked.Targets, app.RenameTarget{
-					RootFolderID: target.RootFolderId,
-					From:         target.From,
-				})
-			}
-		}
-	}
-
-	report, err := s.Renamer.Run(ctx, asked)
+	report, err := s.Renamer.Run(ctx, renameRequestIn(request.Body))
 	if err != nil {
 		return nil, err
 	}
 
-	items := make([]apigen.LibraryRenameItem, 0, len(report.Items))
-	for _, item := range report.Items {
-		out := apigen.LibraryRenameItem{
-			MediaId:      item.MediaID,
-			MediaKind:    apigen.MediaKind(item.MediaKind),
-			MediaTitle:   item.MediaTitle,
-			RootFolderId: item.RootFolderID,
-			RootPath:     item.RootPath,
-			From:         item.From,
-			To:           item.To,
-			Status:       apigen.RenameStatus(item.Status),
-		}
-		if item.Reason != "" {
-			out.Reason = &item.Reason
-		}
-		items = append(items, out)
+	return apigen.RenameLibrary200JSONResponse(renameReportOut(report)), nil
+}
+
+func (s *server) StartLibraryRename(ctx context.Context, request apigen.StartLibraryRenameRequestObject) (apigen.StartLibraryRenameResponseObject, error) {
+	run, err := s.Renamer.StartRun(ctx, renameRequestIn(request.Body))
+	if err != nil {
+		return nil, err
 	}
 
-	return apigen.RenameLibrary200JSONResponse{
+	return apigen.StartLibraryRename202JSONResponse(renameRunOut(run)), nil
+}
+
+func (s *server) GetLatestLibraryRename(_ context.Context, _ apigen.GetLatestLibraryRenameRequestObject) (apigen.GetLatestLibraryRenameResponseObject, error) {
+	run, ok := s.Renamer.LatestRun()
+	if !ok {
+		return nil, core.ErrRenameRunNotFound
+	}
+
+	return apigen.GetLatestLibraryRename200JSONResponse(renameRunOut(run)), nil
+}
+
+func renameRequestIn(body *apigen.LibraryRenameRequest) app.RenameRequest {
+	var asked app.RenameRequest
+	if body == nil {
+		return asked
+	}
+	asked.Apply = body.Apply != nil && *body.Apply
+	if body.Kind != nil {
+		asked.Kind = core.MediaKind(*body.Kind)
+	}
+	if body.MediaId != nil {
+		asked.MediaID = *body.MediaId
+	}
+	if body.Targets != nil {
+		asked.Targets = make([]app.RenameTarget, 0, len(*body.Targets))
+		for _, target := range *body.Targets {
+			asked.Targets = append(asked.Targets, app.RenameTarget{RootFolderID: target.RootFolderId, From: target.From})
+		}
+	}
+
+	return asked
+}
+
+func renameRunOut(run app.RenameRun) apigen.LibraryRenameRun {
+	out := apigen.LibraryRenameRun{
+		Id:            run.ID,
+		Status:        apigen.RenameRunStatus(run.Status),
+		Step:          apigen.RenameRunStep(run.Step),
+		Apply:         run.Apply,
+		StartedAt:     run.StartedAt,
+		StepStartedAt: run.StepStartedAt,
+		DurationMs:    run.Elapsed.Milliseconds(),
+		Done:          run.Done,
+		Total:         run.Total,
+		Renamed:       run.Renamed,
+		Failed:        run.Failed,
+		Recent:        make([]apigen.LibraryRenameItem, 0, len(run.Recent)),
+	}
+	if !run.EndedAt.IsZero() {
+		out.EndedAt = &run.EndedAt
+	}
+	if run.Current != nil {
+		current := renameItemOut(*run.Current)
+		out.Current = &current
+	}
+	for _, item := range run.Recent {
+		out.Recent = append(out.Recent, renameItemOut(item))
+	}
+	if run.Report != nil {
+		report := renameReportOut(*run.Report)
+		out.Report = &report
+	}
+	if run.Error != "" {
+		out.Error = &run.Error
+	}
+
+	return out
+}
+
+func renameReportOut(report app.RenameReport) apigen.LibraryRenameReport {
+	items := make([]apigen.LibraryRenameItem, 0, len(report.Items))
+	for _, item := range report.Items {
+		items = append(items, renameItemOut(item))
+	}
+
+	return apigen.LibraryRenameReport{
 		Applied:      report.Applied,
 		Naming:       fromNaming(report.Naming),
 		MediaScanned: report.MediaScanned,
@@ -415,5 +464,23 @@ func (s *server) RenameLibrary(ctx context.Context, request apigen.RenameLibrary
 		Truncated:    report.Truncated,
 		SkippedRoots: append([]string{}, report.SkippedRoots...),
 		Items:        items,
-	}, nil
+	}
+}
+
+func renameItemOut(item app.RenameItem) apigen.LibraryRenameItem {
+	out := apigen.LibraryRenameItem{
+		MediaId:      item.MediaID,
+		MediaKind:    apigen.MediaKind(item.MediaKind),
+		MediaTitle:   item.MediaTitle,
+		RootFolderId: item.RootFolderID,
+		RootPath:     item.RootPath,
+		From:         item.From,
+		To:           item.To,
+		Status:       apigen.RenameStatus(item.Status),
+	}
+	if item.Reason != "" {
+		out.Reason = &item.Reason
+	}
+
+	return out
 }

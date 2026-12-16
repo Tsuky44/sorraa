@@ -1,14 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
-import { type LibraryRenameItem, type LibraryRenameReport, type MediaKind, type RenameStatus, getImportSettings, renameLibrary } from '../api/client'
+import {
+  type LibraryRenameItem,
+  type LibraryRenameRun,
+  type MediaKind,
+  type RenameRunStep,
+  type RenameStatus,
+  getImportSettings,
+  getLatestLibraryRename,
+  startLibraryRename,
+} from '../api/client'
 import { fill } from '../decision'
-import { plural, t } from '../i18n'
+import { language, plural, t } from '../i18n'
 import { Icon } from '../layout/Icon'
 import { Page } from '../layout/Layout'
 import { LIBRARY } from '../library'
-import { type RenameFilter, filterRenameItems, renameItemKey } from '../tidy'
+import { formatDuration, percent } from '../search'
+import { type RenameFilter, filterRenameItems, renameItemKey, renameRunRemaining, renameRunShare } from '../tidy'
 import { SYSTEM_HEALTH } from '../visibility'
 import { problemText } from './problem'
 import { TidySection } from './TidySection'
@@ -17,6 +27,12 @@ const TABS = ['tidy', 'rename'] as const
 type Tab = (typeof TABS)[number]
 
 const RENAME_STATUSES = ['ready', 'conflict', 'missing', 'renamed', 'failed'] as const satisfies readonly RenameStatus[]
+/** The rename run started last, wherever it was started (ADR 0073). */
+const RENAME_RUN = ['library', 'rename-run'] as const
+/** How often a running rename run is read again, in milliseconds. */
+const RENAME_RUN_REFRESH = 1000
+const NO_KEYS: ReadonlySet<string> = new Set()
+const counted = new Intl.NumberFormat(language)
 
 /** Library cleanup (duplicates, unused files) and bulk renaming with verification. */
 export function MaintenancePage() {
@@ -58,33 +74,53 @@ function RenameSection({ initialMediaId, onClearMedia }: { initialMediaId?: numb
   const [kind, setKind] = useState<'all' | MediaKind>('all')
   const [statusFilter, setStatusFilter] = useState<RenameFilter>('all')
   const [query, setQuery] = useState('')
-  const [report, setReport] = useState<LibraryRenameReport>()
-  const [selected, setSelected] = useState<Set<string>>(() => new Set())
+  // The files picked by hand, for the run they were picked in; a run that
+  // ended without them picks every file ready.
+  const [picked, setPicked] = useState<{ runId: number; keys: ReadonlySet<string> }>()
   const [confirming, setConfirming] = useState(false)
+  const [hidden, setHidden] = useState<number>()
   const searchId = useId()
 
-  const preview = useMutation({
-    mutationFn: renameLibrary,
+  // The run started last, here, elsewhere or before the page was left:
+  // read again while it runs, so that coming back shows it where it is.
+  const latest = useQuery({
+    queryKey: RENAME_RUN,
+    queryFn: getLatestLibraryRename,
+    refetchInterval: query => (query.state.data?.status === 'running' ? RENAME_RUN_REFRESH : false),
+  })
+  const start = useMutation({
+    mutationFn: startLibraryRename,
     onSuccess: data => {
-      setReport(data)
+      queryClient.setQueryData(RENAME_RUN, data)
       setConfirming(false)
-      if (!data.applied) {
-        const readyKeys = new Set(data.items.filter(item => item.status === 'ready').map(item => renameItemKey(item)))
-        setSelected(readyKeys)
-      } else {
-        void queryClient.invalidateQueries({ queryKey: LIBRARY })
-        void queryClient.invalidateQueries({ queryKey: SYSTEM_HEALTH })
-      }
+      setHidden(undefined)
     },
   })
 
   useEffect(() => {
     if (initialMediaId !== undefined) {
-      preview.mutate({ apply: false, mediaId: initialMediaId })
+      start.mutate({ apply: false, mediaId: initialMediaId })
     }
     // Run once when arriving with ?mediaId=...
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialMediaId])
+
+  const run = latest.data !== null && latest.data !== undefined && latest.data.id !== hidden ? latest.data : undefined
+  const running = start.isPending || run?.status === 'running'
+  const report = run?.status === 'done' ? run.report : undefined
+  // A run that renamed files changes the library and what its health says.
+  const appliedEnded = run !== undefined && run.apply && run.status !== 'running' ? run.id : undefined
+  useEffect(() => {
+    if (appliedEnded === undefined) return
+    void queryClient.invalidateQueries({ queryKey: LIBRARY })
+    void queryClient.invalidateQueries({ queryKey: SYSTEM_HEALTH })
+  }, [appliedEnded, queryClient])
+
+  const readyKeys = useMemo(
+    () => new Set((report?.items ?? []).filter(item => item.status === 'ready').map(item => renameItemKey(item))),
+    [report],
+  )
+  const selected = run === undefined || report === undefined ? NO_KEYS : picked?.runId === run.id ? picked.keys : readyKeys
 
   const naming = report?.naming ?? settings.data?.naming
   const visible = report === undefined ? [] : filterRenameItems(report.items, statusFilter, query)
@@ -98,7 +134,7 @@ function RenameSection({ initialMediaId, onClearMedia }: { initialMediaId?: numb
           .map(item => ({ rootFolderId: item.rootFolderId, from: item.from }))
 
   function runPreview() {
-    preview.mutate({
+    start.mutate({
       apply: false,
       ...(initialMediaId !== undefined ? { mediaId: initialMediaId } : kind === 'all' ? {} : { kind }),
     })
@@ -106,37 +142,34 @@ function RenameSection({ initialMediaId, onClearMedia }: { initialMediaId?: numb
 
   function runApply() {
     if (selectedTargets.length === 0) return
-    preview.mutate({
+    start.mutate({
       apply: true,
       ...(initialMediaId !== undefined ? { mediaId: initialMediaId } : kind === 'all' ? {} : { kind }),
       targets: selectedTargets,
     })
   }
 
-  function toggleOne(item: LibraryRenameItem) {
-    const key = renameItemKey(item)
-    setSelected(current => {
-      const next = new Set(current)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-
-      return next
-    })
+  function pick(keys: ReadonlySet<string>) {
+    if (run === undefined) return
+    setPicked({ runId: run.id, keys })
     setConfirming(false)
   }
 
-  function toggleVisible() {
-    setSelected(current => {
-      const next = new Set(current)
-      if (allReadySelected) {
-        for (const item of readyVisible) next.delete(renameItemKey(item))
-      } else {
-        for (const item of readyVisible) next.add(renameItemKey(item))
-      }
+  function toggleOne(item: LibraryRenameItem) {
+    const key = renameItemKey(item)
+    const next = new Set(selected)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    pick(next)
+  }
 
-      return next
-    })
-    setConfirming(false)
+  function toggleVisible() {
+    const next = new Set(selected)
+    for (const item of readyVisible) {
+      if (allReadySelected) next.delete(renameItemKey(item))
+      else next.add(renameItemKey(item))
+    }
+    pick(next)
   }
 
   return (
@@ -150,9 +183,9 @@ function RenameSection({ initialMediaId, onClearMedia }: { initialMediaId?: numb
         <Link to="/settings/import" className="button quiet">
           {t('rename.editTemplates')}
         </Link>
-        <button type="button" disabled={preview.isPending} onClick={runPreview}>
+        <button type="button" disabled={running} onClick={runPreview}>
           <Icon name="search" size={16} />
-          {preview.isPending && !(preview.variables?.apply ?? false) ? t('rename.previewing') : t('rename.preview')}
+          {running && !(run?.apply ?? start.variables?.apply ?? false) ? t('rename.previewing') : t('rename.preview')}
         </button>
       </div>
 
@@ -164,7 +197,7 @@ function RenameSection({ initialMediaId, onClearMedia }: { initialMediaId?: numb
             className="quiet"
             onClick={() => {
               onClearMedia()
-              setReport(undefined)
+              if (run !== undefined && !running) setHidden(run.id)
             }}
           >
             {t('rename.scopeAll')}
@@ -198,10 +231,16 @@ function RenameSection({ initialMediaId, onClearMedia }: { initialMediaId?: numb
       )}
 
       <p role="alert" className="error">
-        {preview.isError ? problemText(preview.error) : ''}
+        {start.isError
+          ? problemText(start.error)
+          : run?.status === 'failed'
+            ? fill(t('rename.progress.failed'), { error: run.error ?? '' })
+            : ''}
       </p>
 
-      {report === undefined && !preview.isPending && <p className="empty">{t('rename.empty.unscanned')}</p>}
+      {run?.status === 'running' && <RenameProgress run={run} />}
+
+      {run === undefined && !running && <p className="empty">{t('rename.empty.unscanned')}</p>}
 
       {report !== undefined && (
         <>
@@ -271,17 +310,17 @@ function RenameSection({ initialMediaId, onClearMedia }: { initialMediaId?: numb
                           noun: plural(selectedTargets.length, 'rename.file'),
                         })}
                       </span>
-                      <button type="button" disabled={preview.isPending} onClick={runApply}>
-                        {preview.isPending ? t('rename.applying') : t('rename.confirm.button')}
+                      <button type="button" disabled={running} onClick={runApply}>
+                        {running ? t('rename.applying') : t('rename.confirm.button')}
                       </button>
-                      <button type="button" className="quiet" disabled={preview.isPending} onClick={() => setConfirming(false)}>
+                      <button type="button" className="quiet" disabled={running} onClick={() => setConfirming(false)}>
                         {t('media.remove.cancel')}
                       </button>
                     </div>
                   ) : (
                     <button
                       type="button"
-                      disabled={selectedTargets.length === 0 || preview.isPending}
+                      disabled={selectedTargets.length === 0 || running}
                       onClick={() => setConfirming(true)}
                     >
                       <Icon name="rename" size={16} />
@@ -351,6 +390,88 @@ function RenameSection({ initialMediaId, onClearMedia }: { initialMediaId?: numb
               </div>
             </>
           )}
+        </>
+      )}
+    </section>
+  )
+}
+
+/** How far a rename run has come: its step, a share of it, the file being renamed and the last ones done (ADR 0073). */
+function RenameProgress({ run }: { run: LibraryRenameRun }) {
+  const steps: readonly RenameRunStep[] = run.apply ? ['library', 'check', 'rename'] : ['library', 'check']
+  const reached = steps.indexOf(run.step)
+  const share = renameRunShare(run)
+  const remaining = renameRunRemaining(run)
+
+  return (
+    <section className="tidy-scan rename-run" aria-label={t('rename.progress.label')}>
+      <div className="tidy-scan-head">
+        <strong>{t(`rename.step.${run.step}`)}</strong>
+        <span className="ratio">{fill(t('rename.progress.since'), { duration: formatDuration(run.durationMs / 1000) })}</span>
+        {remaining !== undefined && (
+          <span className="ratio">{fill(t('rename.progress.remaining'), { duration: formatDuration(remaining) })}</span>
+        )}
+      </div>
+      <ol className="tidy-steps">
+        {steps.map((step, at) => (
+          <li key={step} data-state={at < reached ? 'done' : at === reached ? 'now' : 'later'}>
+            {at < reached && <Icon name="check" size={12} />}
+            {t(`rename.step.${step}`)}
+          </li>
+        ))}
+      </ol>
+      <div className="tidy-scan-overall">
+        <span
+          className="bar"
+          data-running="true"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.floor(share * 100)}
+          aria-valuetext={percent(share)}
+        >
+          <span style={{ width: `${share * 100}%` }} />
+        </span>
+        <span className="ratio">
+          {`${fill(t(`rename.progress.${run.step}`), { done: counted.format(run.done), total: counted.format(run.total) })} · ${percent(share)}`}
+        </span>
+      </div>
+      {run.step === 'rename' && (
+        <p className="facts rename-run-counts">
+          <span className="chip">{fill(t('rename.progress.renamed'), { count: counted.format(run.renamed) })}</span>
+          {run.failed > 0 && <span className="chip">{fill(t('rename.progress.failedCount'), { count: counted.format(run.failed) })}</span>}
+        </p>
+      )}
+      {run.current !== undefined && (
+        <div className="rename-run-current">
+          <span className="meta">{t('rename.progress.current')}</span> <strong>{run.current.mediaTitle}</strong>
+          <div className="path" title={run.current.from}>
+            {run.current.from}
+          </div>
+          <div className="path" title={run.current.to}>
+            {`→ ${run.current.to}`}
+          </div>
+        </div>
+      )}
+      {run.recent.length > 0 && (
+        <>
+          <h3 className="rename-run-title">{t('rename.progress.history')}</h3>
+          <ol className="rename-history">
+            {run.recent.map(item => (
+              <li key={renameItemKey(item)}>
+                <span className="status" data-severity={renameSeverity(item.status)}>
+                  {t(`rename.status.${item.status}`)}
+                </span>
+                <Link to={`/media/${item.mediaId}`} className="rename-history-title" title={item.mediaTitle}>
+                  {item.mediaTitle}
+                </Link>
+                <span className="path" title={`${item.from} → ${item.to}`}>
+                  {item.to}
+                </span>
+                {item.reason !== undefined && item.reason !== '' && <span className="meta rename-history-reason">{renameReasonText(item.reason)}</span>}
+              </li>
+            ))}
+          </ol>
         </>
       )}
     </section>

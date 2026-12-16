@@ -11,6 +11,8 @@ import {
   groupTidyItems,
   ignoreOf,
   renameItemKey,
+  renameRunRemaining,
+  renameRunShare,
   replacesLibraryFile,
   scanFolders,
   seasonOf,
@@ -229,5 +231,33 @@ describe('tidy pairs and groups', () => {
 
     const inverted = groupTidyItems([bonus, libraryCopy, outside], new Set([tidyItemKey(libraryCopy)]))
     expect(inverted[0]?.title).toBe('Game of Thrones')
+  })
+})
+
+describe('rename run progress', () => {
+  const run = {
+    status: 'running' as const,
+    done: 30,
+    total: 120,
+    startedAt: '2026-12-16T20:00:00Z',
+    stepStartedAt: '2026-12-16T20:00:40Z',
+    durationMs: 100_000,
+  }
+
+  it('tells the share of the step done', () => {
+    expect(renameRunShare(run)).toBe(0.25)
+    expect(renameRunShare({ ...run, done: 0, total: 0 })).toBe(0)
+    expect(renameRunShare({ ...run, status: 'done' })).toBe(1)
+  })
+
+  it('works out what is left at the pace of the step, by the server clock alone', () => {
+    // 60 s into the step for 30 files: 90 left take 180 s.
+    expect(renameRunRemaining(run)).toBe(180)
+  })
+
+  it('says nothing before a file of the step is done or once the run ended', () => {
+    expect(renameRunRemaining({ ...run, done: 0 })).toBeUndefined()
+    expect(renameRunRemaining({ ...run, status: 'done' })).toBeUndefined()
+    expect(renameRunRemaining({ ...run, done: 120 })).toBeUndefined()
   })
 })

@@ -208,3 +208,70 @@ func TestRenameLibraryEndpoints(t *testing.T) {
 		t.Errorf("renamed file missing: %v", err)
 	}
 }
+
+func TestRenameRunEndpoints(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+	films := t.TempDir()
+	rootID := addRootFolder(t, srv, films, "movie")
+	if resp, _ := call(t, srv, http.MethodPut, "/api/v1/settings/import",
+		`{"mode":"copy","naming":{"movieFolder":"{title} ({year})","movieFile":"{title} ({year}) {quality}","seriesFolder":"{title}","seasonFolder":"Season {season:00}","episodeFile":"{title} - S{season:00}E{episode:00}"}}`); resp.StatusCode != http.StatusOK {
+		t.Fatalf("PUT /settings/import = %d", resp.StatusCode)
+	}
+	writeFile(t, films, "Matrix_legacy/matrix.1999.1080p.bluray.mkv")
+	if resp, _ := call(t, srv, http.MethodPost, fmt.Sprintf("/api/v1/root-folders/%d/folder-imports", int(rootID)),
+		`{"folder":"Matrix_legacy/matrix.1999.1080p.bluray.mkv","kind":"movie","tmdbId":603}`); resp.StatusCode != http.StatusOK {
+		t.Fatalf("import movie = %d", resp.StatusCode)
+	}
+
+	if resp, latest := call(t, srv, http.MethodGet, "/api/v1/library/rename-runs/latest", ""); resp.StatusCode != http.StatusNotFound || latest["code"] != "rename_run_not_found" {
+		t.Fatalf("GET /library/rename-runs/latest before a run = %d %v, want 404", resp.StatusCode, latest)
+	}
+	if resp, refused := call(t, srv, http.MethodPost, "/api/v1/library/rename-runs", `{"mediaId":999}`); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("POST /library/rename-runs for an unknown media = %d %v, want 404", resp.StatusCode, refused)
+	}
+
+	preview := runRename(t, srv, `{"apply":false}`)
+	report := preview["report"].(map[string]any)
+	if preview["apply"] != false || preview["step"] != "check" || report["ready"] != float64(1) || report["applied"] != false {
+		t.Fatalf("preview run = %v, want one file ready, nothing applied", preview)
+	}
+
+	applied := runRename(t, srv, `{"apply":true}`)
+	if applied["step"] != "rename" || applied["done"] != float64(1) || applied["total"] != float64(1) || applied["renamed"] != float64(1) {
+		t.Fatalf("applied run = %v, want 1 of 1 file renamed", applied)
+	}
+	recent := applied["recent"].([]any)
+	if len(recent) != 1 || recent[0].(map[string]any)["status"] != "renamed" || applied["current"] != nil || applied["endedAt"] == nil {
+		t.Errorf("applied run = %v, want the file renamed in the recent ones and none current", applied)
+	}
+	if _, err := os.Stat(filepath.Join(films, "The Matrix (1999)", "The Matrix (1999) Bluray-1080p.mkv")); err != nil {
+		t.Errorf("renamed file missing: %v", err)
+	}
+}
+
+// runRename starts a rename run and reads it until it ends.
+func runRename(t *testing.T, srv *httptest.Server, body string) map[string]any {
+	t.Helper()
+	resp, started := call(t, srv, http.MethodPost, "/api/v1/library/rename-runs", body)
+	if resp.StatusCode != http.StatusAccepted || started["status"] != "running" {
+		t.Fatalf("POST /library/rename-runs = %d %v", resp.StatusCode, started)
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		resp, run := call(t, srv, http.MethodGet, "/api/v1/library/rename-runs/latest", "")
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET /library/rename-runs/latest = %d %v", resp.StatusCode, run)
+		}
+		if run["status"] != "running" {
+			if run["status"] != "done" || run["id"] != started["id"] {
+				t.Fatalf("latest run = %v, want the one started, done", run)
+			}
+
+			return run
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the rename run did not end")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}

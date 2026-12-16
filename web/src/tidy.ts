@@ -1,5 +1,6 @@
 import type {
   LibraryRenameItem,
+  LibraryRenameRun,
   LibraryTidyCounts,
   LibraryTidyDeleteItem,
   LibraryTidyIgnoreItem,
@@ -210,6 +211,29 @@ export function filterRenameItems(items: readonly LibraryRenameItem[], status: R
 
     return matches(`${item.mediaTitle} ${item.from} ${item.to}`, q)
   })
+}
+
+/** How far a rename run has come in its step, from 0 to 1. */
+export function renameRunShare(run: Pick<LibraryRenameRun, 'status' | 'done' | 'total'>): number {
+  if (run.status !== 'running') return 1
+  if (run.total === 0) return 0
+
+  return Math.min(run.done / run.total, 1)
+}
+
+/**
+ * How many seconds the step of a rename run still needs at the pace it has
+ * kept so far; undefined once the run ended or before anything of the step
+ * is done. Every time is the server's, so the clock of the browser plays no part.
+ */
+export function renameRunRemaining(
+  run: Pick<LibraryRenameRun, 'status' | 'done' | 'total' | 'startedAt' | 'stepStartedAt' | 'durationMs'>,
+): number | undefined {
+  if (run.status !== 'running' || run.done === 0 || run.done >= run.total) return undefined
+  const stepMs = run.durationMs - (Date.parse(run.stepStartedAt) - Date.parse(run.startedAt))
+  if (!(stepMs > 0)) return undefined
+
+  return ((stepMs / run.done) * (run.total - run.done)) / 1000
 }
 
 /** The folders a scan has read out of those it reads, over every root folder it could read. */

@@ -67,6 +67,8 @@ export type RenameStatus = components['schemas']['RenameStatus']
 export type LibraryRenameItem = components['schemas']['LibraryRenameItem']
 export type LibraryRenameReport = components['schemas']['LibraryRenameReport']
 export type LibraryRenameRequest = components['schemas']['LibraryRenameRequest']
+export type LibraryRenameRun = components['schemas']['LibraryRenameRun']
+export type RenameRunStep = components['schemas']['RenameRunStep']
 export type ImportMonitoring = components['schemas']['ImportMonitoring']
 export type ImportResult = components['schemas']['ImportResult']
 export type ImportSettings = components['schemas']['ImportSettings']
@@ -1368,6 +1370,23 @@ export async function clearLibraryTidyIgnores(): Promise<void> {
 /** Previews or applies configured naming templates across existing library files. */
 export async function renameLibrary(request: LibraryRenameRequest): Promise<LibraryRenameReport> {
   const { data, error } = await api.POST('/library/renames', { body: request })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Starts, in the background, a preview or an application of the naming templates; refused while one runs. */
+export async function startLibraryRename(request: LibraryRenameRequest): Promise<LibraryRenameRun> {
+  const { data, error } = await api.POST('/library/rename-runs', { body: request })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** The rename run started last, running or ended; null when none was started since the service started. */
+export async function getLatestLibraryRename(): Promise<LibraryRenameRun | null> {
+  const { data, error, response } = await api.GET('/library/rename-runs/latest')
+  if (response.status === 404) return null
   if (error) throw new ApiError(error)
 
   return data

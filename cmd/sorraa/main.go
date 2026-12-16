@@ -233,9 +233,13 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		filesCheck,
 	}, time.Now, logger)
 	runner.Every(app.JobCheckHealth, app.HealthInterval, health.CheckJob)
+	// A rename run, like a tidy scan, runs in the background and is waited
+	// for before the database closes (ADR 0073).
+	renamer := app.NewLibraryRenamer(db, fileops.Dirs{}, files, filesCheck.Invalidate, logger).WithFormats(db).WithEvents(db, time.Now).
+		WithLifetime(ctx, time.Now)
+	defer renamer.Wait()
 	// A tidy scan runs in the background and is waited for before the
 	// database closes; the schedule is looked at every hour (ADR 0051).
-	renamer := app.NewLibraryRenamer(db, fileops.Dirs{}, files, filesCheck.Invalidate, logger).WithFormats(db).WithEvents(db, time.Now)
 	// Findings explain themselves, can be ignored, and a library file can be
 	// replaced by its duplicate (ADR 0052).
 	tidy := app.NewLibraryTidy(db, db, fileops.Dirs{}, files, time.Now, filesCheck.Invalidate).WithLifetime(ctx).

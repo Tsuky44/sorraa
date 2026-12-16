@@ -769,6 +769,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/library/rename-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start, in the background, a preview or an application of the naming templates
+         * @description Does what `POST /library/renames` does, in the background, and
+         *     answers at once with the run. Without `apply` the run reads the
+         *     library and checks each new name; with it, it then renames the
+         *     selected (or all ready) files one by one. Follow it with
+         *     `GET /library/rename-runs/latest`. One run at a time: while one
+         *     runs, another is refused with `rename_running` (ADR 0073).
+         */
+        post: operations["startLibraryRename"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/rename-runs/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The rename run started last, how far it has come, and its report once done
+         * @description The run started last since the service started: its step, how much
+         *     of it is done out of how much, the file being renamed and the last
+         *     files renamed or failed; once done, its report as well. Read again
+         *     every second or so while it runs.
+         */
+        get: operations["getLatestLibraryRename"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/custom-formats": {
         parameters: {
             query?: never;
@@ -6503,6 +6551,55 @@ export interface components {
             skippedRoots: string[];
             items: components["schemas"]["LibraryRenameItem"][];
         };
+        /** @enum {string} */
+        RenameRunStatus: "running" | "done" | "failed";
+        /**
+         * @description What a rename run is doing: `library` reads the files of the library
+         *     and works out their new names, `check` looks on the disk for what
+         *     is in the way of each, `rename` renames the files one by one (only
+         *     when the run applies).
+         * @enum {string}
+         */
+        RenameRunStep: "library" | "check" | "rename";
+        LibraryRenameRun: {
+            /**
+             * Format: int64
+             * @description Counts the runs since the service started.
+             */
+            id: number;
+            status: components["schemas"]["RenameRunStatus"];
+            step: components["schemas"]["RenameRunStep"];
+            /** @description The run renames the files; without it, it only checks them. */
+            apply: boolean;
+            /** Format: date-time */
+            startedAt: string;
+            /**
+             * Format: date-time
+             * @description When the step began.
+             */
+            stepStartedAt: string;
+            /** Format: date-time */
+            endedAt?: string;
+            /**
+             * Format: int64
+             * @description How long the run has run, or ran.
+             */
+            durationMs: number;
+            /**
+             * @description How far the step has come: the media read, the files checked,
+             *     or the files renamed or failed.
+             */
+            done: number;
+            /** @description What the step has to go through. */
+            total: number;
+            renamed: number;
+            failed: number;
+            current?: components["schemas"]["LibraryRenameItem"];
+            /** @description The last files renamed or failed, the latest first. */
+            recent: components["schemas"]["LibraryRenameItem"][];
+            report?: components["schemas"]["LibraryRenameReport"];
+            error?: string;
+        };
         RescanRemovedMedia: {
             /** Format: int64 */
             id: number;
@@ -6578,7 +6675,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "trashed_file_not_found" | "media_file_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "grab_not_followable" | "grab_not_stuck" | "grab_under_way" | "download_not_in_client" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "notification_not_found" | "notification_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "activity_filter_not_found" | "activity_filter_exists" | "api_key_not_found" | "tidy_scan_not_found" | "tidy_ignore_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "trashed_file_not_found" | "media_file_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "grab_not_followable" | "grab_not_stuck" | "grab_under_way" | "download_not_in_client" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "notification_not_found" | "notification_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "activity_filter_not_found" | "activity_filter_exists" | "api_key_not_found" | "tidy_scan_not_found" | "tidy_ignore_not_found" | "rename_running" | "rename_run_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
         };
     };
     responses: {
@@ -7890,6 +7987,56 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    startLibraryRename: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryRenameRequest"];
+            };
+        };
+        responses: {
+            /** @description The run, started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryRenameRun"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getLatestLibraryRename: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryRenameRun"];
+                };
+            };
             404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };

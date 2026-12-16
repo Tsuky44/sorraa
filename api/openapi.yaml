@@ -1157,6 +1157,60 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /library/rename-runs:
+    post:
+      operationId: startLibraryRename
+      summary: Start, in the background, a preview or an application of the naming templates
+      description: |
+        Does what `POST /library/renames` does, in the background, and
+        answers at once with the run. Without `apply` the run reads the
+        library and checks each new name; with it, it then renames the
+        selected (or all ready) files one by one. Follow it with
+        `GET /library/rename-runs/latest`. One run at a time: while one
+        runs, another is refused with `rename_running` (ADR 0073).
+      tags: [media]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LibraryRenameRequest"
+      responses:
+        "202":
+          description: The run, started.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryRenameRun"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /library/rename-runs/latest:
+    get:
+      operationId: getLatestLibraryRename
+      summary: The rename run started last, how far it has come, and its report once done
+      description: |
+        The run started last since the service started: its step, how much
+        of it is done out of how much, the file being renamed and the last
+        files renamed or failed; once done, its report as well. Read again
+        every second or so while it runs.
+      tags: [media]
+      responses:
+        "200":
+          description: The latest run.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryRenameRun"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /custom-formats:
     get:
       operationId: listCustomFormats
@@ -10675,6 +10729,70 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LibraryRenameItem"
+    RenameRunStatus:
+      type: string
+      enum: [running, done, failed]
+    RenameRunStep:
+      type: string
+      description: |
+        What a rename run is doing: `library` reads the files of the library
+        and works out their new names, `check` looks on the disk for what
+        is in the way of each, `rename` renames the files one by one (only
+        when the run applies).
+      enum: [library, check, rename]
+    LibraryRenameRun:
+      type: object
+      required: [id, status, step, apply, startedAt, stepStartedAt, durationMs, done, total, renamed, failed, recent]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Counts the runs since the service started.
+        status:
+          $ref: "#/components/schemas/RenameRunStatus"
+        step:
+          $ref: "#/components/schemas/RenameRunStep"
+        apply:
+          type: boolean
+          description: The run renames the files; without it, it only checks them.
+        startedAt:
+          type: string
+          format: date-time
+        stepStartedAt:
+          type: string
+          format: date-time
+          description: When the step began.
+        endedAt:
+          type: string
+          format: date-time
+        durationMs:
+          type: integer
+          format: int64
+          description: How long the run has run, or ran.
+        done:
+          type: integer
+          description: |
+            How far the step has come: the media read, the files checked,
+            or the files renamed or failed.
+        total:
+          type: integer
+          description: What the step has to go through.
+        renamed:
+          type: integer
+        failed:
+          type: integer
+        current:
+          $ref: "#/components/schemas/LibraryRenameItem"
+        recent:
+          type: array
+          maxItems: 100
+          description: The last files renamed or failed, the latest first.
+          items:
+            $ref: "#/components/schemas/LibraryRenameItem"
+        report:
+          $ref: "#/components/schemas/LibraryRenameReport"
+        error:
+          type: string
     RescanRemovedMedia:
       type: object
       required: [id, kind, title]
@@ -10844,6 +10962,8 @@ components:
             - api_key_not_found
             - tidy_scan_not_found
             - tidy_ignore_not_found
+            - rename_running
+            - rename_run_not_found
             - api_key_exists
             - api_key_required
             - invalid_credentials

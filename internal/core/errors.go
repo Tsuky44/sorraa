@@ -183,6 +183,12 @@ var (
 	// ErrTidyIgnoreNotFound reports an ignored tidy finding that does not
 	// exist.
 	ErrTidyIgnoreNotFound = errors.New("ignored tidy finding not found")
+	// ErrRenameRunning reports a rename run asked for while another runs
+	// (ADR 0073).
+	ErrRenameRunning = errors.New("a rename of the library runs already")
+	// ErrRenameRunNotFound reports that no rename run was started since the
+	// service started.
+	ErrRenameRunNotFound = errors.New("no rename run since the service started")
 	// ErrAPIKeyExists reports a name another API key has.
 	ErrAPIKeyExists = errors.New("API key name already used")
 	// ErrUnauthorized reports a call without the session or the API key it

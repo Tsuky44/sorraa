@@ -1623,7 +1623,62 @@ section > .meta {
   font-size: 0.8125rem;
 }
 
+/* A rename run: the file being renamed and the last ones done (ADR 0073). */
+.rename-run-counts {
+  margin: 0.6rem 0 0;
+}
+
+.rename-run-current {
+  margin: 0.6rem 0 0;
+  font-size: 0.8125rem;
+}
+
+.rename-run-current .path,
+.rename-history .path,
+.rename-history-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rename-run-title {
+  margin: 0.875rem 0 0.4rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.rename-history {
+  display: grid;
+  grid-template-columns: auto minmax(0, 14rem) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.3rem 0.75rem;
+  max-height: 18rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 0.8125rem;
+}
+
+.rename-history li {
+  display: contents;
+}
+
+.rename-history-reason {
+  grid-column: 2 / -1;
+}
+
 @media (max-width: 40rem) {
+  .rename-history {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .rename-history .path {
+    grid-column: 2;
+  }
+
   .tidy-scan-roots {
     grid-template-columns: minmax(0, 1fr) auto;
   }
