@@ -137,6 +137,24 @@ type eventDetailJSON struct {
 	Size int64 `json:"size,omitempty"`
 	// Renames are the files a renamed event moved (ADR 0069).
 	Renames []renameJSON `json:"renames,omitempty"`
+	// Bulk tells a renamed event of a rename of the library, and
+	// LibraryRename is what such a rename came to (ADR 0075).
+	Bulk          bool               `json:"bulk,omitempty"`
+	LibraryRename *libraryRenameJSON `json:"libraryRename,omitempty"`
+}
+
+// libraryRenameJSON is what a rename of the library came to (ADR 0075).
+type libraryRenameJSON struct {
+	StartedAt time.Time `json:"startedAt"`
+	Stopped   bool      `json:"stopped,omitempty"`
+	Total     int       `json:"total"`
+	Renamed   int       `json:"renamed"`
+	Failed    int       `json:"failed"`
+	Movies    int       `json:"movies"`
+	Series    int       `json:"series"`
+	Episodes  int       `json:"episodes"`
+	ElapsedMs int64     `json:"elapsedMs"`
+	Failures  []string  `json:"failures,omitempty"`
 }
 
 // encodeChoice writes a choice as kept by a grab; empty for none.
@@ -186,7 +204,16 @@ func encodeEventDetail(event core.Event) (string, error) {
 	for _, file := range event.Renames {
 		detail.Renames = append(detail.Renames, renameJSON{Unit: file.UnitID, From: file.From, To: file.To})
 	}
-	if detail.Choice == nil && detail.Replacement == nil && detail.Failure == nil && detail.Grab == 0 && detail.Size == 0 && len(detail.Renames) == 0 {
+	detail.Bulk = event.Bulk
+	if summary := event.LibraryRename; summary != nil {
+		detail.LibraryRename = &libraryRenameJSON{
+			StartedAt: summary.StartedAt.UTC(), Stopped: summary.Stopped, Total: summary.Total, Renamed: summary.Renamed, Failed: summary.Failed,
+			Movies: summary.Movies, Series: summary.Series, Episodes: summary.Episodes, ElapsedMs: summary.Elapsed.Milliseconds(),
+			Failures: summary.Failures,
+		}
+	}
+	if detail.Choice == nil && detail.Replacement == nil && detail.Failure == nil && detail.Grab == 0 && detail.Size == 0 && len(detail.Renames) == 0 &&
+		!detail.Bulk && detail.LibraryRename == nil {
 		return "", nil
 	}
 	encoded, err := json.Marshal(detail)
@@ -222,6 +249,14 @@ func decodeEventDetail(stored string, event *core.Event) {
 	}
 	for _, file := range detail.Renames {
 		event.Renames = append(event.Renames, core.RenamedFile{UnitID: file.Unit, From: file.From, To: file.To})
+	}
+	event.Bulk = detail.Bulk
+	if summary := detail.LibraryRename; summary != nil {
+		event.LibraryRename = &core.LibraryRenameSummary{
+			StartedAt: summary.StartedAt, Stopped: summary.Stopped, Done: summary.Renamed + summary.Failed, Total: summary.Total,
+			Renamed: summary.Renamed, Failed: summary.Failed, Movies: summary.Movies, Series: summary.Series, Episodes: summary.Episodes,
+			Elapsed: time.Duration(summary.ElapsedMs) * time.Millisecond, Failures: summary.Failures,
+		}
 	}
 }
 

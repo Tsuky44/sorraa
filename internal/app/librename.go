@@ -70,9 +70,11 @@ type RenameItem struct {
 	MediaID int64
 	// UnitID is the first unit the file holds, the one its renaming is
 	// told about; 0 when it holds none the media still has.
-	UnitID       int64
-	MediaKind    core.MediaKind
-	MediaTitle   string
+	UnitID     int64
+	MediaKind  core.MediaKind
+	MediaTitle string
+	// Episodes is how many episodes the file holds; 0 for a film.
+	Episodes     int
 	RootFolderID int64
 	RootPath     string
 	From         string
@@ -350,11 +352,18 @@ func (r *LibraryRenamer) planMedia(
 		if len(units) > 0 {
 			unitID = units[0].ID
 		}
+		episodes := 0
+		for _, u := range units {
+			if u.Kind == core.UnitKindEpisode {
+				episodes++
+			}
+		}
 		item := RenameItem{
 			MediaID:      media.ID,
 			UnitID:       unitID,
 			MediaKind:    media.Kind,
 			MediaTitle:   media.Title,
+			Episodes:     episodes,
 			RootFolderID: loc.rootID,
 			RootPath:     root.Path,
 			From:         primary.Path,
@@ -548,7 +557,10 @@ func (r *LibraryRenamer) apply(
 		return
 	}
 	for _, mediaID := range order {
-		if err := r.events.RecordEvent(context.WithoutCancel(ctx), renamedEvent(mediaID, renamed[mediaID], r.now())); err != nil {
+		event := renamedEvent(mediaID, renamed[mediaID], r.now())
+		// A person is told a rename of the library by its summary (ADR 0075).
+		event.Bulk = track.wholeLibrary()
+		if err := r.events.RecordEvent(context.WithoutCancel(ctx), event); err != nil {
 			r.logger.WarnContext(ctx, "rename not recorded in the history", "media_id", mediaID, "error", err)
 		}
 	}

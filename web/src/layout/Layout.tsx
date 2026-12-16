@@ -11,6 +11,7 @@ import { AUTH } from './AuthGate'
 import { CommandPalette, SHORTCUT } from './CommandPalette'
 import { HealthBadge } from './HealthBadge'
 import { BrandMark, Icon, type IconName } from './Icon'
+import { TaskCenter } from './Tasks'
 
 /** The query of the downloads under way, shared with the activity screen. */
 export const QUEUE = ['grabs', 'queue'] as const
@@ -184,6 +185,7 @@ export function Layout() {
         </footer>
       </div>
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
+      <TaskCenter />
     </div>
   )
 }

@@ -333,3 +333,52 @@ func TestRenameRunStoppedWhileReadingHasNoReport(t *testing.T) {
 			run.Status, run.Step, run.Report, run.Renamed, run.Error)
 	}
 }
+
+func TestARenameOfTheLibraryIsToldByItsSummary(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := openAppTestDB(t)
+	disk, paths := seedRenames(t, db, []string{"Alpha", "Beta", "Gamma"})
+	start := time.Date(2026, 12, 16, 20, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return start }
+	gate := &gatedRenamer{entered: make(chan string, 1), release: make(chan struct{}), fail: map[string]bool{paths[2]: true}}
+	renamer := app.NewLibraryRenamer(db, disk, gate, nil, discardLogger()).WithEvents(db, clock).WithLifetime(ctx, clock)
+
+	if _, err := renamer.StartRun(ctx, app.RenameRequest{Apply: true}); err != nil {
+		t.Fatal(err)
+	}
+	waitRename(t, gate.entered)
+	if _, ok := renamer.LiveRename(); ok {
+		t.Error("LiveRename before a file is done = found, want none: there is nothing to tell yet")
+	}
+	close(gate.release)
+	renamer.Wait()
+
+	events, err := db.EventsAfter(ctx, 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bulk int
+	var summary *core.LibraryRenameSummary
+	for _, event := range events {
+		switch event.Kind {
+		case core.EventRenamed:
+			if !event.Bulk {
+				t.Errorf("renamed event = %+v, want it marked as part of the rename of the library", event.Event)
+			}
+			bulk++
+		case core.EventLibraryRenamed:
+			summary = event.LibraryRename
+		}
+	}
+	if bulk != 2 || summary == nil {
+		t.Fatalf("events = %+v, want 2 titles renamed and the summary", events)
+	}
+	if summary.Renamed != 2 || summary.Failed != 1 || summary.Movies != 2 || summary.Series != 0 || summary.Total != 3 ||
+		len(summary.Failures) != 1 || summary.Stopped || !summary.StartedAt.Equal(start) {
+		t.Errorf("summary = %+v, want 2 films renamed, 1 failed, of 3", summary)
+	}
+	if _, ok := renamer.LiveRename(); ok {
+		t.Error("LiveRename once over = found, want none")
+	}
+}

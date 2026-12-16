@@ -242,10 +242,16 @@ type LibraryTidy struct {
 	// background with it; nil, it never does.
 	stopped <-chan struct{}
 	wg      sync.WaitGroup
-	// mu guards latest and scans; a running scan updates latest under it.
+	// mu guards latest and scans, and the removal runs; a running scan
+	// updates latest under it, a removal run its run.
 	mu     sync.Mutex
 	latest *TidyScan
 	scans  int64
+	// deletion is the removal run started last, stopDeletion stops it
+	// while it runs (ADR 0075).
+	deletion     *TidyDeletion
+	deletions    int64
+	stopDeletion context.CancelFunc
 }
 
 // NewLibraryTidy wires the library tidy use cases to their ports. now is
@@ -1079,17 +1085,30 @@ func absInt(v int) int {
 // permanently when Permanent is true). Tracked library files are refused
 // unless MediaFileID is explicitly supplied (identical_quality duplicates).
 func (t *LibraryTidy) Delete(ctx context.Context, req TidyDeleteRequest) (TidyDeleteReport, error) {
+	return t.deleteItems(ctx, req, nil), nil
+}
+
+// deleteItems removes the items one by one and says so to track, which may
+// be nil. An item begun is finished whatever happens to ctx; once ctx is
+// done no other is begun (ADR 0075).
+func (t *LibraryTidy) deleteItems(ctx context.Context, req TidyDeleteRequest, track *deletionTracker) TidyDeleteReport {
 	var report TidyDeleteReport
 	roots := map[int64]core.RootFolder{}
 	var removed []TidyDeleteItem
+	itemCtx := context.WithoutCancel(ctx)
 
 	for _, item := range req.Items {
+		if ctx.Err() != nil {
+			break
+		}
+		track.removing(item)
 		root, ok := roots[item.RootFolderID]
 		if !ok {
 			var err error
-			root, err = t.store.RootFolder(ctx, item.RootFolderID)
+			root, err = t.store.RootFolder(itemCtx, item.RootFolderID)
 			if err != nil {
 				report.Failed = append(report.Failed, TidyFailure{RootFolderID: item.RootFolderID, Path: item.Path, Error: err.Error()})
+				track.removed(item, 0, err)
 
 				continue
 			}
@@ -1099,10 +1118,11 @@ func (t *LibraryTidy) Delete(ctx context.Context, req TidyDeleteRequest) (TidyDe
 		var freed int64
 		var err error
 		if item.Replacement != nil {
-			freed, err = t.replaceOne(ctx, root, item, req.Permanent)
+			freed, err = t.replaceOne(itemCtx, root, item, req.Permanent)
 		} else {
-			freed, err = t.deleteOne(ctx, root, item, req.Permanent)
+			freed, err = t.deleteOne(itemCtx, root, item, req.Permanent)
 		}
+		track.removed(item, freed, err)
 		if err != nil {
 			report.Failed = append(report.Failed, TidyFailure{RootFolderID: item.RootFolderID, Path: item.Path, Error: err.Error()})
 
@@ -1121,7 +1141,7 @@ func (t *LibraryTidy) Delete(ctx context.Context, req TidyDeleteRequest) (TidyDe
 		t.afterwards()
 	}
 
-	return report, nil
+	return report
 }
 
 func (t *LibraryTidy) deleteOne(ctx context.Context, root core.RootFolder, item TidyDeleteItem, permanent bool) (int64, error) {

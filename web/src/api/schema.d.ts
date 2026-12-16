@@ -691,6 +691,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/library/tidy-deletion-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start, in the background, the removal of tidy findings
+         * @description Does what `POST /library/tidy-deletions` does, in the background,
+         *     and answers at once with the run: the items are removed one by one.
+         *     Follow it with `GET /library/tidy-deletion-runs/latest`. One run at
+         *     a time: while one runs, another is refused with
+         *     `tidy_deletion_running` (ADR 0075).
+         */
+        post: operations["startLibraryTidyDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/tidy-deletion-runs/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The removal run started last, how far it has come, and its report once over
+         * @description The run started last since the service started: how many items are
+         *     removed or failed out of how many, the item being removed and the
+         *     last items removed or failed; once over, its report as well. Read
+         *     again every second or so while it runs.
+         */
+        get: operations["getLatestLibraryTidyDeletion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/tidy-deletion-runs/{tidyDeletionRunId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tidyDeletionRunId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop a removal run once the item being removed is done
+         * @description Asks the run to stop: the item being removed is finished and no
+         *     other is begun. The answer is the run, `stopping` until it has
+         *     stopped; it then ends as `stopped`, with the report of what it
+         *     removed. A run that has ended already is answered as it is. Only
+         *     the latest run can be stopped (ADR 0075).
+         */
+        post: operations["stopLibraryTidyDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/library/tidy-ignores": {
         parameters: {
             query?: never;
@@ -6537,6 +6610,53 @@ export interface components {
             failed: components["schemas"]["LibraryTidyFailure"][];
         };
         /** @enum {string} */
+        TidyDeletionRunStatus: "running" | "done" | "stopped";
+        /** @description An item a removal run removed, or failed to with `error`. */
+        LibraryTidyDeletionEntry: {
+            /** Format: int64 */
+            rootFolderId: number;
+            path: string;
+            isDir: boolean;
+            /** @description A library file replaced by the file found (ADR 0052). */
+            replaced: boolean;
+            /** Format: int64 */
+            bytesFreed: number;
+            error?: string;
+        };
+        LibraryTidyDeletionRun: {
+            /**
+             * Format: int64
+             * @description Counts the runs since the service started.
+             */
+            id: number;
+            status: components["schemas"]["TidyDeletionRunStatus"];
+            /** @description The items are removed for good, not put in the trash. */
+            permanent: boolean;
+            /** @description The run was asked to stop and finishes the item being removed. */
+            stopping: boolean;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt?: string;
+            /**
+             * Format: int64
+             * @description How long the run has run, or ran.
+             */
+            durationMs: number;
+            /** @description The items removed or failed. */
+            done: number;
+            total: number;
+            deleted: number;
+            replaced: number;
+            failed: number;
+            /** Format: int64 */
+            bytesFreed: number;
+            current?: components["schemas"]["LibraryTidyDeleteItem"];
+            /** @description The last items removed or failed, the latest first. */
+            recent: components["schemas"]["LibraryTidyDeletionEntry"][];
+            report?: components["schemas"]["LibraryTidyDeleteReport"];
+        };
+        /** @enum {string} */
         RenameStatus: "ready" | "conflict" | "missing" | "renamed" | "failed";
         LibraryRenameTarget: {
             /** Format: int64 */
@@ -6555,6 +6675,8 @@ export interface components {
             mediaId: number;
             mediaKind: components["schemas"]["MediaKind"];
             mediaTitle: string;
+            /** @description How many episodes the file holds; none for a film. */
+            episodes?: number;
             /** Format: int64 */
             rootFolderId: number;
             rootPath: string;
@@ -6627,6 +6749,12 @@ export interface components {
             total: number;
             renamed: number;
             failed: number;
+            /** @description The films a file of was renamed (ADR 0075). */
+            movies: number;
+            /** @description The series a file of was renamed. */
+            series: number;
+            /** @description The episodes the files renamed hold. */
+            episodes: number;
             current?: components["schemas"]["LibraryRenameItem"];
             /** @description The last files renamed or failed, the latest first. */
             recent: components["schemas"]["LibraryRenameItem"][];
@@ -6708,7 +6836,7 @@ export interface components {
              * @description A stable, machine-readable identifier of the problem.
              * @enum {string}
              */
-            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "trashed_file_not_found" | "media_file_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "grab_not_followable" | "grab_not_stuck" | "grab_under_way" | "download_not_in_client" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "notification_not_found" | "notification_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "activity_filter_not_found" | "activity_filter_exists" | "api_key_not_found" | "tidy_scan_not_found" | "tidy_ignore_not_found" | "rename_running" | "rename_run_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
+            code: "invalid_request" | "media_not_found" | "unit_not_found" | "root_folder_not_found" | "trashed_file_not_found" | "media_file_not_found" | "root_folder_exists" | "root_folder_in_use" | "folder_not_found" | "folder_not_browsable" | "quality_profile_not_found" | "quality_profile_exists" | "quality_profile_in_use" | "custom_format_not_found" | "custom_format_exists" | "format_ladder_not_found" | "format_ladder_exists" | "quality_profile_preset_not_found" | "indexer_not_found" | "indexer_exists" | "indexer_unavailable" | "download_client_not_found" | "download_client_exists" | "download_client_unavailable" | "no_download_client" | "release_expired" | "grab_not_found" | "grab_not_active" | "grab_importing" | "event_not_found" | "blocked_release_not_found" | "grab_not_importable" | "grab_not_followable" | "grab_not_stuck" | "grab_under_way" | "download_not_in_client" | "path_mapping_not_found" | "path_mapping_exists" | "remote_share_not_found" | "remote_share_exists" | "remote_share_in_use" | "remote_share_unavailable" | "version_not_found" | "media_exists" | "request_not_found" | "webhook_not_found" | "webhook_exists" | "notification_not_found" | "notification_exists" | "cleanup_rule_not_found" | "cleanup_rule_exists" | "library_filter_not_found" | "library_filter_exists" | "activity_filter_not_found" | "activity_filter_exists" | "api_key_not_found" | "tidy_scan_not_found" | "tidy_ignore_not_found" | "rename_running" | "rename_run_not_found" | "tidy_deletion_running" | "tidy_deletion_not_found" | "api_key_exists" | "api_key_required" | "invalid_credentials" | "account_exists" | "title_not_found" | "poster_not_found" | "metadata_unavailable" | "insufficient_space" | "internal_error";
         };
     };
     responses: {
@@ -7901,6 +8029,79 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    startLibraryTidyDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryTidyDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description The run, started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryTidyDeletionRun"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getLatestLibraryTidyDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryTidyDeletionRun"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    stopLibraryTidyDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tidyDeletionRunId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run, stopping or ended. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryTidyDeletionRun"];
+                };
+            };
+            404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

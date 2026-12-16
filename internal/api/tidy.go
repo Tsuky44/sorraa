@@ -15,6 +15,10 @@ type LibraryTidy interface {
 	StartScan(ctx context.Context, scheduled bool) app.TidyScan
 	LatestScan() (app.TidyScan, bool)
 	Delete(ctx context.Context, req app.TidyDeleteRequest) (app.TidyDeleteReport, error)
+	// The removal run in the background (ADR 0075).
+	StartDeletion(ctx context.Context, req app.TidyDeleteRequest) (app.TidyDeletion, error)
+	LatestDeletion() (app.TidyDeletion, bool)
+	StopDeletion(id int64) (app.TidyDeletion, error)
 	Schedule(ctx context.Context) (app.TidySchedule, error)
 	SetSchedule(ctx context.Context, every app.TidyEvery) (app.TidySchedule, error)
 	Ignore(ctx context.Context, items []app.TidyIgnoreItem) (int, error)
@@ -316,14 +320,64 @@ func tidyFactsOut(out *apigen.LibraryTidyItem, item app.TidyItem) {
 }
 
 func (s *server) DeleteLibraryTidyItems(ctx context.Context, request apigen.DeleteLibraryTidyItemsRequestObject) (apigen.DeleteLibraryTidyItemsResponseObject, error) {
-	if request.Body == nil {
-		return nil, fmt.Errorf("%w: no body", core.ErrInvalid)
+	asked, err := tidyDeleteRequestIn(request.Body)
+	if err != nil {
+		return nil, err
+	}
+	report, err := s.Tidy.Delete(ctx, asked)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.DeleteLibraryTidyItems200JSONResponse(tidyDeleteReportOut(report)), nil
+}
+
+func (s *server) StartLibraryTidyDeletion(
+	ctx context.Context, request apigen.StartLibraryTidyDeletionRequestObject,
+) (apigen.StartLibraryTidyDeletionResponseObject, error) {
+	asked, err := tidyDeleteRequestIn(request.Body)
+	if err != nil {
+		return nil, err
+	}
+	run, err := s.Tidy.StartDeletion(ctx, asked)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.StartLibraryTidyDeletion202JSONResponse(tidyDeletionOut(run)), nil
+}
+
+func (s *server) GetLatestLibraryTidyDeletion(
+	context.Context, apigen.GetLatestLibraryTidyDeletionRequestObject,
+) (apigen.GetLatestLibraryTidyDeletionResponseObject, error) {
+	run, ok := s.Tidy.LatestDeletion()
+	if !ok {
+		return nil, core.ErrTidyDeletionNotFound
+	}
+
+	return apigen.GetLatestLibraryTidyDeletion200JSONResponse(tidyDeletionOut(run)), nil
+}
+
+func (s *server) StopLibraryTidyDeletion(
+	_ context.Context, request apigen.StopLibraryTidyDeletionRequestObject,
+) (apigen.StopLibraryTidyDeletionResponseObject, error) {
+	run, err := s.Tidy.StopDeletion(request.TidyDeletionRunId)
+	if err != nil {
+		return nil, err
+	}
+
+	return apigen.StopLibraryTidyDeletion202JSONResponse(tidyDeletionOut(run)), nil
+}
+
+func tidyDeleteRequestIn(body *apigen.LibraryTidyDeleteRequest) (app.TidyDeleteRequest, error) {
+	if body == nil {
+		return app.TidyDeleteRequest{}, fmt.Errorf("%w: no body", core.ErrInvalid)
 	}
 	asked := app.TidyDeleteRequest{
-		Permanent: request.Body.Permanent != nil && *request.Body.Permanent,
-		Items:     make([]app.TidyDeleteItem, 0, len(request.Body.Items)),
+		Permanent: body.Permanent != nil && *body.Permanent,
+		Items:     make([]app.TidyDeleteItem, 0, len(body.Items)),
 	}
-	for _, item := range request.Body.Items {
+	for _, item := range body.Items {
 		entry := app.TidyDeleteItem{
 			RootFolderID: item.RootFolderId,
 			Path:         item.Path,
@@ -338,11 +392,10 @@ func (s *server) DeleteLibraryTidyItems(ctx context.Context, request apigen.Dele
 		asked.Items = append(asked.Items, entry)
 	}
 
-	report, err := s.Tidy.Delete(ctx, asked)
-	if err != nil {
-		return nil, err
-	}
+	return asked, nil
+}
 
+func tidyDeleteReportOut(report app.TidyDeleteReport) apigen.LibraryTidyDeleteReport {
 	failed := make([]apigen.LibraryTidyFailure, 0, len(report.Failed))
 	for _, f := range report.Failed {
 		failed = append(failed, apigen.LibraryTidyFailure{
@@ -352,12 +405,68 @@ func (s *server) DeleteLibraryTidyItems(ctx context.Context, request apigen.Dele
 		})
 	}
 
-	return apigen.DeleteLibraryTidyItems200JSONResponse{
+	return apigen.LibraryTidyDeleteReport{
 		Deleted:    report.Deleted,
 		Replaced:   report.Replaced,
 		BytesFreed: report.BytesFreed,
 		Failed:     failed,
-	}, nil
+	}
+}
+
+func tidyDeleteItemOut(item app.TidyDeleteItem) apigen.LibraryTidyDeleteItem {
+	out := apigen.LibraryTidyDeleteItem{RootFolderId: item.RootFolderID, Path: item.Path}
+	if item.IsDir {
+		out.IsDir = &item.IsDir
+	}
+	if item.MediaFileID != 0 {
+		out.MediaFileId = &item.MediaFileID
+	}
+	if item.Replacement != nil {
+		out.Replacement = &apigen.LibraryTidyReplacement{RootFolderId: item.Replacement.RootFolderID, Path: item.Replacement.Path}
+	}
+
+	return out
+}
+
+func tidyDeletionOut(run app.TidyDeletion) apigen.LibraryTidyDeletionRun {
+	out := apigen.LibraryTidyDeletionRun{
+		Id:         run.ID,
+		Status:     apigen.TidyDeletionRunStatus(run.Status),
+		Permanent:  run.Permanent,
+		Stopping:   run.Stopping,
+		StartedAt:  run.StartedAt,
+		DurationMs: run.Elapsed.Milliseconds(),
+		Done:       run.Done,
+		Total:      run.Total,
+		Deleted:    run.Deleted,
+		Replaced:   run.Replaced,
+		Failed:     run.Failed,
+		BytesFreed: run.BytesFreed,
+		Recent:     make([]apigen.LibraryTidyDeletionEntry, 0, len(run.Recent)),
+	}
+	if !run.EndedAt.IsZero() {
+		out.EndedAt = &run.EndedAt
+	}
+	if run.Current != nil {
+		current := tidyDeleteItemOut(*run.Current)
+		out.Current = &current
+	}
+	for _, entry := range run.Recent {
+		recent := apigen.LibraryTidyDeletionEntry{
+			RootFolderId: entry.Item.RootFolderID, Path: entry.Item.Path, IsDir: entry.Item.IsDir,
+			Replaced: entry.Item.Replacement != nil && entry.Error == "", BytesFreed: entry.BytesFreed,
+		}
+		if entry.Error != "" {
+			recent.Error = &entry.Error
+		}
+		out.Recent = append(out.Recent, recent)
+	}
+	if run.Report != nil {
+		report := tidyDeleteReportOut(*run.Report)
+		out.Report = &report
+	}
+
+	return out
 }
 
 func (s *server) RenameLibrary(ctx context.Context, request apigen.RenameLibraryRequestObject) (apigen.RenameLibraryResponseObject, error) {
@@ -432,6 +541,9 @@ func renameRunOut(run app.RenameRun) apigen.LibraryRenameRun {
 		Total:         run.Total,
 		Renamed:       run.Renamed,
 		Failed:        run.Failed,
+		Movies:        run.Movies,
+		Series:        run.Series,
+		Episodes:      run.Episodes,
 		Recent:        make([]apigen.LibraryRenameItem, 0, len(run.Recent)),
 	}
 	if !run.EndedAt.IsZero() {
@@ -491,6 +603,9 @@ func renameItemOut(item app.RenameItem) apigen.LibraryRenameItem {
 	}
 	if item.Reason != "" {
 		out.Reason = &item.Reason
+	}
+	if item.Episodes > 0 {
+		out.Episodes = &item.Episodes
 	}
 
 	return out

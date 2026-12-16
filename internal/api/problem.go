@@ -93,6 +93,8 @@ var problems = []struct {
 	{core.ErrTidyIgnoreNotFound, http.StatusNotFound, apigen.TidyIgnoreNotFound, "Ignored tidy finding not found"},
 	{core.ErrRenameRunning, http.StatusConflict, apigen.RenameRunning, "A rename of the library runs already"},
 	{core.ErrRenameRunNotFound, http.StatusNotFound, apigen.RenameRunNotFound, "No rename run since the service started"},
+	{core.ErrTidyDeletionRunning, http.StatusConflict, apigen.TidyDeletionRunning, "A removal of tidy findings runs already"},
+	{core.ErrTidyDeletionNotFound, http.StatusNotFound, apigen.TidyDeletionNotFound, "No removal run since the service started"},
 	{core.ErrAPIKeyExists, http.StatusConflict, apigen.ApiKeyExists, "API key name already used"},
 	{core.ErrUnauthorized, http.StatusUnauthorized, apigen.ApiKeyRequired, "API key or sign-in required"},
 	{core.ErrInvalidCredentials, http.StatusUnauthorized, apigen.InvalidCredentials, "Invalid username or password"},

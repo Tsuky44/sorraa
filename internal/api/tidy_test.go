@@ -283,3 +283,53 @@ func runRename(t *testing.T, srv *httptest.Server, body string) map[string]any {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+func TestTidyDeletionRunEndpoints(t *testing.T) {
+	t.Parallel()
+	srv := newAPI(t)
+	films := t.TempDir()
+	rootID := addRootFolder(t, srv, films, "movie")
+	writeFile(t, films, "Leftover/leftover.sample.mkv")
+
+	if resp, latest := call(t, srv, http.MethodGet, "/api/v1/library/tidy-deletion-runs/latest", ""); resp.StatusCode != http.StatusNotFound ||
+		latest["code"] != "tidy_deletion_not_found" {
+		t.Fatalf("GET /library/tidy-deletion-runs/latest before a run = %d %v, want 404", resp.StatusCode, latest)
+	}
+	body := fmt.Sprintf(`{"items":[{"rootFolderId":%d,"path":"Leftover/leftover.sample.mkv"},{"rootFolderId":999,"path":"Nowhere/gone.mkv"}]}`, int(rootID))
+	resp, started := call(t, srv, http.MethodPost, "/api/v1/library/tidy-deletion-runs", body)
+	if resp.StatusCode != http.StatusAccepted || started["total"] != float64(2) {
+		t.Fatalf("POST /library/tidy-deletion-runs = %d %v", resp.StatusCode, started)
+	}
+	var run map[string]any
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		resp, run = call(t, srv, http.MethodGet, "/api/v1/library/tidy-deletion-runs/latest", "")
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET /library/tidy-deletion-runs/latest = %d %v", resp.StatusCode, run)
+		}
+		if run["status"] != "running" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the removal run did not end")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	report, _ := run["report"].(map[string]any)
+	if run["status"] != "done" || run["done"] != float64(2) || run["deleted"] != float64(1) || run["failed"] != float64(1) || report == nil {
+		t.Fatalf("ended run = %v, want one item removed, one failed, and a report", run)
+	}
+	recent := run["recent"].([]any)
+	if len(recent) != 2 || recent[0].(map[string]any)["error"] == nil || recent[1].(map[string]any)["path"] != "Leftover/leftover.sample.mkv" {
+		t.Errorf("recent = %v, want the failure first, then the item removed", recent)
+	}
+	if _, err := os.Stat(filepath.Join(films, "Leftover", "leftover.sample.mkv")); !os.IsNotExist(err) {
+		t.Errorf("removed file still there: %v", err)
+	}
+	stop := fmt.Sprintf("/api/v1/library/tidy-deletion-runs/%d/stop", int(run["id"].(float64)))
+	if resp, ended := call(t, srv, http.MethodPost, stop, ""); resp.StatusCode != http.StatusAccepted || ended["status"] != "done" {
+		t.Errorf("POST %s on an ended run = %d %v, want it as it is", stop, resp.StatusCode, ended)
+	}
+	if resp, refused := call(t, srv, http.MethodPost, "/api/v1/library/tidy-deletion-runs/99/stop", ""); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("POST /library/tidy-deletion-runs/99/stop = %d %v, want 404", resp.StatusCode, refused)
+	}
+}

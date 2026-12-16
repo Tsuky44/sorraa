@@ -116,8 +116,17 @@ func PersonEvents() []EventKind {
 
 // Tells reports whether the service tells an event it is given: a person is
 // told a change of a request only once the request is wholly served (ADR
-// 0053); a machine is told every change.
+// 0053), and a rename of the library by its summary (ADR 0075); a machine
+// is told every change and every file renamed.
 func (s NotificationSchema) Tells(event DeliveredEvent) bool {
+	// A rename of the library is told a person in one message, a machine
+	// file by file (ADR 0075).
+	switch {
+	case event.Kind == EventLibraryRenamed:
+		return !s.WholeHistory
+	case event.Kind == EventRenamed && event.Bulk:
+		return s.WholeHistory
+	}
 	if s.WholeHistory || event.Kind != EventRequestChanged {
 		return true
 	}
@@ -148,6 +157,10 @@ type Notification struct {
 // Wants reports whether the connection is given events of the kind, within
 // those its service takes.
 func (n Notification) Wants(schema NotificationSchema, kind EventKind) bool {
+	// The summary of a rename of the library goes where its files would.
+	if kind == EventLibraryRenamed {
+		kind = EventRenamed
+	}
 	if !slices.Contains(schema.Events, kind) {
 		return false
 	}

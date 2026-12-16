@@ -48,6 +48,11 @@ const (
 	// Message is DeletedWithFiles or DeletedFilesKept. The event of a media
 	// removed whole outlives it: it carries no MediaID but Removed.
 	EventDeleted EventKind = "deleted"
+	// EventLibraryRenamed: a rename of the library ended, done or stopped
+	// (ADR 0075). It is about no media: LibraryRename says what it came to.
+	// It is for the person told renamed events, in one message, not for the
+	// history a person reads nor for the webhooks.
+	EventLibraryRenamed EventKind = "library_renamed"
 )
 
 // What the message of an EventDeleted says of the files.
@@ -111,6 +116,12 @@ type Event struct {
 	// Renames are the files a renamed event moved (ADR 0069); none for
 	// every other kind of event, and for the renamed events written before.
 	Renames []RenamedFile
+	// Bulk tells a renamed event written by a rename of the library, which
+	// a person is told of by the summary of that rename (ADR 0075).
+	Bulk bool
+	// LibraryRename is what a rename of the library came to, for an
+	// EventLibraryRenamed.
+	LibraryRename *LibraryRenameSummary
 }
 
 // RenamedFile is one file of a media that a renaming moved: where it was and

@@ -210,6 +210,15 @@ var messageWords = map[string]map[string]string{
 		"files.deleted":                         "supprimés",
 		"files.kept":                            "gardés",
 		"files.renamed":                         "%d fichiers renommés",
+		"library.renaming":                      "Renommage de la bibliothèque · %d %%",
+		"library.renamed":                       "Bibliothèque renommée",
+		"library.stopped":                       "Renommage arrêté",
+		"library.files":                         "%s / %s fichiers",
+		"library.failed":                        "%d fichiers renommés, %d échecs",
+		"library.movies":                        "Films",
+		"library.series":                        "Séries",
+		"library.episodes":                      "Épisodes",
+		"library.failures":                      "Échecs",
 		"files.imported":                        "%d fichiers importés",
 		"season":                                ", saison %d",
 		"healthy":                               "Tout fonctionne de nouveau.",
@@ -314,6 +323,15 @@ var messageWords = map[string]map[string]string{
 		"files.deleted":                         "deleted",
 		"files.kept":                            "kept",
 		"files.renamed":                         "%d files renamed",
+		"library.renaming":                      "Renaming the library · %d %%",
+		"library.renamed":                       "Library renamed",
+		"library.stopped":                       "Rename stopped",
+		"library.files":                         "%s / %s files",
+		"library.failed":                        "%d files renamed, %d failed",
+		"library.movies":                        "Movies",
+		"library.series":                        "Series",
+		"library.episodes":                      "Episodes",
+		"library.failures":                      "Failures",
 		"files.imported":                        "%d files imported",
 		"season":                                ", season %d",
 		"healthy":                               "Everything works again.",
@@ -401,6 +419,12 @@ func NotificationTest(connection, language string, at time.Time) NotificationMes
 // media and its episode, says the release, its quality, its size and where
 // it came from, why it was taken and what it replaces, and why it failed.
 func NotificationOf(event DeliveredEvent, language string) NotificationMessage {
+	if event.Kind == EventLibraryRenamed && event.LibraryRename != nil {
+		message := LibraryRenameNotification(*event.LibraryRename, language)
+		message.EventID, message.Event, message.At = event.ID, event.Kind, event.At
+
+		return message
+	}
 	language = languageOf(language)
 	w := messageWords[language]
 	message := NotificationMessage{
@@ -491,7 +515,7 @@ func toneOf(event DeliveredEvent) MessageTone {
 		return ToneHealthProblem
 	case EventHealthRestored:
 		return ToneHealthRestored
-	case EventRenamed:
+	case EventRenamed, EventLibraryRenamed:
 		return ToneRename
 	case EventDeleted:
 		return ToneDelete

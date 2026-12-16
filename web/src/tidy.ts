@@ -9,8 +9,14 @@ import type {
   MediaKind,
   RenameStatus,
   TidyCategory,
+  TidyScanStep,
 } from './api/client'
 import { matches } from './navigation'
+
+/** The categories of findings, in the order they are shown. */
+export const TIDY_CATEGORIES = ['duplicate', 'identical_quality', 'sample', 'extra', 'orphan', 'empty_dir'] as const satisfies readonly TidyCategory[]
+/** The steps of a tidy scan, in their order. */
+export const TIDY_STEPS = ['library', 'folders', 'classify'] as const satisfies readonly TidyScanStep[]
 
 export type TidyFilter = 'all' | TidyCategory
 export type RenameFilter = 'all' | RenameStatus

@@ -189,6 +189,12 @@ var (
 	// ErrRenameRunNotFound reports that no rename run was started since the
 	// service started.
 	ErrRenameRunNotFound = errors.New("no rename run since the service started")
+	// ErrTidyDeletionRunning refuses a removal of tidy findings while one
+	// runs (ADR 0075).
+	ErrTidyDeletionRunning = errors.New("a removal of tidy findings runs already")
+	// ErrTidyDeletionNotFound: no such removal run since the service
+	// started.
+	ErrTidyDeletionNotFound = errors.New("no removal run since the service started")
 	// ErrAPIKeyExists reports a name another API key has.
 	ErrAPIKeyExists = errors.New("API key name already used")
 	// ErrUnauthorized reports a call without the session or the API key it

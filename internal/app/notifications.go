@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -128,8 +129,14 @@ type Notifications struct {
 	secrets    SecretBox
 	posterBase string
 	imports    ImportWatch
+	renames    RenameWatch
 	now        func() time.Time
 	logger     *slog.Logger
+
+	// renameMessages holds, per connection, the message of the last rename
+	// of the library it was told (ADR 0075).
+	renameMu       sync.Mutex
+	renameMessages map[int64]renameMessage
 }
 
 // NewNotifications wires the notification use cases to their ports.
@@ -412,6 +419,8 @@ pass:
 				err = n.sendProblem(ctx, live, notification.ID, fields, event)
 			case event.Kind == core.EventHealthRestored && !schema.WholeHistory:
 				left, err = n.sayRestored(ctx, notifier, live, notification.ID, fields, event)
+			case event.Kind == core.EventLibraryRenamed:
+				err = n.sayRenamed(ctx, notifier, live, notification.ID, fields, event)
 			default:
 				err = notifier.Send(ctx, fields, n.message(ctx, schema, fields, event))
 			}
@@ -438,6 +447,7 @@ pass:
 	}
 	if follows {
 		n.follow(ctx, live, notification.ID, fields, cursor, caughtUp)
+		n.followRename(ctx, live, notification, schema, fields)
 	}
 
 	if cursor != notification.Cursor || notification.LastError != "" {

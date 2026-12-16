@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -52,6 +53,9 @@ type RenameRun struct {
 	// Apply tells a run that renames the files from one that only checks
 	// them.
 	Apply bool
+	// WholeLibrary tells a run over the whole library from one over a
+	// media.
+	WholeLibrary bool
 	// Stopping tells a run asked to stop that finishes the file being
 	// renamed.
 	Stopping      bool
@@ -66,6 +70,13 @@ type RenameRun struct {
 	Total   int
 	Renamed int
 	Failed  int
+	// Movies and Series count the media whose files were renamed, and
+	// Episodes the episodes those files hold (ADR 0075).
+	Movies   int
+	Series   int
+	Episodes int
+	// Failures names the first titles whose files failed.
+	Failures []string
 	// Current is the file being renamed; nil outside the rename step.
 	Current *RenameItem
 	// Recent holds the last files renamed or failed, the latest first.
@@ -81,6 +92,13 @@ type renameTracker struct {
 	mu  *sync.Mutex
 	run *RenameRun
 	now func() time.Time
+	// renamed holds the media a file of was renamed.
+	renamed map[int64]bool
+}
+
+// wholeLibrary reports whether the run goes over the whole library.
+func (t *renameTracker) wholeLibrary() bool {
+	return t != nil && t.run.WholeLibrary
 }
 
 func (t *renameTracker) update(change func(*RenameRun)) {
@@ -121,8 +139,20 @@ func (t *renameTracker) finished(item RenameItem) {
 		run.Done++
 		if item.Status == RenameRenamed {
 			run.Renamed++
+			run.Episodes += item.Episodes
+			if !t.renamed[item.MediaID] {
+				t.renamed[item.MediaID] = true
+				if item.MediaKind == core.MediaKindMovie {
+					run.Movies++
+				} else {
+					run.Series++
+				}
+			}
 		} else {
 			run.Failed++
+			summary := core.LibraryRenameSummary{Failures: run.Failures}
+			summary.AddFailure(item.MediaTitle)
+			run.Failures = summary.Failures
 		}
 		run.Current = nil
 		run.Recent = slices.Insert(run.Recent[:min(len(run.Recent), renameRecentKept-1)], 0, item)
@@ -164,8 +194,8 @@ func (r *LibraryRenamer) StartRun(ctx context.Context, req RenameRequest) (Renam
 
 	r.runs++
 	started := r.now()
-	track := &renameTracker{mu: &r.mu, now: r.now, run: &RenameRun{
-		ID: r.runs, Status: RenameRunRunning, Step: RenameStepLibrary, Apply: req.Apply,
+	track := &renameTracker{mu: &r.mu, now: r.now, renamed: map[int64]bool{}, run: &RenameRun{
+		ID: r.runs, Status: RenameRunRunning, Step: RenameStepLibrary, Apply: req.Apply, WholeLibrary: req.MediaID == 0,
 		StartedAt: started, StepStartedAt: started,
 	}}
 	r.latest = track.run
@@ -206,9 +236,58 @@ func (r *LibraryRenamer) StartRun(ctx context.Context, req RenameRequest) (Renam
 			run.Status = RenameRunDone
 			run.Report = &report
 		})
+		// Told once the run is over: a message changed as it ran is then
+		// left at its end (ADR 0075).
+		r.recordSummary(runCtx, track)
 	})
 
 	return r.snapshot(track.run), nil
+}
+
+// recordSummary writes in the history what a rename of the library came
+// to, once over, when it renamed or failed a file: a person is told it in
+// one message instead of one per title (ADR 0075).
+func (r *LibraryRenamer) recordSummary(ctx context.Context, track *renameTracker) {
+	r.mu.Lock()
+	run := r.snapshot(track.run)
+	r.mu.Unlock()
+	if r.events == nil || !run.Apply || !run.WholeLibrary || run.Step != RenameStepRename || run.Renamed+run.Failed == 0 {
+		return
+	}
+	summary := run.Summary()
+	event := core.Event{Kind: core.EventLibraryRenamed, Message: strconv.Itoa(run.Renamed) + " files", LibraryRename: &summary, At: run.EndedAt.UTC()}
+	if err := r.events.RecordEvent(context.WithoutCancel(ctx), event); err != nil {
+		r.logger.WarnContext(ctx, "summary of the rename not recorded in the history", "error", err)
+	}
+}
+
+// Summary is how far the run has come, or what it came to, as a person is
+// told it (ADR 0075).
+func (run RenameRun) Summary() core.LibraryRenameSummary {
+	summary := core.LibraryRenameSummary{
+		StartedAt: run.StartedAt, Running: run.Status == RenameRunRunning, Stopped: run.Status == RenameRunStopped,
+		Done: run.Done, Total: run.Total, Renamed: run.Renamed, Failed: run.Failed,
+		Movies: run.Movies, Series: run.Series, Episodes: run.Episodes, Elapsed: run.Elapsed, Failures: run.Failures,
+	}
+	if summary.Running && run.Step == RenameStepRename && run.Done > 0 && run.Done < run.Total {
+		took := run.StartedAt.Add(run.Elapsed).Sub(run.StepStartedAt)
+		summary.Left = took / time.Duration(run.Done) * time.Duration(run.Total-run.Done)
+	}
+
+	return summary
+}
+
+// LiveRename returns how far the rename of the library under way has come,
+// once it renames files, and false when none does (ADR 0075).
+func (r *LibraryRenamer) LiveRename() (core.LibraryRenameSummary, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	run := r.latest
+	if run == nil || run.Status != RenameRunRunning || !run.Apply || !run.WholeLibrary || run.Step != RenameStepRename || run.Done == 0 {
+		return core.LibraryRenameSummary{}, false
+	}
+
+	return r.snapshot(run).Summary(), true
 }
 
 // StopRun asks the run id to stop and returns it: the file being renamed
@@ -246,6 +325,7 @@ func (r *LibraryRenamer) LatestRun() (RenameRun, bool) {
 func (r *LibraryRenamer) snapshot(run *RenameRun) RenameRun {
 	out := *run
 	out.Recent = slices.Clone(run.Recent)
+	out.Failures = slices.Clone(run.Failures)
 	if run.Current != nil {
 		current := *run.Current
 		out.Current = &current

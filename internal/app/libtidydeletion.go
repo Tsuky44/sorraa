@@ -1,0 +1,195 @@
+package app
+
+import (
+	"context"
+	"slices"
+	"time"
+
+	"github.com/Tsuky44/sorraa/internal/core"
+)
+
+// TidyDeletionStatus says whether a removal run runs or ended (ADR 0075).
+type TidyDeletionStatus string
+
+// The states of a removal run.
+const (
+	TidyDeletionRunning TidyDeletionStatus = "running"
+	TidyDeletionDone    TidyDeletionStatus = "done"
+	// TidyDeletionStopped is a run stopped when asked, before its end.
+	TidyDeletionStopped TidyDeletionStatus = "stopped"
+)
+
+// tidyRecentKept is how many of the items removed or failed last a run keeps
+// to show.
+const tidyRecentKept = 100
+
+// TidyDeletionEntry is an item a removal run went through: removed, freeing
+// BytesFreed, or failed with Error.
+type TidyDeletionEntry struct {
+	Item       TidyDeleteItem
+	BytesFreed int64
+	Error      string
+}
+
+// TidyDeletion is a removal of tidy findings run in the background: how far
+// it has come, the item being removed, the last ones removed or failed, and
+// once it ended its report.
+type TidyDeletion struct {
+	ID        int64
+	Status    TidyDeletionStatus
+	Permanent bool
+	// Stopping tells a run asked to stop that finishes the item being
+	// removed.
+	Stopping  bool
+	StartedAt time.Time
+	EndedAt   time.Time
+	// Elapsed is how long the run has run, or ran, when it was read.
+	Elapsed time.Duration
+	// Done is how many items were removed or failed, out of Total.
+	Done       int
+	Total      int
+	Deleted    int
+	Replaced   int
+	Failed     int
+	BytesFreed int64
+	// Current is the item being removed; nil between two.
+	Current *TidyDeleteItem
+	// Recent holds the last items removed or failed, the latest first.
+	Recent []TidyDeletionEntry
+	// Report is there once the run is over, done or stopped.
+	Report *TidyDeleteReport
+}
+
+// deletionTracker is where a removal run says how far it has come. A nil
+// tracker takes nothing down: a removal asked for in a request has none.
+type deletionTracker struct {
+	tidy *LibraryTidy
+	run  *TidyDeletion
+}
+
+func (d *deletionTracker) update(change func(*TidyDeletion)) {
+	if d == nil {
+		return
+	}
+	d.tidy.mu.Lock()
+	defer d.tidy.mu.Unlock()
+	change(d.run)
+}
+
+// removing says which item is being removed now.
+func (d *deletionTracker) removing(item TidyDeleteItem) {
+	d.update(func(run *TidyDeletion) { run.Current = &item })
+}
+
+// removed counts an item removed, or failed with err, and puts it first of
+// the recent ones.
+func (d *deletionTracker) removed(item TidyDeleteItem, freed int64, err error) {
+	d.update(func(run *TidyDeletion) {
+		run.Done++
+		entry := TidyDeletionEntry{Item: item, BytesFreed: freed}
+		if err != nil {
+			run.Failed++
+			entry.Error, entry.BytesFreed = err.Error(), 0
+		} else {
+			run.Deleted++
+			run.BytesFreed += freed
+			if item.Replacement != nil {
+				run.Replaced++
+			}
+		}
+		run.Current = nil
+		run.Recent = slices.Insert(run.Recent[:min(len(run.Recent), tidyRecentKept-1)], 0, entry)
+	})
+}
+
+// StartDeletion starts in the background what Delete does and returns the
+// run at once. A run is refused while another runs
+// (core.ErrTidyDeletionRunning). The run outlives ctx, whose values it
+// keeps: it stops with the lifetime of the service, after the item being
+// removed.
+func (t *LibraryTidy) StartDeletion(ctx context.Context, req TidyDeleteRequest) (TidyDeletion, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.deletion != nil && t.deletion.Status == TidyDeletionRunning {
+		return TidyDeletion{}, core.ErrTidyDeletionRunning
+	}
+
+	t.deletions++
+	track := &deletionTracker{tidy: t, run: &TidyDeletion{
+		ID: t.deletions, Status: TidyDeletionRunning, Permanent: req.Permanent, StartedAt: t.now(), Total: len(req.Items),
+	}}
+	t.deletion = track.run
+
+	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	t.stopDeletion = cancel
+	t.wg.Go(func() {
+		defer cancel()
+		go func() {
+			select {
+			case <-t.stopped:
+				cancel()
+			case <-runCtx.Done():
+			}
+		}()
+		report := t.deleteItems(runCtx, req, track)
+		ended := t.now()
+		track.update(func(run *TidyDeletion) {
+			run.EndedAt, run.Current, run.Report = ended, nil, &report
+			t.stopDeletion = nil
+			run.Status = TidyDeletionDone
+			if run.Stopping {
+				run.Status, run.Stopping = TidyDeletionStopped, false
+			}
+		})
+	})
+
+	return t.deletionSnapshot(track.run), nil
+}
+
+// StopDeletion asks the run id to stop and returns it: the item being
+// removed is finished and no other is begun. A run that ended already is
+// returned as it is; only the latest run can be stopped
+// (core.ErrTidyDeletionNotFound).
+func (t *LibraryTidy) StopDeletion(id int64) (TidyDeletion, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.deletion == nil || t.deletion.ID != id {
+		return TidyDeletion{}, core.ErrTidyDeletionNotFound
+	}
+	if t.deletion.Status == TidyDeletionRunning && t.stopDeletion != nil {
+		t.deletion.Stopping = true
+		t.stopDeletion()
+	}
+
+	return t.deletionSnapshot(t.deletion), nil
+}
+
+// LatestDeletion returns the removal run started last since the service
+// started, running or ended, and false when there was none.
+func (t *LibraryTidy) LatestDeletion() (TidyDeletion, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.deletion == nil {
+		return TidyDeletion{}, false
+	}
+
+	return t.deletionSnapshot(t.deletion), true
+}
+
+// deletionSnapshot is run as read now, under t.mu: a copy no later update
+// reaches. The report is never changed once set, so it is shared.
+func (t *LibraryTidy) deletionSnapshot(run *TidyDeletion) TidyDeletion {
+	out := *run
+	out.Recent = slices.Clone(run.Recent)
+	if run.Current != nil {
+		current := *run.Current
+		out.Current = &current
+	}
+	end := out.EndedAt
+	if end.IsZero() {
+		end = t.now()
+	}
+	out.Elapsed = max(end.Sub(out.StartedAt), 0)
+
+	return out
+}

@@ -4,23 +4,19 @@ import { Link, useSearchParams } from 'react-router'
 
 import {
   type LibraryRenameItem,
-  type LibraryRenameRun,
   type MediaKind,
-  type RenameRunStep,
   type RenameStatus,
   getImportSettings,
   getLatestLibraryRename,
   startLibraryRename,
-  stopLibraryRename,
 } from '../api/client'
 import { fill } from '../decision'
-import { language, plural, t } from '../i18n'
+import { plural, t } from '../i18n'
 import { Icon } from '../layout/Icon'
 import { Page } from '../layout/Layout'
-import { LIBRARY } from '../library'
-import { formatDuration, percent } from '../search'
-import { type RenameFilter, filterRenameItems, renameItemKey, renameRunRemaining, renameRunShare } from '../tidy'
-import { SYSTEM_HEALTH } from '../visibility'
+import { RenameBanner } from '../layout/Tasks'
+import { RENAME_RUN, openTask, refreshWhileRunning } from '../tasks'
+import { type RenameFilter, filterRenameItems, renameItemKey } from '../tidy'
 import { problemText } from './problem'
 import { TidySection } from './TidySection'
 
@@ -28,12 +24,7 @@ const TABS = ['tidy', 'rename'] as const
 type Tab = (typeof TABS)[number]
 
 const RENAME_STATUSES = ['ready', 'conflict', 'missing', 'renamed', 'failed'] as const satisfies readonly RenameStatus[]
-/** The rename run started last, wherever it was started (ADR 0073). */
-const RENAME_RUN = ['library', 'rename-run'] as const
-/** How often a running rename run is read again, in milliseconds. */
-const RENAME_RUN_REFRESH = 1000
 const NO_KEYS: ReadonlySet<string> = new Set()
-const counted = new Intl.NumberFormat(language)
 
 /** Library cleanup (duplicates, unused files) and bulk renaming with verification. */
 export function MaintenancePage() {
@@ -87,21 +78,18 @@ function RenameSection({ initialMediaId, onClearMedia }: { initialMediaId?: numb
   const latest = useQuery({
     queryKey: RENAME_RUN,
     queryFn: getLatestLibraryRename,
-    refetchInterval: query => (query.state.data?.status === 'running' ? RENAME_RUN_REFRESH : false),
+    refetchInterval: refreshWhileRunning,
   })
+  // A run is followed in its window, opened as it starts (ADR 0075); the
+  // check of one title, asked from its page, stays on this one.
   const start = useMutation({
     mutationFn: startLibraryRename,
-    onSuccess: data => {
+    onSuccess: (data, request) => {
       queryClient.setQueryData(RENAME_RUN, data)
+      if (request.apply === true || request.mediaId === undefined) openTask('rename')
       setConfirming(false)
       setHidden(undefined)
     },
-  })
-
-  // Stopping finishes the file being renamed; the run then ends as stopped.
-  const stop = useMutation({
-    mutationFn: stopLibraryRename,
-    onSuccess: data => queryClient.setQueryData(RENAME_RUN, data),
   })
 
   useEffect(() => {
@@ -115,13 +103,6 @@ function RenameSection({ initialMediaId, onClearMedia }: { initialMediaId?: numb
   const run = latest.data !== null && latest.data !== undefined && latest.data.id !== hidden ? latest.data : undefined
   const running = start.isPending || run?.status === 'running'
   const report = run !== undefined && run.status !== 'running' ? run.report : undefined
-  // A run that renamed files changes the library and what its health says.
-  const appliedEnded = run !== undefined && run.apply && run.status !== 'running' ? run.id : undefined
-  useEffect(() => {
-    if (appliedEnded === undefined) return
-    void queryClient.invalidateQueries({ queryKey: LIBRARY })
-    void queryClient.invalidateQueries({ queryKey: SYSTEM_HEALTH })
-  }, [appliedEnded, queryClient])
 
   const readyKeys = useMemo(
     () => new Set((report?.items ?? []).filter(item => item.status === 'ready').map(item => renameItemKey(item))),
@@ -240,16 +221,12 @@ function RenameSection({ initialMediaId, onClearMedia }: { initialMediaId?: numb
       <p role="alert" className="error">
         {start.isError
           ? problemText(start.error)
-          : stop.isError
-            ? problemText(stop.error)
-            : run?.status === 'failed'
+          : run?.status === 'failed'
               ? fill(t('rename.progress.failed'), { error: run.error ?? '' })
               : ''}
       </p>
 
-      {run?.status === 'running' && (
-        <RenameProgress run={run} stopping={run.stopping || stop.isPending} onStop={() => stop.mutate(run.id)} />
-      )}
+      {run?.status === 'running' && <RenameBanner run={run} />}
 
       {run?.status === 'stopped' && (
         <p role="status" className="notice">
@@ -409,93 +386,6 @@ function RenameSection({ initialMediaId, onClearMedia }: { initialMediaId?: numb
               </div>
             </>
           )}
-        </>
-      )}
-    </section>
-  )
-}
-
-/** How far a rename run has come: its step, a share of it, the file being renamed and the last ones done (ADR 0073). */
-function RenameProgress({ run, stopping, onStop }: { run: LibraryRenameRun; stopping: boolean; onStop: () => void }) {
-  const steps: readonly RenameRunStep[] = run.apply ? ['library', 'check', 'rename'] : ['library', 'check']
-  const reached = steps.indexOf(run.step)
-  const share = renameRunShare(run)
-  const remaining = renameRunRemaining(run)
-
-  return (
-    <section className="tidy-scan rename-run" aria-label={t('rename.progress.label')}>
-      <div className="tidy-scan-head">
-        <strong>{t(`rename.step.${run.step}`)}</strong>
-        <span className="ratio">{fill(t('rename.progress.since'), { duration: formatDuration(run.durationMs / 1000) })}</span>
-        {remaining !== undefined && (
-          <span className="ratio">{fill(t('rename.progress.remaining'), { duration: formatDuration(remaining) })}</span>
-        )}
-        <button type="button" className="quiet rename-run-stop" disabled={stopping} onClick={onStop}>
-          <Icon name="close" size={16} />
-          {stopping ? t('rename.stopping') : t('rename.stop')}
-        </button>
-      </div>
-      {stopping && <p className="meta">{t('rename.stopping.hint')}</p>}
-      <ol className="tidy-steps">
-        {steps.map((step, at) => (
-          <li key={step} data-state={at < reached ? 'done' : at === reached ? 'now' : 'later'}>
-            {at < reached && <Icon name="check" size={12} />}
-            {t(`rename.step.${step}`)}
-          </li>
-        ))}
-      </ol>
-      <div className="tidy-scan-overall">
-        <span
-          className="bar"
-          data-running="true"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.floor(share * 100)}
-          aria-valuetext={percent(share)}
-        >
-          <span style={{ width: `${share * 100}%` }} />
-        </span>
-        <span className="ratio">
-          {`${fill(t(`rename.progress.${run.step}`), { done: counted.format(run.done), total: counted.format(run.total) })} · ${percent(share)}`}
-        </span>
-      </div>
-      {run.step === 'rename' && (
-        <p className="facts rename-run-counts">
-          <span className="chip">{fill(t('rename.progress.renamed'), { count: counted.format(run.renamed) })}</span>
-          {run.failed > 0 && <span className="chip">{fill(t('rename.progress.failedCount'), { count: counted.format(run.failed) })}</span>}
-        </p>
-      )}
-      {run.current !== undefined && (
-        <div className="rename-run-current">
-          <span className="meta">{t('rename.progress.current')}</span> <strong>{run.current.mediaTitle}</strong>
-          <div className="path" title={run.current.from}>
-            {run.current.from}
-          </div>
-          <div className="path" title={run.current.to}>
-            {`→ ${run.current.to}`}
-          </div>
-        </div>
-      )}
-      {run.recent.length > 0 && (
-        <>
-          <h3 className="rename-run-title">{t('rename.progress.history')}</h3>
-          <ol className="rename-history">
-            {run.recent.map(item => (
-              <li key={renameItemKey(item)}>
-                <span className="status" data-severity={renameSeverity(item.status)}>
-                  {t(`rename.status.${item.status}`)}
-                </span>
-                <Link to={`/media/${item.mediaId}`} className="rename-history-title" title={item.mediaTitle}>
-                  {item.mediaTitle}
-                </Link>
-                <span className="path" title={`${item.from} → ${item.to}`}>
-                  {item.to}
-                </span>
-                {item.reason !== undefined && item.reason !== '' && <span className="meta rename-history-reason">{renameReasonText(item.reason)}</span>}
-              </li>
-            ))}
-          </ol>
         </>
       )}
     </section>

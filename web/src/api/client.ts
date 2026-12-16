@@ -68,6 +68,8 @@ export type LibraryRenameItem = components['schemas']['LibraryRenameItem']
 export type LibraryRenameReport = components['schemas']['LibraryRenameReport']
 export type LibraryRenameRequest = components['schemas']['LibraryRenameRequest']
 export type LibraryRenameRun = components['schemas']['LibraryRenameRun']
+export type LibraryTidyDeletionRun = components['schemas']['LibraryTidyDeletionRun']
+export type LibraryTidyDeletionEntry = components['schemas']['LibraryTidyDeletionEntry']
 export type RenameRunStep = components['schemas']['RenameRunStep']
 export type ImportMonitoring = components['schemas']['ImportMonitoring']
 export type ImportResult = components['schemas']['ImportResult']
@@ -1334,6 +1336,31 @@ export async function setLibraryTidySchedule(every: TidyScanEvery): Promise<Libr
 /** Removes the verified files (to trash or permanently) and video-less folders. */
 export async function deleteLibraryTidyItems(request: LibraryTidyDeleteRequest): Promise<LibraryTidyDeleteReport> {
   const { data, error } = await api.POST('/library/tidy-deletions', { body: request })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Starts, in the background, the removal of the findings given (ADR 0075). */
+export async function startLibraryTidyDeletion(request: LibraryTidyDeleteRequest): Promise<LibraryTidyDeletionRun> {
+  const { data, error } = await api.POST('/library/tidy-deletion-runs', { body: request })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** The removal run started last, running or ended; null when none was started since the service started. */
+export async function getLatestLibraryTidyDeletion(): Promise<LibraryTidyDeletionRun | null> {
+  const { data, error, response } = await api.GET('/library/tidy-deletion-runs/latest')
+  if (response.status === 404) return null
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
+/** Asks a removal run to stop once the item being removed is done. */
+export async function stopLibraryTidyDeletion(tidyDeletionRunId: number): Promise<LibraryTidyDeletionRun> {
+  const { data, error } = await api.POST('/library/tidy-deletion-runs/{tidyDeletionRunId}/stop', { params: { path: { tidyDeletionRunId } } })
   if (error) throw new ApiError(error)
 
   return data

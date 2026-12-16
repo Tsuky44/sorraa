@@ -238,6 +238,9 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	renamer := app.NewLibraryRenamer(db, fileops.Dirs{}, files, filesCheck.Invalidate, logger).WithFormats(db).WithEvents(db, time.Now).
 		WithLifetime(ctx, time.Now)
 	defer renamer.Wait()
+	// A rename of the library is told a person in one message that follows
+	// it to its end (ADR 0075).
+	notifications.WithRenames(renamer)
 	// A tidy scan runs in the background and is waited for before the
 	// database closes; the schedule is looked at every hour (ADR 0051).
 	// Findings explain themselves, can be ignored, and a library file can be
