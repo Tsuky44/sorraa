@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -33,5 +34,45 @@ func TestTheMessageOfARenameOfTheLibrary(t *testing.T) {
 	}
 	if stopped.LiveKey != running.LiveKey || stopped.LiveKey == "" {
 		t.Errorf("live keys = %q and %q, want one rename followed by one message", running.LiveKey, stopped.LiveKey)
+	}
+}
+
+func TestTheMessageOfARemovalOfTidyFindings(t *testing.T) {
+	t.Parallel()
+	started := time.Date(2026, 12, 16, 23, 0, 0, 0, time.UTC)
+	running := core.LibraryTidyNotification(core.LibraryTidySummary{
+		StartedAt: started, Running: true, Done: 2, Total: 21, Deleted: 2, Replaced: 2, BytesFreed: 3 << 30,
+		Left: 11 * time.Minute, Titles: []string{"Game of Thrones"},
+	}, core.LanguageFrench)
+	if running.Headline != "Ménage de la bibliothèque · 9 %" || running.Tone != core.ToneDelete || running.Body != "" ||
+		!strings.Contains(running.Progress, "2 / 21 éléments") || !strings.Contains(running.Progress, "11 min") {
+		t.Errorf("running = %+v, want the share, the items and the time left", running)
+	}
+	want := []core.MessageField{
+		{Name: "Supprimés", Value: "2"},
+		{Name: "Remplacés", Value: "2 (Game of Thrones)"},
+		{Name: "Espace libéré", Value: "3,0 Go"},
+		{Name: "Destination", Value: "Corbeille"},
+	}
+	if !slices.Equal(running.Fields, want) {
+		t.Errorf("fields = %+v, want %+v", running.Fields, want)
+	}
+
+	done := core.LibraryTidyNotification(core.LibraryTidySummary{
+		StartedAt: started, Permanent: true, Done: 21, Total: 21, Deleted: 20, Failed: 1, BytesFreed: 512 << 20,
+		Elapsed: 90 * time.Second, Failures: []string{"film.sample.mkv"},
+	}, core.LanguageEnglish)
+	if done.Headline != "Library tidied" || done.Body != "20 items removed, 1 failed, 512 MB freed" || done.Progress != "" ||
+		!slices.Contains(done.Fields, core.MessageField{Name: "Failures", Value: "1 (film.sample.mkv)"}) ||
+		!slices.Contains(done.Fields, core.MessageField{Name: "Destination", Value: "Deleted for good"}) ||
+		done.Fields[len(done.Fields)-1] != (core.MessageField{Name: "Time taken", Value: "1 min 30 s"}) {
+		t.Errorf("done = %+v, want what the removal came to", done)
+	}
+	if done.LiveKey != running.LiveKey || done.LiveKey == "" {
+		t.Errorf("live keys = %q and %q, want one removal followed by one message", running.LiveKey, done.LiveKey)
+	}
+	stopped := core.LibraryTidyNotification(core.LibraryTidySummary{StartedAt: started, Stopped: true, Done: 3, Total: 9, Deleted: 3}, core.LanguageEnglish)
+	if stopped.Headline != "Tidying stopped" || slices.ContainsFunc(stopped.Fields, func(f core.MessageField) bool { return f.Name == "Replaced" }) {
+		t.Errorf("stopped = %+v, want stopped and no replacement named", stopped)
 	}
 }

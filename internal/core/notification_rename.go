@@ -2,7 +2,6 @@ package core
 
 import (
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -41,9 +40,7 @@ type LibraryRenameSummary struct {
 
 // AddFailure names a title whose file failed, once and up to a few.
 func (s *LibraryRenameSummary) AddFailure(title string) {
-	if len(s.Failures) < libraryRenameFailuresNamed && !slices.Contains(s.Failures, title) {
-		s.Failures = append(s.Failures, title)
-	}
+	s.Failures = namedOnce(s.Failures, title)
 }
 
 // LibraryRenameNotification is the one message a person is told a rename of
@@ -89,11 +86,7 @@ func LibraryRenameNotification(summary LibraryRenameSummary, language string) No
 		{Name: w["library.episodes"], Value: count(summary.Episodes)},
 	}
 	if summary.Failed > 0 {
-		failures := count(summary.Failed)
-		if len(summary.Failures) > 0 {
-			failures += " (" + strings.Join(summary.Failures, ", ") + ")"
-		}
-		message.Fields = append(message.Fields, MessageField{Name: w["library.failures"], Value: failures})
+		message.Fields = append(message.Fields, MessageField{Name: w["library.failures"], Value: withNames(count(summary.Failed), summary.Failures)})
 	}
 	if !summary.Running && summary.Elapsed > 0 {
 		message.Fields = append(message.Fields, MessageField{Name: w["took"], Value: formatTook(summary.Elapsed)})

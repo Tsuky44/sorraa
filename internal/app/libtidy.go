@@ -238,6 +238,10 @@ type LibraryTidy struct {
 	recorder TidyRecorder
 	renamer  TidyRenamer
 
+	// events, optional, writes in the history what a removal run came to
+	// (ADR 0076).
+	events EventRecorder
+
 	// stopped closes when the service stops, and the scans started in the
 	// background with it; nil, it never does.
 	stopped <-chan struct{}
@@ -1096,6 +1100,8 @@ func (t *LibraryTidy) deleteItems(ctx context.Context, req TidyDeleteRequest, tr
 	roots := map[int64]core.RootFolder{}
 	var removed []TidyDeleteItem
 	itemCtx := context.WithoutCancel(ctx)
+	// The events of a run are told a person by its summary (ADR 0076).
+	bulk := track != nil
 
 	for _, item := range req.Items {
 		if ctx.Err() != nil {
@@ -1108,7 +1114,7 @@ func (t *LibraryTidy) deleteItems(ctx context.Context, req TidyDeleteRequest, tr
 			root, err = t.store.RootFolder(itemCtx, item.RootFolderID)
 			if err != nil {
 				report.Failed = append(report.Failed, TidyFailure{RootFolderID: item.RootFolderID, Path: item.Path, Error: err.Error()})
-				track.removed(item, 0, err)
+				track.removed(item, 0, "", err)
 
 				continue
 			}
@@ -1116,13 +1122,14 @@ func (t *LibraryTidy) deleteItems(ctx context.Context, req TidyDeleteRequest, tr
 		}
 
 		var freed int64
+		var title string
 		var err error
 		if item.Replacement != nil {
-			freed, err = t.replaceOne(itemCtx, root, item, req.Permanent)
+			freed, title, err = t.replaceOne(itemCtx, root, item, req.Permanent, bulk)
 		} else {
 			freed, err = t.deleteOne(itemCtx, root, item, req.Permanent)
 		}
-		track.removed(item, freed, err)
+		track.removed(item, freed, title, err)
 		if err != nil {
 			report.Failed = append(report.Failed, TidyFailure{RootFolderID: item.RootFolderID, Path: item.Path, Error: err.Error()})
 

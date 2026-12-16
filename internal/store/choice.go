@@ -137,10 +137,27 @@ type eventDetailJSON struct {
 	Size int64 `json:"size,omitempty"`
 	// Renames are the files a renamed event moved (ADR 0069).
 	Renames []renameJSON `json:"renames,omitempty"`
-	// Bulk tells a renamed event of a rename of the library, and
-	// LibraryRename is what such a rename came to (ADR 0075).
+	// Bulk tells an event of a run over the library; LibraryRename is
+	// what a rename of the library came to (ADR 0075), LibraryTidy what a
+	// removal of tidy findings came to (ADR 0076).
 	Bulk          bool               `json:"bulk,omitempty"`
 	LibraryRename *libraryRenameJSON `json:"libraryRename,omitempty"`
+	LibraryTidy   *libraryTidyJSON   `json:"libraryTidy,omitempty"`
+}
+
+// libraryTidyJSON is what a removal of tidy findings came to (ADR 0076).
+type libraryTidyJSON struct {
+	StartedAt  time.Time `json:"startedAt"`
+	Stopped    bool      `json:"stopped,omitempty"`
+	Permanent  bool      `json:"permanent,omitempty"`
+	Total      int       `json:"total"`
+	Deleted    int       `json:"deleted"`
+	Replaced   int       `json:"replaced"`
+	Failed     int       `json:"failed"`
+	BytesFreed int64     `json:"bytesFreed"`
+	ElapsedMs  int64     `json:"elapsedMs"`
+	Titles     []string  `json:"titles,omitempty"`
+	Failures   []string  `json:"failures,omitempty"`
 }
 
 // libraryRenameJSON is what a rename of the library came to (ADR 0075).
@@ -212,8 +229,15 @@ func encodeEventDetail(event core.Event) (string, error) {
 			Failures: summary.Failures,
 		}
 	}
+	if summary := event.LibraryTidy; summary != nil {
+		detail.LibraryTidy = &libraryTidyJSON{
+			StartedAt: summary.StartedAt.UTC(), Stopped: summary.Stopped, Permanent: summary.Permanent, Total: summary.Total,
+			Deleted: summary.Deleted, Replaced: summary.Replaced, Failed: summary.Failed, BytesFreed: summary.BytesFreed,
+			ElapsedMs: summary.Elapsed.Milliseconds(), Titles: summary.Titles, Failures: summary.Failures,
+		}
+	}
 	if detail.Choice == nil && detail.Replacement == nil && detail.Failure == nil && detail.Grab == 0 && detail.Size == 0 && len(detail.Renames) == 0 &&
-		!detail.Bulk && detail.LibraryRename == nil {
+		!detail.Bulk && detail.LibraryRename == nil && detail.LibraryTidy == nil {
 		return "", nil
 	}
 	encoded, err := json.Marshal(detail)
@@ -256,6 +280,14 @@ func decodeEventDetail(stored string, event *core.Event) {
 			StartedAt: summary.StartedAt, Stopped: summary.Stopped, Done: summary.Renamed + summary.Failed, Total: summary.Total,
 			Renamed: summary.Renamed, Failed: summary.Failed, Movies: summary.Movies, Series: summary.Series, Episodes: summary.Episodes,
 			Elapsed: time.Duration(summary.ElapsedMs) * time.Millisecond, Failures: summary.Failures,
+		}
+	}
+	if summary := detail.LibraryTidy; summary != nil {
+		event.LibraryTidy = &core.LibraryTidySummary{
+			StartedAt: summary.StartedAt, Stopped: summary.Stopped, Permanent: summary.Permanent,
+			Done: summary.Deleted + summary.Failed, Total: summary.Total, Deleted: summary.Deleted, Replaced: summary.Replaced,
+			Failed: summary.Failed, BytesFreed: summary.BytesFreed, Elapsed: time.Duration(summary.ElapsedMs) * time.Millisecond,
+			Titles: summary.Titles, Failures: summary.Failures,
 		}
 	}
 }

@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"path"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -56,6 +58,10 @@ type TidyDeletion struct {
 	Current *TidyDeleteItem
 	// Recent holds the last items removed or failed, the latest first.
 	Recent []TidyDeletionEntry
+	// Titles names the first titles whose library file was replaced,
+	// Failures the first items that failed, for its summary (ADR 0076).
+	Titles   []string
+	Failures []string
 	// Report is there once the run is over, done or stopped.
 	Report *TidyDeleteReport
 }
@@ -82,21 +88,26 @@ func (d *deletionTracker) removing(item TidyDeleteItem) {
 }
 
 // removed counts an item removed, or failed with err, and puts it first of
-// the recent ones.
-func (d *deletionTracker) removed(item TidyDeleteItem, freed int64, err error) {
+// the recent ones. title is the title of the media whose library file the
+// item replaced; empty for a plain removal.
+func (d *deletionTracker) removed(item TidyDeleteItem, freed int64, title string, err error) {
 	d.update(func(run *TidyDeletion) {
 		run.Done++
 		entry := TidyDeletionEntry{Item: item, BytesFreed: freed}
+		summary := core.LibraryTidySummary{Titles: run.Titles, Failures: run.Failures}
 		if err != nil {
 			run.Failed++
 			entry.Error, entry.BytesFreed = err.Error(), 0
+			summary.AddFailure(path.Base(item.Path))
 		} else {
 			run.Deleted++
 			run.BytesFreed += freed
 			if item.Replacement != nil {
 				run.Replaced++
+				summary.AddTitle(title)
 			}
 		}
+		run.Titles, run.Failures = summary.Titles, summary.Failures
 		run.Current = nil
 		run.Recent = slices.Insert(run.Recent[:min(len(run.Recent), tidyRecentKept-1)], 0, entry)
 	})
@@ -141,9 +152,63 @@ func (t *LibraryTidy) StartDeletion(ctx context.Context, req TidyDeleteRequest) 
 				run.Status, run.Stopping = TidyDeletionStopped, false
 			}
 		})
+		// Told once the run is over: a message changed as it ran is then
+		// left at its end (ADR 0076).
+		t.recordDeletion(runCtx, track.run)
 	})
 
 	return t.deletionSnapshot(track.run), nil
+}
+
+// WithEvents has a removal run write in the history what it came to, told a
+// person in one message (ADR 0076).
+func (t *LibraryTidy) WithEvents(events EventRecorder) *LibraryTidy {
+	t.events = events
+
+	return t
+}
+
+// recordDeletion writes in the history what a removal run came to, once
+// over, when it went through an item.
+func (t *LibraryTidy) recordDeletion(ctx context.Context, tracked *TidyDeletion) {
+	t.mu.Lock()
+	run := t.deletionSnapshot(tracked)
+	t.mu.Unlock()
+	if t.events == nil || run.Done == 0 {
+		return
+	}
+	summary := run.Summary()
+	event := core.Event{Kind: core.EventLibraryTidied, Message: strconv.Itoa(run.Deleted) + " items", LibraryTidy: &summary, At: run.EndedAt.UTC()}
+	// Failing to write the history never undoes what happened.
+	_ = t.events.RecordEvent(context.WithoutCancel(ctx), event)
+}
+
+// Summary is how far the run has come, or what it came to, as a person is
+// told it (ADR 0076).
+func (run TidyDeletion) Summary() core.LibraryTidySummary {
+	summary := core.LibraryTidySummary{
+		StartedAt: run.StartedAt, Running: run.Status == TidyDeletionRunning, Stopped: run.Status == TidyDeletionStopped,
+		Permanent: run.Permanent, Done: run.Done, Total: run.Total, Deleted: run.Deleted, Replaced: run.Replaced, Failed: run.Failed,
+		BytesFreed: run.BytesFreed, Elapsed: run.Elapsed, Titles: run.Titles, Failures: run.Failures,
+	}
+	if summary.Running && run.Done > 0 && run.Done < run.Total {
+		summary.Left = run.Elapsed / time.Duration(run.Done) * time.Duration(run.Total-run.Done)
+	}
+
+	return summary
+}
+
+// LiveTidy returns how far the removal run under way has come, once it went
+// through an item, and false when none runs (ADR 0076).
+func (t *LibraryTidy) LiveTidy() (core.LibraryTidySummary, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	run := t.deletion
+	if run == nil || run.Status != TidyDeletionRunning || run.Done == 0 {
+		return core.LibraryTidySummary{}, false
+	}
+
+	return t.deletionSnapshot(run).Summary(), true
 }
 
 // StopDeletion asks the run id to stop and returns it: the item being
@@ -181,6 +246,7 @@ func (t *LibraryTidy) LatestDeletion() (TidyDeletion, bool) {
 func (t *LibraryTidy) deletionSnapshot(run *TidyDeletion) TidyDeletion {
 	out := *run
 	out.Recent = slices.Clone(run.Recent)
+	out.Titles, out.Failures = slices.Clone(run.Titles), slices.Clone(run.Failures)
 	if run.Current != nil {
 		current := *run.Current
 		out.Current = &current

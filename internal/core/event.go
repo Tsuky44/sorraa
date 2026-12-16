@@ -53,6 +53,11 @@ const (
 	// It is for the person told renamed events, in one message, not for the
 	// history a person reads nor for the webhooks.
 	EventLibraryRenamed EventKind = "library_renamed"
+	// EventLibraryTidied: a removal of tidy findings run in the background
+	// ended, done or stopped (ADR 0076). Like EventLibraryRenamed it is
+	// about no media, LibraryTidy says what it came to, and it is for a
+	// person only.
+	EventLibraryTidied EventKind = "library_tidied"
 )
 
 // What the message of an EventDeleted says of the files.
@@ -116,12 +121,16 @@ type Event struct {
 	// Renames are the files a renamed event moved (ADR 0069); none for
 	// every other kind of event, and for the renamed events written before.
 	Renames []RenamedFile
-	// Bulk tells a renamed event written by a rename of the library, which
-	// a person is told of by the summary of that rename (ADR 0075).
+	// Bulk tells an event written by a run over the library, a rename
+	// (ADR 0075) or a removal of tidy findings (ADR 0076), which a person
+	// is told of by the summary of that run.
 	Bulk bool
 	// LibraryRename is what a rename of the library came to, for an
 	// EventLibraryRenamed.
 	LibraryRename *LibraryRenameSummary
+	// LibraryTidy is what a removal of tidy findings came to, for an
+	// EventLibraryTidied.
+	LibraryTidy *LibraryTidySummary
 }
 
 // RenamedFile is one file of a media that a renaming moved: where it was and

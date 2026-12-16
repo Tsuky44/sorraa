@@ -246,8 +246,10 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	// Findings explain themselves, can be ignored, and a library file can be
 	// replaced by its duplicate (ADR 0052).
 	tidy := app.NewLibraryTidy(db, db, fileops.Dirs{}, files, time.Now, filesCheck.Invalidate).WithLifetime(ctx).
-		WithScoring(db).WithIgnores(db).WithReplacement(db, renamer)
+		WithScoring(db).WithIgnores(db).WithReplacement(db, renamer).WithEvents(db)
 	defer tidy.Wait()
+	// So is a removal of tidy findings run in the background (ADR 0076).
+	notifications.WithTidyRemovals(tidy)
 	runner.Every(app.JobTidySchedule, app.TidyScheduleInterval, tidy.ScheduleJob)
 	trash := app.NewTrash(db, files, time.Now, logger).WithRestore(db, files, folderImporter)
 	runner.Daily(app.JobEmptyTrash, trash.EmptyJob)

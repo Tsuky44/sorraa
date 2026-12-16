@@ -129,14 +129,15 @@ type Notifications struct {
 	secrets    SecretBox
 	posterBase string
 	imports    ImportWatch
-	renames    RenameWatch
 	now        func() time.Time
 	logger     *slog.Logger
 
-	// renameMessages holds, per connection, the message of the last rename
-	// of the library it was told (ADR 0075).
-	renameMu       sync.Mutex
-	renameMessages map[int64]renameMessage
+	// runs are the runs over the library a message follows (ADR 0075,
+	// 0076); runMessages holds, per connection and kind of run, the
+	// message of the last one it was told.
+	runs        []liveRun
+	runMu       sync.Mutex
+	runMessages map[runMessageKey]runMessage
 }
 
 // NewNotifications wires the notification use cases to their ports.
@@ -419,8 +420,8 @@ pass:
 				err = n.sendProblem(ctx, live, notification.ID, fields, event)
 			case event.Kind == core.EventHealthRestored && !schema.WholeHistory:
 				left, err = n.sayRestored(ctx, notifier, live, notification.ID, fields, event)
-			case event.Kind == core.EventLibraryRenamed:
-				err = n.sayRenamed(ctx, notifier, live, notification.ID, fields, event)
+			case event.Kind == core.EventLibraryRenamed || event.Kind == core.EventLibraryTidied:
+				err = n.sayRunEnded(ctx, notifier, live, notification.ID, fields, event)
 			default:
 				err = notifier.Send(ctx, fields, n.message(ctx, schema, fields, event))
 			}
@@ -447,7 +448,7 @@ pass:
 	}
 	if follows {
 		n.follow(ctx, live, notification.ID, fields, cursor, caughtUp)
-		n.followRename(ctx, live, notification, schema, fields)
+		n.followRuns(ctx, live, notification, schema, fields)
 	}
 
 	if cursor != notification.Cursor || notification.LastError != "" {

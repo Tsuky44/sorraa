@@ -137,4 +137,30 @@ func TestNotificationWantsWhatItsServiceTakes(t *testing.T) {
 	if got := all.Setting(schema, "priority"); got != "3" {
 		t.Fatalf("default setting = %q", got)
 	}
+	// The summary of a removal of tidy findings goes where the files it
+	// removes or imports would (ADR 0076).
+	deletes := core.Notification{Events: []core.EventKind{core.EventDeleted}}
+	grabs := core.Notification{Events: []core.EventKind{core.EventGrabbed}}
+	if !some.Wants(schema, core.EventLibraryTidied) || !deletes.Wants(schema, core.EventLibraryTidied) || grabs.Wants(schema, core.EventLibraryTidied) {
+		t.Fatal("the summary of a removal goes to those told deletions or imports, only")
+	}
+}
+
+func TestARunOverTheLibraryIsToldAPersonByItsSummaryAndAMachineFileByFile(t *testing.T) {
+	t.Parallel()
+	person, machine := core.NotificationSchema{}, core.NotificationSchema{WholeHistory: true}
+	for _, event := range []core.DeliveredEvent{
+		{Event: core.Event{Kind: core.EventImported, Bulk: true}},
+		{Event: core.Event{Kind: core.EventRenamed, Bulk: true}},
+	} {
+		if person.Tells(event) || !machine.Tells(event) {
+			t.Errorf("%s of a run: person told %v, machine told %v; want the machine only", event.Kind, person.Tells(event), machine.Tells(event))
+		}
+	}
+	for _, kind := range []core.EventKind{core.EventLibraryRenamed, core.EventLibraryTidied} {
+		summary := core.DeliveredEvent{Event: core.Event{Kind: kind}}
+		if !person.Tells(summary) || machine.Tells(summary) {
+			t.Errorf("%s: person told %v, machine told %v; want the person only", kind, person.Tells(summary), machine.Tells(summary))
+		}
+	}
 }

@@ -116,15 +116,15 @@ func PersonEvents() []EventKind {
 
 // Tells reports whether the service tells an event it is given: a person is
 // told a change of a request only once the request is wholly served (ADR
-// 0053), and a rename of the library by its summary (ADR 0075); a machine
-// is told every change and every file renamed.
+// 0053), and a run over the library by its summary (ADR 0075, 0076); a
+// machine is told every change and every file.
 func (s NotificationSchema) Tells(event DeliveredEvent) bool {
-	// A rename of the library is told a person in one message, a machine
-	// file by file (ADR 0075).
+	// A rename of the library, or a removal of tidy findings, is told a
+	// person in one message, a machine file by file (ADR 0075, 0076).
 	switch {
-	case event.Kind == EventLibraryRenamed:
+	case event.Kind == EventLibraryRenamed || event.Kind == EventLibraryTidied:
 		return !s.WholeHistory
-	case event.Kind == EventRenamed && event.Bulk:
+	case event.Bulk:
 		return s.WholeHistory
 	}
 	if s.WholeHistory || event.Kind != EventRequestChanged {
@@ -157,9 +157,14 @@ type Notification struct {
 // Wants reports whether the connection is given events of the kind, within
 // those its service takes.
 func (n Notification) Wants(schema NotificationSchema, kind EventKind) bool {
-	// The summary of a rename of the library goes where its files would.
-	if kind == EventLibraryRenamed {
+	// The summary of a run over the library goes where its files would: a
+	// removal of tidy findings deletes files, and imports those it replaces
+	// them by.
+	switch kind {
+	case EventLibraryRenamed:
 		kind = EventRenamed
+	case EventLibraryTidied:
+		return n.Wants(schema, EventDeleted) || n.Wants(schema, EventImported)
 	}
 	if !slices.Contains(schema.Events, kind) {
 		return false

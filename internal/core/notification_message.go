@@ -219,6 +219,18 @@ var messageWords = map[string]map[string]string{
 		"library.series":                        "Séries",
 		"library.episodes":                      "Épisodes",
 		"library.failures":                      "Échecs",
+		"tidy.running":                          "Ménage de la bibliothèque · %d %%",
+		"tidy.done":                             "Ménage terminé",
+		"tidy.stopped":                          "Ménage arrêté",
+		"tidy.items":                            "%s / %s éléments",
+		"tidy.body":                             "%d éléments supprimés, %s libérés",
+		"tidy.failed":                           "%d éléments supprimés, %d échecs, %s libérés",
+		"tidy.deleted":                          "Supprimés",
+		"tidy.replaced":                         "Remplacés",
+		"tidy.freed":                            "Espace libéré",
+		"tidy.where":                            "Destination",
+		"tidy.trash":                            "Corbeille",
+		"tidy.permanent":                        "Suppression définitive",
 		"files.imported":                        "%d fichiers importés",
 		"season":                                ", saison %d",
 		"healthy":                               "Tout fonctionne de nouveau.",
@@ -332,6 +344,18 @@ var messageWords = map[string]map[string]string{
 		"library.series":                        "Series",
 		"library.episodes":                      "Episodes",
 		"library.failures":                      "Failures",
+		"tidy.running":                          "Tidying the library · %d %%",
+		"tidy.done":                             "Library tidied",
+		"tidy.stopped":                          "Tidying stopped",
+		"tidy.items":                            "%s / %s items",
+		"tidy.body":                             "%d items removed, %s freed",
+		"tidy.failed":                           "%d items removed, %d failed, %s freed",
+		"tidy.deleted":                          "Removed",
+		"tidy.replaced":                         "Replaced",
+		"tidy.freed":                            "Space freed",
+		"tidy.where":                            "Destination",
+		"tidy.trash":                            "Trash",
+		"tidy.permanent":                        "Deleted for good",
 		"files.imported":                        "%d files imported",
 		"season":                                ", season %d",
 		"healthy":                               "Everything works again.",
@@ -421,6 +445,12 @@ func NotificationTest(connection, language string, at time.Time) NotificationMes
 func NotificationOf(event DeliveredEvent, language string) NotificationMessage {
 	if event.Kind == EventLibraryRenamed && event.LibraryRename != nil {
 		message := LibraryRenameNotification(*event.LibraryRename, language)
+		message.EventID, message.Event, message.At = event.ID, event.Kind, event.At
+
+		return message
+	}
+	if event.Kind == EventLibraryTidied && event.LibraryTidy != nil {
+		message := LibraryTidyNotification(*event.LibraryTidy, language)
 		message.EventID, message.Event, message.At = event.ID, event.Kind, event.At
 
 		return message
@@ -517,7 +547,7 @@ func toneOf(event DeliveredEvent) MessageTone {
 		return ToneHealthRestored
 	case EventRenamed, EventLibraryRenamed:
 		return ToneRename
-	case EventDeleted:
+	case EventDeleted, EventLibraryTidied:
 		return ToneDelete
 	case EventRequestChanged:
 		if RequestStateOf(event.Message) == RequestAvailable {

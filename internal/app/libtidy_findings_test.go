@@ -400,3 +400,59 @@ func TestLibraryTidyReplacesAnEpisodeOnlyByThatEpisode(t *testing.T) {
 		t.Errorf("replacing the pilot by episode 2 = %+v, %v; want refused, the pilot left", refused, err)
 	}
 }
+
+func TestARemovalRunIsToldByItsSummary(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	l := newTidyLibrary(t)
+	film := l.title(core.TitleMetadata{
+		Kind: core.MediaKindMovie, TMDBID: 603, Title: "The Matrix", ReleaseDate: time.Date(1999, 3, 31, 0, 0, 0, 0, time.UTC),
+	})
+	l.hold(film, film.Units[0], "The Matrix (1999)/The Matrix (1999) Bluray-1080p.mkv", 10000, core.QualityBluray1080p)
+	const found = "The Matrix (1999)/The.Matrix.1999.2160p.BluRay.REMUX.mkv"
+	l.write(found, 20000)
+	tidy := l.tidy().WithEvents(l.db)
+	item, ok := findingAt(scanned(t, tidy), found)
+	if !ok {
+		t.Fatal("no duplicate found")
+	}
+
+	if _, err := tidy.StartDeletion(ctx, app.TidyDeleteRequest{Items: []app.TidyDeleteItem{
+		{
+			RootFolderID: item.KeptRootFolderID, Path: item.KeptPath, MediaFileID: item.KeptMediaFileID,
+			Replacement: &app.TidyReplacement{RootFolderID: item.RootFolderID, Path: item.Path},
+		},
+		{RootFolderID: 999, Path: "Nowhere/gone.mkv"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	tidy.Wait()
+
+	events, err := l.db.EventsAfter(ctx, 0, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files []core.EventKind
+	var summary *core.LibraryTidySummary
+	for _, event := range events {
+		switch event.Kind {
+		case core.EventImported, core.EventRenamed:
+			if !event.Bulk {
+				t.Errorf("%s event = %+v, want it marked as part of the removal run", event.Kind, event.Event)
+			}
+			files = append(files, event.Kind)
+		case core.EventLibraryTidied:
+			summary = event.LibraryTidy
+		}
+	}
+	if len(files) != 2 || summary == nil {
+		t.Fatalf("events = %+v, want the file renamed and imported, and the summary", events)
+	}
+	if summary.Deleted != 1 || summary.Replaced != 1 || summary.Failed != 1 || summary.Total != 2 || summary.BytesFreed != 10000 ||
+		!slices.Equal(summary.Titles, []string{"The Matrix"}) || !slices.Equal(summary.Failures, []string{"gone.mkv"}) || summary.Stopped {
+		t.Errorf("summary = %+v, want The Matrix replaced and gone.mkv failed, of 2", summary)
+	}
+	if _, ok := tidy.LiveTidy(); ok {
+		t.Error("LiveTidy once over = found, want none")
+	}
+}

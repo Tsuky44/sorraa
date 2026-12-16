@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -74,6 +75,9 @@ func TestARemovalRunShowsItsItemsAndStopsAfterTheOneBegun(t *testing.T) {
 	if running.Current == nil || running.Current.Path != "a.mkv" || running.Done != 0 {
 		t.Errorf("running = %+v, want a.mkv being removed", running)
 	}
+	if _, ok := tidy.LiveTidy(); ok {
+		t.Error("LiveTidy before an item is done = found, want none: there is nothing to tell yet")
+	}
 	if _, err := tidy.StartDeletion(ctx, app.TidyDeleteRequest{Items: items}); !errors.Is(err, core.ErrTidyDeletionRunning) {
 		t.Errorf("StartDeletion while one runs error = %v, want deletion running", err)
 	}
@@ -105,5 +109,19 @@ func TestARemovalRunShowsItsItemsAndStopsAfterTheOneBegun(t *testing.T) {
 	}
 	if done.Recent[0].Item.Path != "c.mkv" || done.Recent[1].Error == "" {
 		t.Errorf("recent = %+v, want c.mkv first and the failure of b.mkv", done.Recent)
+	}
+	if !slices.Equal(done.Failures, []string{"b.mkv"}) {
+		t.Errorf("failures = %v, want b.mkv named", done.Failures)
+	}
+}
+
+func TestARemovalRunSaysTheTimeItStillNeeds(t *testing.T) {
+	t.Parallel()
+	running := app.TidyDeletion{Status: app.TidyDeletionRunning, Done: 2, Total: 21, Elapsed: 66 * time.Second}.Summary()
+	if !running.Running || running.Left != 19*33*time.Second {
+		t.Errorf("summary = %+v, want 33 s for each of the 19 items left", running)
+	}
+	if ended := (app.TidyDeletion{Status: app.TidyDeletionStopped, Done: 2, Total: 21}).Summary(); ended.Left != 0 || !ended.Stopped {
+		t.Errorf("summary of a stopped run = %+v, want stopped, nothing left", ended)
 	}
 }
