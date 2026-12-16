@@ -30,6 +30,7 @@ import {
   dismissTask,
   filterJournal,
   openTask,
+  pillKeptFor,
   pacePerSecond,
   refreshWhileRunning,
   renameStepMs,
@@ -307,6 +308,42 @@ function useFollow(kind: TaskKind, run: { id: number; status: string; apply?: bo
   }, [ended, touches, kind, queryClient])
 }
 
+/** The pill of a task: how far it is while it runs, then how it ended, for a few seconds when it ended well. */
+function TaskPill({ view }: { view: TaskView }) {
+  const { kind, id, status } = view
+  useEffect(() => {
+    const kept = pillKeptFor(status)
+    if (kept === undefined) return
+    const timer = window.setTimeout(() => dismissTask(kind, id), kept)
+
+    return () => window.clearTimeout(timer)
+  }, [kind, id, status])
+
+  return (
+    <li className="task-pill" data-status={status}>
+      <button type="button" className="task-pill-open" onClick={() => openTask(kind)} title={t('task.open')}>
+        <span className="task-pill-icon" aria-hidden="true">
+          {status === 'running' ? <span className="task-spinner" /> : <Icon name={status === 'done' ? 'check' : 'info'} size={14} />}
+        </span>
+        <span className="task-pill-text">
+          <strong>{view.title}</strong>
+          <span className="meta">{status === 'running' ? `${percent(view.share)} · ${view.ratio}` : t(`task.status.${status}`)}</span>
+        </span>
+        {status === 'running' && (
+          <span className="task-pill-bar" aria-hidden="true">
+            <span style={{ width: `${view.share * 100}%` }} />
+          </span>
+        )}
+      </button>
+      {status !== 'running' && (
+        <button type="button" className="icon-button task-pill-close" aria-label={t('task.dismiss')} onClick={() => dismissTask(kind, id)}>
+          <Icon name="close" size={14} />
+        </button>
+      )}
+    </li>
+  )
+}
+
 /**
  * The long tasks of the server, on every screen (ADR 0075): a pill at the
  * bottom of the screen for each that runs, or ended while watched, and the
@@ -333,27 +370,7 @@ export function TaskCenter() {
       {pills.length > 0 && (
         <ul className="task-pills" aria-label={t('task.pills')}>
           {pills.map(view => (
-            <li key={view.kind} className="task-pill" data-status={view.status}>
-              <button type="button" className="task-pill-open" onClick={() => openTask(view.kind)} title={t('task.open')}>
-                <span className="task-pill-icon" aria-hidden="true">
-                  {view.status === 'running' ? <span className="task-spinner" /> : <Icon name={view.status === 'done' ? 'check' : 'info'} size={14} />}
-                </span>
-                <span className="task-pill-text">
-                  <strong>{view.title}</strong>
-                  <span className="meta">{view.status === 'running' ? `${percent(view.share)} · ${view.ratio}` : t(`task.status.${view.status}`)}</span>
-                </span>
-                {view.status === 'running' && (
-                  <span className="task-pill-bar" aria-hidden="true">
-                    <span style={{ width: `${view.share * 100}%` }} />
-                  </span>
-                )}
-              </button>
-              {view.status !== 'running' && (
-                <button type="button" className="icon-button task-pill-close" aria-label={t('task.dismiss')} onClick={() => dismissTask(view.kind, view.id)}>
-                  <Icon name="close" size={14} />
-                </button>
-              )}
-            </li>
+            <TaskPill key={view.kind} view={view} />
           ))}
         </ul>
       )}

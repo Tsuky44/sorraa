@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { changedParts, deletionRemaining, deletionShare, filterJournal, pacePerSecond, renameStepMs, showsPill } from './tasks'
+import { TASK_PILL_KEPT, changedParts, deletionRemaining, deletionShare, filterJournal, pacePerSecond, pillKeptFor, renameStepMs, showsPill } from './tasks'
 
 describe('changedParts', () => {
   it('marks the words that change, whole', () => {
@@ -60,5 +60,12 @@ describe('the journal and the pills', () => {
     expect(showsPill(watched, 'rename', { id: 3, status: 'done' })).toBe(true)
     expect(showsPill(watched, 'scan', { id: 1, status: 'done' })).toBe(false)
     expect(showsPill({ ...watched, dismissed: { ...none, rename: 3 } }, 'rename', { id: 3, status: 'done' })).toBe(false)
+  })
+
+  it('lets the pill of a task that ended well go by itself, and keeps a failure', () => {
+    expect(pillKeptFor('done')).toBe(TASK_PILL_KEPT)
+    expect(pillKeptFor('stopped')).toBe(TASK_PILL_KEPT)
+    expect(pillKeptFor('failed')).toBeUndefined()
+    expect(pillKeptFor('running')).toBeUndefined()
   })
 })

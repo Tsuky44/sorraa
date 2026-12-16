@@ -126,6 +126,18 @@ export function dismissTask(kind: TaskKind, id: number) {
   change({ ...state, open: state.open === kind ? null : state.open, dismissed: { ...state.dismissed, [kind]: id } })
 }
 
+/** How long the pill of a run that ended well stays before it goes by itself. */
+export const TASK_PILL_KEPT = 8000
+
+/**
+ * How long the pill of a run that ended is kept before it goes by itself: a
+ * run done or stopped says so for a few seconds; one that failed stays until
+ * put away, so that its failure is read.
+ */
+export function pillKeptFor(status: string): number | undefined {
+  return status === 'done' || status === 'stopped' ? TASK_PILL_KEPT : undefined
+}
+
 /** Whether the pill of a run is shown: while it runs, then once over until put away, when it was seen running. */
 export function showsPill(tasks: TaskState, kind: TaskKind, run: { id: number; status: string }): boolean {
   if (run.status === 'running') return true
