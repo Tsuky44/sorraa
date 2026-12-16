@@ -5426,7 +5426,7 @@ export interface components {
             minSeeders: number;
             /** @description Turn away the releases too small for the quality they announce. */
             rejectUndersized: boolean;
-            /** @description How many of the held episodes of a season a season pack has to improve to be taken. */
+            /** @description How many episodes of a season a season pack has to bring to be taken, the held ones it improves and the missing ones counted together. */
             packUpgradeMinEpisodes: number;
             /** @description How long a unit rests after an upgrade failed, could not be imported or gained next to nothing; 0 for no pause. */
             upgradePauseHours: number;
@@ -5651,8 +5651,9 @@ export interface components {
          *     `undersized_for_quality`: it is too small to be of the quality it
          *     announces (`actual`, `limit`). `seeders_too_low`: the torrent has
          *     `actual` seeders, fewer than the `limit` of the profile.
-         *     `pack_not_enough_upgrades`: the season pack improves `score` of the
-         *     held episodes, fewer than the `minimum` the profile asks for.
+         *     `pack_not_enough_upgrades`: the season pack brings `score` episodes,
+         *     the held ones it improves and the missing ones, fewer than the
+         *     `minimum` the profile asks for.
          *     `upgrade_paused`: an upgrade of this unit went wrong (`pause`) and it
          *     is left alone until `until`. `pack_for_episode`: the release is a
          *     season pack, one episode is wanted, and the profile takes only the
@@ -5680,9 +5681,9 @@ export interface components {
             cutoff?: string;
             /** @description The name of the custom format, for `format_forbidden`. */
             format?: string;
-            /** @description The score of the release, for `format_score_too_low`, or the episodes the pack improves, for `pack_not_enough_upgrades`. */
+            /** @description The score of the release, for `format_score_too_low`, or the episodes the pack brings, improved or missing, for `pack_not_enough_upgrades`. */
             score?: number;
-            /** @description The least score the profile takes, for `format_score_too_low`, or the episodes a pack had to improve, for `pack_not_enough_upgrades`. */
+            /** @description The least score the profile takes, for `format_score_too_low`, or the episodes a pack had to bring, for `pack_not_enough_upgrades`. */
             minimum?: number;
             /**
              * Format: double
@@ -5784,6 +5785,8 @@ export interface components {
             rejections: components["schemas"]["Rejection"][];
             /** @description For a season pack weighed against held episodes, what it does to each of them; absent otherwise. */
             episodes?: components["schemas"]["EpisodeVerdict"][];
+            /** @description For a season pack weighed against held episodes, the episodes of the season it brings that the version lacks (monitored and out), in order; absent when there are none. */
+            missingEpisodes?: number[];
         };
         RootFolder: {
             /** Format: int64 */

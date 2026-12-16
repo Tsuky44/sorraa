@@ -16,13 +16,13 @@ const (
 	// MaxMinSeeders bounds the least seeders a profile asks for.
 	MaxMinSeeders = 100_000
 	// MaxPackUpgradeMinEpisodes bounds the episodes a season pack has to
-	// improve.
+	// bring.
 	MaxPackUpgradeMinEpisodes = 500
 	// MaxUpgradePauseHours bounds the pause after a bad upgrade: 90 days.
 	MaxUpgradePauseHours = 90 * 24
 
-	// DefaultPackUpgradeMinEpisodes is the number of held episodes a season
-	// pack has to improve to be worth downloading again.
+	// DefaultPackUpgradeMinEpisodes is the number of episodes a season pack
+	// has to bring, improved or missing, to be worth downloading again.
 	DefaultPackUpgradeMinEpisodes = 2
 	// DefaultMinSeeders is the least seeders of a torrent a new profile asks
 	// for: a release with fewer will hardly download (ADR 0066).
@@ -60,8 +60,9 @@ type ReleaseRules struct {
 	// quality they announce, whatever SizeLimits say: they are fakes or
 	// re-encodes in disguise.
 	RejectUndersized bool
-	// PackUpgradeMinEpisodes is how many of the episodes held of a season
-	// a season pack has to improve to be taken (at least one).
+	// PackUpgradeMinEpisodes is how many episodes of a season a season pack
+	// has to bring to be taken (at least one): held ones it improves and
+	// missing ones (ADR 0072).
 	PackUpgradeMinEpisodes int
 	// UpgradePauseHours is how long a unit is left alone after an upgrade
 	// failed, could not be imported or gained next to nothing; 0 means no
@@ -257,19 +258,21 @@ func isSeasonPack(release ReleaseInfo) bool {
 	return len(release.Seasons) > 0 && len(release.Episodes) == 0
 }
 
-// packThreshold is how many held episodes a pack has to improve. A season
-// with fewer episodes held is left to the releases of its episodes.
+// packThreshold is how many episodes a pack has to bring, held ones it
+// improves and missing ones (ADR 0072). A season with fewer is left to the
+// releases of its episodes.
 func (r ReleaseRules) packThreshold() int {
 	return max(r.PackUpgradeMinEpisodes, 1)
 }
 
 // weighPack weighs a season pack against the episodes held of the season,
-// one by one. It is taken when at least the threshold of the profile is
-// improved and none loses a wanted language. It returns what the pack does
-// to each episode and the rejections, completed.
+// one by one. It is taken when the held episodes it improves and the missing
+// ones it brings reach the threshold of the profile, and none loses a wanted
+// language. It returns what the pack does to each held episode, how many it
+// improves, and the rejections, completed.
 func weighPack(
 	target Target, profile QualityProfile, againstHeld func(HeldFile) (Rejection, bool), rejections []Rejection,
-) ([]EpisodeVerdict, []Rejection) {
+) ([]EpisodeVerdict, int, []Rejection) {
 	held := slices.SortedFunc(slices.Values(target.HeldEpisodes), func(a, b HeldEpisode) int { return a.Episode - b.Episode })
 	verdicts := make([]EpisodeVerdict, 0, len(held))
 	improved := 0
@@ -283,7 +286,7 @@ func weighPack(
 			improved++
 		case rejection.Reason == RejectUpgradesNotAllowed:
 			// The profile forbids replacing anything: said once.
-			return nil, append(rejections, rejection)
+			return nil, 0, append(rejections, rejection)
 		case rejection.Reason == RejectLanguageNotWanted || rejection.Reason == RejectMultilingualLost:
 			verdict.Change, verdict.Reason = EpisodeLanguageLost, rejection.Reason
 			if lost == nil {
@@ -298,11 +301,12 @@ func weighPack(
 	if lost != nil {
 		rejections = append(rejections, *lost)
 	}
-	if minimum := profile.Rules.packThreshold(); improved < minimum {
-		rejections = append(rejections, Rejection{Reason: RejectPackNotEnoughUpgrades, Score: improved, Minimum: minimum})
+	brought := improved + len(target.MissingEpisodes)
+	if minimum := profile.Rules.packThreshold(); brought < minimum {
+		rejections = append(rejections, Rejection{Reason: RejectPackNotEnoughUpgrades, Score: brought, Minimum: minimum})
 	}
 
-	return verdicts, rejections
+	return verdicts, improved, rejections
 }
 
 // HoldsUnit tells whether a version holds something for a unit: its file

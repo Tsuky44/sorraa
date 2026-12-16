@@ -133,6 +133,44 @@ func TestDecideSeasonPackAgainstHeldEpisodes(t *testing.T) {
 		}
 	})
 
+	t.Run("the missing episodes it brings count with those it improves", func(t *testing.T) {
+		t.Parallel()
+
+		// Episode 1 held alone, the 25 others missing: what a pack is
+		// for, though it improves a single held episode.
+		missing := make([]int, 0, 25)
+		for episode := 26; episode >= 2; episode-- {
+			missing = append(missing, episode)
+		}
+		target := core.Target{Profile: threshold(2), HeldEpisodes: []core.HeldEpisode{heldEpisode(1, core.QualityWebDL720p)}, MissingEpisodes: missing}
+		decision := core.Decide(target, pack)
+		if !decision.Accepted || !decision.Upgrade {
+			t.Fatalf("accepted = %v, upgrade = %v; rejections %+v", decision.Accepted, decision.Upgrade, decision.Rejections)
+		}
+		if !slices.IsSorted(decision.MissingEpisodes) || len(decision.MissingEpisodes) != 25 || decision.MissingEpisodes[0] != 2 {
+			t.Errorf("missing episodes = %v, want 2 to 26 in order", decision.MissingEpisodes)
+		}
+		if len(decision.Episodes) != 1 || decision.Episodes[0].Change != core.EpisodeUpgraded {
+			t.Errorf("episodes = %+v, want episode 1 upgraded", decision.Episodes)
+		}
+
+		// Nothing held is improved: the pack only fills the season.
+		target.HeldEpisodes = []core.HeldEpisode{heldEpisode(1, core.QualityWebDL1080p)}
+		decision = core.Decide(target, pack)
+		if !decision.Accepted || decision.Upgrade {
+			t.Errorf("accepted = %v, upgrade = %v, want a pack taken that replaces nothing; rejections %+v",
+				decision.Accepted, decision.Upgrade, decision.Rejections)
+		}
+
+		// One missing and none improved is below the threshold.
+		target.MissingEpisodes = []int{2}
+		decision = core.Decide(target, pack)
+		if decision.Accepted || len(decision.Rejections) != 1 || decision.Rejections[0].Reason != core.RejectPackNotEnoughUpgrades ||
+			decision.Rejections[0].Score != 1 || decision.Rejections[0].Minimum != 2 {
+			t.Errorf("rejections = %+v, want one episode brought of two", decision.Rejections)
+		}
+	})
+
 	t.Run("an episode release is not a pack", func(t *testing.T) {
 		t.Parallel()
 

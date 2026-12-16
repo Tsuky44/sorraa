@@ -16,7 +16,7 @@ import {
   searchReleases,
 } from '../api/client'
 import { fileScoreText } from '../choice'
-import { fill, rankingNotes, rejectionValues } from '../decision'
+import { episodeRuns, fill, rankingNotes, rejectionValues } from '../decision'
 import { type MessageKey, formatDateTime, plural, t } from '../i18n'
 import { seasonsOf } from '../library'
 import { type ReleaseSort, BEST_FIRST, ageOf, filterReleases, formatSize, nextOrder, percent, searchChoices, sortReleases } from '../search'
@@ -29,6 +29,13 @@ function answerText(answer: IndexerAnswer): string {
   const until = answer.retryAt === undefined ? '' : ` (${fill(t('search.retry'), { at: formatDateTime(answer.retryAt) })})`
 
   return `${answer.name} : ${t(`indexer.failure.${answer.failure}`)}${until}`
+}
+
+/** The missing episodes a season pack brings, written as runs. */
+function missingText(missing: readonly number[]): string {
+  return fill(t('decision.missingEpisodes'), {
+    episodes: episodeRuns(missing, (from, to) => fill(t('decision.episodeRange'), { from: String(from), to: String(to) })),
+  })
 }
 
 /** Asks the indexers for a media, or a part of it, and shows every release with its decision. */
@@ -327,6 +334,9 @@ function ReleaseRow({
                   {episodeText(verdict)}
                 </li>
               ))}
+              {decision.missingEpisodes !== undefined && decision.missingEpisodes.length > 0 && (
+                <li>{missingText(decision.missingEpisodes)}</li>
+              )}
             </ul>
           </>
         )}

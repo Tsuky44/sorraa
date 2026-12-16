@@ -214,6 +214,9 @@ func toDecision(decision core.Decision) apigen.Decision {
 		}
 		out.Episodes = &episodes
 	}
+	if len(decision.MissingEpisodes) > 0 {
+		out.MissingEpisodes = &decision.MissingEpisodes
+	}
 
 	return out
 }

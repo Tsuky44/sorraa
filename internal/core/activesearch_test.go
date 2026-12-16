@@ -94,6 +94,65 @@ func TestASeasonPackKeepsItsEpisodesBusy(t *testing.T) {
 	}
 }
 
+// A season two episodes of which or more are missing is looked for as a
+// whole, before its episodes and with a wait of its own (ADR 0072).
+func TestActiveTargetsLooksForASeasonThatMissesEpisodes(t *testing.T) {
+	now := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	past, future := now.Add(-48*time.Hour), now.Add(48*time.Hour)
+	profile := QualityProfile{Qualities: []Quality{"a", "b"}, Cutoff: "a", UpgradesAllowed: true}
+	episode := func(id int64, season, number int, released time.Time) Unit {
+		return Unit{ID: id, Kind: UnitKindEpisode, SeasonNumber: season, EpisodeNumber: number, Monitored: true, ReleaseDate: released}
+	}
+
+	// Season 1 holds its first episode and misses two; season 2 misses one,
+	// the other is to come; the specials miss two.
+	media := Media{Monitored: true, Versions: []Version{{ID: 7}}, Units: []Unit{
+		{ID: 10, Kind: UnitKindSeason, SeasonNumber: 0, Monitored: true, ReleaseDate: past},
+		episode(11, 0, 1, past), episode(12, 0, 2, past),
+		{ID: 20, Kind: UnitKindSeason, SeasonNumber: 1, Monitored: true, ReleaseDate: past},
+		episode(21, 1, 1, past), episode(22, 1, 2, past), episode(23, 1, 3, past),
+		{ID: 30, Kind: UnitKindSeason, SeasonNumber: 2, Monitored: true, ReleaseDate: past},
+		episode(31, 2, 1, past), episode(32, 2, 2, future),
+	}, Files: []MediaFile{{UnitID: 21, VersionID: 7, Quality: "a"}}}
+	units := func(targets []ActiveTarget) []int64 {
+		var out []int64
+		for _, target := range targets {
+			if target.Season != (target.UnitID == 20) {
+				t.Errorf("target %+v: Season = %v", target, target.Season)
+			}
+			out = append(out, target.UnitID)
+		}
+
+		return out
+	}
+
+	if got, want := units(media.ActiveTargets(7, profile, nil, nil, now)), []int64{11, 12, 20, 22, 23, 31}; !slices.Equal(got, want) {
+		t.Errorf("ActiveTargets() = %v, want %v: season 1 as a whole, and its episodes", got, want)
+	}
+
+	// The season waits after its own search; its episodes do not.
+	searches := map[int64]UnitSearch{20: {UnitID: 20, Attempts: 1, LastAt: now.Add(-30 * time.Minute), NextAt: now.Add(30 * time.Minute)}}
+	if got, want := units(media.ActiveTargets(7, profile, nil, searches, now)), []int64{11, 12, 22, 23, 31}; !slices.Equal(got, want) {
+		t.Errorf("ActiveTargets() while the season waits = %v, want %v", got, want)
+	}
+	searches[20] = UnitSearch{UnitID: 20, Attempts: 1, LastAt: now.Add(-2 * time.Hour), NextAt: now.Add(-time.Hour)}
+	got := media.ActiveTargets(7, profile, nil, searches, now)
+	if i := slices.IndexFunc(got, func(target ActiveTarget) bool { return target.UnitID == 20 }); i < 0 || got[i].Attempts != 1 {
+		t.Errorf("ActiveTargets() once the season is due = %+v, want it with its attempt", got)
+	}
+
+	// Nothing for the season while an episode of it downloads.
+	if got, want := units(media.ActiveTargets(7, profile, []int64{22}, nil, now)), []int64{11, 12, 23, 31}; !slices.Equal(got, want) {
+		t.Errorf("ActiveTargets() with an episode under way = %v, want %v", got, want)
+	}
+
+	// One episode missing is left to itself.
+	media.Files = append(media.Files, MediaFile{UnitID: 22, VersionID: 7, Quality: "a"})
+	if got, want := units(media.ActiveTargets(7, profile, nil, nil, now)), []int64{11, 12, 23, 31}; !slices.Equal(got, want) {
+		t.Errorf("ActiveTargets() with one episode missing = %v, want %v", got, want)
+	}
+}
+
 func TestFeedGap(t *testing.T) {
 	at := func(h int) time.Time { return time.Date(2026, 3, 1, h, 0, 0, 0, time.UTC) }
 	feed := func(hours ...int) []Release {

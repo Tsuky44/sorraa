@@ -152,7 +152,8 @@ func (r *Releases) Search(ctx context.Context, request ReleaseSearchRequest) (Re
 	target := core.Target{
 		Profile: profile, Formats: formats, OriginalLanguage: media.OriginalLanguage, Wanted: &wanted, Blocked: blocked,
 		Held: heldFor(media, request.UnitID, version.ID), HeldEpisodes: heldEpisodesFor(media, request.UnitID, version.ID),
-		Pause: core.ActivePause(pauses, profile.Rules, media.ID, request.UnitID, version.ID, r.now()),
+		MissingEpisodes: missingEpisodesFor(media, request.UnitID, version.ID, r.now()),
+		Pause:           core.ActivePause(pauses, profile.Rules, media.ID, request.UnitID, version.ID, r.now()),
 	}
 	search := ReleaseSearch{Query: query, Indexers: answers, Releases: []FoundRelease{}}
 	for _, answer := range answers {
@@ -310,7 +311,8 @@ func heldFor(media core.Media, unitID, versionID int64) *core.HeldFile {
 // of the library and that the engine accepts for one of its versions, each
 // with its own profile, given what that version holds. The one to prefer comes first. What a download is already
 // under way for is left out, and so is a whole season when the version
-// already holds one of its episodes and the pack does not improve enough of them.
+// already holds one of its episodes and the pack does not bring enough of
+// them, improved or missing (ADR 0072).
 func (r *Releases) Recent(ctx context.Context) ([]FoundRelease, error) {
 	answers, err := r.indexers.Search(ctx, core.ReleaseQuery{Recent: true})
 	if err != nil {
@@ -525,8 +527,9 @@ func (m *feedMedia) weigh(release core.Release, indexer string, info core.Releas
 		target := core.Target{
 			Profile: version.profile, Formats: formats, OriginalLanguage: m.media.OriginalLanguage, Wanted: &wanted, Blocked: m.blocked,
 			Held: heldFor(m.media, unit.ID, version.version.ID), HeldEpisodes: heldEpisodesFor(m.media, unit.ID, version.version.ID),
-			Pause:   core.ActivePause(m.pauses, version.profile.Rules, m.media.ID, unit.ID, version.version.ID, now),
-			Minutes: contentMinutes(m.media, info), PackEpisodes: packEpisodes(m.media, info),
+			MissingEpisodes: missingEpisodesFor(m.media, unit.ID, version.version.ID, now),
+			Pause:           core.ActivePause(m.pauses, version.profile.Rules, m.media.ID, unit.ID, version.version.ID, now),
+			Minutes:         contentMinutes(m.media, info), PackEpisodes: packEpisodes(m.media, info),
 		}
 		decision := core.Decide(target, info)
 		if !decision.Accepted {

@@ -157,6 +157,10 @@ type Target struct {
 	// version already holds. The pack is weighed against them one by one;
 	// Held is then not looked at.
 	HeldEpisodes []HeldEpisode
+	// MissingEpisodes lists, for a season pack, the episodes of the season
+	// the version wants and holds no file for: monitored and out. A pack
+	// brings them; they count with the held episodes it improves (ADR 0072).
+	MissingEpisodes []int
 	// Minutes is the length of the content the release holds, in minutes,
 	// or 0 when the metadata do not say: the size rules are then ignored.
 	Minutes int
@@ -366,9 +370,10 @@ const (
 	// RejectSeedersTooLow: the torrent has fewer seeders than the profile
 	// asks for. Rejection.Actual and Limit say how many.
 	RejectSeedersTooLow RejectionReason = "seeders_too_low"
-	// RejectPackNotEnoughUpgrades: the season pack improves fewer of the
-	// held episodes than the profile asks for. Rejection.Score is how many
-	// it improves and Minimum how many it has to.
+	// RejectPackNotEnoughUpgrades: the season pack brings fewer episodes
+	// than the profile asks for, counting the held ones it improves and the
+	// missing ones (ADR 0072). Rejection.Score is how many it brings and
+	// Minimum how many it has to.
 	RejectPackNotEnoughUpgrades RejectionReason = "pack_not_enough_upgrades"
 	// RejectUpgradePaused: an upgrade of this unit went wrong a short
 	// while ago and it is left alone until Rejection.Until, for
@@ -498,6 +503,10 @@ type Decision struct {
 	// Episodes tells, for a season pack weighed against held episodes,
 	// what it does to each of them, in episode order; empty otherwise.
 	Episodes []EpisodeVerdict
+	// MissingEpisodes lists, for a season pack weighed against held
+	// episodes, the episodes of the season it brings that the version lacks,
+	// in order; empty otherwise.
+	MissingEpisodes []int
 	// Rejections lists every reason not to take the release; empty when
 	// it is accepted.
 	Rejections []Rejection
@@ -664,8 +673,12 @@ func Decide(target Target, release ReleaseInfo) Decision {
 			reject(rejection)
 		}
 	case pack:
-		replaces = true
-		decision.Episodes, decision.Rejections = weighPack(target, profile, againstHeld, decision.Rejections)
+		// A pack that improves no held episode replaces nothing: it fills
+		// the season.
+		var improved int
+		decision.Episodes, improved, decision.Rejections = weighPack(target, profile, againstHeld, decision.Rejections)
+		decision.MissingEpisodes = slices.Sorted(slices.Values(target.MissingEpisodes))
+		replaces = improved > 0
 	}
 	if replaces && target.Pause != nil {
 		reject(Rejection{Reason: RejectUpgradePaused, Until: target.Pause.Until, Pause: target.Pause.Reason})

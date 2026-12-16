@@ -73,6 +73,26 @@ export function releaseFacts(release: ReleaseInfo): [FactName, string][] {
   )
 }
 
+/**
+ * Episode numbers written as runs: each run of three numbers or more that
+ * follow one another as `range` writes it, from its first to its last, the
+ * others as they are, separated by commas. The numbers come in order.
+ */
+export function episodeRuns(numbers: readonly number[], range: (from: number, to: number) => string): string {
+  const runs: string[] = []
+  let start = 0
+  for (let i = 1; i <= numbers.length; i++) {
+    const first = numbers[start]
+    const last = numbers[i - 1]
+    if (i < numbers.length && numbers[i] === (last ?? 0) + 1) continue
+    if (first === undefined || last === undefined) break
+    runs.push(first === last ? String(first) : last === first + 1 ? `${first}, ${last}` : range(first, last))
+    start = i
+  }
+
+  return runs.join(', ')
+}
+
 /** A criterion that ranked a release within its quality (ADR 0034): an i18n key and its values. */
 export type RankingNote = [key: MessageKey, values: Record<string, string>]
 

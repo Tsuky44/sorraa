@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -165,11 +166,16 @@ func TestSweepTakesASeasonPackOnceForAllItsEpisodes(t *testing.T) {
 	}
 	version := show.Versions[0].ID
 
-	// Every episode, looked for, finds the pack of its season.
+	// Every episode, looked for, finds the pack of its season; the search of
+	// the season itself finds nothing.
 	const hash = "1111111111111111111111111111111111111111"
 	byUnit := map[int64]app.ReleaseSearch{}
-	var first int64
+	var first, season int64
 	for _, unit := range show.Units {
+		if unit.Kind == core.UnitKindSeason {
+			season = unit.ID
+			byUnit[unit.ID] = answeredSearch()
+		}
 		if unit.Kind != core.UnitKindEpisode {
 			continue
 		}
@@ -192,13 +198,13 @@ func TestSweepTakesASeasonPackOnceForAllItsEpisodes(t *testing.T) {
 	grabs := app.NewGrabs(finder, magnets{}, clients, db, db, storedLibrary{db}, now.now, logger)
 	sweeper := app.NewSweeper(grabs, db, db, now.now, logger)
 
-	// The first episode is looked for; the pack it finds holds the two
-	// others, which the pass then leaves alone.
+	// The season is looked for, then the first episode; the pack it finds
+	// holds the two others, which the pass then leaves alone.
 	if err := sweeper.SweepJob(ctx, ""); err != nil {
 		t.Fatalf("SweepJob() error = %v", err)
 	}
-	if len(finder.asked) != 1 || finder.asked[0].UnitID != first || len(clients.sent) != 1 {
-		t.Fatalf("first pass searched %+v and sent %d downloads; want the first episode looked for and the pack taken once",
+	if len(finder.asked) != 2 || finder.asked[0].UnitID != season || finder.asked[1].UnitID != first || len(clients.sent) != 1 {
+		t.Fatalf("first pass searched %+v and sent %d downloads; want the season then the first episode looked for and the pack taken once",
 			finder.asked, len(clients.sent))
 	}
 
@@ -214,6 +220,104 @@ func TestSweepTakesASeasonPackOnceForAllItsEpisodes(t *testing.T) {
 	if active, err := db.Grabs(ctx, show.ID, 0, true, 10); err != nil || len(active) != 1 {
 		t.Errorf("active grabs = %+v, %v; want the pack once", active, err)
 	}
+}
+
+// A season that holds one episode of three is looked for as a whole, and the
+// pass takes the pack of the season from it, not a release of an episode
+// held (ADR 0072).
+func TestSweepTakesThePackOfASeasonThatMissesEpisodes(t *testing.T) {
+	t.Parallel()
+
+	noon := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
+	aired := noon.AddDate(-1, 0, 0)
+	const hash = "2222222222222222222222222222222222222222"
+	setUp := func(t *testing.T, seasonFinds ...string) (*store.Store, core.Media, *fakeFinder, *fakeClients, *app.Sweeper) {
+		t.Helper()
+		ctx := context.Background()
+		db := openStore(t)
+		show, err := db.CreateMedia(ctx, mustMedia(t, core.TitleMetadata{
+			Kind: core.MediaKindSeries, TMDBID: 45790, Title: "JoJo's Bizarre Adventure", ReleaseDate: aired,
+			Seasons: []core.SeasonMetadata{{Number: 1, Title: "Season 1", Episodes: []core.EpisodeMetadata{
+				{Number: 1, Title: "One", ReleaseDate: aired}, {Number: 2, Title: "Two", ReleaseDate: aired}, {Number: 3, Title: "Three", ReleaseDate: aired},
+			}}},
+		}, noon))
+		if err != nil {
+			t.Fatal(err)
+		}
+		version := show.Versions[0].ID
+		if _, err := db.SaveMediaFile(ctx, core.MediaFile{
+			MediaID: show.ID, UnitID: show.Units[1].ID, VersionID: version, Path: "One.mkv", Quality: core.QualityWebDL1080p, ImportedAt: noon,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var found []app.FoundRelease
+		for _, name := range seasonFinds {
+			found = append(found, app.FoundRelease{
+				ID: name, MediaID: show.ID, MediaKind: core.MediaKindSeries, UnitID: show.Units[0].ID, VersionID: version, Indexer: "C411",
+				Release:  core.Release{IndexerID: 1, Protocol: core.DownloadTorrent, Name: name, DownloadURL: "magnet:?xt=urn:btih:" + hash},
+				Info:     app.ReadReleaseName(name),
+				Decision: core.Decision{Accepted: true},
+			})
+		}
+		finder := &fakeFinder{byUnit: map[int64]app.ReleaseSearch{
+			show.Units[0].ID: answeredSearch(found...), show.Units[2].ID: answeredSearch(), show.Units[3].ID: answeredSearch(),
+		}}
+		clients := &fakeClients{clients: map[int64]core.DownloadClient{1: {ID: 1, Name: "qBit", SeriesCategory: "series"}}}
+		now := &clock{at: noon}
+		logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+		grabs := app.NewGrabs(finder, magnets{}, clients, db, db, storedLibrary{db}, now.now, logger)
+
+		return db, show, finder, clients, app.NewSweeper(grabs, db, db, now.now, logger)
+	}
+	const (
+		episode = "JoJos.Bizarre.Adventure.S01E01.MULTI.1080p.BluRay.x265-R1"
+		pack    = "JoJos.Bizarre.Adventure.S01.MULTI.VFF.1080p.BluRay.HDLight.AAC.2.0.x265-R1"
+	)
+
+	t.Run("the pack is taken, not the episode held", func(t *testing.T) {
+		t.Parallel()
+
+		_, show, finder, clients, sweeper := setUp(t, episode, pack)
+		if err := sweeper.SweepJob(context.Background(), ""); err != nil {
+			t.Fatalf("SweepJob() error = %v", err)
+		}
+		if len(finder.asked) != 1 || finder.asked[0].UnitID != show.Units[0].ID {
+			t.Errorf("searched %+v; want the season alone, the pack then holds its episodes", finder.asked)
+		}
+		if len(clients.sent) != 1 || !strings.Contains(clients.sent[0].Name, "S01.MULTI") {
+			t.Errorf("sent %+v; want the pack of the season", clients.sent)
+		}
+	})
+
+	t.Run("an episode release alone is left to the search of its episode", func(t *testing.T) {
+		t.Parallel()
+
+		db, show, finder, clients, sweeper := setUp(t, episode)
+		if err := sweeper.SweepJob(context.Background(), ""); err != nil {
+			t.Fatalf("SweepJob() error = %v", err)
+		}
+		if len(clients.sent) != 0 {
+			t.Errorf("sent %+v; want nothing", clients.sent)
+		}
+		// The episode held, below the cutoff, comes after what is missing.
+		asked := make([]int64, 0, len(finder.asked))
+		for _, request := range finder.asked {
+			asked = append(asked, request.UnitID)
+		}
+		if want := []int64{show.Units[0].ID, show.Units[2].ID, show.Units[3].ID, show.Units[1].ID}; !slices.Equal(asked, want) {
+			t.Errorf("searched units %v, want %v: the season, its two missing episodes, then the one held", asked, want)
+		}
+		searches, err := db.UnitSearches(context.Background(), show.ID)
+		if err != nil || searches[show.Units[0].ID].Attempts != 1 {
+			t.Errorf("searches = %+v, %v; want the season to wait after its attempt", searches, err)
+		}
+		events, err := db.Events(context.Background(), show.ID, 0, 10)
+		if err != nil || !slices.ContainsFunc(events, func(event core.Event) bool {
+			return event.UnitID == show.Units[0].ID && strings.HasPrefix(event.Message, "recherche planifiée, épisodes manquants de la saison (tentative 1)")
+		}) {
+			t.Errorf("events = %+v, %v; want the search of the season with its reason", events, err)
+		}
+	})
 }
 
 func TestSearchUnitJobLooksForANewEpisodeOnceOut(t *testing.T) {

@@ -374,7 +374,8 @@ func TestRecentKeepsWhatTheLibraryWantsOfTheFeeds(t *testing.T) {
 		}
 	}
 
-	// The film is being downloaded; the first episode is held.
+	// The film is being downloaded; the first episode is held, as good as
+	// the pack.
 	if _, err := db.CreateGrab(ctx, core.Grab{
 		MediaID: film.ID, UnitID: film.Units[0].ID, VersionID: film.Versions[0].ID, ReleaseName: "x", Protocol: core.DownloadTorrent,
 		Status: core.GrabDownloading, GrabbedAt: noon,
@@ -382,12 +383,13 @@ func TestRecentKeepsWhatTheLibraryWantsOfTheFeeds(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := db.SaveMediaFile(ctx, core.MediaFile{
-		MediaID: show.ID, UnitID: show.Units[1].ID, VersionID: show.Versions[0].ID, Path: "a.mkv", Quality: core.QualityWebDL1080p, ImportedAt: noon,
+		MediaID: show.ID, UnitID: show.Units[1].ID, VersionID: show.Versions[0].ID, Path: "a.mkv", Quality: core.QualityBluray1080p, ImportedAt: noon,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// Nothing more for the film; no whole season for a season one episode
-	// of which is held; the other episode still.
+	// Nothing more for the film; no whole season for one missing episode
+	// alone, below the two the profile asks a pack to bring; the other
+	// episode still.
 	want = []string{"Breaking.Bad.S01E02.1080p.WEB-DL.H264-GRP", "Dune.2021.1080p.BluRay.x264-GRP"}
 	if got := names(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Recent() with a download under way and a file held = %v\nwant %v", got, want)

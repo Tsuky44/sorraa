@@ -2,6 +2,7 @@ package app
 
 import (
 	"slices"
+	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
 )
@@ -86,4 +87,32 @@ func heldEpisodesFor(media core.Media, unitID, versionID int64) []core.HeldEpiso
 	}
 
 	return held
+}
+
+// missingEpisodesFor returns the episodes of a season a version wants and
+// holds no file for, when the unit is a season: monitored and out at now. A
+// season pack brings them (ADR 0072).
+func missingEpisodesFor(media core.Media, unitID, versionID int64, now time.Time) []int {
+	var season *core.Unit
+	for i := range media.Units {
+		if media.Units[i].ID == unitID && media.Units[i].Kind == core.UnitKindSeason {
+			season = &media.Units[i]
+		}
+	}
+	if season == nil {
+		return nil
+	}
+
+	var missing []int
+	for _, unit := range media.Units {
+		if unit.Kind != core.UnitKindEpisode || unit.SeasonNumber != season.SeasonNumber || !unit.Monitored ||
+			unit.ReleaseDate.IsZero() || unit.ReleaseDate.After(now) {
+			continue
+		}
+		if _, found := media.FileOf(unit.ID, versionID); !found {
+			missing = append(missing, unit.EpisodeNumber)
+		}
+	}
+
+	return missing
 }

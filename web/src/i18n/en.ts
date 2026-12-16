@@ -884,7 +884,7 @@ export const en = {
     'Too small to really be of the quality it announces: {actual} MB per minute, under {limit}.',
   'reject.seeders_too_low': 'Only {actual} seeders, the profile asks for at least {limit}.',
   'reject.pack_not_enough_upgrades':
-    'This season pack improves {score} of the episodes held, the profile asks for {minimum}.',
+    'This season pack brings {score} episodes, improved or missing, the profile asks for {minimum}.',
   'reject.upgrade_paused': 'This unit rests until {until} after an upgrade that went wrong ({pause}).',
   'pause.download_failed': 'the download failed',
   'pause.import_failed': 'the import failed',
@@ -903,6 +903,8 @@ export const en = {
   'decision.episode.upgraded': 'Episode {episode}: improved (held: {quality}).',
   'decision.episode.unchanged': 'Episode {episode}: kept (held: {quality}) — {reason}',
   'decision.episode.language_lost': 'Episode {episode}: would lose a wanted language (held: {quality}).',
+  'decision.missingEpisodes': 'Missing episodes it brings: {episodes}.',
+  'decision.episodeRange': '{from} to {to}',
   'settings.profiles.rules': 'Size, health and upgrades',
   'settings.profiles.rules.hint':
     'Sizes are in megabytes per minute of content and are ignored when the length of the title is not known. Empty means no limit.',
@@ -911,7 +913,7 @@ export const en = {
   'settings.profiles.rules.max': 'Most',
   'settings.profiles.rules.seeders': 'Least seeders of a torrent (0: none asked)',
   'settings.profiles.rules.undersized': 'Turn away releases too small for the quality they announce',
-  'settings.profiles.rules.pack': 'Episodes a season pack must improve to replace what is held',
+  'settings.profiles.rules.pack': 'Episodes a season pack must bring, improved or missing, when the season already holds some',
   'settings.profiles.rules.pause': 'Hours to wait before trying an upgrade again after a failure or a marginal gain (0: no wait)',
   'settings.profiles.rules.preferred': 'Ideal',
   'settings.profiles.rules.preferred.hint':

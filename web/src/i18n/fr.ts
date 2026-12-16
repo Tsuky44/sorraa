@@ -894,7 +894,7 @@ export const fr: Messages = {
     'Trop petite pour être vraiment de la qualité annoncée : {actual} Mo par minute, sous {limit}.',
   'reject.seeders_too_low': 'Seulement {actual} sources, le profil en demande au moins {limit}.',
   'reject.pack_not_enough_upgrades':
-    'Ce pack de saison améliore {score} des épisodes détenus, le profil en demande {minimum}.',
+    'Ce pack de saison apporte {score} épisodes, améliorés ou manquants, le profil en demande {minimum}.',
   'reject.upgrade_paused': 'Cette unité se repose jusqu’au {until} après une montée en qualité qui a mal tourné ({pause}).',
   'pause.download_failed': 'le téléchargement a échoué',
   'pause.import_failed': 'l’import a échoué',
@@ -913,6 +913,8 @@ export const fr: Messages = {
   'decision.episode.upgraded': 'Épisode {episode} : amélioré (détenu : {quality}).',
   'decision.episode.unchanged': 'Épisode {episode} : conservé (détenu : {quality}) — {reason}',
   'decision.episode.language_lost': 'Épisode {episode} : perdrait une langue voulue (détenu : {quality}).',
+  'decision.missingEpisodes': 'Épisodes manquants apportés : {episodes}.',
+  'decision.episodeRange': '{from} à {to}',
   'settings.profiles.rules': 'Taille, santé et montées en qualité',
   'settings.profiles.rules.hint':
     'Les tailles sont en mégaoctets par minute de contenu et ignorées quand la durée du titre est inconnue. Vide : pas de limite.',
@@ -921,7 +923,7 @@ export const fr: Messages = {
   'settings.profiles.rules.max': 'Maximum',
   'settings.profiles.rules.seeders': 'Sources minimales d’un torrent (0 : aucune exigence)',
   'settings.profiles.rules.undersized': 'Écarter les releases trop petites pour la qualité qu’elles annoncent',
-  'settings.profiles.rules.pack': 'Épisodes qu’un pack de saison doit améliorer pour remplacer ce qui est détenu',
+  'settings.profiles.rules.pack': 'Épisodes qu’un pack de saison doit apporter, améliorés ou manquants, quand la saison en détient déjà',
   'settings.profiles.rules.pause': 'Heures d’attente avant de retenter une montée en qualité après un échec ou un gain marginal (0 : pas d’attente)',
   'settings.profiles.rules.preferred': 'Idéal',
   'settings.profiles.rules.preferred.hint':

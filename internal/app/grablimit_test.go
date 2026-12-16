@@ -58,7 +58,7 @@ func newLimitFixture(t *testing.T, limit int) *limitFixture {
 }
 
 // series adds a series whose episodes are all out, each found by a search as
-// a release of its own.
+// a release of its own; the search of the season finds no pack.
 func (f *limitFixture) series(t *testing.T, episodes int) (core.Media, []int64) {
 	t.Helper()
 	aired := f.now.at.AddDate(-1, 0, 0)
@@ -75,6 +75,9 @@ func (f *limitFixture) series(t *testing.T, episodes int) (core.Media, []int64) 
 
 	var units []int64
 	for _, unit := range show.Units {
+		if unit.Kind == core.UnitKindSeason {
+			f.finder.byUnit[unit.ID] = answeredSearch()
+		}
 		if unit.Kind != core.UnitKindEpisode {
 			continue
 		}
@@ -117,13 +120,15 @@ func TestAutomaticGrabsWaitForAPlaceInTheClient(t *testing.T) {
 	f := newLimitFixture(t, 2)
 	show, units := f.series(t, 4)
 
+	// The season is looked for first, for a pack, and finds none.
 	f.sweep(t)
-	if len(f.clients.sent) != 2 || len(f.finder.asked) != 2 {
-		t.Fatalf("first pass sent %d downloads after %d searches; want 2 of each, the limit", len(f.clients.sent), len(f.finder.asked))
+	if len(f.clients.sent) != 2 || len(f.finder.asked) != 3 {
+		t.Fatalf("first pass sent %d downloads after %d searches; want 2, the limit, after the season and 2 episodes",
+			len(f.clients.sent), len(f.finder.asked))
 	}
 	searches, err := f.db.UnitSearches(ctx, show.ID)
-	if err != nil || len(searches) != 0 {
-		t.Errorf("searches remembered = %+v, %v; want none: the units left were not looked for", searches, err)
+	if err != nil || len(searches) != 1 || searches[show.Units[0].ID].Attempts != 1 {
+		t.Errorf("searches remembered = %+v, %v; want the season alone: the episodes left were not looked for", searches, err)
 	}
 	page, err := f.grabs.List(ctx, app.GrabQuery{Tab: core.ActivityQueue})
 	if err != nil || len(page.Downloads) != 1 || page.Downloads[0] != (core.DownloadLoad{ClientID: 1, Client: "qBit", UnderWay: 2, Limit: 2}) {

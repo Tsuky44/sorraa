@@ -13,7 +13,8 @@ import (
 )
 
 // The active search of what the feeds did not bring (EF-10): a pass looks,
-// unit by unit, for the films and episodes that are out and wanted.
+// unit by unit, for the films and episodes that are out and wanted, and for
+// the seasons that miss some of them (ADR 0072).
 const (
 	// JobSweepSearches runs a pass. Its key is empty for the periodic pass
 	// and SweepGapKey after a feed dropped releases.
@@ -360,9 +361,8 @@ func (s *Sweeper) search(ctx context.Context, c candidate, trigger string) (bool
 		return false, nil
 	}
 
-	reason := reasonOf(trigger, c.target.Upgrade)
-	if len(found.Releases) > 0 && found.Releases[0].Decision.Accepted {
-		best := found.Releases[0]
+	reason := reasonOf(trigger, c.target)
+	if best, ok := takeable(c, found.Releases); ok {
 		grab, err := s.grabs.take(ctx, best, choiceFor(triggerOf(trigger), best, found.Releases))
 		switch {
 		case errors.Is(err, core.ErrNoDownloadClient):
@@ -397,6 +397,26 @@ func (s *Sweeper) search(ctx context.Context, c candidate, trigger string) (bool
 	return true, nil
 }
 
+// takeable returns the release a pass takes from what a search found: the
+// first one accepted. From the search of a season, only a pack of that season
+// is (ADR 0072): an episode release found there is not weighed against the
+// file held for its episode, which the search of the episode does.
+func takeable(c candidate, releases []FoundRelease) (FoundRelease, bool) {
+	for _, release := range releases {
+		if !release.Decision.Accepted {
+			break
+		}
+		if !c.target.Season {
+			return release, true
+		}
+		if units := c.media.UnitsFor(release.Info); len(units) == 1 && units[0].ID == c.target.UnitID {
+			return release, true
+		}
+	}
+
+	return FoundRelease{}, false
+}
+
 // releaseUnavailable is what the history says of a search that found nothing
 // the profile accepts: whoever follows a request reads it to know why the
 // request waits.
@@ -428,8 +448,11 @@ func answered(results []IndexerResult) bool {
 }
 
 // reasonOf says why a unit is looked for.
-func reasonOf(trigger string, upgrade bool) string {
-	if upgrade {
+func reasonOf(trigger string, target core.ActiveTarget) string {
+	switch {
+	case target.Season:
+		return trigger + ", épisodes manquants de la saison"
+	case target.Upgrade:
 		return trigger + ", sous le seuil"
 	}
 

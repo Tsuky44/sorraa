@@ -62,7 +62,7 @@ func TestASeasonPackIsWeighedAgainstTheEpisodesHeld(t *testing.T) {
 	}}}
 	now := noon
 	releases := app.NewReleases(db, db, storedLibrary{db}, searcher, db, db, func() time.Time { return now })
-	taken := func() []core.EpisodeVerdict {
+	decided := func() *core.Decision {
 		t.Helper()
 
 		found, err := releases.Recent(ctx)
@@ -71,17 +71,27 @@ func TestASeasonPackIsWeighedAgainstTheEpisodesHeld(t *testing.T) {
 		}
 		for _, release := range found {
 			if release.Release.Name == pack {
-				return release.Decision.Episodes
+				return &release.Decision
 			}
 		}
 
 		return nil
 	}
+	taken := func() []core.EpisodeVerdict {
+		t.Helper()
 
-	// One episode held of three: below the two the profile asks for.
+		if decision := decided(); decision != nil {
+			return decision.Episodes
+		}
+
+		return nil
+	}
+
+	// One episode held of three: the pack improves it and brings the two
+	// others, which the profile counts with it (ADR 0072).
 	hold(1, core.QualityWebDL1080p)
-	if got := taken(); got != nil {
-		t.Errorf("a pack that improves a single held episode was taken: %+v", got)
+	if got := decided(); got == nil || len(got.Episodes) != 1 || !slices.Equal(got.MissingEpisodes, []int{2, 3}) {
+		t.Errorf("decision = %+v; want the pack taken for episode 1 improved and 2 and 3 missing", got)
 	}
 
 	// Two improve, one is already as good as the pack.

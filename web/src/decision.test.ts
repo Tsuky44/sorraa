@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { fill, fillParts, rankingNotes, rejectionValues, releaseFacts } from './decision'
+import { episodeRuns, fill, fillParts, rankingNotes, rejectionValues, releaseFacts } from './decision'
 
 describe('fill', () => {
   it('puts each value in its place', () => {
@@ -167,5 +167,20 @@ describe('releaseFacts of the origin', () => {
       ['bitDepth', '10'],
       ['frenchVariant', 'vfq'],
     ])
+  })
+})
+
+describe('episodeRuns', () => {
+  const range = (from: number, to: number) => `${from} to ${to}`
+
+  it('writes the episodes that follow one another as one run', () => {
+    const missing = Array.from({ length: 25 }, (_, i) => i + 2)
+    expect(episodeRuns(missing, range)).toBe('2 to 26')
+    expect(episodeRuns([1, 3, 4, 5, 9, 10], range)).toBe('1, 3 to 5, 9, 10')
+  })
+
+  it('writes a single episode as it is, and none as nothing', () => {
+    expect(episodeRuns([7], range)).toBe('7')
+    expect(episodeRuns([], range)).toBe('')
   })
 })
