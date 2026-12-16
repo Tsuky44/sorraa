@@ -159,7 +159,8 @@ type Target struct {
 	HeldEpisodes []HeldEpisode
 	// MissingEpisodes lists, for a season pack, the episodes of the season
 	// the version wants and holds no file for: monitored and out. A pack
-	// brings them; they count with the held episodes it improves (ADR 0072).
+	// brings them; they count with the held episodes it improves (ADR 0072),
+	// unless a held episode came from that very pack.
 	MissingEpisodes []int
 	// Minutes is the length of the content the release holds, in minutes,
 	// or 0 when the metadata do not say: the size rules are then ignored.
@@ -673,6 +674,12 @@ func Decide(target Target, release ReleaseInfo) Decision {
 			reject(rejection)
 		}
 	case pack:
+		// A pack a held episode came from was imported already: what it
+		// held, the library got, and the episodes still missing are not in
+		// it (a pack of 8 episodes for a season of 61).
+		if target.gave(release) {
+			target.MissingEpisodes = nil
+		}
 		// A pack that improves no held episode replaces nothing: it fills
 		// the season.
 		var improved int
@@ -688,6 +695,14 @@ func Decide(target Target, release ReleaseInfo) Decision {
 	decision.Upgrade = decision.Accepted && replaces
 
 	return decision
+}
+
+// gave tells whether a held episode came from the release, by its name
+// whatever its case.
+func (t Target) gave(release ReleaseInfo) bool {
+	return release.Name != "" && slices.ContainsFunc(t.HeldEpisodes, func(episode HeldEpisode) bool {
+		return strings.EqualFold(episode.File.ReleaseName, release.Name)
+	})
 }
 
 // asFile is the release as the file it would become: without what is its

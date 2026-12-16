@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -393,6 +394,30 @@ func TestDecideTheReleaseAFileCameFrom(t *testing.T) {
 		}
 		if decision.Accepted || !slices.Equal(reasons(decision), []core.RejectionReason{core.RejectPackNotEnoughUpgrades}) {
 			t.Errorf("accepted = %v, reasons = %v", decision.Accepted, reasons(decision))
+		}
+	})
+
+	// One Piece S01 on 2026-12-16: a pack of 8 episodes, imported on
+	// 2026-12-04, was taken again for the 53 the season of the library still
+	// missed. What it held, the library got: the episodes missing are not in it.
+	t.Run("a season pack that gave its files brings none of the missing episodes", func(t *testing.T) {
+		t.Parallel()
+
+		profile := withRules(t, hd(t), func(r *core.ReleaseRules) { r.PackUpgradeMinEpisodes = 2 })
+		target := core.Target{
+			Profile: profile, HeldEpisodes: []core.HeldEpisode{from(1, name), from(2, strings.ToLower(name))}, MissingEpisodes: []int{3, 4, 5},
+		}
+		decision := core.Decide(target, pack)
+		if decision.Accepted || len(decision.MissingEpisodes) != 0 || len(decision.Rejections) != 1 ||
+			decision.Rejections[0].Reason != core.RejectPackNotEnoughUpgrades || decision.Rejections[0].Score != 0 {
+			t.Errorf("decision = %+v; want the pack refused, bringing nothing", decision)
+		}
+
+		// Another pack of the season still brings them.
+		other := pack
+		other.Name = "Show.S01.MULTI.1080p.WEB.H264-OTHER"
+		if decision := core.Decide(target, other); !decision.Accepted || !slices.Equal(decision.MissingEpisodes, []int{3, 4, 5}) {
+			t.Errorf("another pack: accepted = %v, missing = %v; rejections %+v", decision.Accepted, decision.MissingEpisodes, decision.Rejections)
 		}
 	})
 
