@@ -220,3 +220,54 @@ func TestSizeAndSeedersAreWeighedWhenTheLengthIsKnown(t *testing.T) {
 		}
 	}
 }
+
+// A season search finds releases of single episodes too. Top Gear France S01
+// on 2026-12-16: S01E01, held already, was said accepted as if nothing were
+// held for it.
+func TestASeasonSearchWeighsAnEpisodeAgainstItsFile(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := openStore(t)
+	noon := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
+	aired := noon.AddDate(-1, 0, 0)
+
+	show, err := db.CreateMedia(ctx, mustMedia(t, core.TitleMetadata{
+		Kind: core.MediaKindSeries, TMDBID: 1396, Title: "Breaking Bad", ReleaseDate: aired,
+		Seasons: []core.SeasonMetadata{{Number: 1, Title: "Season 1", Episodes: []core.EpisodeMetadata{
+			{Number: 1, Title: "Pilot", ReleaseDate: aired}, {Number: 2, Title: "Second", ReleaseDate: aired},
+		}}},
+	}, noon))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pilot := show.Units[1] // the season comes first
+	if _, err := db.SaveMediaFile(ctx, core.MediaFile{
+		MediaID: show.ID, UnitID: pilot.ID, VersionID: show.Versions[0].ID, Path: "Pilot.mkv", Quality: core.QualityBluray1080p, ImportedAt: noon,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const held, missing = "Breaking.Bad.S01E01.1080p.WEB.x264-GRP", "Breaking.Bad.S01E02.1080p.WEB.x264-GRP"
+	searcher := &fakeSearcher{results: []app.IndexerResult{{
+		Indexer: core.Indexer{ID: 1, Name: "Tracker"},
+		Releases: []core.Release{
+			{IndexerID: 1, Protocol: core.DownloadTorrent, Name: held},
+			{IndexerID: 1, Protocol: core.DownloadTorrent, Name: missing},
+		},
+	}}}
+	releases := app.NewReleases(db, db, storedLibrary{db}, searcher, db, db, func() time.Time { return noon })
+
+	search, err := releases.Search(ctx, app.ReleaseSearchRequest{MediaID: show.ID, UnitID: show.Units[0].ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted := map[string]core.Decision{}
+	for _, release := range search.Releases {
+		accepted[release.Release.Name] = release.Decision
+	}
+	if decision := accepted[held]; decision.Accepted || len(decision.Rejections) == 0 {
+		t.Errorf("%s = %+v; want it refused, a better file is held", held, decision)
+	}
+	if decision := accepted[missing]; !decision.Accepted {
+		t.Errorf("%s refused: %+v; nothing is held for it", missing, decision.Rejections)
+	}
+}

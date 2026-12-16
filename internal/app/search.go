@@ -159,7 +159,7 @@ func (r *Releases) Search(ctx context.Context, request ReleaseSearchRequest) (Re
 	for _, answer := range answers {
 		for _, release := range answer.Releases {
 			info := withOffer(ReadReleaseName(release.Name).FromIndexer(answer.Indexer), release)
-			weighed := target
+			weighed := episodeTarget(target, media, request.UnitID, info, version.ID, pauses, r.now())
 			weighed.Minutes, weighed.PackEpisodes = contentMinutes(media, info), packEpisodes(media, info)
 			search.Releases = append(search.Releases, FoundRelease{
 				ID:        rand.Text(),
@@ -304,6 +304,27 @@ func heldFor(media core.Media, unitID, versionID int64) *core.HeldFile {
 	}
 
 	return nil
+}
+
+// episodeTarget narrows the target of a season search to the episode a
+// release of episodes is for: it is weighed against the file held for that
+// episode, as the feeds weigh it, and not as a pack that fills the season.
+// Any other target, or a release of a whole season, keeps the target.
+func episodeTarget(target core.Target, media core.Media, unitID int64, info core.ReleaseInfo, versionID int64, pauses []core.UpgradePause, now time.Time) core.Target {
+	if !slices.ContainsFunc(media.Units, func(unit core.Unit) bool { return unit.ID == unitID && unit.Kind == core.UnitKindSeason }) {
+		return target
+	}
+	units := media.UnitsFor(info)
+	if len(units) == 0 || units[0].Kind != core.UnitKindEpisode {
+		return target
+	}
+
+	episode := units[0]
+	target.Held = heldFor(media, episode.ID, versionID)
+	target.HeldEpisodes, target.MissingEpisodes = nil, nil
+	target.Pause = core.ActivePause(pauses, target.Profile.Rules, media.ID, episode.ID, versionID, now)
+
+	return target
 }
 
 // Recent reads the feeds of the indexers and returns the releases worth
