@@ -85,7 +85,16 @@ type FolderPreview struct {
 	MediaFolder string
 	Brings      int
 	Held        int
+	// Skipped counts the videos of the folder read as no film or episode
+	// of the title (samples, extras, names without one); SkippedFiles
+	// shows the first of them, at most previewSkippedFiles.
+	Skipped      int
+	SkippedFiles []core.SkippedFile
 }
+
+// previewSkippedFiles is how many of the videos a preview leaves out it
+// names: enough to tell what the folder holds.
+const previewSkippedFiles = 3
 
 // ExistingFolder is a folder of a root folder the library holds nothing
 // of, and the titles it may be.
@@ -442,8 +451,16 @@ func (f *FolderImporter) preview(ctx context.Context, rootFolderID int64, kind c
 		}
 		preview := FolderPreview{MediaFolder: mediaFolderOf(result.Media), Brings: len(result.Registered)}
 		for _, skipped := range result.Skipped {
-			if skipped.Reason == core.SkipHeld {
+			switch skipped.Reason {
+			case core.SkipHeld:
 				preview.Held++
+			case core.SkipNotVideo:
+				// What a folder holds beside its videos (.nfo, subtitles) says nothing.
+			default:
+				preview.Skipped++
+				if len(preview.SkippedFiles) < previewSkippedFiles {
+					preview.SkippedFiles = append(preview.SkippedFiles, skipped)
+				}
 			}
 		}
 		candidate.Preview = &preview

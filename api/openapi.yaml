@@ -9840,7 +9840,7 @@ components:
         What importing the folder would bring a title the library has (ADR
         0079); absent for a title it does not have, or a folder that could not
         be read.
-      required: [brings, held]
+      required: [brings, held, skipped, skippedFiles]
       properties:
         mediaFolder:
           type: string
@@ -9853,6 +9853,17 @@ components:
         held:
           type: integer
           description: The files of the folder whose film or episode the title holds already, which an import leaves out.
+        skipped:
+          type: integer
+          description: >-
+            The videos of the folder read as no film or episode of the title
+            (samples, extras, names without one), which an import leaves out.
+        skippedFiles:
+          type: array
+          maxItems: 3
+          description: The first of those videos, with why each is left out.
+          items:
+            $ref: "#/components/schemas/SkippedFile"
     ExistingFolder:
       type: object
       required: [name, title, candidates, exact]

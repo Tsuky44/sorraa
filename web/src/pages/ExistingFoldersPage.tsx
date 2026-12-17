@@ -118,7 +118,7 @@ export function ExistingFoldersPage() {
     }
   }
 
-  // A folder that would bring nothing is left out: its videos are copies of what the library has.
+  // A folder that would bring nothing is left out: its videos are copies of what the library has, or none is read.
   const sure = folders.filter(folder => folderBucket(folder, choices[folder.name], outcomes[folder.name]?.state === 'done') === 'ready')
 
   // One folder after the other: each import reads the metadata source and writes safely.
@@ -491,7 +491,22 @@ function FolderRow({
 
 /** What importing a folder would bring a title the library has (ADR 0079). */
 function FolderPreviewText({ preview }: { preview: FolderPreview }) {
-  if (preview.brings === 0 && preview.held === 0) return <p className="meta">{t('existing.preview.none')}</p>
+  if (preview.brings === 0 && preview.held === 0) {
+    if (preview.skipped === 0) return <p className="meta">{t('existing.preview.none')}</p>
+
+    return (
+      <div className="meta folder-preview" data-nothing>
+        <p>
+          {fill(plural(preview.skipped, 'existing.preview.unread'), { count: String(preview.skipped) })}{' '}
+          {t('existing.preview.unread.hint')}
+        </p>
+        <SkippedFiles preview={preview} />
+        <p>
+          {t('existing.preview.unread.tidy')} <Link to="/maintenance?tab=tidy">{t('existing.preview.tidy')}</Link>
+        </p>
+      </div>
+    )
+  }
   if (preview.brings === 0) {
     return (
       <p className="meta folder-preview" data-nothing>
@@ -502,6 +517,32 @@ function FolderPreviewText({ preview }: { preview: FolderPreview }) {
   }
   let text = fill(plural(preview.brings, 'existing.preview.brings'), { count: String(preview.brings) })
   if (preview.held > 0) text += ` ; ${fill(plural(preview.held, 'existing.preview.held'), { count: String(preview.held) })}`
+  if (preview.skipped > 0) text += ` ; ${fill(plural(preview.skipped, 'existing.preview.skipped'), { count: String(preview.skipped) })}`
+  if (preview.skipped === 0) return <p className="meta folder-preview">{text}.</p>
 
-  return <p className="meta folder-preview">{text}.</p>
+  return (
+    <div className="meta folder-preview">
+      <p>{text}.</p>
+      <details>
+        <summary>{t('existing.preview.skipped.details')}</summary>
+        <SkippedFiles preview={preview} />
+      </details>
+    </div>
+  )
+}
+
+/** The first videos a preview leaves out, each with why. */
+function SkippedFiles({ preview }: { preview: FolderPreview }) {
+  const more = preview.skipped - preview.skippedFiles.length
+
+  return (
+    <ul>
+      {preview.skippedFiles.map(file => (
+        <li key={file.path} className="path">
+          {file.path} · {lookup(`existing.skip.${file.reason}`) ?? file.reason}
+        </li>
+      ))}
+      {more > 0 && <li>{fill(plural(more, 'existing.preview.more'), { count: String(more) })}</li>}
+    </ul>
+  )
 }

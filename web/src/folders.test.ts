@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
 
 import type { ExistingFolder, Title } from './api/client'
-import { bringsNothing, candidatesOf, chosenTitle, countFolders, folderBucket, matchesFolderFilter, previewOf, sureOf } from './folders'
+import {
+  bringsNothing,
+  candidatesOf,
+  chosenTitle,
+  countFolders,
+  folderBucket,
+  matchesFolderFilter,
+  previewOf,
+  readsNothing,
+  sureOf,
+} from './folders'
 
 const title = (tmdbId: number, name: string): Title => ({
   kind: 'movie',
@@ -75,7 +85,7 @@ describe('folder filtering and counts', () => {
     const copy: ExistingFolder = {
       ...folder(true, 438631, 841),
       candidates: [
-        { title: title(438631, 'Dune'), mediaId: 7, preview: { mediaFolder: 'Dune (2021)', brings: 0, held: 2 } },
+        { title: title(438631, 'Dune'), mediaId: 7, preview: { mediaFolder: 'Dune (2021)', brings: 0, held: 2, skipped: 0, skippedFiles: [] } },
         { title: title(841, 'Dune') },
       ],
     }
@@ -86,9 +96,25 @@ describe('folder filtering and counts', () => {
     expect(previewOf(copy, { tmdbId: 841 })).toBeUndefined()
     expect(folderBucket(copy, { tmdbId: 841 }, false)).toBe('ready')
 
-    const more: ExistingFolder = { ...copy, candidates: [{ title: title(438631, 'Dune'), mediaId: 7, preview: { brings: 1, held: 2 } }] }
+    const more: ExistingFolder = { ...copy, candidates: [{ title: title(438631, 'Dune'), mediaId: 7, preview: { brings: 1, held: 2, skipped: 0, skippedFiles: [] } }] }
     expect(bringsNothing(more, undefined)).toBe(false)
     expect(folderBucket(more, undefined, false)).toBe('ready')
+  })
+
+  it('has the user look at a folder of which no video is read as its title, though the title is exact', () => {
+    const unread: ExistingFolder = {
+      ...folder(true, 438631),
+      candidates: [
+        {
+          title: title(438631, 'Dune'),
+          mediaId: 7,
+          preview: { brings: 0, held: 0, skipped: 1, skippedFiles: [{ path: 'Making of.mkv', reason: 'no_unit' }] },
+        },
+      ],
+    }
+    expect(readsNothing(unread, undefined)).toBe(true)
+    expect(bringsNothing(unread, undefined)).toBe(false)
+    expect(folderBucket(unread, undefined, false)).toBe('review')
   })
 
   it('filters by status bucket and text across folder name and candidates', () => {

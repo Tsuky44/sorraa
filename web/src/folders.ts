@@ -38,6 +38,13 @@ export function bringsNothing(folder: ExistingFolder, choice: FolderChoice | und
   return preview !== undefined && preview.brings === 0 && preview.held > 0
 }
 
+/** Whether no video of a folder is read as a film or an episode of its title: the user has a look before importing it. */
+export function readsNothing(folder: ExistingFolder, choice: FolderChoice | undefined): boolean {
+  const preview = previewOf(folder, choice)
+
+  return preview !== undefined && preview.brings === 0 && preview.held === 0
+}
+
 /**
  * Whether a folder is imported with all the others, without a look: its
  * title was chosen by the user, or the proposal is exact.
@@ -56,6 +63,7 @@ export type FolderCounts = Record<FolderFilter, number>
 export function folderBucket(folder: ExistingFolder, choice: FolderChoice | undefined, done: boolean): Exclude<FolderFilter, 'all'> {
   if (done) return 'done'
   if (bringsNothing(folder, choice)) return 'held'
+  if (readsNothing(folder, choice)) return 'review'
   if (sureOf(folder, choice)) return 'ready'
 
   return 'review'

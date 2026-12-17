@@ -59,7 +59,14 @@ func (s *server) ListExistingFolders(
 				item.MediaId = &candidate.MediaID
 			}
 			if preview := candidate.Preview; preview != nil {
-				item.Preview = &apigen.FolderPreview{Brings: preview.Brings, Held: preview.Held}
+				item.Preview = &apigen.FolderPreview{
+					Brings: preview.Brings, Held: preview.Held, Skipped: preview.Skipped,
+					SkippedFiles: make([]apigen.SkippedFile, 0, len(preview.SkippedFiles)),
+				}
+				for _, skipped := range preview.SkippedFiles {
+					item.Preview.SkippedFiles = append(item.Preview.SkippedFiles,
+						apigen.SkippedFile{Path: skipped.Path, Reason: apigen.SkippedFileReason(skipped.Reason)})
+				}
 				if preview.MediaFolder != "" {
 					item.Preview.MediaFolder = &preview.MediaFolder
 				}

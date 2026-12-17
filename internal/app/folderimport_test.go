@@ -856,6 +856,12 @@ func TestAFolderOfATitleTheLibraryHasSaysWhereItIsAndWhatItWouldBring(t *testing
 	f.file(t, "Breaking Bad/S01/Breaking.Bad.S01E02.1080p.BluRay.mkv", 1000)
 	f.file(t, "Breaking Bad/S01/Breaking.Bad.S01E03.1080p.BluRay.mkv", 1000)
 	f.file(t, "Breaking Bad [DVD]/Breaking.Bad.S01E01.480p.DVD.mkv", 1000)
+	// A folder whose videos are read as no episode of the title.
+	f.file(t, "Breaking Bad [Bonus]/Making of.mkv", 1000)
+	f.file(t, "Breaking Bad [Bonus]/Bloopers.mkv", 1000)
+	f.file(t, "Breaking Bad [Bonus]/Interview.mkv", 1000)
+	f.file(t, "Breaking Bad [Bonus]/Trailer.mkv", 1000)
+	f.file(t, "Breaking Bad [Bonus]/Breaking Bad.nfo", 10)
 
 	page, err := f.importer.Folders(ctx, f.root.ID, core.MediaKindSeries, "", 0)
 	if err != nil {
@@ -875,6 +881,12 @@ func TestAFolderOfATitleTheLibraryHasSaysWhereItIsAndWhatItWouldBring(t *testing
 	want := map[string]app.FolderPreview{
 		"Breaking Bad":       {MediaFolder: "Breaking Bad (2008)", Brings: 1, Held: 2},
 		"Breaking Bad [DVD]": {MediaFolder: "Breaking Bad (2008)", Held: 1},
+		// Four videos left out, three named; the .nfo is no video.
+		"Breaking Bad [Bonus]": {MediaFolder: "Breaking Bad (2008)", Skipped: 4, SkippedFiles: []core.SkippedFile{
+			{Path: "Bloopers.mkv", Reason: core.SkipNoUnit},
+			{Path: "Interview.mkv", Reason: core.SkipNoUnit},
+			{Path: "Making of.mkv", Reason: core.SkipNoUnit},
+		}},
 	}
 	if !reflect.DeepEqual(previews, want) {
 		t.Errorf("previews = %+v, want %+v", previews, want)

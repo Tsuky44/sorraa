@@ -12,7 +12,9 @@ The screen that imports existing folders lists the folders of a root folder in w
 
 - **For each proposed title the library has, the listing tries the import without writing** (the dry run the rescan uses) and says what it would do: `FolderCandidate.preview` gives the folder most of the files of the title are in (`mediaFolder`), the files of the folder that give the title a film or an episode it lacks (`brings`), and those whose film or episode it holds already (`held`). A folder that cannot be read is listed without it.
 - **A dry run counts what it leaves out as held**, as the import does.
+- **The preview names what it leaves out for another reason**: `skipped` counts the videos read as no film or episode of the title (samples, extras, names without one), and `skippedFiles` gives the first three with why; what is no video (.nfo, subtitles) is not told. On the user's server eight of ten such folders held videos read as no episode at all, and nothing said which.
 - **The screen says it**: "already in the library, in “Black Mirror (2011)”", then "Importing adds 3 files it lacks; 12 it has already are left aside", or, when the folder brings nothing, "Nothing to import: its 12 videos are in the library already, this folder is a copy", with a link to the duplicates. Such a folder has a tab of its own ("Already there"), its import button is off, and "import the titles recognised" leaves it out.
+- **A folder of which no video is read** says "Nothing to import: none of its 4 videos is read as an episode or a film of this title", names the videos left out, and links to the duplicates. It goes to "To check", even when its title is exact, and "import the titles recognised" leaves it out: importing it would register nothing and mark it imported.
 
 ## Consequences
 

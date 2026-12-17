@@ -6068,6 +6068,10 @@ export interface components {
             brings: number;
             /** @description The files of the folder whose film or episode the title holds already, which an import leaves out. */
             held: number;
+            /** @description The videos of the folder read as no film or episode of the title (samples, extras, names without one), which an import leaves out. */
+            skipped: number;
+            /** @description The first of those videos, with why each is left out. */
+            skippedFiles: components["schemas"]["SkippedFile"][];
         };
         ExistingFolder: {
             /** @description The name of the folder in its root folder (for series), or the relative slash-separated path of the video file (for movies). */
