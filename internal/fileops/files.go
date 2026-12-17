@@ -132,6 +132,13 @@ func (f *Files) Place(
 // goes. When no disk has room for it, the file stays where it is and the
 // error wraps core.ErrNotEnoughSpace.
 func (f *Files) Trash(ctx context.Context, root, relative string) (string, error) {
+	return f.TrashWatched(ctx, root, relative, nil)
+}
+
+// TrashWatched is Trash, telling watch how far the copy has come when the
+// disk of the file has no room to move it to the trash: a file moved is
+// told nothing. watch may be nil.
+func (f *Files) TrashWatched(ctx context.Context, root, relative string, watch core.CopyWatch) (string, error) {
 	source, err := within(root, relative)
 	if err != nil {
 		return "", err
@@ -168,7 +175,7 @@ func (f *Files) Trash(ctx context.Context, root, relative string) (string, error
 			return err
 		}
 		// The disk the file is on is full: another one may hold its copy.
-		if err := f.copyFile(ctx, source, destination, nil); err != nil {
+		if err := f.copyFile(ctx, source, destination, watch); err != nil {
 			return err
 		}
 
@@ -476,19 +483,21 @@ func (f *Files) copyFile(ctx context.Context, source, destination string, watch 
 	}
 	defer func() { _ = in.Close() }()
 
+	var size int64
 	if info, err := in.Stat(); err == nil {
-		if err := f.room(filepath.Dir(destination), info.Size()); err != nil {
+		size = info.Size()
+		if err := f.room(filepath.Dir(destination), size); err != nil {
 			return err
 		}
 	}
 
-	return writeWhole(ctx, in, destination, watch)
+	return writeWhole(ctx, in, size, destination, watch)
 }
 
-// writeWhole writes what in holds beside destination under a temporary
-// name, then renames it: destination is whole or absent. watch is told what
-// is written as it is.
-func writeWhole(ctx context.Context, in io.Reader, destination string, watch core.CopyWatch) (err error) {
+// writeWhole writes what in holds, size bytes when known, beside destination
+// under a temporary name, then renames it: destination is whole or absent.
+// watch is told what is written as it is.
+func writeWhole(ctx context.Context, in io.Reader, size int64, destination string, watch core.CopyWatch) (err error) {
 	partial := destination + partialSuffix
 	out, err := os.OpenFile(partial, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644) //nolint:gosec // as the library
 	if err != nil {
@@ -501,7 +510,7 @@ func writeWhole(ctx context.Context, in io.Reader, destination string, watch cor
 		}
 	}()
 
-	written := copied{watch: watch}
+	written := copied{watch: watch, size: size}
 	written.add(0)
 	if bulk, ok := in.(io.WriterTo); ok && !isLocalFile(in) {
 		// A remote reader reads one packet per round trip through Read, and
@@ -551,18 +560,19 @@ func isLocalFile(in io.Reader) bool {
 type copied struct {
 	watch core.CopyWatch
 	bytes int64
+	size  int64
 }
 
 func (c *copied) add(n int64) {
 	c.bytes += n
 	if c.watch != nil {
-		c.watch(core.CopyProgress{Written: c.bytes})
+		c.watch(core.CopyProgress{Written: c.bytes, Size: c.size})
 	}
 }
 
 func (c *copied) flushing() {
 	if c.watch != nil {
-		c.watch(core.CopyProgress{Written: c.bytes, Flushing: true})
+		c.watch(core.CopyProgress{Written: c.bytes, Size: c.size, Flushing: true})
 	}
 }
 

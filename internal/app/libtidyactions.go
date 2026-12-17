@@ -25,8 +25,11 @@ var errNoReplacement = errors.New("replacing a library file is not available")
 // naming templates. A failure past the record leaves the library pointing at
 // a file that exists. It returns what removing the old file freed and the
 // title of the media. bulk marks its events as those of a removal run, told
-// a person by its summary (ADR 0076).
-func (t *LibraryTidy) replaceOne(ctx context.Context, root core.RootFolder, item TidyDeleteItem, permanent, bulk bool) (int64, string, error) {
+// a person by its summary (ADR 0076); watch is told how far the copy of the
+// old file to the trash has come when its disk has no room to move it there.
+func (t *LibraryTidy) replaceOne(
+	ctx context.Context, root core.RootFolder, item TidyDeleteItem, permanent, bulk bool, watch core.CopyWatch,
+) (int64, string, error) {
 	if t.recorder == nil {
 		return 0, "", errNoReplacement
 	}
@@ -97,7 +100,7 @@ func (t *LibraryTidy) replaceOne(ctx context.Context, root core.RootFolder, item
 	if measured, err := t.disk.FileSize(filepath.Join(root.Path, filepath.FromSlash(old.Path))); err == nil {
 		freed = measured
 	}
-	if err := t.removeFile(ctx, root, old.Path, permanent); err != nil {
+	if err := t.removeFile(ctx, root, old.Path, permanent, watch); err != nil {
 		return 0, "", fmt.Errorf("replaced, but the old file was not removed: %w", err)
 	}
 
@@ -114,12 +117,13 @@ func (t *LibraryTidy) replaceOne(ctx context.Context, root core.RootFolder, item
 }
 
 // removeFile sends a file of a root folder to the trash, or deletes it for
-// good.
-func (t *LibraryTidy) removeFile(ctx context.Context, root core.RootFolder, rel string, permanent bool) error {
+// good. watch is told how far the copy to the trash has come when the disk
+// of the file has no room to move it there.
+func (t *LibraryTidy) removeFile(ctx context.Context, root core.RootFolder, rel string, permanent bool, watch core.CopyWatch) error {
 	if permanent {
 		return t.files.Delete(ctx, root.Path, rel)
 	}
-	if _, err := t.files.Trash(ctx, root.Path, rel); err != nil {
+	if _, err := t.files.TrashWatched(ctx, root.Path, rel, watch); err != nil {
 		return err
 	}
 

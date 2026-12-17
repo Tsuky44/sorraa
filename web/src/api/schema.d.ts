@@ -6621,7 +6621,26 @@ export interface components {
             replaced: boolean;
             /** Format: int64 */
             bytesFreed: number;
+            /**
+             * Format: int64
+             * @description How long the item took.
+             */
+            durationMs: number;
+            /** @description The file was copied to the trash, then removed: its disk had no room to move it there (ADR 0077). */
+            copied: boolean;
             error?: string;
+        };
+        /** @description How far the copy of a file to the trash has come, its disk having no room to move it there (ADR 0077). */
+        TrashCopy: {
+            /** Format: int64 */
+            written: number;
+            /**
+             * Format: int64
+             * @description The size of the whole file; 0 when unknown.
+             */
+            size: number;
+            /** @description All of it is written; the system puts it on disk. */
+            flushing: boolean;
         };
         LibraryTidyDeletionRun: {
             /**
@@ -6651,7 +6670,15 @@ export interface components {
             failed: number;
             /** Format: int64 */
             bytesFreed: number;
+            /** @description The files removed by a copy to the trash, their disk having no room to move them there (ADR 0077). */
+            copied: number;
             current?: components["schemas"]["LibraryTidyDeleteItem"];
+            /**
+             * Format: int64
+             * @description How long the item being removed has taken so far.
+             */
+            currentDurationMs?: number;
+            copy?: components["schemas"]["TrashCopy"];
             /** @description The last items removed or failed, the latest first. */
             recent: components["schemas"]["LibraryTidyDeletionEntry"][];
             report?: components["schemas"]["LibraryTidyDeleteReport"];

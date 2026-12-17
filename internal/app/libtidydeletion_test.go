@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,14 +14,20 @@ import (
 )
 
 // gatedTrash puts nothing in the trash: it says when an item begins, waits
-// for release, and fails the paths it is told to.
+// for release, and fails the paths it is told to. The paths of copies are
+// copied, as on a disk with no room to move them, of the size given.
 type gatedTrash struct {
 	entered chan string
 	release chan struct{}
 	fail    map[string]bool
+	copies  map[string]int64
 }
 
-func (g *gatedTrash) Trash(_ context.Context, _, relative string) (string, error) {
+func (g *gatedTrash) TrashWatched(_ context.Context, _, relative string, watch core.CopyWatch) (string, error) {
+	size, copied := g.copies[relative]
+	if copied && watch != nil {
+		watch(core.CopyProgress{Size: size})
+	}
 	select {
 	case g.entered <- relative:
 	default:
@@ -29,12 +36,15 @@ func (g *gatedTrash) Trash(_ context.Context, _, relative string) (string, error
 	if g.fail[relative] {
 		return "", errors.New("disk refused")
 	}
+	if copied && watch != nil {
+		watch(core.CopyProgress{Written: size, Size: size, Flushing: true})
+	}
 
 	return relative, nil
 }
 
 func (g *gatedTrash) Delete(ctx context.Context, root, relative string) error {
-	_, err := g.Trash(ctx, root, relative)
+	_, err := g.TrashWatched(ctx, root, relative, nil)
 
 	return err
 }
@@ -112,6 +122,51 @@ func TestARemovalRunShowsItsItemsAndStopsAfterTheOneBegun(t *testing.T) {
 	}
 	if !slices.Equal(done.Failures, []string{"b.mkv"}) {
 		t.Errorf("failures = %v, want b.mkv named", done.Failures)
+	}
+}
+
+func TestARemovalRunShowsAFileCopiedToTheTrashAndTheTimeOfEachItem(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := openAppTestDB(t)
+	root, err := db.CreateRootFolder(ctx, core.RootFolder{Path: t.TempDir(), DefaultFor: []core.MediaKind{core.MediaKindMovie}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := &gatedTrash{entered: make(chan string, 1), release: make(chan struct{}), copies: map[string]int64{"full.mkv": 1400}}
+	var mu sync.Mutex
+	now := time.Date(2026, 12, 16, 22, 19, 0, 0, time.UTC)
+	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	pass := func(d time.Duration) { mu.Lock(); defer mu.Unlock(); now = now.Add(d) }
+	tidy := app.NewLibraryTidy(db, db, fileops.Dirs{}, gate, clock, nil).WithLifetime(ctx)
+	items := []app.TidyDeleteItem{{RootFolderID: root.ID, Path: "full.mkv"}, {RootFolderID: root.ID, Path: "room.mkv"}}
+
+	if _, err := tidy.StartDeletion(ctx, app.TidyDeleteRequest{Items: items}); err != nil {
+		t.Fatal(err)
+	}
+	waitRename(t, gate.entered)
+	pass(18 * time.Second)
+	copying, _ := tidy.LatestDeletion()
+	if copying.Copy == nil || *copying.Copy != (core.CopyProgress{Size: 1400}) || copying.CurrentElapsed != 18*time.Second {
+		t.Fatalf("copying = %+v, copy %+v; want full.mkv copied for 18 s", copying, copying.Copy)
+	}
+
+	gate.release <- struct{}{}
+	waitRename(t, gate.entered)
+	moving, _ := tidy.LatestDeletion()
+	if moving.Copy != nil || moving.Copied != 1 {
+		t.Errorf("moving = %+v, want room.mkv moved, not copied, and one file copied so far", moving)
+	}
+	if first := moving.Recent[0]; !first.Copied || first.Elapsed != 18*time.Second {
+		t.Errorf("full.mkv = %+v, want copied in 18 s", first)
+	}
+
+	pass(time.Second)
+	gate.release <- struct{}{}
+	tidy.Wait()
+	done, _ := tidy.LatestDeletion()
+	if done.Copied != 1 || done.Copy != nil || done.Recent[0].Copied || done.Recent[0].Elapsed != time.Second {
+		t.Errorf("done = %+v, want room.mkv moved in 1 s and one file copied in all", done)
 	}
 }
 

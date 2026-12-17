@@ -6,6 +6,7 @@ import {
   type LibraryRenameRun,
   type LibraryTidyDeletionRun,
   type LibraryTidyScan,
+  type TrashCopy,
   getLatestLibraryRename,
   getLatestLibraryTidyDeletion,
   getLatestLibraryTidyScan,
@@ -25,6 +26,7 @@ import {
   TIDY_SCAN,
   changedParts,
   closeTask,
+  copyShare,
   deletionRemaining,
   deletionShare,
   dismissTask,
@@ -74,7 +76,16 @@ interface TaskView {
   remaining?: number
   pace?: string
   tiles: { label: string; value: string; tone?: Tone }[]
-  current?: { title?: string; link?: string; from?: string; to?: string }
+  current?: {
+    title?: string
+    link?: string
+    from?: string
+    to?: string
+    /** How long the item under way has taken, in milliseconds. */
+    takenMs?: number
+    /** The copy of the item to the trash, its disk being full (ADR 0077). */
+    copy?: { share?: number; text: string }
+  }
   journal?: Entry[]
   extra?: ReactNode
   outcome?: string
@@ -166,12 +177,26 @@ function renameView(run: LibraryRenameRun): TaskView {
   }
 }
 
+function tookText(ms: number): string {
+  return ms < 1000 ? t('task.underSecond') : formatDuration(ms / 1000)
+}
+
+function trashCopyView(copy: TrashCopy): { share?: number; text: string } {
+  const written = formatSize(copy.written)
+  let text = fill(t('task.deletion.copyingSize'), { written })
+  if (copy.flushing) text = t('task.deletion.flushing')
+  else if (copy.size > 0) text = fill(t('task.deletion.copying'), { written, size: formatSize(copy.size) })
+
+  return { share: copyShare(copy), text }
+}
+
 function deletionView(run: LibraryTidyDeletionRun): TaskView {
   const freed = formatSize(run.bytesFreed)
   let outcome: string | undefined
   if (run.status !== 'running') {
     const summary = fill(plural(run.deleted, 'tidy.deleted.summary'), { count: counted.format(run.deleted), size: freed })
     outcome = run.status === 'stopped' ? `${t('task.deletion.stopped')} ${summary}` : summary
+    if (run.copied > 0) outcome += ` ${fill(plural(run.copied, 'task.deletion.copiedSummary'), { count: counted.format(run.copied) })}`
     if (run.failed > 0) outcome += ` ${fill(t('task.deletion.failures'), { count: counted.format(run.failed) })}`
   }
 
@@ -192,15 +217,29 @@ function deletionView(run: LibraryTidyDeletionRun): TaskView {
       { label: t('task.deletion.deleted'), value: counted.format(run.deleted), tone: 'ok' },
       { label: t('task.deletion.replaced'), value: counted.format(run.replaced) },
       { label: t('task.deletion.freed'), value: freed },
+      ...(run.copied > 0 ? [{ label: t('task.deletion.copied'), value: counted.format(run.copied), tone: 'warn' as const }] : []),
       { label: t('task.failed'), value: counted.format(run.failed), tone: run.failed > 0 ? 'danger' : undefined },
     ],
-    current: run.current === undefined ? undefined : { from: run.current.path },
+    current:
+      run.current === undefined
+        ? undefined
+        : {
+            from: run.current.path,
+            takenMs: run.currentDurationMs,
+            copy: run.copy === undefined ? undefined : trashCopyView(run.copy),
+          },
     journal: run.recent.map(entry => ({
       key: `${entry.rootFolderId}:${entry.path}`,
       ok: entry.error === undefined,
       title: entry.path.split('/').pop() ?? entry.path,
       from: entry.path,
-      detail: entry.error ?? (entry.replaced ? t('task.deletion.replacedOne') : entry.bytesFreed > 0 ? formatSize(entry.bytesFreed) : undefined),
+      detail: [
+        entry.error ?? (entry.replaced ? t('task.deletion.replacedOne') : entry.bytesFreed > 0 ? formatSize(entry.bytesFreed) : undefined),
+        entry.copied ? t('task.deletion.copiedOne') : undefined,
+        tookText(entry.durationMs),
+      ]
+        .filter(part => part !== undefined)
+        .join(' · '),
     })),
     outcome,
     stoppable: run.status === 'running',
@@ -499,11 +538,32 @@ function TaskWindow({ view }: { view: TaskView }) {
                     {view.current.title}
                   </Link>
                 ))}
+              {view.current.takenMs !== undefined && (
+                <span className="task-current-taken">{fill(t('task.elapsed'), { duration: tookText(view.current.takenMs) })}</span>
+              )}
             </h3>
             {view.current.to !== undefined && view.current.from !== undefined ? (
               <ChangedName from={view.current.from} to={view.current.to} />
             ) : (
               view.current.from !== undefined && <div className="path">{view.current.from}</div>
+            )}
+            {view.current.copy !== undefined && (
+              <div className="task-copy">
+                <p>{view.current.copy.text}</p>
+                {view.current.copy.share !== undefined && (
+                  <span
+                    className="bar"
+                    data-running
+                    role="progressbar"
+                    aria-label={view.current.copy.text}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.floor(view.current.copy.share * 100)}
+                  >
+                    <span style={{ width: `${view.current.copy.share * 100}%` }} />
+                  </span>
+                )}
+              </div>
             )}
           </section>
         )}

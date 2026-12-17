@@ -66,7 +66,9 @@ type TidyDisk interface {
 
 // TidyFiles performs safe deletions on disk.
 type TidyFiles interface {
-	Trash(ctx context.Context, root, relative string) (string, error)
+	// TrashWatched moves a file to the trash, telling watch how far the
+	// copy has come when its disk has no room to move it there.
+	TrashWatched(ctx context.Context, root, relative string, watch core.CopyWatch) (string, error)
 	Delete(ctx context.Context, root, relative string) error
 	DeleteDir(ctx context.Context, root, relative string) error
 	PruneEmptyDirs(ctx context.Context, root, relativeFile string) error
@@ -1102,6 +1104,7 @@ func (t *LibraryTidy) deleteItems(ctx context.Context, req TidyDeleteRequest, tr
 	itemCtx := context.WithoutCancel(ctx)
 	// The events of a run are told a person by its summary (ADR 0076).
 	bulk := track != nil
+	watch := track.watch()
 
 	for _, item := range req.Items {
 		if ctx.Err() != nil {
@@ -1125,9 +1128,9 @@ func (t *LibraryTidy) deleteItems(ctx context.Context, req TidyDeleteRequest, tr
 		var title string
 		var err error
 		if item.Replacement != nil {
-			freed, title, err = t.replaceOne(itemCtx, root, item, req.Permanent, bulk)
+			freed, title, err = t.replaceOne(itemCtx, root, item, req.Permanent, bulk, watch)
 		} else {
-			freed, err = t.deleteOne(itemCtx, root, item, req.Permanent)
+			freed, err = t.deleteOne(itemCtx, root, item, req.Permanent, watch)
 		}
 		track.removed(item, freed, title, err)
 		if err != nil {
@@ -1151,7 +1154,11 @@ func (t *LibraryTidy) deleteItems(ctx context.Context, req TidyDeleteRequest, tr
 	return report
 }
 
-func (t *LibraryTidy) deleteOne(ctx context.Context, root core.RootFolder, item TidyDeleteItem, permanent bool) (int64, error) {
+// deleteOne removes an item; watch is told how far the copy to the trash
+// has come when the disk of the file has no room to move it there.
+func (t *LibraryTidy) deleteOne(
+	ctx context.Context, root core.RootFolder, item TidyDeleteItem, permanent bool, watch core.CopyWatch,
+) (int64, error) {
 	fullPath := filepath.Join(root.Path, filepath.FromSlash(item.Path))
 	if item.IsDir {
 		size := dirSize(fullPath)
@@ -1189,7 +1196,7 @@ func (t *LibraryTidy) deleteOne(ctx context.Context, root core.RootFolder, item 
 			return 0, err
 		}
 	} else {
-		if _, err := t.files.Trash(ctx, root.Path, item.Path); err != nil {
+		if _, err := t.files.TrashWatched(ctx, root.Path, item.Path, watch); err != nil {
 			return 0, err
 		}
 		if err := t.files.PruneEmptyDirs(ctx, root.Path, item.Path); err != nil {

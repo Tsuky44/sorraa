@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-import type { LibraryRenameRun, LibraryTidyDeletionRun } from './api/client'
+import type { LibraryRenameRun, LibraryTidyDeletionRun, TrashCopy } from './api/client'
 
 /** The long work that runs on the server and is followed in its window (ADR 0075). */
 export type TaskKind = 'rename' | 'scan' | 'deletion'
@@ -74,6 +74,14 @@ export function deletionRemaining(run: Pick<LibraryTidyDeletionRun, 'status' | '
   if (run.status !== 'running' || run.done === 0 || run.done >= run.total || !(run.durationMs > 0)) return undefined
 
   return ((run.durationMs / run.done) * (run.total - run.done)) / 1000
+}
+
+/** How far the copy of a file to the trash has come, from 0 to 1; undefined when its size is not known. */
+export function copyShare(copy: Pick<TrashCopy, 'written' | 'size' | 'flushing'>): number | undefined {
+  if (copy.flushing) return 1
+  if (!(copy.size > 0)) return undefined
+
+  return Math.min(copy.written / copy.size, 1)
 }
 
 /** Which entries of a journal are shown. */

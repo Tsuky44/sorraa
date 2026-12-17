@@ -442,6 +442,7 @@ func tidyDeletionOut(run app.TidyDeletion) apigen.LibraryTidyDeletionRun {
 		Replaced:   run.Replaced,
 		Failed:     run.Failed,
 		BytesFreed: run.BytesFreed,
+		Copied:     run.Copied,
 		Recent:     make([]apigen.LibraryTidyDeletionEntry, 0, len(run.Recent)),
 	}
 	if !run.EndedAt.IsZero() {
@@ -449,12 +450,17 @@ func tidyDeletionOut(run app.TidyDeletion) apigen.LibraryTidyDeletionRun {
 	}
 	if run.Current != nil {
 		current := tidyDeleteItemOut(*run.Current)
-		out.Current = &current
+		taken := run.CurrentElapsed.Milliseconds()
+		out.Current, out.CurrentDurationMs = &current, &taken
+	}
+	if run.Copy != nil {
+		out.Copy = &apigen.TrashCopy{Written: run.Copy.Written, Size: run.Copy.Size, Flushing: run.Copy.Flushing}
 	}
 	for _, entry := range run.Recent {
 		recent := apigen.LibraryTidyDeletionEntry{
 			RootFolderId: entry.Item.RootFolderID, Path: entry.Item.Path, IsDir: entry.Item.IsDir,
 			Replaced: entry.Item.Replacement != nil && entry.Error == "", BytesFreed: entry.BytesFreed,
+			DurationMs: entry.Elapsed.Milliseconds(), Copied: entry.Copied,
 		}
 		if entry.Error != "" {
 			recent.Error = &entry.Error

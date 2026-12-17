@@ -10746,7 +10746,7 @@ components:
     LibraryTidyDeletionEntry:
       type: object
       description: An item a removal run removed, or failed to with `error`.
-      required: [rootFolderId, path, isDir, replaced, bytesFreed]
+      required: [rootFolderId, path, isDir, replaced, bytesFreed, durationMs, copied]
       properties:
         rootFolderId:
           type: integer
@@ -10761,11 +10761,37 @@ components:
         bytesFreed:
           type: integer
           format: int64
+        durationMs:
+          type: integer
+          format: int64
+          description: How long the item took.
+        copied:
+          type: boolean
+          description: >-
+            The file was copied to the trash, then removed: its disk had no
+            room to move it there (ADR 0077).
         error:
           type: string
+    TrashCopy:
+      type: object
+      description: >-
+        How far the copy of a file to the trash has come, its disk having no
+        room to move it there (ADR 0077).
+      required: [written, size, flushing]
+      properties:
+        written:
+          type: integer
+          format: int64
+        size:
+          type: integer
+          format: int64
+          description: The size of the whole file; 0 when unknown.
+        flushing:
+          type: boolean
+          description: All of it is written; the system puts it on disk.
     LibraryTidyDeletionRun:
       type: object
-      required: [id, status, permanent, stopping, startedAt, durationMs, done, total, deleted, replaced, failed, bytesFreed, recent]
+      required: [id, status, permanent, stopping, startedAt, durationMs, done, total, deleted, replaced, failed, bytesFreed, copied, recent]
       properties:
         id:
           type: integer
@@ -10803,8 +10829,19 @@ components:
         bytesFreed:
           type: integer
           format: int64
+        copied:
+          type: integer
+          description: >-
+            The files removed by a copy to the trash, their disk having no
+            room to move them there (ADR 0077).
         current:
           $ref: "#/components/schemas/LibraryTidyDeleteItem"
+        currentDurationMs:
+          type: integer
+          format: int64
+          description: How long the item being removed has taken so far.
+        copy:
+          $ref: "#/components/schemas/TrashCopy"
         recent:
           type: array
           maxItems: 100

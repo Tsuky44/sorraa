@@ -1706,6 +1706,30 @@ section > .meta {
   font-weight: 600;
 }
 
+.task-current-taken {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-copy {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid color-mix(in srgb, var(--warning) 35%, var(--border));
+}
+
+.task-copy p {
+  margin: 0;
+  color: var(--warning);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-copy .bar {
+  height: 0.375rem;
+}
+
 .task-names {
   display: grid;
   gap: 0.2rem;

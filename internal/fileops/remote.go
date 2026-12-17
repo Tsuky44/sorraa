@@ -101,7 +101,7 @@ func (f *Files) PlaceFromRemote(
 		}
 		// Some hosts serve one transfer at a time: the source is closed
 		// before the share is asked anything else.
-		written := writeWhole(ctx, in, destination, watch)
+		written := writeWhole(ctx, in, size, destination, watch)
 		closed := in.Close()
 		if written != nil {
 			return written

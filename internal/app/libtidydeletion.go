@@ -26,11 +26,14 @@ const (
 const tidyRecentKept = 100
 
 // TidyDeletionEntry is an item a removal run went through: removed, freeing
-// BytesFreed, or failed with Error.
+// BytesFreed, or failed with Error, in Elapsed. Copied tells a file copied
+// to the trash, its disk having no room to move it there (ADR 0077).
 type TidyDeletionEntry struct {
 	Item       TidyDeleteItem
 	BytesFreed int64
 	Error      string
+	Elapsed    time.Duration
+	Copied     bool
 }
 
 // TidyDeletion is a removal of tidy findings run in the background: how far
@@ -54,8 +57,17 @@ type TidyDeletion struct {
 	Replaced   int
 	Failed     int
 	BytesFreed int64
-	// Current is the item being removed; nil between two.
-	Current *TidyDeleteItem
+	// Current is the item being removed; nil between two. CurrentSince is
+	// when it began, CurrentElapsed how long it has taken when read, and
+	// Copy how far its copy to the trash has come, when its disk has no room
+	// to move it there (ADR 0077).
+	Current        *TidyDeleteItem
+	CurrentSince   time.Time
+	CurrentElapsed time.Duration
+	Copy           *core.CopyProgress
+	// Copied counts the files copied to the trash for want of room on their
+	// disk.
+	Copied int
 	// Recent holds the last items removed or failed, the latest first.
 	Recent []TidyDeletionEntry
 	// Titles names the first titles whose library file was replaced,
@@ -84,7 +96,19 @@ func (d *deletionTracker) update(change func(*TidyDeletion)) {
 
 // removing says which item is being removed now.
 func (d *deletionTracker) removing(item TidyDeleteItem) {
-	d.update(func(run *TidyDeletion) { run.Current = &item })
+	d.update(func(run *TidyDeletion) { run.Current, run.CurrentSince, run.Copy = &item, d.tidy.now(), nil })
+}
+
+// watch is what the trash tells how far the copy of the item being removed
+// has come; nil when nobody looks.
+func (d *deletionTracker) watch() core.CopyWatch {
+	if d == nil {
+		return nil
+	}
+
+	return func(progress core.CopyProgress) {
+		d.update(func(run *TidyDeletion) { run.Copy = &progress })
+	}
 }
 
 // removed counts an item removed, or failed with err, and puts it first of
@@ -93,7 +117,10 @@ func (d *deletionTracker) removing(item TidyDeleteItem) {
 func (d *deletionTracker) removed(item TidyDeleteItem, freed int64, title string, err error) {
 	d.update(func(run *TidyDeletion) {
 		run.Done++
-		entry := TidyDeletionEntry{Item: item, BytesFreed: freed}
+		entry := TidyDeletionEntry{Item: item, BytesFreed: freed, Copied: run.Copy != nil}
+		if !run.CurrentSince.IsZero() {
+			entry.Elapsed = max(d.tidy.now().Sub(run.CurrentSince), 0)
+		}
 		summary := core.LibraryTidySummary{Titles: run.Titles, Failures: run.Failures}
 		if err != nil {
 			run.Failed++
@@ -102,13 +129,16 @@ func (d *deletionTracker) removed(item TidyDeleteItem, freed int64, title string
 		} else {
 			run.Deleted++
 			run.BytesFreed += freed
+			if entry.Copied {
+				run.Copied++
+			}
 			if item.Replacement != nil {
 				run.Replaced++
 				summary.AddTitle(title)
 			}
 		}
 		run.Titles, run.Failures = summary.Titles, summary.Failures
-		run.Current = nil
+		run.Current, run.CurrentSince, run.Copy = nil, time.Time{}, nil
 		run.Recent = slices.Insert(run.Recent[:min(len(run.Recent), tidyRecentKept-1)], 0, entry)
 	})
 }
@@ -145,7 +175,7 @@ func (t *LibraryTidy) StartDeletion(ctx context.Context, req TidyDeleteRequest) 
 		report := t.deleteItems(runCtx, req, track)
 		ended := t.now()
 		track.update(func(run *TidyDeletion) {
-			run.EndedAt, run.Current, run.Report = ended, nil, &report
+			run.EndedAt, run.Current, run.CurrentSince, run.Copy, run.Report = ended, nil, time.Time{}, nil, &report
 			t.stopDeletion = nil
 			run.Status = TidyDeletionDone
 			if run.Stopping {
@@ -251,11 +281,18 @@ func (t *LibraryTidy) deletionSnapshot(run *TidyDeletion) TidyDeletion {
 		current := *run.Current
 		out.Current = &current
 	}
+	if run.Copy != nil {
+		copied := *run.Copy
+		out.Copy = &copied
+	}
 	end := out.EndedAt
 	if end.IsZero() {
 		end = t.now()
 	}
 	out.Elapsed = max(end.Sub(out.StartedAt), 0)
+	if !out.CurrentSince.IsZero() {
+		out.CurrentElapsed = max(end.Sub(out.CurrentSince), 0)
+	}
 
 	return out
 }

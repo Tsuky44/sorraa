@@ -2,10 +2,12 @@ package core
 
 import "time"
 
-// CopyProgress is how far a copy has come: what it has written, and whether
-// all of it is written and being flushed to disk.
+// CopyProgress is how far a copy has come: what it has written out of Size
+// (0 when unknown), and whether all of it is written and being flushed to
+// disk.
 type CopyProgress struct {
 	Written  int64
+	Size     int64
 	Flushing bool
 }
 

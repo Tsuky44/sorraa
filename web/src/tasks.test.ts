@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { TASK_PILL_KEPT, changedParts, deletionRemaining, deletionShare, filterJournal, pacePerSecond, pillKeptFor, renameStepMs, showsPill } from './tasks'
+import { TASK_PILL_KEPT, changedParts, copyShare, deletionRemaining, deletionShare, filterJournal, pacePerSecond, pillKeptFor, renameStepMs, showsPill } from './tasks'
 
 describe('changedParts', () => {
   it('marks the words that change, whole', () => {
@@ -39,6 +39,12 @@ describe('the pace of a task', () => {
     expect(deletionRemaining({ status: 'done', done: 40, total: 40, durationMs: 20000 })).toBeUndefined()
     expect(deletionShare({ status: 'running', done: 10, total: 40 })).toBe(0.25)
     expect(deletionShare({ status: 'stopped', done: 10, total: 40 })).toBe(1)
+  })
+
+  it('says how far the copy of a file to the trash has come', () => {
+    expect(copyShare({ written: 350, size: 1400, flushing: false })).toBe(0.25)
+    expect(copyShare({ written: 1400, size: 1400, flushing: true })).toBe(1)
+    expect(copyShare({ written: 350, size: 0, flushing: false })).toBeUndefined()
   })
 })
 

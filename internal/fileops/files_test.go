@@ -512,6 +512,37 @@ func TestTrashCopiesAFileWhoseDiskIsFull(t *testing.T) {
 	}
 }
 
+func TestATrashThatCopiesSaysHowFarTheCopyHasCome(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	files, _, _, library := newFiles(t)
+	write(t, filepath.Join(library, "Film", "Moved.mkv"), "moved")
+	write(t, filepath.Join(library, "Film", "Copied.mkv"), "the copied one")
+
+	var told []core.CopyProgress
+	watch := func(progress core.CopyProgress) { told = append(told, progress) }
+
+	// A disk with room: the file is moved, nothing is told.
+	if _, err := files.TrashWatched(ctx, library, "Film/Moved.mkv", watch); err != nil {
+		t.Fatalf("TrashWatched() = %v", err)
+	}
+	if len(told) != 0 {
+		t.Errorf("a file moved told %v, want nothing", told)
+	}
+
+	// A full disk: the copy says what it wrote out of the whole file.
+	files.WithRename(noRoom)
+	if _, err := files.TrashWatched(ctx, library, "Film/Copied.mkv", watch); err != nil {
+		t.Fatalf("TrashWatched() on a full disk = %v", err)
+	}
+	if len(told) < 2 || told[0] != (core.CopyProgress{Size: 14}) {
+		t.Fatalf("told %v, want the copy to begin at 0 out of 14 bytes", told)
+	}
+	if last := told[len(told)-1]; last != (core.CopyProgress{Written: 14, Size: 14, Flushing: true}) {
+		t.Errorf("last told %+v, want all 14 bytes written and flushed", last)
+	}
+}
+
 func TestRecoverFinishesATrashThatCopiedItsFile(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
