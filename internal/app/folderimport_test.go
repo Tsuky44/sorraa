@@ -838,3 +838,48 @@ func TestAFullImportOfAMovieRootScansVideoFilesNotFolders(t *testing.T) {
 		t.Fatalf("Rescan() = %+v, want both movies from Action/ added individually", report)
 	}
 }
+
+func TestAFolderOfATitleTheLibraryHasSaysWhereItIsAndWhatItWouldBring(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFolderImporter(t)
+	f.file(t, "Breaking Bad (2008)/Season 1/Breaking Bad - S01E01 - Pilot WEBDL-1080p.mkv", 1000)
+	f.file(t, "Breaking Bad (2008)/Season 1/Breaking.Bad.S01E02.720p.HDTV.mkv", 1000)
+	if _, err := f.importer.Import(ctx, app.FolderImport{
+		RootFolderID: f.root.ID, Folder: "Breaking Bad (2008)", Kind: core.MediaKindSeries, TMDBID: 1396,
+	}); err != nil {
+		t.Fatalf("Import() error = %v", err)
+	}
+	// Another copy of the series: two episodes the library holds, one it
+	// lacks. And a copy that brings nothing.
+	f.file(t, "Breaking Bad/S01/Breaking.Bad.S01E01.1080p.BluRay.mkv", 1000)
+	f.file(t, "Breaking Bad/S01/Breaking.Bad.S01E02.1080p.BluRay.mkv", 1000)
+	f.file(t, "Breaking Bad/S01/Breaking.Bad.S01E03.1080p.BluRay.mkv", 1000)
+	f.file(t, "Breaking Bad [DVD]/Breaking.Bad.S01E01.480p.DVD.mkv", 1000)
+
+	page, err := f.importer.Folders(ctx, f.root.ID, core.MediaKindSeries, "", 0)
+	if err != nil {
+		t.Fatalf("Folders() error = %v", err)
+	}
+	previews := map[string]app.FolderPreview{}
+	for _, folder := range page.Items {
+		for _, candidate := range folder.Candidates {
+			if candidate.MediaID == 0 && candidate.Preview != nil {
+				t.Errorf("%s: a title the library lacks has a preview %+v", folder.Name, candidate.Preview)
+			}
+			if candidate.Preview != nil {
+				previews[folder.Name] = *candidate.Preview
+			}
+		}
+	}
+	want := map[string]app.FolderPreview{
+		"Breaking Bad":       {MediaFolder: "Breaking Bad (2008)", Brings: 1, Held: 2},
+		"Breaking Bad [DVD]": {MediaFolder: "Breaking Bad (2008)", Held: 1},
+	}
+	if !reflect.DeepEqual(previews, want) {
+		t.Errorf("previews = %+v, want %+v", previews, want)
+	}
+	if files, err := f.db.MediaFilesAt(ctx, f.root.ID, "Breaking Bad/S01/Breaking.Bad.S01E03.1080p.BluRay.mkv"); err != nil || files != 0 {
+		t.Errorf("MediaFilesAt(the episode a preview counts) = %d, %v; want none held: a preview writes nothing", files, err)
+	}
+}

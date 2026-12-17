@@ -58,6 +58,12 @@ func (s *server) ListExistingFolders(
 			if candidate.MediaID != 0 {
 				item.MediaId = &candidate.MediaID
 			}
+			if preview := candidate.Preview; preview != nil {
+				item.Preview = &apigen.FolderPreview{Brings: preview.Brings, Held: preview.Held}
+				if preview.MediaFolder != "" {
+					item.Preview.MediaFolder = &preview.MediaFolder
+				}
+			}
 			out.Candidates = append(out.Candidates, item)
 		}
 		response.Items = append(response.Items, out)

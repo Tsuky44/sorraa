@@ -5,6 +5,7 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import {
   type ExistingFolder,
   type FolderImportResult,
+  type FolderPreview,
   type ImportMonitoring,
   type MediaKind,
   importFolder,
@@ -19,7 +20,9 @@ import {
   candidatesOf,
   chosenTitle,
   countFolders,
+  folderBucket,
   matchesFolderFilter,
+  previewOf,
   sureOf,
 } from '../folders'
 import { lookup, plural, t } from '../i18n'
@@ -30,7 +33,7 @@ import { ROOT_FOLDERS } from './SettingsPage'
 
 const KINDS = ['movie', 'series'] as const satisfies readonly MediaKind[]
 const MONITORINGS = ['none', 'existing', 'all'] as const satisfies readonly ImportMonitoring[]
-const FILTERS = ['all', 'review', 'ready', 'done'] as const satisfies readonly FolderFilter[]
+const FILTERS = ['all', 'review', 'ready', 'held', 'done'] as const satisfies readonly FolderFilter[]
 const SCAN_BATCH_SIZE = 50
 
 /** What became of the import of one folder. */
@@ -115,7 +118,8 @@ export function ExistingFoldersPage() {
     }
   }
 
-  const sure = folders.filter(folder => outcomes[folder.name]?.state !== 'done' && sureOf(folder, choices[folder.name]))
+  // A folder that would bring nothing is left out: its videos are copies of what the library has.
+  const sure = folders.filter(folder => folderBucket(folder, choices[folder.name], outcomes[folder.name]?.state === 'done') === 'ready')
 
   // One folder after the other: each import reads the metadata source and writes safely.
   async function bringInAll() {
@@ -362,6 +366,8 @@ function FolderRow({
   const candidates = candidatesOf(folder, choice)
   const tmdbId = chosenTitle(folder, choice)
   const selected = candidates.find(candidate => candidate.title.tmdbId === tmdbId)
+  const preview = previewOf(folder, choice)
+  const nothing = preview !== undefined && preview.brings === 0
   const done = outcome?.state === 'done'
   const locked = busy || done || outcome?.state === 'pending'
 
@@ -401,9 +407,13 @@ function FolderRow({
         {!done && selected?.mediaId !== undefined && (
           <Link to={`/media/${selected.mediaId}`} className="meta">
             {' '}
-            · {t('existing.candidate.inLibrary')}
+            ·{' '}
+            {preview?.mediaFolder === undefined
+              ? t('existing.candidate.inLibrary')
+              : fill(t('existing.candidate.inLibraryAt'), { folder: preview.mediaFolder })}
           </Link>
         )}
+        {!done && preview !== undefined && <FolderPreviewText preview={preview} />}
         {!done && (
           <form className="search" onSubmit={event => void search(event)}>
             <input
@@ -463,7 +473,8 @@ function FolderRow({
         ) : (
           <button
             type="button"
-            disabled={locked || tmdbId === undefined}
+            disabled={locked || tmdbId === undefined || nothing}
+            title={nothing ? t('existing.preview.disabled') : undefined}
             aria-label={`${t('existing.import')} : ${folder.name}`}
             onClick={onImport}
           >
@@ -476,4 +487,21 @@ function FolderRow({
       </td>
     </tr>
   )
+}
+
+/** What importing a folder would bring a title the library has (ADR 0079). */
+function FolderPreviewText({ preview }: { preview: FolderPreview }) {
+  if (preview.brings === 0 && preview.held === 0) return <p className="meta">{t('existing.preview.none')}</p>
+  if (preview.brings === 0) {
+    return (
+      <p className="meta folder-preview" data-nothing>
+        {fill(plural(preview.held, 'existing.preview.nothing'), { count: String(preview.held) })}{' '}
+        <Link to="/maintenance?tab=tidy">{t('existing.preview.tidy')}</Link>
+      </p>
+    )
+  }
+  let text = fill(plural(preview.brings, 'existing.preview.brings'), { count: String(preview.brings) })
+  if (preview.held > 0) text += ` ; ${fill(plural(preview.held, 'existing.preview.held'), { count: String(preview.held) })}`
+
+  return <p className="meta folder-preview">{text}.</p>
 }

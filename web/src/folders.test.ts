@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { ExistingFolder, Title } from './api/client'
-import { candidatesOf, chosenTitle, countFolders, folderBucket, matchesFolderFilter, sureOf } from './folders'
+import { bringsNothing, candidatesOf, chosenTitle, countFolders, folderBucket, matchesFolderFilter, previewOf, sureOf } from './folders'
 
 const title = (tmdbId: number, name: string): Title => ({
   kind: 'movie',
@@ -68,7 +68,27 @@ describe('folder filtering and counts', () => {
     expect(folderBucket(review, { tmdbId: 438631 }, false)).toBe('ready')
     expect(folderBucket(imported, undefined, true)).toBe('done')
 
-    expect(countFolders([ready, review, imported], {}, done)).toEqual({ all: 3, ready: 1, review: 1, done: 1 })
+    expect(countFolders([ready, review, imported], {}, done)).toEqual({ all: 3, ready: 1, review: 1, held: 0, done: 1 })
+  })
+
+  it('sets apart a folder that only holds copies of what the library has of its title', () => {
+    const copy: ExistingFolder = {
+      ...folder(true, 438631, 841),
+      candidates: [
+        { title: title(438631, 'Dune'), mediaId: 7, preview: { mediaFolder: 'Dune (2021)', brings: 0, held: 2 } },
+        { title: title(841, 'Dune') },
+      ],
+    }
+    expect(previewOf(copy, undefined)?.mediaFolder).toBe('Dune (2021)')
+    expect(bringsNothing(copy, undefined)).toBe(true)
+    expect(folderBucket(copy, undefined, false)).toBe('held')
+    // Another title chosen: the preview of the first no longer applies.
+    expect(previewOf(copy, { tmdbId: 841 })).toBeUndefined()
+    expect(folderBucket(copy, { tmdbId: 841 }, false)).toBe('ready')
+
+    const more: ExistingFolder = { ...copy, candidates: [{ title: title(438631, 'Dune'), mediaId: 7, preview: { brings: 1, held: 2 } }] }
+    expect(bringsNothing(more, undefined)).toBe(false)
+    expect(folderBucket(more, undefined, false)).toBe('ready')
   })
 
   it('filters by status bucket and text across folder name and candidates', () => {

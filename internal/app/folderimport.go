@@ -70,6 +70,21 @@ type FolderCandidate struct {
 	Title core.TitleMetadata
 	// MediaID is the media of the library the title already is, or 0.
 	MediaID int64
+	// Preview is what importing the folder would bring the title the
+	// library has (ADR 0079); nil for a title it does not have, or a folder
+	// that could not be read.
+	Preview *FolderPreview
+}
+
+// FolderPreview is what importing a folder would bring a title the library
+// has: where the library keeps its files, the files of the folder that give
+// it a film or episode it lacks, and those of what it holds already.
+type FolderPreview struct {
+	// MediaFolder is the folder most of the files of the title are in,
+	// from its root folder; empty when the library holds none.
+	MediaFolder string
+	Brings      int
+	Held        int
 }
 
 // ExistingFolder is a folder of a root folder the library holds nothing
@@ -274,6 +289,9 @@ func (f *FolderImporter) Folders(ctx context.Context, rootFolderID int64, kind c
 			defer func() { <-slots }()
 
 			page.Items[i], failed[i] = f.propose(ctx, kind, name, dirs[name])
+			if failed[i] == nil {
+				f.preview(ctx, rootFolderID, kind, &page.Items[i])
+			}
 		}()
 	}
 	group.Wait()
@@ -405,6 +423,53 @@ func (f *FolderImporter) propose(ctx context.Context, kind core.MediaKind, name 
 	}
 
 	return folder, nil
+}
+
+// preview tells, for each title of a folder the library has, what importing
+// the folder would bring it (ADR 0079). A folder that cannot be read is
+// told nothing of: it is still listed.
+func (f *FolderImporter) preview(ctx context.Context, rootFolderID int64, kind core.MediaKind, folder *ExistingFolder) {
+	for i := range folder.Candidates {
+		candidate := &folder.Candidates[i]
+		if candidate.MediaID == 0 {
+			continue
+		}
+		result, err := f.Import(ctx, FolderImport{RootFolderID: rootFolderID, Folder: folder.Name, Kind: kind, TMDBID: candidate.Title.TMDBID, DryRun: true})
+		if err != nil {
+			f.logger.DebugContext(ctx, "folder not previewed", "folder", folder.Name, "error", err)
+
+			continue
+		}
+		preview := FolderPreview{MediaFolder: mediaFolderOf(result.Media), Brings: len(result.Registered)}
+		for _, skipped := range result.Skipped {
+			if skipped.Reason == core.SkipHeld {
+				preview.Held++
+			}
+		}
+		candidate.Preview = &preview
+	}
+}
+
+// mediaFolderOf is the folder most of the files of a media are in, from
+// their root folder: the folder of the series, the folder of the film or,
+// for a film in no folder, its file. Empty for a media with no file.
+func mediaFolderOf(media core.Media) string {
+	counts := map[string]int{}
+	best := ""
+	for _, file := range media.Files {
+		place := file.Path
+		if media.Kind == core.MediaKindSeries {
+			place, _, _ = strings.Cut(file.Path, "/")
+		} else if dir := path.Dir(file.Path); dir != "." {
+			place = dir
+		}
+		counts[place]++
+		if counts[place] > counts[best] || counts[place] == counts[best] && place < best {
+			best = place
+		}
+	}
+
+	return best
 }
 
 func (f *FolderImporter) pinTMDBID(ctx context.Context, kind core.MediaKind, ranked []core.TitleMetadata, tmdbID int64) ([]core.TitleMetadata, bool, error) {
@@ -632,6 +697,9 @@ func (f *FolderImporter) Import(ctx context.Context, request FolderImport) (Fold
 			}
 			if len(wanted) > 0 {
 				result.Registered = append(result.Registered, RegisteredFile{Path: relative, Units: wanted})
+			} else {
+				// As the import would: what the version holds is left.
+				result.Skipped = append(result.Skipped, core.SkippedFile{Path: match.File.Path, Reason: core.SkipHeld})
 			}
 
 			continue

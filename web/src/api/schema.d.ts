@@ -6058,6 +6058,16 @@ export interface components {
              * @description The media of the library the title already is; absent when it is not in the library.
              */
             mediaId?: number;
+            preview?: components["schemas"]["FolderPreview"];
+        };
+        /** @description What importing the folder would bring a title the library has (ADR 0079); absent for a title it does not have, or a folder that could not be read. */
+        FolderPreview: {
+            /** @description The folder most of the files of the title are in, from its root folder; absent when the library holds none. */
+            mediaFolder?: string;
+            /** @description The files of the folder that give the title a film or an episode it lacks. */
+            brings: number;
+            /** @description The files of the folder whose film or episode the title holds already, which an import leaves out. */
+            held: number;
         };
         ExistingFolder: {
             /** @description The name of the folder in its root folder (for series), or the relative slash-separated path of the video file (for movies). */
