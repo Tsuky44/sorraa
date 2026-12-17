@@ -47,6 +47,9 @@ type FolderImportStore interface {
 	MediaIDByTMDB(ctx context.Context, kind core.MediaKind, tmdbID int64) (int64, error)
 	CreateMedia(ctx context.Context, media core.Media) (core.Media, error)
 	SetEpisodeOrder(ctx context.Context, mediaID int64, groupID string) error
+	// AddEpisodeJoins records the joins the files of a folder show for
+	// seasons that have none recorded (ADR 0080).
+	AddEpisodeJoins(ctx context.Context, mediaID int64, joins []core.JoinedSeason) error
 	SaveMediaFile(ctx context.Context, file core.MediaFile) (core.MediaFile, error)
 	RecordEvent(ctx context.Context, event core.Event) error
 }
@@ -691,6 +694,14 @@ func (f *FolderImporter) Import(ctx context.Context, request FolderImport) (Fold
 		return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
 	}
 
+	// A folder that shows its releases join episodes is read by that join;
+	// the import records it, a dry run only reads by it (ADR 0080).
+	if joins := core.JoinsRead(media, named, candidates); len(joins) > 0 && !request.DryRun {
+		if err := f.store.AddEpisodeJoins(ctx, media.ID, joins); err != nil {
+			return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
+		}
+		media.Joins = append(media.Joins, joins...)
+	}
 	matches, skipped := core.MatchFiles(media, 0, named, candidates)
 	result.Skipped = skipped
 	held := heldIn(media, version.ID, root.ID, request.Folder, loose)

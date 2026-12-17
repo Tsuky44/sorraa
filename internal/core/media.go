@@ -122,7 +122,10 @@ type Media struct {
 	// the aired order.
 	EpisodeGroups  []EpisodeGroup
 	EpisodeGroupID string
-	Versions       []Version
+	// Joins lists the seasons whose releases number one episode for
+	// several of the order (ADR 0080), and those kept as numbered.
+	Joins    []JoinedSeason
+	Versions []Version
 	// Files lists what the versions hold: at most one file per unit and
 	// version. Nil when nothing is held.
 	Files []MediaFile

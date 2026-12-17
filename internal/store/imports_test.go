@@ -348,3 +348,51 @@ func TestAFolderOfTheLibraryMovesWhole(t *testing.T) {
 		t.Errorf("files of the other root folder = %v, want %v", got, want)
 	}
 }
+
+func TestRelinkingFilesMovesTheirRowsAtOnce(t *testing.T) {
+	t.Parallel()
+	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
+	ctx := context.Background()
+
+	show, err := s.CreateMedia(ctx, series(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Units: the specials season, its episode, season 1, its two episodes.
+	first, second := show.Units[3], show.Units[4]
+	file := func(unit core.Unit, path string) core.MediaFile {
+		return core.MediaFile{
+			MediaID: show.ID, UnitID: unit.ID, VersionID: show.Versions[0].ID, RootFolderID: 7, Path: path, Size: 1 << 30,
+			Quality: core.QualityWebDL1080p, Languages: []string{}, SubtitleLanguages: []string{}, ReleaseName: "Breaking.Bad.S01-GRP",
+		}
+	}
+	one, err := s.SaveMediaFile(ctx, file(first, "S01E01.mkv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	two, err := s.SaveMediaFile(ctx, file(second, "S01E02.mkv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The first file comes to hold both episodes; the second is forgotten.
+	err = s.RelinkMediaFiles(ctx, show.ID, []int64{one.ID, two.ID}, []core.MediaFile{file(first, "S01E01.mkv"), file(second, "S01E01.mkv")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count, err := s.MediaFilesAt(ctx, 7, "S01E01.mkv"); err != nil || count != 2 {
+		t.Errorf("MediaFilesAt(relinked) = %d, %v; want the two episodes", count, err)
+	}
+	if count, err := s.MediaFilesAt(ctx, 7, "S01E02.mkv"); err != nil || count != 0 {
+		t.Errorf("MediaFilesAt(forgotten) = %d, %v; want none", count, err)
+	}
+
+	orphan := file(first, "x.mkv")
+	orphan.UnitID = 4242
+	if err := s.RelinkMediaFiles(ctx, show.ID, nil, []core.MediaFile{orphan}); !errors.Is(err, core.ErrMediaNotFound) {
+		t.Errorf("RelinkMediaFiles(unknown unit) error = %v, want %v", err, core.ErrMediaNotFound)
+	}
+	if count, err := s.MediaFilesAt(ctx, 7, "S01E01.mkv"); err != nil || count != 2 {
+		t.Errorf("MediaFilesAt after a relinking that failed = %d, %v; want it unchanged", count, err)
+	}
+}

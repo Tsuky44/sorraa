@@ -79,44 +79,73 @@ func (s *Store) PlannedFileOperations(ctx context.Context) ([]core.FileOperation
 // the one it held before. It returns core.ErrMediaNotFound when the media,
 // the unit or the version is gone.
 func (s *Store) SaveMediaFile(ctx context.Context, file core.MediaFile) (core.MediaFile, error) {
+	err := s.inTx(ctx, func(tx *sql.Tx) (err error) {
+		file, err = saveMediaFile(ctx, sqlcgen.New(tx), file)
+
+		return err
+	})
+	if err != nil {
+		return core.MediaFile{}, err
+	}
+
+	return file, nil
+}
+
+// RelinkMediaFiles forgets the rows of files, then records files for the
+// units they come to hold, in one transaction: the files of a season joined
+// anew (ADR 0080). It returns core.ErrMediaNotFound when the media, a unit or
+// the version is gone.
+func (s *Store) RelinkMediaFiles(ctx context.Context, mediaID int64, forget []int64, files []core.MediaFile) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		q := sqlcgen.New(tx)
+		for _, id := range forget {
+			if _, err := q.DeleteMediaFile(ctx, sqlcgen.DeleteMediaFileParams{ID: id, MediaID: mediaID}); err != nil {
+				return fmt.Errorf("delete media file %d: %w", id, err)
+			}
+		}
+		for _, file := range files {
+			if _, err := saveMediaFile(ctx, q, file); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+}
+
+// saveMediaFile records a file in a transaction under way.
+func saveMediaFile(ctx context.Context, q *sqlcgen.Queries, file core.MediaFile) (core.MediaFile, error) {
 	file.ImportedAt = time.Unix(file.ImportedAt.Unix(), 0).UTC()
 	mediaInfo, err := encodeMediaInfo(file.MediaInfo)
 	if err != nil {
 		return core.MediaFile{}, err
 	}
-	err = s.inTx(ctx, func(tx *sql.Tx) error {
-		id, err := sqlcgen.New(tx).UpsertMediaFile(ctx, sqlcgen.UpsertMediaFileParams{
-			MediaID:      file.MediaID,
-			UnitID:       file.UnitID,
-			VersionID:    file.VersionID,
-			RootFolderID: file.RootFolderID,
-			Path:         file.Path,
-			Size:         file.Size,
-			Quality:      string(file.Quality),
-			Revision:     int64(file.Revision),
-			Languages:    strings.Join(file.Languages, ","),
-			FormatScore:  int64(file.FormatScore),
-			ReleaseName:  file.ReleaseName,
-			GrabID:       file.GrabID,
-			ImportedAt:   file.ImportedAt.Unix(),
+	id, err := q.UpsertMediaFile(ctx, sqlcgen.UpsertMediaFileParams{
+		MediaID:      file.MediaID,
+		UnitID:       file.UnitID,
+		VersionID:    file.VersionID,
+		RootFolderID: file.RootFolderID,
+		Path:         file.Path,
+		Size:         file.Size,
+		Quality:      string(file.Quality),
+		Revision:     int64(file.Revision),
+		Languages:    strings.Join(file.Languages, ","),
+		FormatScore:  int64(file.FormatScore),
+		ReleaseName:  file.ReleaseName,
+		GrabID:       file.GrabID,
+		ImportedAt:   file.ImportedAt.Unix(),
 
-			SubtitleLanguages: strings.Join(file.SubtitleLanguages, ","),
-			TracksProbed:      boolToInt(file.TracksProbed),
-			MediaInfo:         mediaInfo,
-		})
-		if isForeignKeyViolation(err) {
-			return core.ErrMediaNotFound
-		}
-		if err != nil {
-			return fmt.Errorf("upsert media file: %w", err)
-		}
-		file.ID = id
-
-		return nil
+		SubtitleLanguages: strings.Join(file.SubtitleLanguages, ","),
+		TracksProbed:      boolToInt(file.TracksProbed),
+		MediaInfo:         mediaInfo,
 	})
-	if err != nil {
-		return core.MediaFile{}, err
+	if isForeignKeyViolation(err) {
+		return core.MediaFile{}, core.ErrMediaNotFound
 	}
+	if err != nil {
+		return core.MediaFile{}, fmt.Errorf("upsert media file: %w", err)
+	}
+	file.ID = id
 
 	return file, nil
 }

@@ -173,3 +173,14 @@ SELECT count(*) FROM episode_groups WHERE media_id = ? AND group_id = ?;
 
 -- name: GetMediaTitleKind :one
 SELECT kind FROM media WHERE id = ?;
+
+-- name: ListEpisodeJoins :many
+SELECT season_number, per FROM media_episode_joins WHERE media_id = ? ORDER BY season_number;
+
+-- name: SetEpisodeJoin :exec
+INSERT INTO media_episode_joins (media_id, season_number, per) VALUES (?, ?, ?)
+ON CONFLICT (media_id, season_number) DO UPDATE SET per = excluded.per;
+
+-- name: AddEpisodeJoin :exec
+-- A join found by evidence never replaces a join or a choice recorded.
+INSERT OR IGNORE INTO media_episode_joins (media_id, season_number, per) VALUES (?, ?, ?);

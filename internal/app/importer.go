@@ -90,6 +90,9 @@ type ImportStore interface {
 	PauseUpgrade(ctx context.Context, pause core.UpgradePause) error
 	// RecordEvent adds an event to the history of its media (EF-41).
 	RecordEvent(ctx context.Context, event core.Event) error
+	// AddEpisodeJoins records the joins a download shows for seasons that
+	// have none recorded (ADR 0080).
+	AddEpisodeJoins(ctx context.Context, mediaID int64, joins []core.JoinedSeason) error
 }
 
 // SettingStore is the port to the settings there is one value of.
@@ -750,7 +753,18 @@ func (i *Importer) run(ctx context.Context, grab core.Grab, track *importTrack) 
 	}
 
 	release := i.releaseOf(ctx, grab)
-	matches, skipped := core.MatchFiles(media, grab.UnitID, release, candidateFiles(downloaded))
+	candidates := candidateFiles(downloaded)
+	// A season pack that shows its releases join episodes is read by that
+	// join, which stays for what comes after: the searches, the next packs
+	// (ADR 0080). What the import then does does not change what it shows.
+	if joins := core.JoinsRead(media, release, candidates); len(joins) > 0 {
+		if err := i.store.AddEpisodeJoins(ctx, media.ID, joins); err != nil {
+			return result, failure, err
+		}
+		media.Joins = append(media.Joins, joins...)
+		i.logger.InfoContext(ctx, "seasons read by the join their releases show", "grab_id", grab.ID, "media_id", media.ID, "joins", len(joins))
+	}
+	matches, skipped := core.MatchFiles(media, grab.UnitID, release, candidates)
 	result.Skipped = skipped
 	if len(matches) == 0 {
 		return result, failed(core.ImportNoMatchingFile, core.ReasonNoMatchingFile.Say()), nil

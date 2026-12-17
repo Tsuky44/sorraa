@@ -269,6 +269,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	removal := app.NewLibraryRemoval(db, files).WithEvents(db, time.Now)
 	services := api.Services{
 		Library:     library,
 		Refresher:   refresher,
@@ -299,7 +300,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		ActivityFilters: app.NewActivityFilters(db),
 		Notifications:   notifications,
 		Cleanups:        cleanups,
-		Removal:         app.NewLibraryRemoval(db, files).WithEvents(db, time.Now),
+		Removal:         removal,
 		Trash:           trash,
 		Rescan:          app.NewLibraryRescan(db, rootFolders, fileops.Dirs{}, folderImporter, library, filesCheck.Invalidate),
 		Tidy:            tidy,
@@ -311,7 +312,8 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		Health:          health,
 		Accounts:        accounts,
 
-		Files: app.NewFileDetails(library, db, db, db),
+		Files:        app.NewFileDetails(library, db, db, db),
+		EpisodeJoins: app.NewEpisodeJoins(db, library, db, removal, logger),
 	}
 
 	mux := http.NewServeMux()

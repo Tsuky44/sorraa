@@ -103,6 +103,7 @@ export type IndexerAnswer = components['schemas']['IndexerAnswer']
 export type IndexerDraft = components['schemas']['IndexerDraft']
 export type IndexerTest = components['schemas']['IndexerTest']
 export type Media = components['schemas']['Media']
+export type EpisodeJoin = components['schemas']['EpisodeJoin']
 export type MediaSummary = components['schemas']['MediaSummary']
 export type ActivityCriteria = components['schemas']['ActivityCriteria']
 export type ActivityFilter = components['schemas']['ActivityFilter']
@@ -373,6 +374,25 @@ export async function setUnitMonitored(change: { mediaId: number; unitId: number
  * Chooses the episode group a series is numbered by, or the aired order with
  * an empty id. Answers the whole media; files keep their names until renamed.
  */
+/** The seasons of a series whose releases join episodes, and what joining each does (ADR 0080). */
+export async function listEpisodeJoins(mediaId: number): Promise<EpisodeJoin[]> {
+  const { data, error } = await api.GET('/media/{mediaId}/episode-joins', { params: { path: { mediaId } } })
+  if (error) throw new ApiError(error)
+
+  return data.items
+}
+
+/** Joins the episodes of a season by per (1 keeps its numbering), and with relink applies it to the files held. */
+export async function setEpisodeJoin(change: { mediaId: number; season: number; per: number; relink: boolean }): Promise<Media> {
+  const { data, error } = await api.PUT('/media/{mediaId}/episode-joins/{season}', {
+    params: { path: { mediaId: change.mediaId, season: change.season } },
+    body: { per: change.per, relink: change.relink },
+  })
+  if (error) throw new ApiError(error)
+
+  return data
+}
+
 export async function setEpisodeOrder(change: { mediaId: number; groupId: string }): Promise<Media> {
   const { data, error } = await api.PUT('/media/{mediaId}/episode-order', {
     params: { path: { mediaId: change.mediaId } },

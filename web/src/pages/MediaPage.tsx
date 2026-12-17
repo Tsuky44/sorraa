@@ -33,6 +33,7 @@ import { Poster } from '../layout/Poster'
 import { LIBRARY, availability, countChanges, shownSeasonsOf } from '../library'
 import { formatSize, unitCode } from '../search'
 import { useQualityNames } from './ChoiceView'
+import { EpisodeJoins } from './EpisodeJoins'
 import { type FileContext, Seasons } from './EpisodeSeasons'
 import { FileCard } from './FileFacts'
 import { HistorySection } from './HistorySection'
@@ -244,6 +245,7 @@ export function MediaPage() {
       {media.data.kind === 'series' && (
         <div className="tab-panel" hidden={tab !== 'episodes'}>
           <EpisodeOrder media={media.data} pending={reorder.isPending} onChange={groupId => reorder.mutate({ mediaId, groupId })} />
+          <EpisodeJoins mediaId={mediaId} onChanged={onSuccess} />
           <Seasons
             seasons={shownSeasonsOf(media.data.units)}
             context={fileContext}

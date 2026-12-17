@@ -105,7 +105,8 @@ func (m Media) airedSeason(season int) (int, bool) {
 
 // ReleaseNumbers returns the season and episode a release names for a unit
 // in the order the media is numbered by: the aired ones unless an episode
-// group is chosen and lists the episode.
+// group is chosen and lists the episode. Names, webhooks and notifications
+// use them; a search names the episode of a joined season by SearchNumbers.
 func (m Media) ReleaseNumbers(unit Unit) (season, episode int) {
 	if season, episode, ok := m.GroupNumbers(unit); ok {
 		return season, episode

@@ -159,5 +159,51 @@ func numberingOf(ctx context.Context, q *sqlcgen.Queries, media *core.Media) err
 	}
 	media.EpisodeGroupID = chosen
 
+	joins, err := q.ListEpisodeJoins(ctx, media.ID)
+	if err != nil {
+		return fmt.Errorf("select episode joins of media %d: %w", media.ID, err)
+	}
+	for _, join := range joins {
+		media.Joins = append(media.Joins, core.JoinedSeason{Season: int(join.SeasonNumber), Per: int(join.Per)})
+	}
+
 	return nil
+}
+
+// SetEpisodeJoin records how many episodes of the order one release episode
+// of a season holds (ADR 0080); 1 keeps the numbering as it is. It returns
+// core.ErrMediaNotFound for an unknown media.
+func (s *Store) SetEpisodeJoin(ctx context.Context, mediaID int64, join core.JoinedSeason) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		err := sqlcgen.New(tx).SetEpisodeJoin(ctx, sqlcgen.SetEpisodeJoinParams{
+			MediaID: mediaID, SeasonNumber: int64(join.Season), Per: int64(join.Per),
+		})
+		if isForeignKeyViolation(err) {
+			return core.ErrMediaNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("set episode join of media %d: %w", mediaID, err)
+		}
+
+		return nil
+	})
+}
+
+// AddEpisodeJoins records the joins evidence found for seasons that have
+// none recorded: a join or a choice recorded stays.
+func (s *Store) AddEpisodeJoins(ctx context.Context, mediaID int64, joins []core.JoinedSeason) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		q := sqlcgen.New(tx)
+		for _, join := range joins {
+			err := q.AddEpisodeJoin(ctx, sqlcgen.AddEpisodeJoinParams{MediaID: mediaID, SeasonNumber: int64(join.Season), Per: int64(join.Per)})
+			if isForeignKeyViolation(err) {
+				return core.ErrMediaNotFound
+			}
+			if err != nil {
+				return fmt.Errorf("add episode join of media %d: %w", mediaID, err)
+			}
+		}
+
+		return nil
+	})
 }

@@ -2944,6 +2944,73 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /media/{mediaId}/episode-joins:
+    parameters:
+      - $ref: "#/components/parameters/MediaId"
+    get:
+      operationId: listEpisodeJoins
+      summary: The seasons whose releases join episodes
+      description: |
+        The seasons of a series whose releases number one episode for
+        several consecutive episodes of the order it follows (ADR 0080):
+        those with a join recorded (`joined`), those the files held show
+        one for (`proposed`), and those kept as numbered (`kept`). For each,
+        what applying the join does to the files held: the files that come to
+        hold another run of episodes, the duplicates that go to the trash,
+        and the files not understood, which stop it. A film has none.
+      tags: [media]
+      responses:
+        "200":
+          description: The seasons and what joining them does.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EpisodeJoins"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /media/{mediaId}/episode-joins/{season}:
+    parameters:
+      - $ref: "#/components/parameters/MediaId"
+      - name: season
+        in: path
+        required: true
+        description: The season, in the order the series follows.
+        schema:
+          type: integer
+          minimum: 1
+    put:
+      operationId: setEpisodeJoin
+      summary: Join the episodes of a season, or keep its numbering
+      description: |
+        Records how many episodes of the order one release episode of the
+        season holds (ADR 0080); 1 keeps its numbering as it is, and the
+        season is no longer joined by evidence. With `relink`, applies the
+        join to the files held: the duplicates go to the trash of their root
+        folder, the other files come to hold their runs. A file not
+        understood stops it: 400, and nothing moves. Taking a join back moves
+        no file back. File names change through `POST /library/renames`.
+      tags: [media]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EpisodeJoinDraft"
+      responses:
+        "200":
+          description: The media after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Media"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /media/{mediaId}/versions/{versionId}/quality-profile:
     parameters:
       - $ref: "#/components/parameters/MediaId"
@@ -5462,6 +5529,104 @@ components:
         groupId:
           type: string
           description: An episode group of the media, or empty for the aired order.
+    EpisodeJoins:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/EpisodeJoin"
+    EpisodeJoin:
+      type: object
+      description: A season whose releases join episodes, and what joining it does to the files held.
+      required: [seasonNumber, per, state, episodes, links, duplicates, kept]
+      properties:
+        seasonNumber:
+          type: integer
+          description: The season, in the order the series follows.
+        per:
+          type: integer
+          minimum: 1
+          maximum: 4
+          description: How many episodes of the order one release episode holds; 1 for a season kept as numbered.
+        state:
+          type: string
+          enum: [joined, proposed, kept]
+          description: |
+            `joined`: the join is recorded. `proposed`: the files held show
+            it, nothing is recorded. `kept`: the season keeps its numbering.
+        episodes:
+          type: integer
+          description: The episodes of the season in the order the series follows.
+        links:
+          type: array
+          maxItems: 2000
+          description: The files that come to hold another run of episodes.
+          items:
+            $ref: "#/components/schemas/EpisodeJoinLink"
+        duplicates:
+          type: array
+          maxItems: 2000
+          description: The files another file holds the same run better than; they go to the trash.
+          items:
+            $ref: "#/components/schemas/EpisodeJoinFile"
+        kept:
+          type: array
+          maxItems: 2000
+          description: The files not understood; while one is there, nothing of the season moves.
+          items:
+            $ref: "#/components/schemas/EpisodeJoinFile"
+    EpisodeJoinLink:
+      type: object
+      required: [path, from, to]
+      properties:
+        path:
+          type: string
+          description: The file, from its root folder.
+        from:
+          type: array
+          maxItems: 8
+          description: The episodes it is held for, numbered in the order the series follows.
+          items:
+            type: integer
+        to:
+          type: array
+          maxItems: 8
+          description: The episodes it comes to hold.
+          items:
+            type: integer
+    EpisodeJoinFile:
+      type: object
+      required: [id, path, size, quality, formatScore]
+      properties:
+        id:
+          type: integer
+          format: int64
+        path:
+          type: string
+          description: The file, from its root folder.
+        size:
+          type: integer
+          format: int64
+        quality:
+          type: string
+        formatScore:
+          type: integer
+    EpisodeJoinDraft:
+      type: object
+      required: [per]
+      properties:
+        per:
+          type: integer
+          minimum: 1
+          maximum: 4
+          description: How many episodes of the order one release episode holds; 1 keeps the numbering.
+        relink:
+          type: boolean
+          default: false
+          description: Apply the join to the files held now.
     MediaRefresh:
       type: object
       required: [media, changes]

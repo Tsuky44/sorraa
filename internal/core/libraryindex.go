@@ -199,15 +199,18 @@ func (m Media) UnitsFor(release ReleaseInfo) []Unit {
 
 		return nil
 	}
+	// A release episode of a joined season is a run of them (ADR 0080).
 	var units []Unit
 	for _, number := range release.Episodes {
-		season, episode, listed := m.airedEpisode(release.Seasons[0], number)
-		if !listed {
-			continue
-		}
-		for _, unit := range m.Units {
-			if unit.Kind == UnitKindEpisode && unit.SeasonNumber == season && unit.EpisodeNumber == episode {
-				units = append(units, unit)
+		for _, ordered := range m.releaseEpisodes(release.Seasons[0], number) {
+			season, episode, listed := m.airedEpisode(release.Seasons[0], ordered)
+			if !listed {
+				continue
+			}
+			for _, unit := range m.Units {
+				if unit.Kind == UnitKindEpisode && unit.SeasonNumber == season && unit.EpisodeNumber == episode {
+					units = append(units, unit)
+				}
 			}
 		}
 	}

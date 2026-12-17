@@ -10,6 +10,22 @@ import (
 	"database/sql"
 )
 
+const addEpisodeJoin = `-- name: AddEpisodeJoin :exec
+INSERT OR IGNORE INTO media_episode_joins (media_id, season_number, per) VALUES (?, ?, ?)
+`
+
+type AddEpisodeJoinParams struct {
+	MediaID      int64
+	SeasonNumber int64
+	Per          int64
+}
+
+// A join found by evidence never replaces a join or a choice recorded.
+func (q *Queries) AddEpisodeJoin(ctx context.Context, arg AddEpisodeJoinParams) error {
+	_, err := q.db.ExecContext(ctx, addEpisodeJoin, arg.MediaID, arg.SeasonNumber, arg.Per)
+	return err
+}
+
 const clearEpisodeOrder = `-- name: ClearEpisodeOrder :exec
 DELETE FROM media_episode_order WHERE media_id = ?
 `
@@ -515,6 +531,38 @@ func (q *Queries) ListEpisodeGroups(ctx context.Context, mediaID int64) ([]ListE
 	return items, nil
 }
 
+const listEpisodeJoins = `-- name: ListEpisodeJoins :many
+SELECT season_number, per FROM media_episode_joins WHERE media_id = ? ORDER BY season_number
+`
+
+type ListEpisodeJoinsRow struct {
+	SeasonNumber int64
+	Per          int64
+}
+
+func (q *Queries) ListEpisodeJoins(ctx context.Context, mediaID int64) ([]ListEpisodeJoinsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listEpisodeJoins, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEpisodeJoinsRow{}
+	for rows.Next() {
+		var i ListEpisodeJoinsRow
+		if err := rows.Scan(&i.SeasonNumber, &i.Per); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMedia = `-- name: ListMedia :many
 SELECT id, kind, title, original_title, year, overview, poster_path, tmdb_id, monitored, added_at, refreshed_at, original_language, alternative_titles, runtime_minutes, tvdb_id, imdb_id, series_status
 FROM media
@@ -779,6 +827,22 @@ func (q *Queries) ListVersionsByMedia(ctx context.Context, mediaID int64) ([]Ver
 		return nil, err
 	}
 	return items, nil
+}
+
+const setEpisodeJoin = `-- name: SetEpisodeJoin :exec
+INSERT INTO media_episode_joins (media_id, season_number, per) VALUES (?, ?, ?)
+ON CONFLICT (media_id, season_number) DO UPDATE SET per = excluded.per
+`
+
+type SetEpisodeJoinParams struct {
+	MediaID      int64
+	SeasonNumber int64
+	Per          int64
+}
+
+func (q *Queries) SetEpisodeJoin(ctx context.Context, arg SetEpisodeJoinParams) error {
+	_, err := q.db.ExecContext(ctx, setEpisodeJoin, arg.MediaID, arg.SeasonNumber, arg.Per)
+	return err
 }
 
 const setEpisodeOrder = `-- name: SetEpisodeOrder :exec

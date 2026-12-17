@@ -283,6 +283,12 @@ type MediaAlias struct {
 	Title   string
 }
 
+type MediaEpisodeJoin struct {
+	MediaID      int64
+	SeasonNumber int64
+	Per          int64
+}
+
 type MediaEpisodeOrder struct {
 	MediaID int64
 	GroupID string

@@ -1955,6 +1955,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/media/{mediaId}/episode-joins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The seasons whose releases join episodes
+         * @description The seasons of a series whose releases number one episode for
+         *     several consecutive episodes of the order it follows (ADR 0080):
+         *     those with a join recorded (`joined`), those the files held show
+         *     one for (`proposed`), and those kept as numbered (`kept`). For each,
+         *     what applying the join does to the files held: the files that come to
+         *     hold another run of episodes, the duplicates that go to the trash,
+         *     and the files not understood, which stop it. A film has none.
+         */
+        get: operations["listEpisodeJoins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/{mediaId}/episode-joins/{season}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+                /** @description The season, in the order the series follows. */
+                season: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Join the episodes of a season, or keep its numbering
+         * @description Records how many episodes of the order one release episode of the
+         *     season holds (ADR 0080); 1 keeps its numbering as it is, and the
+         *     season is no longer joined by evidence. With `relink`, applies the
+         *     join to the files held: the duplicates go to the trash of their root
+         *     folder, the other files come to hold their runs. A file not
+         *     understood stops it: 400, and nothing moves. Taking a join back moves
+         *     no file back. File names change through `POST /library/renames`.
+         */
+        put: operations["setEpisodeJoin"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/media/{mediaId}/versions/{versionId}/quality-profile": {
         parameters: {
             query?: never;
@@ -3311,6 +3369,57 @@ export interface components {
         EpisodeOrder: {
             /** @description An episode group of the media, or empty for the aired order. */
             groupId: string;
+        };
+        EpisodeJoins: {
+            items: components["schemas"]["EpisodeJoin"][];
+        };
+        /** @description A season whose releases join episodes, and what joining it does to the files held. */
+        EpisodeJoin: {
+            /** @description The season, in the order the series follows. */
+            seasonNumber: number;
+            /** @description How many episodes of the order one release episode holds; 1 for a season kept as numbered. */
+            per: number;
+            /**
+             * @description `joined`: the join is recorded. `proposed`: the files held show
+             *     it, nothing is recorded. `kept`: the season keeps its numbering.
+             * @enum {string}
+             */
+            state: "joined" | "proposed" | "kept";
+            /** @description The episodes of the season in the order the series follows. */
+            episodes: number;
+            /** @description The files that come to hold another run of episodes. */
+            links: components["schemas"]["EpisodeJoinLink"][];
+            /** @description The files another file holds the same run better than; they go to the trash. */
+            duplicates: components["schemas"]["EpisodeJoinFile"][];
+            /** @description The files not understood; while one is there, nothing of the season moves. */
+            kept: components["schemas"]["EpisodeJoinFile"][];
+        };
+        EpisodeJoinLink: {
+            /** @description The file, from its root folder. */
+            path: string;
+            /** @description The episodes it is held for, numbered in the order the series follows. */
+            from: number[];
+            /** @description The episodes it comes to hold. */
+            to: number[];
+        };
+        EpisodeJoinFile: {
+            /** Format: int64 */
+            id: number;
+            /** @description The file, from its root folder. */
+            path: string;
+            /** Format: int64 */
+            size: number;
+            quality: string;
+            formatScore: number;
+        };
+        EpisodeJoinDraft: {
+            /** @description How many episodes of the order one release episode holds; 1 keeps the numbering. */
+            per: number;
+            /**
+             * @description Apply the join to the files held now.
+             * @default false
+             */
+            relink: boolean;
         };
         MediaRefresh: {
             media: components["schemas"]["Media"];
@@ -9916,6 +10025,61 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["EpisodeOrder"];
+            };
+        };
+        responses: {
+            /** @description The media after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Media"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listEpisodeJoins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The seasons and what joining them does. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeJoins"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    setEpisodeJoin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+                /** @description The season, in the order the series follows. */
+                season: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EpisodeJoinDraft"];
             };
         };
         responses: {

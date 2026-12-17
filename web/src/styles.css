@@ -1129,6 +1129,20 @@ th[aria-sort] button.sort {
   margin-bottom: 0.5rem;
 }
 
+/* The seasons whose releases join episodes (ADR 0080). */
+.season-join + .season-join {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.join-files {
+  margin: 0.4rem 0 0.6rem;
+  padding-left: 1.2rem;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
 .editor {
   display: grid;
   gap: 1.1rem;

@@ -113,3 +113,33 @@ func TestEpisodeOrderIsKeptWhileTheSourceListsTheGroup(t *testing.T) {
 		t.Errorf("EpisodeGroupID = %q, groups %v after the group went", got.EpisodeGroupID, got.EpisodeGroups)
 	}
 }
+
+func TestEpisodeJoinsAreKeptPerSeason(t *testing.T) {
+	t.Parallel()
+	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
+	ctx := context.Background()
+	created, err := s.CreateMedia(ctx, animeSeries(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Evidence records a join; it never replaces what is recorded.
+	if err := s.AddEpisodeJoins(ctx, created.ID, []core.JoinedSeason{{Season: 1, Per: 2}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddEpisodeJoins(ctx, created.ID, []core.JoinedSeason{{Season: 1, Per: 3}, {Season: 2, Per: 2}}); err != nil {
+		t.Fatal(err)
+	}
+	// The user takes a join back.
+	if err := s.SetEpisodeJoin(ctx, created.ID, core.JoinedSeason{Season: 2, Per: 1}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Media(ctx, created.ID)
+	if want := []core.JoinedSeason{{Season: 1, Per: 2}, {Season: 2, Per: 1}}; err != nil || !reflect.DeepEqual(got.Joins, want) {
+		t.Errorf("Media().Joins = %+v, %v; want %+v", got.Joins, err, want)
+	}
+
+	if err := s.SetEpisodeJoin(ctx, 99, core.JoinedSeason{Season: 1, Per: 2}); !errors.Is(err, core.ErrMediaNotFound) {
+		t.Errorf("SetEpisodeJoin(unknown media) error = %v, want %v", err, core.ErrMediaNotFound)
+	}
+}

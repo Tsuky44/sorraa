@@ -115,6 +115,8 @@ type Services struct {
 
 	// Files is the files of a media in detail (ADR 0046).
 	Files MediaFiles
+	// EpisodeJoins is the seasons whose releases join episodes (ADR 0080).
+	EpisodeJoins EpisodeJoins
 }
 
 type server struct {

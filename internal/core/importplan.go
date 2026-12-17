@@ -254,22 +254,11 @@ type SkippedFile struct {
 // A file whose name says nothing is the episode its folder names; a
 // download that is a single such video is what the release says it is or,
 // failing that, the episode it was grabbed for.
+//
+// A season pack that shows its releases join episodes (ADR 0080) is read by
+// that join: JoinsRead says which, for the import to record it.
 func MatchFiles(media Media, unitID int64, release ReleaseInfo, files []CandidateFile) ([]FileMatch, []SkippedFile) {
-	var (
-		videos  []CandidateFile
-		skipped []SkippedFile
-	)
-	for _, file := range files {
-		switch {
-		case !IsVideoFile(file.Path):
-			skipped = append(skipped, SkippedFile{Path: file.Path, Reason: SkipNotVideo})
-		case isSample(file):
-			skipped = append(skipped, SkippedFile{Path: file.Path, Reason: SkipSample})
-		default:
-			videos = append(videos, file)
-		}
-	}
-
+	videos, skipped := videosOf(files)
 	if media.Kind == MediaKindMovie {
 		return matchFilm(media, videos, skipped, files)
 	}
@@ -278,6 +267,7 @@ func MatchFiles(media Media, unitID int64, release ReleaseInfo, files []Candidat
 	for i, video := range videos {
 		readings[i] = readEpisode(video, release, len(videos) == 1)
 	}
+	media = media.joinedBy(media.joinsIn(readings))
 	countings := media.countings(readings)
 
 	var matches []FileMatch
@@ -297,6 +287,27 @@ func MatchFiles(media Media, unitID int64, release ReleaseInfo, files []Candidat
 	}
 
 	return matches, inOrder(skipped, files)
+}
+
+// videosOf parts the files of a download into its videos and what is no
+// video or a sample.
+func videosOf(files []CandidateFile) ([]CandidateFile, []SkippedFile) {
+	var (
+		videos  []CandidateFile
+		skipped []SkippedFile
+	)
+	for _, file := range files {
+		switch {
+		case !IsVideoFile(file.Path):
+			skipped = append(skipped, SkippedFile{Path: file.Path, Reason: SkipNotVideo})
+		case isSample(file):
+			skipped = append(skipped, SkippedFile{Path: file.Path, Reason: SkipSample})
+		default:
+			videos = append(videos, file)
+		}
+	}
+
+	return videos, skipped
 }
 
 func matchFilm(media Media, videos []CandidateFile, skipped []SkippedFile, files []CandidateFile) ([]FileMatch, []SkippedFile) {
@@ -481,7 +492,7 @@ func (m Media) countings(readings []episodeReading) map[int]counting {
 	for season, listed := range numbers {
 		within, fromFirst := true, true
 		for _, number := range listed {
-			_, inSeason := m.episodeNumbered(season, number)
+			_, inSeason := m.episodesNumbered(season, number)
 			_, counted := m.episodeCounted(season, number)
 			within, fromFirst = within && inSeason, fromFirst && counted
 		}
@@ -508,46 +519,62 @@ func (m Media) episodesRead(reading episodeReading, countings map[int]counting) 
 	units := make([]Unit, 0, len(reading.episodes))
 	for _, number := range reading.episodes {
 		var (
-			unit  Unit
+			read  []Unit
 			found bool
 		)
 		switch {
 		case reading.seasoned:
-			unit, found = m.episodeNumbered(reading.season, number)
+			read, found = m.episodesNumbered(reading.season, number)
 		case !reading.hinted:
-			unit, found = m.unitAbsolute(number)
+			read, found = one(m.unitAbsolute(number))
 		case countings[reading.hint] == countWithin:
-			unit, found = m.episodeNumbered(reading.hint, number)
+			read, found = m.episodesNumbered(reading.hint, number)
 		case countings[reading.hint] == countFromFirst:
-			unit, found = m.episodeCounted(reading.hint, number)
+			read, found = one(m.episodeCounted(reading.hint, number))
 		default:
-			if unit, found = m.episodeNumbered(reading.hint, number); !found {
-				unit, found = m.episodeCounted(reading.hint, number)
+			if read, found = m.episodesNumbered(reading.hint, number); !found {
+				read, found = one(m.episodeCounted(reading.hint, number))
 			}
 		}
 		if !found {
 			return nil
 		}
-		units = append(units, unit)
+		units = append(units, read...)
 	}
 
 	return units
 }
 
-// episodeNumbered returns the episode a season and a number name in the
-// order the media is numbered by.
-func (m Media) episodeNumbered(season, number int) (Unit, bool) {
-	season, number, listed := m.airedEpisode(season, number)
-	if !listed {
-		return Unit{}, false
-	}
-	for _, unit := range m.Units {
-		if unit.Kind == UnitKindEpisode && unit.SeasonNumber == season && unit.EpisodeNumber == number {
-			return unit, true
-		}
+// one is a unit found as a list of it.
+func one(unit Unit, found bool) ([]Unit, bool) {
+	if !found {
+		return nil, false
 	}
 
-	return Unit{}, false
+	return []Unit{unit}, true
+}
+
+// episodesNumbered returns the episodes a season and a number name in the
+// order the media is numbered by: one, or the run a release episode of a
+// joined season holds (ADR 0080). It reports false unless the media has
+// them all.
+func (m Media) episodesNumbered(season, number int) ([]Unit, bool) {
+	var units []Unit
+	for _, ordered := range m.releaseEpisodes(season, number) {
+		aired, episode, listed := m.airedEpisode(season, ordered)
+		if !listed {
+			return nil, false
+		}
+		i := slices.IndexFunc(m.Units, func(unit Unit) bool {
+			return unit.Kind == UnitKindEpisode && unit.SeasonNumber == aired && unit.EpisodeNumber == episode
+		})
+		if i < 0 {
+			return nil, false
+		}
+		units = append(units, m.Units[i])
+	}
+
+	return units, len(units) > 0
 }
 
 // episodeCounted returns the episode a number counted from the first of
