@@ -420,7 +420,7 @@ pass:
 				err = n.sendProblem(ctx, live, notification.ID, fields, event)
 			case event.Kind == core.EventHealthRestored && !schema.WholeHistory:
 				left, err = n.sayRestored(ctx, notifier, live, notification.ID, fields, event)
-			case event.Kind == core.EventLibraryRenamed || event.Kind == core.EventLibraryTidied:
+			case event.Kind == core.EventLibraryRenamed || event.Kind == core.EventLibraryTidied || event.Kind == core.EventExistingImported:
 				err = n.sayRunEnded(ctx, notifier, live, notification.ID, fields, event)
 			default:
 				err = notifier.Send(ctx, fields, n.message(ctx, schema, fields, event))

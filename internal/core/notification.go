@@ -122,7 +122,7 @@ func (s NotificationSchema) Tells(event DeliveredEvent) bool {
 	// A rename of the library, or a removal of tidy findings, is told a
 	// person in one message, a machine file by file (ADR 0075, 0076).
 	switch {
-	case event.Kind == EventLibraryRenamed || event.Kind == EventLibraryTidied:
+	case event.Kind == EventLibraryRenamed || event.Kind == EventLibraryTidied || event.Kind == EventExistingImported:
 		return !s.WholeHistory
 	case event.Bulk:
 		return s.WholeHistory
@@ -165,6 +165,8 @@ func (n Notification) Wants(schema NotificationSchema, kind EventKind) bool {
 		kind = EventRenamed
 	case EventLibraryTidied:
 		return n.Wants(schema, EventDeleted) || n.Wants(schema, EventImported)
+	case EventExistingImported:
+		kind = EventImported
 	}
 	if !slices.Contains(schema.Events, kind) {
 		return false

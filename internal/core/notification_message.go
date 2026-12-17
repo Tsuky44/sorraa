@@ -231,6 +231,18 @@ var messageWords = map[string]map[string]string{
 		"tidy.where":                            "Destination",
 		"tidy.trash":                            "Corbeille",
 		"tidy.permanent":                        "Suppression définitive",
+		"existing.running":                      "Import de l’existant en cours",
+		"existing.done":                         "Import de l’existant terminé",
+		"existing.progress":                     "%d titres · %d fichiers jusqu’ici",
+		"existing.body":                         "%d fichiers ajoutés à %d titres",
+		"existing.titles":                       "Titres",
+		"existing.titleFiles":                   "%s : %d",
+		"existing.more":                         "+%d",
+		"existing.created":                      "Nouveaux dans la bibliothèque",
+		"existing.files":                        "Fichiers",
+		"existing.size":                         "Taille",
+		"existing.qualities":                    "Qualités",
+		"existing.skipped":                      "Fichiers ignorés",
 		"files.imported":                        "%d fichiers importés",
 		"season":                                ", saison %d",
 		"healthy":                               "Tout fonctionne de nouveau.",
@@ -356,6 +368,18 @@ var messageWords = map[string]map[string]string{
 		"tidy.where":                            "Destination",
 		"tidy.trash":                            "Trash",
 		"tidy.permanent":                        "Deleted for good",
+		"existing.running":                      "Importing existing folders",
+		"existing.done":                         "Existing folders imported",
+		"existing.progress":                     "%d titles · %d files so far",
+		"existing.body":                         "%d files added to %d titles",
+		"existing.titles":                       "Titles",
+		"existing.titleFiles":                   "%s: %d",
+		"existing.more":                         "+%d",
+		"existing.created":                      "New to the library",
+		"existing.files":                        "Files",
+		"existing.size":                         "Size",
+		"existing.qualities":                    "Qualities",
+		"existing.skipped":                      "Files skipped",
 		"files.imported":                        "%d files imported",
 		"season":                                ", season %d",
 		"healthy":                               "Everything works again.",
@@ -455,6 +479,12 @@ func NotificationOf(event DeliveredEvent, language string) NotificationMessage {
 
 		return message
 	}
+	if event.Kind == EventExistingImported && event.ExistingImport != nil {
+		message := ExistingImportNotification(*event.ExistingImport, language)
+		message.EventID, message.Event, message.At = event.ID, event.Kind, event.At
+
+		return message
+	}
 	language = languageOf(language)
 	w := messageWords[language]
 	message := NotificationMessage{
@@ -535,7 +565,7 @@ func toneOf(event DeliveredEvent) MessageTone {
 		return ToneRequest
 	case EventGrabbed:
 		return ToneGrab
-	case EventImported, EventImportStarted:
+	case EventImported, EventImportStarted, EventExistingImported:
 		return ToneImport
 	case EventUpgraded:
 		return ToneUpgrade

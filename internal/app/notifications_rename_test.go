@@ -196,3 +196,67 @@ func TestTheFilesOfARemovalOfTidyFindingsStillReachAMachine(t *testing.T) {
 		t.Fatalf("webhook %d was given %v, want the file imported only", hook.ID, got)
 	}
 }
+
+// existingWatch is an import of existing folders as far as a test has it.
+type existingWatch struct {
+	summary core.ExistingImportSummary
+	running bool
+}
+
+func (w *existingWatch) LiveExistingImport() (core.ExistingImportSummary, bool) {
+	return w.summary, w.running
+}
+
+func TestAnImportOfExistingFoldersIsOneMessageThatFollowsItToItsEnd(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	service := &channel{shown: map[string]core.NotificationMessage{}}
+	push := &recorderNotifier{}
+	f := newNotifications(t, service, push)
+	imports := &existingWatch{}
+	f.notifications.WithExistingImports(imports)
+	for _, settings := range []app.NotificationSettings{
+		{Name: "salon", Provider: "live", Enabled: true},
+		{Name: "phone", Provider: "recorder", Enabled: true, Secrets: map[string]string{"token": "t0ken"}},
+	} {
+		if _, err := f.notifications.Add(ctx, settings); err != nil {
+			t.Fatal(err)
+		}
+	}
+	film := heldFilm(t, f.db, 603, core.MediaFile{RootFolderID: 1, Path: "The Matrix (1999)/The Matrix.mkv", Size: 1})
+
+	started := *f.clock
+	imports.summary = core.ExistingImportSummary{StartedAt: started, Running: true, Titles: 1, Files: 30}
+	imports.running = true
+	f.deliver(ctx, t)
+	imports.summary.Titles, imports.summary.Files = 2, 88
+	*f.clock = f.clock.Add(15 * time.Second)
+	f.deliver(ctx, t)
+	if len(service.shown) != 1 {
+		t.Fatalf("shown = %+v, want one message for the import", service.shown)
+	}
+	ref := ""
+	for key := range service.shown {
+		ref = key
+	}
+	if service.shown[ref].Progress != "2 titres · 88 fichiers jusqu’ici" {
+		t.Fatalf("shown = %+v, want the message changed as folders follow", service.shown[ref])
+	}
+
+	// Its files are not told a person, its end is: by the message that
+	// followed it.
+	f.note(ctx, t, core.Event{MediaID: film.ID, Kind: core.EventImported, Message: "The Matrix (1999)/The Matrix.mkv", Bulk: true})
+	imports.running = false
+	f.note(ctx, t, core.Event{Kind: core.EventExistingImported, Message: "88 files", ExistingImport: &core.ExistingImportSummary{
+		StartedAt: started, Titles: 2, Files: 88, Elapsed: 2 * time.Minute, Named: []core.NamedCount{{Name: "L'Attaque des Titans", Count: 88}},
+	}})
+	f.deliver(ctx, t)
+	end := service.shown[ref]
+	if len(service.shown) != 1 || end.Headline != "Import de l’existant terminé" || end.Body != "88 fichiers ajoutés à 2 titres" ||
+		!containsField(end.Fields, "Titres", "2 (L'Attaque des Titans : 88, +1)") {
+		t.Fatalf("shown = %+v, want the summary in the message of the import", service.shown)
+	}
+	if len(push.messages) != 1 || push.messages[0].Headline != "Import de l’existant terminé" {
+		t.Fatalf("pushed = %+v, want the summary only", push.messages)
+	}
+}

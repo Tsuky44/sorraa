@@ -39,6 +39,10 @@ linters:
       - path: tools/dev/
         linters: [gosec, noctx]
   settings:
+    misspell:
+      # French words of the messages a person is told.
+      ignore-rules:
+        - existant
     revive:
       rules:
         - name: exported

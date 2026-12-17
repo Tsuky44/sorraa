@@ -144,6 +144,11 @@ func TestNotificationWantsWhatItsServiceTakes(t *testing.T) {
 	if !some.Wants(schema, core.EventLibraryTidied) || !deletes.Wants(schema, core.EventLibraryTidied) || grabs.Wants(schema, core.EventLibraryTidied) {
 		t.Fatal("the summary of a removal goes to those told deletions or imports, only")
 	}
+	// So does that of an import of existing folders, to those told imports
+	// (ADR 0078).
+	if !some.Wants(schema, core.EventExistingImported) || deletes.Wants(schema, core.EventExistingImported) {
+		t.Fatal("the summary of an import of existing folders goes to those told imports, only")
+	}
 }
 
 func TestARunOverTheLibraryIsToldAPersonByItsSummaryAndAMachineFileByFile(t *testing.T) {
@@ -157,7 +162,7 @@ func TestARunOverTheLibraryIsToldAPersonByItsSummaryAndAMachineFileByFile(t *tes
 			t.Errorf("%s of a run: person told %v, machine told %v; want the machine only", event.Kind, person.Tells(event), machine.Tells(event))
 		}
 	}
-	for _, kind := range []core.EventKind{core.EventLibraryRenamed, core.EventLibraryTidied} {
+	for _, kind := range []core.EventKind{core.EventLibraryRenamed, core.EventLibraryTidied, core.EventExistingImported} {
 		summary := core.DeliveredEvent{Event: core.Event{Kind: kind}}
 		if !person.Tells(summary) || machine.Tells(summary) {
 			t.Errorf("%s: person told %v, machine told %v; want the person only", kind, person.Tells(summary), machine.Tells(summary))

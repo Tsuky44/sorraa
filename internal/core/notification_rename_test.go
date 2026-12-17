@@ -76,3 +76,47 @@ func TestTheMessageOfARemovalOfTidyFindings(t *testing.T) {
 		t.Errorf("stopped = %+v, want stopped and no replacement named", stopped)
 	}
 }
+
+func TestTheMessageOfAnImportOfExistingFolders(t *testing.T) {
+	t.Parallel()
+	started := time.Date(2026, 12, 16, 22, 30, 0, 0, time.UTC)
+	summary := core.ExistingImportSummary{StartedAt: started, Running: true}
+	summary.AddTitle("L'Attaque des Titans", 60)
+	summary.AddTitle("Black Mirror", 12)
+	summary.AddTitle("L'Attaque des Titans", 28)
+	for range 80 {
+		summary.AddQuality("Bluray-1080p")
+	}
+	for range 12 {
+		summary.AddQuality("WEBDL-1080p")
+	}
+	summary.Titles, summary.Created, summary.Files, summary.Skipped, summary.Bytes = 2, 1, 100, 3, 150<<30
+
+	running := core.ExistingImportNotification(summary, core.LanguageFrench)
+	if running.Headline != "Import de l’existant en cours" || running.Tone != core.ToneImport || running.Body != "" ||
+		running.Progress != "2 titres · 100 fichiers jusqu’ici" {
+		t.Errorf("running = %+v, want the titles and files so far", running)
+	}
+	want := []core.MessageField{
+		{Name: "Titres", Value: "2 (L'Attaque des Titans : 88, Black Mirror : 12)"},
+		{Name: "Nouveaux dans la bibliothèque", Value: "1"},
+		{Name: "Fichiers", Value: "100"},
+		{Name: "Taille", Value: "150 Go"},
+		{Name: "Qualités", Value: "Bluray-1080p ×80, WEBDL-1080p ×12"},
+		{Name: "Fichiers ignorés", Value: "3"},
+	}
+	if !slices.Equal(running.Fields, want) {
+		t.Errorf("fields = %+v, want %+v", running.Fields, want)
+	}
+
+	summary.Running, summary.Elapsed, summary.Titles = false, 3*time.Minute, 7
+	done := core.ExistingImportNotification(summary, core.LanguageEnglish)
+	if done.Headline != "Existing folders imported" || done.Body != "100 files added to 7 titles" || done.Progress != "" ||
+		done.Fields[0] != (core.MessageField{Name: "Titles", Value: "7 (L'Attaque des Titans: 88, Black Mirror: 12, +5)"}) ||
+		done.Fields[len(done.Fields)-1] != (core.MessageField{Name: "Time taken", Value: "3 min 00 s"}) {
+		t.Errorf("done = %+v, want what the import came to", done)
+	}
+	if done.LiveKey != running.LiveKey || done.LiveKey == "" {
+		t.Errorf("live keys = %q and %q, want one import followed by one message", running.LiveKey, done.LiveKey)
+	}
+}

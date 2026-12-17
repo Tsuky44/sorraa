@@ -58,6 +58,11 @@ const (
 	// about no media, LibraryTidy says what it came to, and it is for a
 	// person only.
 	EventLibraryTidied EventKind = "library_tidied"
+	// EventExistingImported: an import of existing folders ended, the
+	// folders imported one after the other from the screen that lists
+	// them (ADR 0078). Like EventLibraryRenamed it is about no media,
+	// ExistingImport says what it came to, and it is for a person only.
+	EventExistingImported EventKind = "existing_imported"
 )
 
 // What the message of an EventDeleted says of the files.
@@ -122,8 +127,9 @@ type Event struct {
 	// every other kind of event, and for the renamed events written before.
 	Renames []RenamedFile
 	// Bulk tells an event written by a run over the library, a rename
-	// (ADR 0075) or a removal of tidy findings (ADR 0076), which a person
-	// is told of by the summary of that run.
+	// (ADR 0075), a removal of tidy findings (ADR 0076) or an import of
+	// existing folders (ADR 0078), which a person is told of by the summary
+	// of that run.
 	Bulk bool
 	// LibraryRename is what a rename of the library came to, for an
 	// EventLibraryRenamed.
@@ -131,6 +137,9 @@ type Event struct {
 	// LibraryTidy is what a removal of tidy findings came to, for an
 	// EventLibraryTidied.
 	LibraryTidy *LibraryTidySummary
+	// ExistingImport is what an import of existing folders came to, for an
+	// EventExistingImported.
+	ExistingImport *ExistingImportSummary
 }
 
 // RenamedFile is one file of a media that a renaming moved: where it was and

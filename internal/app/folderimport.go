@@ -123,6 +123,7 @@ type RegisteredFile struct {
 	Path    string
 	Units   []core.Unit
 	Quality core.Quality
+	Size    int64
 }
 
 // FolderImportResult is the outcome of bringing a folder into the library.
@@ -152,6 +153,10 @@ type FolderImporter struct {
 	formats  FormatLister
 	now      func() time.Time
 	logger   *slog.Logger
+
+	// runs is the import of existing folders under way, told a person by
+	// its summary (ADR 0078).
+	runs existingImports
 }
 
 // NewFolderImporter wires the use cases to their ports.
@@ -631,7 +636,7 @@ func (f *FolderImporter) Import(ctx context.Context, request FolderImport) (Fold
 
 			continue
 		}
-		registered, err := f.register(ctx, media, version, root, target, named, match, relative)
+		registered, err := f.register(ctx, media, version, root, target, named, match, relative, true)
 		if err != nil {
 			return FolderImportResult{}, fmt.Errorf("import folder %q: %w", request.Folder, err)
 		}
@@ -653,6 +658,7 @@ func (f *FolderImporter) Import(ctx context.Context, request FolderImport) (Fold
 	}
 	f.logger.InfoContext(ctx, "folder imported", "media_id", mediaID, "root_folder_id", root.ID, "folder", request.Folder,
 		"files", len(result.Registered), "skipped", len(result.Skipped), "monitoring", string(request.Monitoring))
+	f.noteImport(ctx, result)
 
 	return result, nil
 }
@@ -734,9 +740,10 @@ func sameUnits(ids []int64, units []core.Unit) bool {
 
 // register records a file of a folder as what the version holds for the
 // units it is, those the version holds another file of left as they are.
+// bulk marks its event as one of an import of existing folders (ADR 0078).
 func (f *FolderImporter) register(
 	ctx context.Context, media core.Media, version core.Version, root core.RootFolder, target core.Target, named core.ReleaseInfo,
-	match core.FileMatch, relative string,
+	match core.FileMatch, relative string, bulk bool,
 ) (RegisteredFile, error) {
 	// What the file says of itself counts; what it is silent about is
 	// what its folder says. Its size is its own (ADR 0059).
@@ -753,7 +760,7 @@ func (f *FolderImporter) register(
 	}
 	info.Revision = max(info.Revision, 1)
 
-	registered := RegisteredFile{Path: relative, Quality: info.Quality()}
+	registered := RegisteredFile{Path: relative, Quality: info.Quality(), Size: match.File.Size}
 	score := core.Decide(target, info).FormatScore
 	for _, unit := range match.Units {
 		if held, found := media.FileOf(unit.ID, version.ID); found && (held.RootFolderID != root.ID || held.Path != relative) {
@@ -773,9 +780,12 @@ func (f *FolderImporter) register(
 		return registered, nil
 	}
 
-	// Failing to write the history never undoes what happened.
+	// Failing to write the history never undoes what happened. bulk marks
+	// a file of an import of existing folders, told a person by its summary
+	// (ADR 0078).
 	event := core.Event{
 		MediaID: media.ID, UnitID: registered.Units[0].ID, Kind: core.EventImported, Quality: registered.Quality, Message: relative, At: f.now(),
+		Bulk: bulk,
 	}
 	if err := f.store.RecordEvent(context.WithoutCancel(ctx), event); err != nil {
 		f.logger.WarnContext(ctx, "event not recorded", "media_id", media.ID, "kind", string(event.Kind), "error", err)
@@ -822,5 +832,5 @@ func (f *FolderImporter) hold(ctx context.Context, mediaID int64, root core.Root
 		return RegisteredFile{}, err
 	}
 
-	return f.register(ctx, media, version, root, target, named, match, relative)
+	return f.register(ctx, media, version, root, target, named, match, relative, false)
 }

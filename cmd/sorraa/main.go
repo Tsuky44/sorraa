@@ -220,7 +220,12 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	cleanups := app.NewCleanups(db, downloadClients, db, time.Now, logger)
 	runner.Every(app.JobPlanCleanups, app.CleanupPlanInterval, cleanups.PlanJob)
 	runner.Handle(app.JobRunCleanup, cleanups.RunJob)
-	folderImporter := app.NewFolderImporter(db, fileops.Dirs{}, files, metadata, library, db, db, time.Now, logger)
+	// The folders imported one after the other from the screen that lists
+	// them are one import, told a person in one message once no folder
+	// follows; it is told before the database closes (ADR 0078).
+	folderImporter := app.NewFolderImporter(db, fileops.Dirs{}, files, metadata, library, db, db, time.Now, logger).WithLifetime(ctx)
+	defer folderImporter.Wait()
+	notifications.WithExistingImports(folderImporter)
 	filesCheck := &app.FilesCheck{Folders: rootFolders, Index: db, Disk: fileops.Dirs{}, Now: time.Now}
 	health := app.NewHealth(db, []app.HealthCheck{
 		app.IndexerCheck{Indexers: indexers, Outcomes: indexerWatch},

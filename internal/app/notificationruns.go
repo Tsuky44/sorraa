@@ -21,9 +21,17 @@ type TidyWatch interface {
 	LiveTidy() (core.LibraryTidySummary, bool)
 }
 
+// ExistingImportWatch says how far the import of existing folders under way
+// has come, for the message that follows it (ADR 0078).
+type ExistingImportWatch interface {
+	// LiveExistingImport returns false when no import of existing folders
+	// is under way.
+	LiveExistingImport() (core.ExistingImportSummary, bool)
+}
+
 // liveRun is a run over the library that, on the services that can change a
 // message, one message follows to its end: a rename (ADR 0075), a removal
-// of tidy findings (ADR 0076).
+// of tidy findings (ADR 0076), an import of existing folders (ADR 0078).
 type liveRun struct {
 	// kind is the kind of the event that tells its end.
 	kind core.EventKind
@@ -79,6 +87,22 @@ func (n *Notifications) WithTidyRemovals(tidy TidyWatch) *Notifications {
 	return n
 }
 
+// WithExistingImports has an import of existing folders told, on the
+// services that can change a message, by one message that follows it to its
+// end (ADR 0078).
+func (n *Notifications) WithExistingImports(imports ExistingImportWatch) *Notifications {
+	n.runs = append(n.runs, liveRun{kind: core.EventExistingImported, now: func(language string) (core.NotificationMessage, int, bool) {
+		summary, ok := imports.LiveExistingImport()
+		if !ok {
+			return core.NotificationMessage{}, 0, false
+		}
+
+		return core.ExistingImportNotification(summary, language), summary.Files, true
+	}})
+
+	return n
+}
+
 // runMessageOf returns the message a connection was sent for a run, and
 // false when there is none.
 func (n *Notifications) runMessageOf(notificationID int64, kind core.EventKind, key string) (runMessage, bool) {
@@ -102,7 +126,8 @@ func (n *Notifications) keepRunMessage(notificationID int64, kind core.EventKind
 // with what it came to.
 func endsRun(event core.DeliveredEvent) bool {
 	return (event.Kind == core.EventLibraryRenamed && event.LibraryRename != nil) ||
-		(event.Kind == core.EventLibraryTidied && event.LibraryTidy != nil)
+		(event.Kind == core.EventLibraryTidied && event.LibraryTidy != nil) ||
+		(event.Kind == core.EventExistingImported && event.ExistingImport != nil)
 }
 
 // sayRunEnded tells the end of a run over the library: by the message that

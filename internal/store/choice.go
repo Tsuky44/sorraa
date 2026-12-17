@@ -143,6 +143,46 @@ type eventDetailJSON struct {
 	Bulk          bool               `json:"bulk,omitempty"`
 	LibraryRename *libraryRenameJSON `json:"libraryRename,omitempty"`
 	LibraryTidy   *libraryTidyJSON   `json:"libraryTidy,omitempty"`
+	// ExistingImport is what an import of existing folders came to (ADR
+	// 0078).
+	ExistingImport *existingImportJSON `json:"existingImport,omitempty"`
+}
+
+// existingImportJSON is what an import of existing folders came to (ADR
+// 0078).
+type existingImportJSON struct {
+	StartedAt time.Time        `json:"startedAt"`
+	Titles    int              `json:"titles"`
+	Created   int              `json:"created"`
+	Files     int              `json:"files"`
+	Skipped   int              `json:"skipped"`
+	Bytes     int64            `json:"bytes"`
+	ElapsedMs int64            `json:"elapsedMs"`
+	Named     []namedCountJSON `json:"named,omitempty"`
+	Qualities []namedCountJSON `json:"qualities,omitempty"`
+}
+
+type namedCountJSON struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
+func toNamedCounts(counts []core.NamedCount) []namedCountJSON {
+	out := make([]namedCountJSON, 0, len(counts))
+	for _, count := range counts {
+		out = append(out, namedCountJSON(count))
+	}
+
+	return out
+}
+
+func fromNamedCounts(counts []namedCountJSON) []core.NamedCount {
+	out := make([]core.NamedCount, 0, len(counts))
+	for _, count := range counts {
+		out = append(out, core.NamedCount(count))
+	}
+
+	return out
 }
 
 // libraryTidyJSON is what a removal of tidy findings came to (ADR 0076).
@@ -236,8 +276,15 @@ func encodeEventDetail(event core.Event) (string, error) {
 			ElapsedMs: summary.Elapsed.Milliseconds(), Titles: summary.Titles, Failures: summary.Failures,
 		}
 	}
+	if summary := event.ExistingImport; summary != nil {
+		detail.ExistingImport = &existingImportJSON{
+			StartedAt: summary.StartedAt.UTC(), Titles: summary.Titles, Created: summary.Created, Files: summary.Files,
+			Skipped: summary.Skipped, Bytes: summary.Bytes, ElapsedMs: summary.Elapsed.Milliseconds(),
+			Named: toNamedCounts(summary.Named), Qualities: toNamedCounts(summary.Qualities),
+		}
+	}
 	if detail.Choice == nil && detail.Replacement == nil && detail.Failure == nil && detail.Grab == 0 && detail.Size == 0 && len(detail.Renames) == 0 &&
-		!detail.Bulk && detail.LibraryRename == nil && detail.LibraryTidy == nil {
+		!detail.Bulk && detail.LibraryRename == nil && detail.LibraryTidy == nil && detail.ExistingImport == nil {
 		return "", nil
 	}
 	encoded, err := json.Marshal(detail)
@@ -288,6 +335,13 @@ func decodeEventDetail(stored string, event *core.Event) {
 			Done: summary.Deleted + summary.Failed, Total: summary.Total, Deleted: summary.Deleted, Replaced: summary.Replaced,
 			Failed: summary.Failed, BytesFreed: summary.BytesFreed, Elapsed: time.Duration(summary.ElapsedMs) * time.Millisecond,
 			Titles: summary.Titles, Failures: summary.Failures,
+		}
+	}
+	if summary := detail.ExistingImport; summary != nil {
+		event.ExistingImport = &core.ExistingImportSummary{
+			StartedAt: summary.StartedAt, Titles: summary.Titles, Created: summary.Created, Files: summary.Files,
+			Skipped: summary.Skipped, Bytes: summary.Bytes, Elapsed: time.Duration(summary.ElapsedMs) * time.Millisecond,
+			Named: fromNamedCounts(summary.Named), Qualities: fromNamedCounts(summary.Qualities),
 		}
 	}
 }
