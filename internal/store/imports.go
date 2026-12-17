@@ -140,6 +140,31 @@ func (s *Store) MoveMediaFiles(ctx context.Context, rootFolderID int64, from, to
 	return err
 }
 
+// CountMediaFilesUnder returns how many files the library holds under a
+// folder of a root folder, given with slashes from the root folder; a file
+// held for several units counts once.
+func (s *Store) CountMediaFilesUnder(ctx context.Context, rootFolderID int64, folder string) (int, error) {
+	count, err := s.reader().CountMediaFilesUnder(ctx, sqlcgen.CountMediaFilesUnderParams{RootFolderID: rootFolderID, Folder: folder})
+	if err != nil {
+		return 0, fmt.Errorf("count files under %q: %w", folder, err)
+	}
+
+	return int(count), nil
+}
+
+// MoveMediaFolder records that the folder `from` of a root folder is now
+// `to`: each file the library holds under it is at the same place under
+// `to` (ADR 0081).
+func (s *Store) MoveMediaFolder(ctx context.Context, rootFolderID int64, from, to string) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if _, err := sqlcgen.New(tx).MoveMediaFolder(ctx, sqlcgen.MoveMediaFolderParams{ToFolder: to, FromFolder: from, RootFolderID: rootFolderID}); err != nil {
+			return fmt.Errorf("move media folder %q: %w", from, err)
+		}
+
+		return nil
+	})
+}
+
 // maxMediaFilePage bounds the files read at once when the library is walked.
 const maxMediaFilePage = 500
 

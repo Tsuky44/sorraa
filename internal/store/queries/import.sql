@@ -88,6 +88,24 @@ SELECT count(*)
 FROM media_files
 WHERE root_folder_id = ? AND path = ?;
 
+-- name: CountMediaFilesUnder :one
+-- The paths under a folder begin with it and a slash, and sort before the
+-- folder followed by '0', the character after the slash: the index on
+-- (root_folder_id, path) finds them.
+SELECT count(DISTINCT path)
+FROM media_files
+WHERE root_folder_id = sqlc.arg(root_folder_id)
+  AND path >= CAST(sqlc.arg(folder) AS TEXT) || '/'
+  AND path < CAST(sqlc.arg(folder) AS TEXT) || '0';
+
+-- name: MoveMediaFolder :execrows
+-- length and substr both count characters.
+UPDATE media_files
+SET path = CAST(sqlc.arg(to_folder) AS TEXT) || substr(path, length(CAST(sqlc.arg(from_folder) AS TEXT)) + 1)
+WHERE root_folder_id = sqlc.arg(root_folder_id)
+  AND path >= CAST(sqlc.arg(from_folder) AS TEXT) || '/'
+  AND path < CAST(sqlc.arg(from_folder) AS TEXT) || '0';
+
 -- name: InsertPathMapping :one
 INSERT INTO path_mappings (download_client_id, remote_path, local_path, remote_share_id)
 VALUES (?, ?, ?, ?)

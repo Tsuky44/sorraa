@@ -272,6 +272,49 @@ func (f *Files) Rename(ctx context.Context, root, from, to string) error {
 	return f.move(ctx, "rename", root, from, to)
 }
 
+// RenameFolder gives the folder at the relative path `from` of root another
+// relative path, with all it holds, in one rename (ADR 0081). A destination
+// that is there is never written into: ErrDestinationExists, unless it is
+// the folder itself under other letter case. A disk that cannot rename the
+// folder (another volume) leaves it where it is.
+func (f *Files) RenameFolder(ctx context.Context, root, from, to string) error {
+	source, err := within(root, from)
+	if err != nil {
+		return err
+	}
+	destination, err := within(root, to)
+	if err != nil {
+		return err
+	}
+	srcInfo, err := os.Stat(source)
+	if err != nil {
+		return fmt.Errorf("rename folder %s: %w", from, err)
+	}
+	if !srcInfo.IsDir() {
+		return fmt.Errorf("rename folder %s: not a folder", from)
+	}
+	if dstInfo, err := os.Stat(destination); err == nil {
+		if !os.SameFile(srcInfo, dstInfo) || source == destination {
+			return fmt.Errorf("rename folder %s: %w", to, ErrDestinationExists)
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("rename folder %s: %w", to, err)
+	}
+
+	err = f.journaled(ctx, core.FileOperation{Kind: core.FileOperationMove, Source: source, Destination: destination}, func() error {
+		if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil { //nolint:gosec // as the library
+			return fmt.Errorf("create folder: %w", err)
+		}
+
+		return os.Rename(source, destination)
+	})
+	if err != nil {
+		return fmt.Errorf("rename folder %s: %w", from, err)
+	}
+
+	return nil
+}
+
 // Recover settles the operations a stop of the service interrupted: what
 // they left half-written is removed, and each is closed as what it came to.
 // An operation whose result is whole at its destination was finished but not
@@ -341,6 +384,15 @@ func (f *Files) settle(operation core.FileOperation) (string, error) {
 		}
 		if err != nil {
 			return "", err
+		}
+		if from.IsDir() || there.IsDir() {
+			// A folder moves in one rename: both there is one that did not
+			// happen, unless they are one folder under other letter case.
+			if os.SameFile(from, there) {
+				return "", nil
+			}
+
+			return interrupted, nil
 		}
 		if os.SameFile(from, there) || from.Size() == there.Size() {
 			// A copy is whole, its partial name having been renamed; a

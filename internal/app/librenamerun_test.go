@@ -65,6 +65,11 @@ func (g *gatedRenamer) Rename(ctx context.Context, _, from, _ string) error {
 
 func (g *gatedRenamer) PruneEmptyDirs(context.Context, string, string) error { return nil }
 
+// RenameFolder moves no folder: the files go one by one.
+func (g *gatedRenamer) RenameFolder(context.Context, string, string, string) error {
+	return errors.New("no folder renamed")
+}
+
 // seedRenames adds one film per title under a name the templates change,
 // and returns the disk that holds them and their paths, in the order added.
 func seedRenames(t *testing.T, db *store.Store, titles []string) (sourceDisk, []string) {

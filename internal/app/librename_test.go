@@ -3,9 +3,11 @@ package app_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -257,4 +259,161 @@ func TestLibraryRenamerDetectsBatchCollisionAndCaseOnlyRename(t *testing.T) {
 	if err != nil || applied.Renamed != 1 {
 		t.Fatalf("case-only apply = %+v, err=%v", applied, err)
 	}
+}
+
+// seriesInFolder adds a series of two episodes of season 4 whose files are
+// in a folder another manager named, beside what such a manager keeps
+// there, and returns the renamer, the series and where the root folder is.
+func seriesInFolder(t *testing.T) (*app.LibraryRenamer, core.Media, int64, string) {
+	t.Helper()
+	ctx := context.Background()
+	db := openAppTestDB(t)
+	rootDir := t.TempDir()
+	root, err := db.CreateRootFolder(ctx, core.RootFolder{Path: rootDir, DefaultFor: []core.MediaKind{core.MediaKindSeries}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	importer := app.NewImporter(db, db, db, db, db, fileops.New(db, time.Now), time.Now, discardLogger())
+	if _, err := importer.SetSettings(ctx, app.ImportSettings{Mode: core.ImportCopy, Naming: core.NamingTemplates{
+		MovieFile: "{title} ({year})", SeriesFolder: "{title} ({year})", SeasonFolder: "Saison {season:00}", SpecialsFolder: "Specials",
+		EpisodeFile: "{title} - S{season:00}E{episode:00}",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	series, err := core.NewMedia(core.TitleMetadata{
+		Kind: core.MediaKindSeries, TMDBID: 1429, Title: "Shingeki", ReleaseDate: time.Date(2013, 4, 7, 0, 0, 0, 0, time.UTC),
+		Seasons: []core.SeasonMetadata{{Number: 4, Episodes: []core.EpisodeMetadata{{Number: 1, Title: "A"}, {Number: 2, Title: "B"}}}},
+	}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	series.Versions[0].RootFolderID = root.ID
+	if series, err = db.CreateMedia(ctx, series); err != nil {
+		t.Fatal(err)
+	}
+	for _, unit := range series.Units {
+		if unit.Kind != core.UnitKindEpisode {
+			continue
+		}
+		rel := fmt.Sprintf("Attack on Titan/Season 04/Attack on Titan - S04E%02d.mkv", unit.EpisodeNumber)
+		if _, err := db.SaveMediaFile(ctx, core.MediaFile{
+			MediaID: series.ID, UnitID: unit.ID, VersionID: series.Versions[0].ID,
+			RootFolderID: root.ID, Path: rel, Size: 100, Quality: core.QualityBluray1080p, ImportedAt: time.Now(),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, rootDir, rel, "episode")
+	}
+	writeFile(t, rootDir, "Attack on Titan/tvshow.nfo", "nfo")
+	writeFile(t, rootDir, "Attack on Titan/Season 04/Attack on Titan - S04E01.fr.srt", "subtitles")
+
+	return app.NewLibraryRenamer(db, fileops.Dirs{}, fileops.New(db, time.Now), nil, discardLogger()), series, root.ID, rootDir
+}
+
+func writeFile(t *testing.T, rootDir, rel, content string) {
+	t.Helper()
+	full := filepath.Join(rootDir, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(full, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func exists(t *testing.T, rootDir, rel string) bool {
+	t.Helper()
+	_, err := os.Stat(filepath.Join(rootDir, filepath.FromSlash(rel)))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+
+	return err == nil
+}
+
+func TestLibraryRenameRenamesTheFolderOfASeriesWhole(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	renamer, series, _, rootDir := seriesInFolder(t)
+
+	report, err := renamer.Run(ctx, app.RenameRequest{Apply: true, MediaID: series.ID})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if report.Renamed != 2 || report.Failed != 0 {
+		t.Fatalf("report = %+v, want two files renamed", report)
+	}
+	// The folder went under its new name with all it held: nothing is left
+	// behind, nothing is made beside it.
+	if exists(t, rootDir, "Attack on Titan") {
+		t.Error("the old folder of the series is still there")
+	}
+	for _, rel := range []string{
+		"Shingeki (2013)/tvshow.nfo",
+		"Shingeki (2013)/Saison 04/Attack on Titan - S04E01.fr.srt",
+		"Shingeki (2013)/Saison 04/Shingeki - S04E01.mkv",
+		"Shingeki (2013)/Saison 04/Shingeki - S04E02.mkv",
+	} {
+		if !exists(t, rootDir, rel) {
+			t.Errorf("%s is not there", rel)
+		}
+	}
+	for _, item := range report.Items {
+		if item.Status != app.RenameRenamed || !strings.HasPrefix(item.From, "Attack on Titan/Season 04/") {
+			t.Errorf("item = %+v, want renamed from where it was", item)
+		}
+	}
+	// The library holds the files where they are.
+	again, err := renamer.Run(ctx, app.RenameRequest{MediaID: series.ID})
+	if err != nil || again.Unchanged != 2 || again.Missing != 0 || len(again.Items) != 0 {
+		t.Errorf("a new check = %+v, %v; want both files unchanged", again, err)
+	}
+}
+
+func TestLibraryRenameLeavesAFolderToItsFilesWhenSomethingStays(t *testing.T) {
+	t.Parallel()
+
+	t.Run("a file of the folder is not renamed", func(t *testing.T) {
+		t.Parallel()
+		renamer, series, rootID, rootDir := seriesInFolder(t)
+		ctx := context.Background()
+		report, err := renamer.Run(ctx, app.RenameRequest{Apply: true, MediaID: series.ID, Targets: []app.RenameTarget{
+			{RootFolderID: rootID, From: "Attack on Titan/Season 04/Attack on Titan - S04E01.mkv"},
+		}})
+		if err != nil || report.Renamed != 1 {
+			t.Fatalf("Run() = %+v, %v; want one file renamed", report, err)
+		}
+		for rel, want := range map[string]bool{
+			"Shingeki (2013)/Saison 04/Shingeki - S04E01.mkv":           true,
+			"Attack on Titan/Season 04/Attack on Titan - S04E02.mkv":    true,
+			"Attack on Titan/tvshow.nfo":                                true,
+			"Attack on Titan/Season 04/Attack on Titan - S04E01.mkv":    false,
+			"Shingeki (2013)/Saison 04/Attack on Titan - S04E01.fr.srt": false,
+		} {
+			if got := exists(t, rootDir, rel); got != want {
+				t.Errorf("%s there = %v, want %v", rel, got, want)
+			}
+		}
+	})
+
+	t.Run("its new name is a folder already there", func(t *testing.T) {
+		t.Parallel()
+		renamer, series, _, rootDir := seriesInFolder(t)
+		ctx := context.Background()
+		writeFile(t, rootDir, "Shingeki (2013)/poster.jpg", "poster")
+		report, err := renamer.Run(ctx, app.RenameRequest{Apply: true, MediaID: series.ID})
+		if err != nil || report.Renamed != 2 {
+			t.Fatalf("Run() = %+v, %v; want both files renamed", report, err)
+		}
+		for rel, want := range map[string]bool{
+			"Shingeki (2013)/poster.jpg":                      true,
+			"Shingeki (2013)/Saison 04/Shingeki - S04E01.mkv": true,
+			"Shingeki (2013)/Saison 04/Shingeki - S04E02.mkv": true,
+			"Attack on Titan/tvshow.nfo":                      true,
+		} {
+			if got := exists(t, rootDir, rel); got != want {
+				t.Errorf("%s there = %v, want %v", rel, got, want)
+			}
+		}
+	})
 }

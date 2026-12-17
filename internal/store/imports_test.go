@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -275,5 +276,75 @@ func TestMediaFoldersAreWhereARootFolderHoldsFiles(t *testing.T) {
 	}
 	if id, err := s.MediaIDByTMDB(ctx, core.MediaKindSeries, 603); err != nil || id != 0 {
 		t.Errorf("MediaIDByTMDB(a series of the same number) = %d, %v; want none", id, err)
+	}
+}
+
+func TestAFolderOfTheLibraryMovesWhole(t *testing.T) {
+	t.Parallel()
+	s := open(t, filepath.Join(t.TempDir(), "sorraa.db"))
+	ctx := context.Background()
+
+	show, err := s.CreateMedia(ctx, series(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	film, err := s.CreateMedia(ctx, movie(t, 603, "The Matrix"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := s.CreateMedia(ctx, movie(t, 604, "The Matrix Reloaded"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hold := func(media core.Media, unit core.Unit, rootFolderID int64, path string) {
+		t.Helper()
+
+		_, err := s.SaveMediaFile(ctx, core.MediaFile{
+			MediaID: media.ID, UnitID: unit.ID, VersionID: media.Versions[0].ID, RootFolderID: rootFolderID, Path: path, Quality: core.QualityUnknown,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A name with an accent: what is kept of a path counts its letters.
+	hold(show, show.Units[3], 7, "Médicopter/Saison 01/a.mkv")
+	hold(show, show.Units[4], 7, "Médicopter/Saison 01/b.mkv")
+	hold(show, show.Units[len(show.Units)-1], 7, "Médicopter/c.mkv")
+	// A folder whose name begins the same, and the same folder in another
+	// root folder, are other folders.
+	hold(film, film.Units[0], 7, "Médicopter 117/film.mkv")
+	hold(other, other.Units[0], 8, "Médicopter/film.mkv")
+
+	for folder, want := range map[string]int{"Médicopter": 3, "Médicopter/Saison 01": 2, "Médico": 0, "Médicopter 117": 1} {
+		if got, err := s.CountMediaFilesUnder(ctx, 7, folder); err != nil || got != want {
+			t.Errorf("CountMediaFilesUnder(%q) = %d, %v; want %d", folder, got, err, want)
+		}
+	}
+
+	if err := s.MoveMediaFolder(ctx, 7, "Médicopter", "Médicopter (1998)"); err != nil {
+		t.Fatalf("MoveMediaFolder() error = %v", err)
+	}
+	paths := func(media core.Media) []string {
+		t.Helper()
+		held, err := s.Media(ctx, media.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var paths []string
+		for _, file := range held.Files {
+			paths = append(paths, file.Path)
+		}
+		slices.Sort(paths)
+
+		return paths
+	}
+	if got, want := paths(show), []string{"Médicopter (1998)/Saison 01/a.mkv", "Médicopter (1998)/Saison 01/b.mkv", "Médicopter (1998)/c.mkv"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("files of the series = %v, want %v", got, want)
+	}
+	if got, want := paths(film), []string{"Médicopter 117/film.mkv"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("files of the film beside = %v, want %v", got, want)
+	}
+	if got, want := paths(other), []string{"Médicopter/film.mkv"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("files of the other root folder = %v, want %v", got, want)
 	}
 }

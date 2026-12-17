@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -625,5 +626,87 @@ func TestACopySaysHowFarItHasCome(t *testing.T) {
 			}
 			told(t, all)
 		})
+	}
+}
+
+func TestRenameFolderMovesAFolderWithAllItHolds(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	files, j, _, library := newFiles(t)
+	write(t, filepath.Join(library, "Attack on Titan", "tvshow.nfo"), "nfo")
+	write(t, filepath.Join(library, "Attack on Titan", "Season 04", "S04E01.mkv"), "episode")
+	write(t, filepath.Join(library, "Attack on Titan", "Season 04", "S04E01.fr.srt"), "subtitles")
+
+	if err := files.RenameFolder(ctx, library, "Attack on Titan", "L'Attaque des Titans (2013)"); err != nil {
+		t.Fatalf("RenameFolder() = %v", err)
+	}
+	for rel, want := range map[string]string{
+		"tvshow.nfo": "nfo", "Season 04/S04E01.mkv": "episode", "Season 04/S04E01.fr.srt": "subtitles",
+	} {
+		if got := read(t, filepath.Join(library, "L'Attaque des Titans (2013)", filepath.FromSlash(rel))); got != want {
+			t.Errorf("%s holds %q, want %q", rel, got, want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(library, "Attack on Titan")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the old folder is still there: %v", err)
+	}
+	if got := j.kinds(); !reflect.DeepEqual(got, []string{"move: done"}) {
+		t.Errorf("journal = %v, want one move done", got)
+	}
+
+	// Never into a folder that is there, never out of the root, never a file.
+	write(t, filepath.Join(library, "Other", "x.mkv"), "x")
+	if err := files.RenameFolder(ctx, library, "Other", "L'Attaque des Titans (2013)"); !errors.Is(err, fileops.ErrDestinationExists) {
+		t.Errorf("RenameFolder() onto a folder = %v, want %v", err, fileops.ErrDestinationExists)
+	}
+	if err := files.RenameFolder(ctx, library, "Other", "../Other"); !errors.Is(err, fileops.ErrOutsideRoot) {
+		t.Errorf("RenameFolder() out of the root = %v, want %v", err, fileops.ErrOutsideRoot)
+	}
+	if err := files.RenameFolder(ctx, library, "Other/x.mkv", "Other/y"); err == nil {
+		t.Error("RenameFolder() of a file = nil, want an error")
+	}
+	if got := read(t, filepath.Join(library, "Other", "x.mkv")); got != "x" {
+		t.Errorf("a refused rename touched the folder: %q", got)
+	}
+
+	// Under other letter case only (matters on case-insensitive OSes like Windows).
+	write(t, filepath.Join(library, "the office", "S01E01.mkv"), "dunder")
+	if err := files.RenameFolder(ctx, library, "the office", "The Office"); err != nil {
+		t.Fatalf("case-only RenameFolder() = %v", err)
+	}
+	entries, err := os.ReadDir(library)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{}
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	if !slices.Contains(names, "The Office") || slices.Contains(names, "the office") {
+		t.Errorf("the library holds %v, want the folder named The Office", names)
+	}
+}
+
+func TestRecoverDoesNotTakeAFolderThereForAFolderMoved(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	files, j, _, library := newFiles(t)
+	// A folder rename the service was stopped before: both folders are
+	// there, the new one made since by something else.
+	from, to := filepath.Join(library, "Show"), filepath.Join(library, "Show (2010)")
+	write(t, filepath.Join(from, "S01E01.mkv"), "episode")
+	write(t, filepath.Join(to, "S01E02.mkv"), "other")
+	if _, err := j.PlanFileOperation(ctx, core.FileOperation{Kind: core.FileOperationMove, Source: from, Destination: to}, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := files.Recover(ctx); err != nil {
+		t.Fatalf("Recover() error = %v", err)
+	}
+	if got := j.kinds(); len(got) != 1 || got[0] == "move: done" || got[0] == "move: planned" {
+		t.Errorf("journal = %v, want the move closed as failed", got)
+	}
+	if read(t, filepath.Join(from, "S01E01.mkv")) != "episode" || read(t, filepath.Join(to, "S01E02.mkv")) != "other" {
+		t.Error("recovery touched a folder it had no reason to")
 	}
 }

@@ -37,6 +37,12 @@ type RenameLibraryStore interface {
 	RootFolder(ctx context.Context, id int64) (core.RootFolder, error)
 	MoveMediaFiles(ctx context.Context, rootFolderID int64, from, to string) error
 	Setting(ctx context.Context, key string) (string, bool, error)
+	// CountMediaFilesUnder returns how many files the library holds under
+	// a folder of a root folder.
+	CountMediaFilesUnder(ctx context.Context, rootFolderID int64, folder string) (int, error)
+	// MoveMediaFolder records that a folder of a root folder and all the
+	// files under it have another path.
+	MoveMediaFolder(ctx context.Context, rootFolderID int64, from, to string) error
 }
 
 // RenameDisk checks whether source and destination paths exist on disk.
@@ -44,10 +50,12 @@ type RenameDisk interface {
 	Exists(path string) (bool, error)
 }
 
-// BulkFileRenamer moves files cleanly through the fileops journal and cleans up
-// empty directories left behind.
+// BulkFileRenamer moves files and folders cleanly through the fileops journal
+// and cleans up empty directories left behind.
 type BulkFileRenamer interface {
 	Rename(ctx context.Context, root, from, to string) error
+	// RenameFolder moves a folder with all it holds (ADR 0081).
+	RenameFolder(ctx context.Context, root, from, to string) error
 	PruneEmptyDirs(ctx context.Context, root, relativeFile string) error
 }
 
@@ -514,35 +522,31 @@ func (r *LibraryRenamer) apply(
 	// A file begun is finished whatever happens to ctx: its move on disk
 	// and in the library go together.
 	fileCtx := context.WithoutCancel(ctx)
+	// The folders that go whole first; the files then move from where they
+	// are (ADR 0081).
+	at, lost := r.moveFolders(ctx, items, picked, roots)
 	for _, i := range picked {
-		// A stopped run renames nothing more: what is left stays ready.
-		if ctx.Err() != nil {
-			break
-		}
 		item := &items[i]
-		track.renaming(*item)
-
-		root := roots[item.RootFolderID]
-		if err := r.files.Rename(fileCtx, root.Path, item.From, item.To); err != nil {
-			item.Status = RenameFailed
-			item.Reason = err.Error()
+		from := at[i]
+		if reason, ok := lost[i]; ok {
+			item.From, item.Status, item.Reason = from, RenameFailed, reason
 			report.Failed++
-			r.logger.WarnContext(ctx, "bulk rename failed", "media_id", item.MediaID, "from", item.From, "to", item.To, "error", err)
 			track.finished(*item)
 
 			continue
 		}
-		if err := r.store.MoveMediaFiles(fileCtx, item.RootFolderID, item.From, item.To); err != nil {
-			item.Status = RenameFailed
-			item.Reason = err.Error()
-			report.Failed++
-			r.logger.WarnContext(ctx, "bulk rename not recorded", "media_id", item.MediaID, "from", item.From, "to", item.To, "error", err)
-			track.finished(*item)
+		if from != item.To {
+			// A stopped run renames nothing more: what is left stays
+			// ready, from where it is now.
+			if ctx.Err() != nil {
+				item.From = from
 
-			continue
-		}
-		if err := r.files.PruneEmptyDirs(fileCtx, root.Path, item.From); err != nil {
-			r.logger.WarnContext(ctx, "prune empty dirs after rename", "media_id", item.MediaID, "from", item.From, "error", err)
+				continue
+			}
+			track.renaming(*item)
+			if !r.renameFile(ctx, fileCtx, item, roots[item.RootFolderID], from, report, track) {
+				continue
+			}
 		}
 		item.Status = RenameRenamed
 		report.Renamed++
@@ -554,7 +558,7 @@ func (r *LibraryRenamer) apply(
 		track.finished(*item)
 	}
 
-	if report.Renamed > 0 && r.afterwards != nil {
+	if (report.Renamed > 0 || len(lost) > 0) && r.afterwards != nil {
 		r.afterwards()
 	}
 	if r.events == nil {
@@ -569,4 +573,172 @@ func (r *LibraryRenamer) apply(
 			r.logger.WarnContext(ctx, "rename not recorded in the history", "media_id", mediaID, "error", err)
 		}
 	}
+}
+
+// renameFile moves the file of item, now at from, to where it goes, on the
+// disk then in the library, and removes the folders it leaves empty. It
+// reports whether the file was renamed; a file that was not is marked
+// failed, from where it is.
+func (r *LibraryRenamer) renameFile(
+	ctx, fileCtx context.Context, item *RenameItem, root core.RootFolder, from string, report *RenameReport, track *renameTracker,
+) bool {
+	fail := func(message string, err error) bool {
+		item.From, item.Status, item.Reason = from, RenameFailed, err.Error()
+		report.Failed++
+		r.logger.WarnContext(ctx, message, "media_id", item.MediaID, "from", from, "to", item.To, "error", err)
+		track.finished(*item)
+
+		return false
+	}
+	if err := r.files.Rename(fileCtx, root.Path, from, item.To); err != nil {
+		return fail("bulk rename failed", err)
+	}
+	if err := r.store.MoveMediaFiles(fileCtx, item.RootFolderID, from, item.To); err != nil {
+		return fail("bulk rename not recorded", err)
+	}
+	if err := r.files.PruneEmptyDirs(fileCtx, root.Path, from); err != nil {
+		r.logger.WarnContext(ctx, "prune empty dirs after rename", "media_id", item.MediaID, "from", from, "error", err)
+	}
+
+	return true
+}
+
+// folderMove is a folder of a root folder a library rename gives another
+// name whole, and the picked files under it.
+type folderMove struct {
+	rootID   int64
+	from, to string
+	files    []int
+}
+
+// moveFolders renames whole, before any file, each folder the picked files
+// leave when all the library holds under it goes to one other folder that
+// is not there (ADR 0081): the folder of the title first, then the folders
+// under it. It returns where each picked file is now, and why the files of
+// a folder moved on the disk but not in the library are lost to the run.
+// Nothing is moved once ctx is done.
+func (r *LibraryRenamer) moveFolders(
+	ctx context.Context, items []RenameItem, picked []int, roots map[int64]core.RootFolder,
+) (map[int]string, map[int]string) {
+	at := make(map[int]string, len(picked))
+	depth := 0
+	for _, i := range picked {
+		at[i] = items[i].From
+		depth = max(depth, min(strings.Count(items[i].From, "/"), strings.Count(items[i].To, "/")))
+	}
+	lost := map[int]string{}
+	for level := 1; level <= depth; level++ {
+		for _, move := range folderMoves(items, picked, at, lost, level) {
+			if ctx.Err() != nil {
+				return at, lost
+			}
+			r.moveFolder(ctx, move, roots[move.rootID], at, lost)
+		}
+	}
+
+	return at, lost
+}
+
+// folderMoves returns the folders at a depth the picked files may leave
+// whole: each whose files all go under one other folder, the folders above
+// being already those of where they go. A hidden folder (the trash) is
+// never one.
+func folderMoves(items []RenameItem, picked []int, at, lost map[int]string, level int) []folderMove {
+	type folder struct {
+		rootID int64
+		path   string
+	}
+	moves := map[folder]*folderMove{}
+	split := map[folder]bool{}
+	var order []folder
+	for _, i := range picked {
+		if _, ok := lost[i]; ok {
+			continue
+		}
+		from, to := strings.Split(at[i], "/"), strings.Split(items[i].To, "/")
+		// The last part is the name of the file.
+		if len(from) <= level || len(to) <= level || !slices.Equal(from[:level-1], to[:level-1]) {
+			continue
+		}
+		key := folder{rootID: items[i].RootFolderID, path: strings.Join(from[:level], "/")}
+		dest := strings.Join(to[:level], "/")
+		move, seen := moves[key]
+		if !seen {
+			move = &folderMove{rootID: key.rootID, from: key.path, to: dest}
+			moves[key] = move
+			order = append(order, key)
+		}
+		if move.to != dest {
+			split[key] = true
+		}
+		move.files = append(move.files, i)
+	}
+
+	var out []folderMove
+	for _, key := range order {
+		move := moves[key]
+		if split[key] || move.from == move.to || hiddenPath(move.from) || hiddenPath(move.to) {
+			continue
+		}
+		out = append(out, *move)
+	}
+
+	return out
+}
+
+// hiddenPath tells whether a part of a relative path is hidden.
+func hiddenPath(rel string) bool {
+	for part := range strings.SplitSeq(rel, "/") {
+		if strings.HasPrefix(part, ".") {
+			return true
+		}
+	}
+
+	return false
+}
+
+// moveFolder renames a folder whole when the library holds nothing under
+// it but the picked files, and records the new paths of its files. A
+// folder that cannot go so is left to its files.
+func (r *LibraryRenamer) moveFolder(ctx context.Context, move folderMove, root core.RootFolder, at, lost map[int]string) {
+	// What is begun is finished whatever happens to ctx: the folder on the
+	// disk and in the library go together.
+	fileCtx := context.WithoutCancel(ctx)
+	log := r.logger.With("root_folder_id", move.rootID, "from", move.from, "to", move.to)
+	held, err := r.store.CountMediaFilesUnder(fileCtx, move.rootID, move.from)
+	if err != nil {
+		log.WarnContext(ctx, "folder left to its files", "error", err)
+
+		return
+	}
+	// Something else of the library is there: it stays, and so does the
+	// folder.
+	if held != len(move.files) {
+		return
+	}
+	if err := r.files.RenameFolder(fileCtx, root.Path, move.from, move.to); err != nil {
+		log.InfoContext(ctx, "folder left to its files", "error", err)
+
+		return
+	}
+	if err := r.store.MoveMediaFolder(fileCtx, move.rootID, move.from, move.to); err != nil {
+		// The library still has the files where they were: so does the
+		// disk once the folder is back.
+		if back := r.files.RenameFolder(fileCtx, root.Path, move.to, move.from); back == nil {
+			log.WarnContext(ctx, "folder rename not recorded, folder put back", "error", err)
+
+			return
+		}
+		log.ErrorContext(ctx, "folder renamed on the disk, not in the library: rescan the library", "error", err)
+		for _, i := range move.files {
+			at[i] = move.to + strings.TrimPrefix(at[i], move.from)
+			lost[i] = err.Error()
+		}
+
+		return
+	}
+	for _, i := range move.files {
+		at[i] = move.to + strings.TrimPrefix(at[i], move.from)
+	}
+	log.InfoContext(ctx, "folder renamed by library rename", "files", len(move.files))
 }

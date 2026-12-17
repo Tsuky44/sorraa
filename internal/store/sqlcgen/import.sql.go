@@ -51,6 +51,29 @@ func (q *Queries) CountMediaFilesAtPath(ctx context.Context, arg CountMediaFiles
 	return count, err
 }
 
+const countMediaFilesUnder = `-- name: CountMediaFilesUnder :one
+SELECT count(DISTINCT path)
+FROM media_files
+WHERE root_folder_id = ?1
+  AND path >= CAST(?2 AS TEXT) || '/'
+  AND path < CAST(?2 AS TEXT) || '0'
+`
+
+type CountMediaFilesUnderParams struct {
+	RootFolderID int64
+	Folder       string
+}
+
+// The paths under a folder begin with it and a slash, and sort before the
+// folder followed by '0', the character after the slash: the index on
+// (root_folder_id, path) finds them.
+func (q *Queries) CountMediaFilesUnder(ctx context.Context, arg CountMediaFilesUnderParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countMediaFilesUnder, arg.RootFolderID, arg.Folder)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deletePathMapping = `-- name: DeletePathMapping :execrows
 DELETE FROM path_mappings
 WHERE id = ?
@@ -418,6 +441,29 @@ type MoveMediaFilesParams struct {
 
 func (q *Queries) MoveMediaFiles(ctx context.Context, arg MoveMediaFilesParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, moveMediaFiles, arg.Path, arg.RootFolderID, arg.Path_2)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const moveMediaFolder = `-- name: MoveMediaFolder :execrows
+UPDATE media_files
+SET path = CAST(?1 AS TEXT) || substr(path, length(CAST(?2 AS TEXT)) + 1)
+WHERE root_folder_id = ?3
+  AND path >= CAST(?2 AS TEXT) || '/'
+  AND path < CAST(?2 AS TEXT) || '0'
+`
+
+type MoveMediaFolderParams struct {
+	ToFolder     string
+	FromFolder   string
+	RootFolderID int64
+}
+
+// length and substr both count characters.
+func (q *Queries) MoveMediaFolder(ctx context.Context, arg MoveMediaFolderParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, moveMediaFolder, arg.ToFolder, arg.FromFolder, arg.RootFolderID)
 	if err != nil {
 		return 0, err
 	}
