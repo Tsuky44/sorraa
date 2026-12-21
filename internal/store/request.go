@@ -154,3 +154,20 @@ func (s *Store) RecordRequestChange(ctx context.Context, id int64, digest string
 		return insertEvent(ctx, q, event)
 	})
 }
+
+// RequestServedBefore reports whether an event of the history before another
+// said that a request was served.
+func (s *Store) RequestServedBefore(ctx context.Context, request core.Request, eventID int64) (bool, error) {
+	count, err := s.reader().CountRequestEventsBefore(ctx, sqlcgen.CountRequestEventsBeforeParams{
+		MediaID:   sql.NullInt64{Int64: request.MediaID, Valid: true},
+		BeforeID:  eventID,
+		RequestID: sql.NullInt64{Int64: request.ID, Valid: true},
+		Kind:      string(core.EventRequestChanged),
+		Message:   core.RequestChangeMessage(request.ID, core.RequestAvailable),
+	})
+	if err != nil {
+		return false, fmt.Errorf("select when request %d was served: %w", request.ID, err)
+	}
+
+	return count > 0, nil
+}

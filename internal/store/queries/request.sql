@@ -41,3 +41,10 @@ WHERE id = ?;
 UPDATE requests
 SET state_digest = ?
 WHERE id = ?;
+
+-- name: CountRequestEventsBefore :one
+-- How many events of a request before another say the same thing of it.
+SELECT COUNT(*)
+FROM events
+WHERE media_id = sqlc.arg(media_id) AND id < sqlc.arg(before_id) AND request_id = sqlc.arg(request_id)
+  AND kind = sqlc.arg(kind) AND message = sqlc.arg(message);

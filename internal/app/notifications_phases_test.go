@@ -74,7 +74,8 @@ func (i importsRunning) ImportRun(id int64) (core.ImportRun, bool) {
 	return run, running
 }
 
-// phases is a grab of a film on a connection that follows grabs.
+// phases is a grab of a film on a connection that follows grabs. The film
+// was asked for five minutes before its release was taken.
 type phases struct {
 	notificationFixture
 	board   *board
@@ -103,10 +104,11 @@ func newPhases(t *testing.T, events ...core.EventKind) *phases {
 	}
 	p.deliver(ctx, t)
 	p.board.messages = nil
+	p.after(5 * time.Minute)
 	p.grab, err = p.db.CreateGrab(ctx, core.Grab{
 		MediaID: p.media.ID, UnitID: p.media.Units[0].ID, VersionID: p.media.Versions[0].ID, IndexerID: 1, Indexer: "C411", DownloadClientID: 1,
 		DownloadClient: "qBittorrent", ReleaseName: "The.Matrix.1999.1080p", Protocol: core.DownloadTorrent, DownloadID: "aaaa",
-		Status: core.GrabSent, Size: 4 << 30, GrabbedAt: now,
+		Status: core.GrabSent, Size: 4 << 30, GrabbedAt: *p.clock,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -196,8 +198,8 @@ func TestAGrabIsThreeMessages(t *testing.T) {
 		t.Errorf("import = %+v, want the time it took", ended)
 	}
 	if third := p.board.messages[2]; third.Body != "C'est dans la bibliothèque, prêt à regarder." || third.Tone != core.ToneAvailable ||
-		!containsField(third.Fields, "Disponible en", "50 h 14 min") {
-		t.Errorf("third message = %+v, want the time from the grab to the library", third)
+		!containsField(third.Fields, "Disponible en", "50 h 19 min") {
+		t.Errorf("third message = %+v, want the time from the request to the library", third)
 	}
 
 	// The request it serves is said in it, once, the time kept.
@@ -205,7 +207,7 @@ func TestAGrabIsThreeMessages(t *testing.T) {
 	p.served(t)
 	p.want(t, "Téléchargé", "Importé", "Disponible")
 	if third := p.board.messages[2]; !strings.HasPrefix(third.Body, "La demande de Vico est satisfaite") ||
-		!containsField(third.Fields, "Disponible en", "50 h 14 min") {
+		!containsField(third.Fields, "Disponible en", "50 h 19 min") {
 		t.Errorf("third message = %+v, want who asked for it, and the same time", third)
 	}
 
@@ -369,6 +371,54 @@ func TestTheTimeOfADownloadIsNotThatOfItsImport(t *testing.T) {
 	p.want(t, "Téléchargé", "Importé", "Disponible")
 	if first := p.board.messages[0]; !containsField(first.Fields, "Temps mis", "4 min 00 s") {
 		t.Errorf("first message = %+v, want the time of the download alone", first)
+	}
+}
+
+// imported has the grab downloaded and imported in the two minutes after it
+// was taken, as an event of the kind says.
+func (p *phases) imported(t *testing.T, kind core.EventKind) {
+	t.Helper()
+	p.after(2 * time.Minute)
+	p.tell(t, core.EventImportStarted, "")
+	p.tell(t, kind, "a.mkv")
+	p.status(t, core.GrabImported)
+}
+
+func TestTheTimeOfAnUpgradeIsThatOfItsRelease(t *testing.T) {
+	t.Parallel()
+	p := newPhases(t)
+	p.imported(t, core.EventUpgraded)
+	p.want(t, "Importé", "Disponible")
+	if last := p.board.messages[1]; !containsField(last.Fields, "Disponible en", "2 min 00 s") {
+		t.Errorf("message = %+v, want the time from the grab to the library", last)
+	}
+}
+
+// A film asked for long ago, served, then lost and taken again: nobody
+// waited for it since it was asked for.
+func TestTheTimeOfARequestServedBeforeIsThatOfItsRelease(t *testing.T) {
+	t.Parallel()
+	p := newPhases(t)
+	p.served(t)
+	p.want(t, "Disponible")
+	p.imported(t, core.EventImported)
+	p.served(t)
+	p.want(t, "Disponible", "Importé", "Disponible")
+	if last := p.board.messages[2]; !containsField(last.Fields, "Disponible en", "2 min 00 s") {
+		t.Errorf("message = %+v, want the time from the grab to the library", last)
+	}
+}
+
+func TestATitleNobodyAskedForIsTimedFromItsRelease(t *testing.T) {
+	t.Parallel()
+	p := newPhases(t)
+	if err := p.db.DeleteRequest(context.Background(), p.request); err != nil {
+		t.Fatal(err)
+	}
+	p.imported(t, core.EventImported)
+	p.want(t, "Importé", "Disponible")
+	if last := p.board.messages[1]; !containsField(last.Fields, "Disponible en", "2 min 00 s") {
+		t.Errorf("message = %+v, want the time from the grab to the library", last)
 	}
 }
 

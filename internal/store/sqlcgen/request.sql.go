@@ -7,7 +7,37 @@ package sqlcgen
 
 import (
 	"context"
+	"database/sql"
 )
+
+const countRequestEventsBefore = `-- name: CountRequestEventsBefore :one
+SELECT COUNT(*)
+FROM events
+WHERE media_id = ?1 AND id < ?2 AND request_id = ?3
+  AND kind = ?4 AND message = ?5
+`
+
+type CountRequestEventsBeforeParams struct {
+	MediaID   sql.NullInt64
+	BeforeID  int64
+	RequestID sql.NullInt64
+	Kind      string
+	Message   string
+}
+
+// How many events of a request before another say the same thing of it.
+func (q *Queries) CountRequestEventsBefore(ctx context.Context, arg CountRequestEventsBeforeParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countRequestEventsBefore,
+		arg.MediaID,
+		arg.BeforeID,
+		arg.RequestID,
+		arg.Kind,
+		arg.Message,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
 
 const deleteRequest = `-- name: DeleteRequest :execrows
 DELETE FROM requests

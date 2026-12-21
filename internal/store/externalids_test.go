@@ -121,7 +121,7 @@ func TestARequestChangeIsRecordedWithItsDigestAndKeptOutOfTheHistory(t *testing.
 
 	at := time.Date(2026, 10, 30, 8, 0, 0, 0, time.UTC)
 	err = s.RecordRequestChange(ctx, request.ID, "available;0=available", core.Event{
-		MediaID: film.ID, Kind: core.EventRequestChanged, Message: "request is now available", At: at, RequestID: request.ID,
+		MediaID: film.ID, Kind: core.EventRequestChanged, Message: core.RequestChangeMessage(request.ID, core.RequestAvailable), At: at, RequestID: request.ID,
 	})
 	if err != nil {
 		t.Fatalf("RecordRequestChange() error = %v", err)
@@ -133,6 +133,11 @@ func TestARequestChangeIsRecordedWithItsDigestAndKeptOutOfTheHistory(t *testing.
 	after, err := s.EventsAfter(ctx, 0, 10)
 	if err != nil || len(after) != 2 || after[0].Kind != core.EventRequested || after[0].RequesterName != "Ana" {
 		t.Fatalf("EventsAfter() = %+v, %v; want the request made first, with who made it", after, err)
+	}
+	for before, want := range map[int64]bool{after[1].ID: false, after[1].ID + 1: true} {
+		if served, err := s.RequestServedBefore(ctx, request, before); err != nil || served != want {
+			t.Errorf("RequestServedBefore(%d) = %t, %v; want %t", before, served, err, want)
+		}
 	}
 	if change := after[1]; change.Kind != core.EventRequestChanged || change.RequestID != request.ID || change.TMDBID != 603 || change.RequesterName != "Ana" {
 		t.Fatalf("EventsAfter() = %+v; want the change, with its request and the media's number", change)

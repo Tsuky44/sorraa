@@ -55,6 +55,11 @@ type NotificationStore interface {
 	Media(ctx context.Context, id int64) (core.Media, error)
 	// Grab returns a grab, or core.ErrGrabNotFound.
 	Grab(ctx context.Context, id int64) (core.Grab, error)
+	// ListRequests returns up to limit requests whose id is above afterID,
+	// by id; RequestServedBefore whether an event before another said one
+	// was served.
+	ListRequests(ctx context.Context, filter core.RequestFilter, afterID int64, limit int) ([]core.Request, error)
+	RequestServedBefore(ctx context.Context, request core.Request, eventID int64) (bool, error)
 	// The messages that follow their downloads (ADR 0053), by connection
 	// and grab. A message of a connection that is gone is not saved.
 	SaveLiveMessage(ctx context.Context, live core.LiveMessage) error
@@ -704,14 +709,27 @@ func (n *Notifications) saidWithItsImport(
 }
 
 // availableMessage is the message that says a grab imported is available,
-// and how long it took since its release was taken: not said of a grab that
-// cannot be read.
+// and how long it took: since it was asked for, or since its release was
+// taken for an upgrade and for what nobody was waiting for. It is not said of
+// a grab that cannot be read.
 func (n *Notifications) availableMessage(
 	ctx context.Context, fields map[string]string, started core.DeliveredEvent, live core.LiveMessage, request *core.DeliveredEvent, at time.Time,
 ) core.NotificationMessage {
-	var grabbedAt time.Time
+	var named int64
+	if request != nil {
+		named = request.RequestID
+	}
+	var since time.Time
 	if grab, err := n.store.Grab(ctx, live.GrabID); err == nil {
-		grabbedAt = grab.GrabbedAt
+		since = grab.GrabbedAt
+		if !live.Upgraded {
+			asked, err := n.askedAt(ctx, grab, started, named, at)
+			if err != nil {
+				n.logger.WarnContext(ctx, "requests of an available message not read, its time is that of its release", "grab_id", live.GrabID, "error", err)
+			} else if !asked.IsZero() {
+				since = asked
+			}
+		}
 	} else if !errors.Is(err, core.ErrGrabNotFound) {
 		n.logger.WarnContext(ctx, "grab of an available message not read, its time is left out", "grab_id", live.GrabID, "error", err)
 	}
@@ -719,10 +737,39 @@ func (n *Notifications) availableMessage(
 		numbered := n.inOrder(ctx, *request)
 		request = &numbered
 	}
-	message := core.AvailableNotification(n.inOrder(ctx, started), live, request, grabbedAt, at, fields[core.FieldKeyLanguage])
+	message := core.AvailableNotification(n.inOrder(ctx, started), live, request, since, at, fields[core.FieldKeyLanguage])
 	n.dress(&message, fields, started)
 
 	return message
+}
+
+// askedAt returns when what a grab brought to the library at a time was asked
+// for, by a request nothing had served before its import began; named is the
+// one its message says, 0 for none. It is zero when nobody was waiting for it.
+func (n *Notifications) askedAt(ctx context.Context, grab core.Grab, started core.DeliveredEvent, named int64, at time.Time) (time.Time, error) {
+	media, err := n.store.Media(ctx, grab.MediaID)
+	if err != nil {
+		return time.Time{}, err
+	}
+	requests, err := n.store.ListRequests(ctx, core.RequestFilter{Kind: media.Kind, TMDBID: media.TMDBID}, 0, MaxPageSize)
+	if err != nil {
+		return time.Time{}, err
+	}
+	waiting := make([]core.Request, 0, len(requests))
+	for _, request := range requests {
+		if request.MediaID != media.ID || request.CreatedAt.After(at) {
+			continue
+		}
+		served, err := n.store.RequestServedBefore(ctx, request, started.ID)
+		if err != nil {
+			return time.Time{}, err
+		}
+		if !served {
+			waiting = append(waiting, request)
+		}
+	}
+
+	return core.AskedAt(media, grab.UnitID, waiting, named), nil
 }
 
 // requestOf returns the event of the request a followed message is to say;

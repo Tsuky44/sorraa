@@ -343,11 +343,11 @@ func withDownloadTime(fields []MessageField, w map[string]string, grabbed Delive
 
 // AvailableNotification is the message that says a grab imported can be
 // watched: what it is, who asked for it when a request is served by it, and
-// how long it took from the moment its release was taken. started is the
-// event its import began with, request that of the request, nil for none;
-// grabbedAt is when the release was taken, zero when it is not known.
+// how long it took. started is the event its import began with, request that
+// of the request, nil for none; since is when it was asked for, or when its
+// release was taken, zero when neither is known.
 func AvailableNotification(
-	started DeliveredEvent, live LiveMessage, request *DeliveredEvent, grabbedAt, at time.Time, language string,
+	started DeliveredEvent, live LiveMessage, request *DeliveredEvent, since, at time.Time, language string,
 ) NotificationMessage {
 	message := NotificationOf(started, language)
 	w := messageWords[message.Language]
@@ -368,7 +368,7 @@ func AvailableNotification(
 	if live.Files > 1 {
 		message.Fields = append(message.Fields, MessageField{Name: w["files"], Value: strconv.Itoa(live.Files)})
 	}
-	if took := at.Sub(grabbedAt); !grabbedAt.IsZero() && took > 0 {
+	if took := at.Sub(since); !since.IsZero() && took > 0 {
 		message.Fields = append(message.Fields, MessageField{Name: w["available.took"], Value: formatTook(took)})
 	}
 
