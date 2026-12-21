@@ -1379,7 +1379,8 @@ export interface paths {
          *     queue with no failure, no blocklist and no new search; ended, it
          *     leaves the activity. The download stays in its client and the events
          *     of the grab stay in the history. A grab whose import is under way
-         *     cannot be forgotten.
+         *     cannot be forgotten. The release of a forgotten grab is no longer
+         *     `superseded`: it can be taken again (ADR 0082).
          */
         delete: operations["forgetGrab"];
         options?: never;
@@ -5919,10 +5920,13 @@ export interface components {
          *     is held (`quality`) scores `score`, which reaches the cutoff of the
          *     profile (`minimum`). `format_score_gain_too_low`: the release
          *     scores `score`, better than what is held (`quality`) but under the
-         *     `minimum` that replaces it.
+         *     `minimum` that replaces it. `superseded`: the release was imported
+         *     for this version before and another file took its place, or its
+         *     import found what is held (`quality`) better; taking it by hand is
+         *     still possible (ADR 0082).
          * @enum {string}
          */
-        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "multilingual_lost" | "language_required" | "format_score_too_low" | "wrong_title" | "wrong_year" | "year_unknown" | "wrong_unit" | "blocklisted" | "size_too_small" | "size_too_large" | "undersized_for_quality" | "seeders_too_low" | "pack_not_enough_upgrades" | "upgrade_paused" | "pack_for_episode" | "format_forbidden" | "format_score_cutoff_reached" | "format_score_gain_too_low";
+        RejectionReason: "quality_not_accepted" | "upgrades_not_allowed" | "cutoff_met" | "not_an_upgrade" | "language_not_wanted" | "multilingual_lost" | "language_required" | "format_score_too_low" | "wrong_title" | "wrong_year" | "year_unknown" | "wrong_unit" | "blocklisted" | "size_too_small" | "size_too_large" | "undersized_for_quality" | "seeders_too_low" | "pack_not_enough_upgrades" | "upgrade_paused" | "pack_for_episode" | "format_forbidden" | "format_score_cutoff_reached" | "format_score_gain_too_low" | "superseded";
         /**
          * @description `wanted`: the release is in a language the profile wants, or has
          *     several audio tracks. `other`: it is in another language, or states

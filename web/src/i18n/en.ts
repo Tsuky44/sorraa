@@ -335,6 +335,8 @@ export const en = {
   'reject.upgrades_not_allowed': 'A {quality} file is already held and the profile forbids replacing it.',
   'reject.cutoff_met': 'The held file ({quality}) already reaches the target quality ({cutoff}).',
   'reject.not_an_upgrade': 'It is not better than the held file ({quality}).',
+  'reject.superseded':
+    'This release was already imported or tried, and another file ({quality}) was preferred to it. It only comes back when taken by hand.',
   'fact.title': 'Title',
   'fact.year': 'Year',
   'fact.seasons': 'Seasons',

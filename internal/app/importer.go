@@ -966,8 +966,9 @@ func (i *Importer) placedAlready(
 // worthPlacing leaves out the files of a download that would take the place
 // of a file the version is better off with (ADR 0057), and says why the
 // first of them is. A release taken by hand is placed whatever it replaces;
-// so is a file weighed, when its release was taken, against the very file
-// held now, and one that brings a unit the version does not hold.
+// so is a file of the quality its release was weighed at, against the very
+// file held now (ADR 0082), and one that brings a unit the version does not
+// hold.
 func worthPlacing(
 	grab core.Grab, media core.Media, version core.Version, target core.Target, release core.ReleaseInfo, matches []core.FileMatch,
 ) (worth []core.FileMatch, left []core.SkippedFile, why string) {
@@ -990,7 +991,7 @@ func worthPlacing(
 				break
 			}
 			held := file.Held()
-			if choice != nil && choice.Held != nil && held.Same(*choice.Held) {
+			if choice != nil && choice.Held != nil && held.Same(*choice.Held) && arriving.Quality == choice.Decision.Quality {
 				continue
 			}
 			if !target.Profile.Betters(held, arriving, target.OriginalLanguage) && !lesser {

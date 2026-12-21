@@ -181,6 +181,9 @@ type Target struct {
 	// Blocked lists the releases that failed for this media and are not to
 	// be taken again (EF-15), by name and by identity.
 	Blocked []BlockedRelease
+	// Tried lists the releases whose files an import already weighed for the
+	// version (see TriedReleases): they replace no file held (ADR 0082).
+	Tried []ReleaseIdentity
 }
 
 // FormatMatch is a custom format a release has, with the score the profile
@@ -395,6 +398,11 @@ const (
 	// Rejection.Score is its score as a file (Decision.FileFormatScore) and
 	// Minimum the least that replaces.
 	RejectFormatScoreGainTooLow RejectionReason = "format_score_gain_too_low"
+	// RejectSuperseded: the release was imported for this version before and
+	// another file has taken its place, or its import found the file held
+	// better. Taken again, it would be replaced again (ADR 0082).
+	// Rejection.Quality is the quality held.
+	RejectSuperseded RejectionReason = "superseded"
 )
 
 // Rejection is one reason a release is not taken, with the facts behind it.
@@ -598,9 +606,9 @@ func Decide(target Target, release ReleaseInfo) Decision {
 		held = nil
 	}
 
-	// againstHeld says why a release does not replace a held file, if it
-	// does not.
-	againstHeld := func(held HeldFile) (Rejection, bool) {
+	// bettered says why a release does not better a held file, by what the
+	// two say of themselves, if it does not.
+	bettered := func(held HeldFile) (Rejection, bool) {
 		// The release a file came from betters it in nothing, whatever an
 		// estimate of its score says: a season pack weighs its size by the
 		// episodes the library counts, the file by its own.
@@ -661,6 +669,18 @@ func Decide(target Target, release ReleaseInfo) Decision {
 
 		return Rejection{}, false
 	}
+	// againstHeld says why a release does not replace a held file, if it
+	// does not. The files of a release tried before already lost their place
+	// to another, whatever its name promises (ADR 0082).
+	tried := target.tried(release)
+	againstHeld := func(held HeldFile) (Rejection, bool) {
+		rejection, rejected := bettered(held)
+		if !rejected && tried {
+			return Rejection{Reason: RejectSuperseded, Quality: held.Quality}, true
+		}
+
+		return rejection, rejected
+	}
 
 	for _, rejection := range profile.Rules.sizeRejections(release, quality, target.Minutes) {
 		reject(rejection)
@@ -674,10 +694,10 @@ func Decide(target Target, release ReleaseInfo) Decision {
 			reject(rejection)
 		}
 	case pack:
-		// A pack a held episode came from was imported already: what it
-		// held, the library got, and the episodes still missing are not in
-		// it (a pack of 8 episodes for a season of 61).
-		if target.gave(release) {
+		// A pack a held episode came from, or one tried before, was imported
+		// already: what it held, the library got, and the episodes still
+		// missing are not in it (a pack of 8 episodes for a season of 61).
+		if tried || target.gave(release) {
 			target.MissingEpisodes = nil
 		}
 		// A pack that improves no held episode replaces nothing: it fills
@@ -695,6 +715,12 @@ func Decide(target Target, release ReleaseInfo) Decision {
 	decision.Upgrade = decision.Accepted && replaces
 
 	return decision
+}
+
+// tried tells whether an import already weighed the files of the release for
+// the version.
+func (t Target) tried(release ReleaseInfo) bool {
+	return slices.ContainsFunc(t.Tried, func(identity ReleaseIdentity) bool { return identity.Is(release) })
 }
 
 // gave tells whether a held episode came from the release, by its name

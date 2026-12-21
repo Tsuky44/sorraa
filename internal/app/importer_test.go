@@ -117,7 +117,7 @@ func (f importFixture) media(t *testing.T, meta core.TitleMetadata) core.Media {
 func (f importFixture) completed(t *testing.T, media core.Media, unitID int64, release, remotePath string) core.Grab {
 	t.Helper()
 
-	choice := core.Choice{Trigger: core.TriggerSearch}
+	choice := core.Choice{Trigger: core.TriggerSearch, Decision: core.Decision{Quality: app.ReadReleaseName(release).Quality()}}
 	now, err := storedLibrary{f.db}.Media(context.Background(), media.ID)
 	if err != nil {
 		t.Fatal(err)

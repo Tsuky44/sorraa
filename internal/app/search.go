@@ -143,6 +143,11 @@ func (r *Releases) Search(ctx context.Context, request ReleaseSearchRequest) (Re
 		return ReleaseSearch{}, fmt.Errorf("search releases for media %d: upgrade pauses: %w", media.ID, err)
 	}
 
+	grabs, err := r.library.Grabs(ctx, media.ID, 0, false, maxTracked)
+	if err != nil {
+		return ReleaseSearch{}, fmt.Errorf("search releases for media %d: grabs: %w", media.ID, err)
+	}
+
 	query := media.SearchQuery(wanted.Season, wanted.Episode)
 	answers, err := r.indexers.Search(ctx, query)
 	if err != nil {
@@ -154,6 +159,7 @@ func (r *Releases) Search(ctx context.Context, request ReleaseSearchRequest) (Re
 		Held: heldFor(media, request.UnitID, version.ID), HeldEpisodes: heldEpisodesFor(media, request.UnitID, version.ID),
 		MissingEpisodes: missingEpisodesFor(media, request.UnitID, version.ID, r.now()),
 		Pause:           core.ActivePause(pauses, profile.Rules, media.ID, request.UnitID, version.ID, r.now()),
+		Tried:           core.TriedReleases(grabs, version.ID),
 	}
 	search := ReleaseSearch{Query: query, Indexers: answers, Releases: []FoundRelease{}}
 	for _, answer := range answers {
@@ -455,6 +461,7 @@ type feedVersion struct {
 	version core.Version
 	profile core.QualityProfile
 	busy    []int64
+	tried   []core.ReleaseIdentity
 }
 
 // profileOf returns the profile a version of the media follows.
@@ -516,6 +523,7 @@ func (r *Releases) feedMedia(ctx context.Context, known map[int64]*feedMedia, me
 	}
 	for i := range versions {
 		versions[i].busy = searchBusyUnitsOf(media, grabs, versions[i].version.ID, r.now())
+		versions[i].tried = core.TriedReleases(grabs, versions[i].version.ID)
 	}
 	entry.media, entry.versions = media, versions
 
@@ -552,6 +560,7 @@ func (m *feedMedia) weigh(release core.Release, indexer string, info core.Releas
 			MissingEpisodes: missingEpisodesFor(m.media, unit.ID, version.version.ID, now),
 			Pause:           core.ActivePause(m.pauses, version.profile.Rules, m.media.ID, unit.ID, version.version.ID, now),
 			Minutes:         contentMinutes(m.media, info), PackEpisodes: packEpisodes(m.media, info),
+			Tried: version.tried,
 		}
 		decision := core.Decide(target, info)
 		if !decision.Accepted {

@@ -337,6 +337,8 @@ export const fr: Messages = {
   'reject.upgrades_not_allowed': 'Un fichier {quality} est déjà détenu et le profil interdit de le remplacer.',
   'reject.cutoff_met': 'Le fichier détenu ({quality}) atteint déjà la qualité visée ({cutoff}).',
   'reject.not_an_upgrade': 'Ce n’est pas mieux que le fichier détenu ({quality}).',
+  'reject.superseded':
+    'Cette release a déjà été importée ou essayée, et un autre fichier ({quality}) lui a été préféré. Elle ne revient que prise à la main.',
   'fact.title': 'Titre',
   'fact.year': 'Année',
   'fact.seasons': 'Saisons',

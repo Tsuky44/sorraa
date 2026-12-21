@@ -554,16 +554,52 @@ func infoHashOf(g Grab) string {
 	return strings.ToLower(strings.TrimSpace(g.DownloadID))
 }
 
-// Blocks reports whether a release is the one blocked: the same name,
+// Blocks reports whether a release is the one blocked.
+func (b BlockedRelease) Blocks(release ReleaseInfo) bool {
+	return ReleaseIdentity{Name: b.ReleaseName, Indexer: b.Indexer, InfoHash: b.InfoHash, GUID: b.GUID}.Is(release)
+}
+
+// ReleaseIdentity is what a release is recognised by when it is offered
+// again (ADR 0035). Whatever is empty tells nothing.
+type ReleaseIdentity struct {
+	Name string
+	// Indexer is the name of the indexer that gave the release its GUID.
+	Indexer  string
+	InfoHash string
+	GUID     string
+}
+
+// Is reports whether a release is the one identified: the same name,
 // whatever its case, the same info hash, or the same GUID at the same
 // indexer.
-func (b BlockedRelease) Blocks(release ReleaseInfo) bool {
-	if name := strings.TrimSpace(release.Name); name != "" && strings.EqualFold(strings.TrimSpace(b.ReleaseName), name) {
+func (i ReleaseIdentity) Is(release ReleaseInfo) bool {
+	if name := strings.TrimSpace(release.Name); name != "" && strings.EqualFold(strings.TrimSpace(i.Name), name) {
 		return true
 	}
-	if b.InfoHash != "" && strings.EqualFold(b.InfoHash, strings.TrimSpace(release.InfoHash)) {
+	if i.InfoHash != "" && strings.EqualFold(i.InfoHash, strings.TrimSpace(release.InfoHash)) {
 		return true
 	}
 
-	return b.GUID != "" && b.GUID == release.GUID && strings.EqualFold(b.Indexer, release.Indexer)
+	return i.GUID != "" && i.GUID == release.GUID && strings.EqualFold(i.Indexer, release.Indexer)
+}
+
+// TriedReleases returns the releases whose files an import already weighed
+// for a version (ADR 0082): those it brought into the library, and those it
+// left out because the file held is better. Each is told once.
+func TriedReleases(grabs []Grab, versionID int64) []ReleaseIdentity {
+	var tried []ReleaseIdentity
+	seen := map[ReleaseIdentity]bool{}
+	for _, grab := range grabs {
+		leftOut := grab.Status == GrabImportFailed && grab.ImportFailure == ImportNotAnUpgrade
+		if grab.VersionID != versionID || grab.Status != GrabImported && !leftOut {
+			continue
+		}
+		identity := ReleaseIdentity{Name: grab.ReleaseName, Indexer: grab.Indexer, InfoHash: infoHashOf(grab), GUID: grab.GUID}
+		if !seen[identity] {
+			seen[identity] = true
+			tried = append(tried, identity)
+		}
+	}
+
+	return tried
 }
