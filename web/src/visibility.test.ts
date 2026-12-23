@@ -59,6 +59,13 @@ suite('rejectionText', () => {
     expect(rejectionText({ reason: 'format_score_too_low', score: -10, minimum: 0 }, names)).toMatch(/-10/)
   })
 
+  it('fills in every value a reason gives', () => {
+    const few = rejectionText({ reason: 'seeders_too_low', actual: 1, limit: 3 }, names)
+
+    expect(few).toMatch(/1.*3/)
+    expect(few).not.toMatch(/[{}]/)
+  })
+
   it('shows a reason a later version of the engine adds', () => {
     // `Rejection.reason` is an enum for the types, and an open set for the server.
     const reason = { reason: 'delay_not_elapsed' } as unknown as Parameters<typeof rejectionText>[0]

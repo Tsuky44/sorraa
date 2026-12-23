@@ -1,6 +1,6 @@
 import type { HealthIssue, MediaKind, Rejection, SystemHealth, WantedQuery, WantedUnit } from './api/client'
-import { fill } from './decision'
-import { lookup } from './i18n'
+import { fill, rejectionValues } from './decision'
+import { formatDateTime, lookup } from './i18n'
 
 /** The query of the health of the installation, shared by the badge and the page. */
 export const SYSTEM_HEALTH = ['system-health'] as const
@@ -29,12 +29,7 @@ export function describe(prefix: string, code: string, values: Readonly<Record<s
 
 /** Why a release is refused, in words; `nameOf` turns a quality id into its name. */
 export function rejectionText(rejection: Rejection, nameOf: (qualityId: string | undefined) => string): string {
-  return describe('reject', rejection.reason, {
-    quality: nameOf(rejection.quality),
-    cutoff: nameOf(rejection.cutoff),
-    score: String(rejection.score ?? ''),
-    minimum: String(rejection.minimum ?? ''),
-  })
+  return describe('reject', rejection.reason, rejectionValues(rejection, nameOf, formatDateTime, reason => describe('pause', reason)))
 }
 
 /** What is wrong, in a line: the problem and what it is about. */
