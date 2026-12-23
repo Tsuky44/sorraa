@@ -253,7 +253,7 @@ func TestSweepTakesThePackOfASeasonThatMissesEpisodes(t *testing.T) {
 		var found []app.FoundRelease
 		for _, name := range seasonFinds {
 			found = append(found, app.FoundRelease{
-				ID: name, MediaID: show.ID, MediaKind: core.MediaKindSeries, UnitID: show.Units[0].ID, VersionID: version, Indexer: "C411",
+				ID: name, MediaID: show.ID, MediaKind: core.MediaKindSeries, UnitID: show.Units[0].ID, VersionID: version, Indexer: "ALPHA",
 				Release:  core.Release{IndexerID: 1, Protocol: core.DownloadTorrent, Name: name, DownloadURL: "magnet:?xt=urn:btih:" + hash},
 				Info:     app.ReadReleaseName(name),
 				Decision: core.Decision{Accepted: true},

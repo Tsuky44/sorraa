@@ -79,7 +79,7 @@ func TestAGrabIsOneMessageThatFollowsItsDownload(t *testing.T) {
 	}
 
 	grab, err := f.db.CreateGrab(ctx, core.Grab{
-		MediaID: media.ID, UnitID: media.Units[0].ID, VersionID: media.Versions[0].ID, IndexerID: 1, Indexer: "C411", DownloadClientID: 1,
+		MediaID: media.ID, UnitID: media.Units[0].ID, VersionID: media.Versions[0].ID, IndexerID: 1, Indexer: "ALPHA", DownloadClientID: 1,
 		DownloadClient: "qBittorrent", ReleaseName: "The.Matrix.1999.1080p", Protocol: core.DownloadTorrent, DownloadID: "aaaa",
 		Status: core.GrabSent, Size: 4 << 30, GrabbedAt: now,
 	})
@@ -216,7 +216,7 @@ func TestAMessageGoneIsNoLongerFollowed(t *testing.T) {
 		t.Fatal(err)
 	}
 	grab, err := f.db.CreateGrab(ctx, core.Grab{
-		MediaID: media.ID, UnitID: media.Units[0].ID, VersionID: media.Versions[0].ID, IndexerID: 1, Indexer: "C411", DownloadClientID: 1,
+		MediaID: media.ID, UnitID: media.Units[0].ID, VersionID: media.Versions[0].ID, IndexerID: 1, Indexer: "ALPHA", DownloadClientID: 1,
 		DownloadClient: "qBittorrent", ReleaseName: "The.Matrix.1999.1080p", Protocol: core.DownloadTorrent, DownloadID: "bbbb",
 		Status: core.GrabSent, Size: 1 << 30, GrabbedAt: now,
 	})

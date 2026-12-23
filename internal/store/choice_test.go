@@ -33,7 +33,7 @@ func choice() core.Choice {
 				ReleaseName: "Show.S03E236.MULTi.720p.WEB", Indexer: "YGG", Size: 1 << 29, Seeders: 12, Behind: core.RankedByQuality,
 				Decision: core.Decision{Accepted: true, Quality: core.QualityWebDL720p, QualityRank: 3, QualityCount: 8, FormatScore: 100, FileFormatScore: 100},
 			},
-			{ReleaseName: "Show.S03E236.VOF.1080p.WEB-BYOR", Indexer: "C411", Decision: core.Decision{
+			{ReleaseName: "Show.S03E236.VOF.1080p.WEB-BYOR", Indexer: "ALPHA", Decision: core.Decision{
 				Quality: core.QualityWebDL1080p, Rejections: []core.Rejection{
 					{Reason: core.RejectBlocklisted},
 					{Reason: core.RejectUpgradePaused, Until: time.Date(2026, 11, 27, 18, 0, 0, 0, time.UTC), Pause: core.PauseDownloadFailed},
@@ -55,7 +55,7 @@ func TestAGrabKeepsWhyItsReleaseWasTaken(t *testing.T) {
 	why := choice()
 	at := time.Date(2026, 11, 26, 19, 6, 0, 0, time.UTC)
 	made, err := s.CreateGrab(ctx, core.Grab{
-		MediaID: film.ID, UnitID: film.Units[0].ID, VersionID: film.Versions[0].ID, IndexerID: 1, Indexer: "TR4KER",
+		MediaID: film.ID, UnitID: film.Units[0].ID, VersionID: film.Versions[0].ID, IndexerID: 1, Indexer: "BRAVO",
 		DownloadClientID: 2, DownloadClient: "qBit", ReleaseName: "The.Matrix.1999.1080p", Protocol: core.DownloadTorrent,
 		DownloadID: "0123456789abcdef0123456789abcdef01234567", Status: core.GrabSent, GrabbedAt: at, Choice: &why,
 	})
@@ -107,7 +107,7 @@ func TestGrabsEventsAndBlockedReleasesCanBeRemoved(t *testing.T) {
 	}
 	at := time.Date(2026, 11, 26, 19, 6, 0, 0, time.UTC)
 	grab, err := s.CreateGrab(ctx, core.Grab{
-		MediaID: film.ID, VersionID: film.Versions[0].ID, IndexerID: 1, Indexer: "C411", DownloadClientID: 2, DownloadClient: "qBit",
+		MediaID: film.ID, VersionID: film.Versions[0].ID, IndexerID: 1, Indexer: "ALPHA", DownloadClientID: 2, DownloadClient: "qBit",
 		ReleaseName: "The.Matrix.1999.VOF.1080p", Protocol: core.DownloadTorrent,
 		DownloadID: "0123456789ABCDEF0123456789ABCDEF01234567", Status: core.GrabFailed, GrabbedAt: at,
 	})

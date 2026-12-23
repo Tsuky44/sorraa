@@ -131,7 +131,7 @@ func TestEveryToneHasItsColour(t *testing.T) {
 			got, _ = readMessage(t, r)
 			w.WriteHeader(http.StatusNoContent)
 		}))
-		health := core.NotificationMessage{Tone: tone, Headline: "Santé", Body: "Un indexeur est en échec : C411"}
+		health := core.NotificationMessage{Tone: tone, Headline: "Santé", Body: "Un indexeur est en échec : ALPHA"}
 		err := discord.New(server.Client()).Send(context.Background(), map[string]string{discord.KeyWebhookURL: server.URL + "/w"}, health)
 		server.Close()
 		if err != nil {

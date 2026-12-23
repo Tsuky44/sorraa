@@ -44,7 +44,7 @@ func NotificationSamples(language string, at time.Time) []NotificationSample {
 	grabbed := film
 	grabbed.Kind, grabbed.GrabID, grabbed.ReleaseName = EventGrabbed, 1, release
 	grabbed.Quality, grabbed.Size = QualityWebDL2160p, 18*gb+400<<20
-	grabbed.Indexer, grabbed.DownloadClient = "C411", "qBittorrent"
+	grabbed.Indexer, grabbed.DownloadClient = "ALPHA", "qBittorrent"
 	grabbed.Choice = &Choice{
 		Trigger: TriggerScheduled, Weighed: 14, Accepted: 6, Held: held,
 		Gains: []UpgradeGain{GainQuality, GainFormatScore}, Decision: Decision{FormatScore: 1700},
@@ -68,7 +68,7 @@ func NotificationSamples(language string, at time.Time) []NotificationSample {
 
 	imported := episode
 	imported.Kind, imported.ReleaseName = EventImported, "The.Last.of.Us.S02E03.MULTi.1080p.WEB.H264-FW"
-	imported.Quality, imported.Size, imported.Indexer = QualityWebDL1080p, 2*gb+300<<20, "TR4KER"
+	imported.Quality, imported.Size, imported.Indexer = QualityWebDL1080p, 2*gb+300<<20, "BRAVO"
 	imported.Message = "/media/Series/The Last of Us/Season 02/The Last of Us - S02 E03 [FR+EN] WEBDL-1080p.mkv"
 
 	available := episode
@@ -77,7 +77,7 @@ func NotificationSamples(language string, at time.Time) []NotificationSample {
 
 	upgraded := film
 	upgraded.Kind, upgraded.ReleaseName = EventUpgraded, release
-	upgraded.Quality, upgraded.Size, upgraded.Indexer = QualityWebDL2160p, grabbed.Size, "C411"
+	upgraded.Quality, upgraded.Size, upgraded.Indexer = QualityWebDL2160p, grabbed.Size, "ALPHA"
 	upgraded.Message = "/media/Films/Dune Deuxième partie (2024)/Dune Deuxième partie (2024) [FR+EN] - WEBDL-2160p.mkv"
 	upgraded.Replacement = &Replacement{
 		File: HeldFile{Quality: QualityWebDL2160p, FormatScore: 1700}, Replaced: held,
@@ -86,7 +86,7 @@ func NotificationSamples(language string, at time.Time) []NotificationSample {
 
 	failed := episode
 	failed.Kind, failed.ReleaseName = EventDownloadFailed, "The.Last.of.Us.S02E03.VOSTFR.1080p.WEB.H264-NoTag"
-	failed.Quality, failed.Indexer, failed.DownloadClient = QualityWebDL1080p, "C411", "qBittorrent"
+	failed.Quality, failed.Indexer, failed.DownloadClient = QualityWebDL1080p, "ALPHA", "qBittorrent"
 	failed.Message = ReasonNotListed.Say()
 	failed.Failure = &FailureOutcome{Blocklisted: true, SearchedAgain: true}
 

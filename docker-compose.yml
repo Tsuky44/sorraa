@@ -4,18 +4,14 @@ services:
     container_name: sorraa
     restart: unless-stopped
     ports:
-      # No authentication yet: keep it on the machine or a trusted network.
-      # Use "127.0.0.1:8787:8787" behind a reverse proxy that authenticates.
       - "8787:8787"
     environment:
-      PUID: 99 # Unraid: 99 and 100; elsewhere your own user (id -u, id -g)
-      PGID: 100
+      PUID: 1000 # id -u (Unraid: 99)
+      PGID: 1000 # id -g (Unraid: 100)
       TZ: Europe/Paris
-      SORRAA_TMDB_TOKEN: ${SORRAA_TMDB_TOKEN:?set your TMDB read token in .env}
-      # SORRAA_SECRET_KEY: optional; otherwise secret.key is created in /data
+      SORRAA_TMDB_TOKEN: ${SORRAA_TMDB_TOKEN:?set your TMDb token in .env}
     volumes:
-      # Unraid: keep it on the array/cache, never next to the compose file (that is the USB flash).
-      - /mnt/user/appdata/sorraa:/data
-      # Same paths as qBittorrent so hard links work (one filesystem):
+      - ./data:/data # Unraid: /mnt/user/appdata/sorraa:/data
+      # One folder that holds both the downloads and the library, at the same
+      # path as in qBittorrent. Two mounts would turn hard links into copies.
       - /srv/media:/media
-      - /srv/downloads:/downloads

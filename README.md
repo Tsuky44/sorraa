@@ -1,48 +1,91 @@
 # sorraa
 
-A single self-hosted service that automates acquiring, importing and managing
-a library of TV series **and** films, where two separate tools are needed
-today.
+Films et séries dans une seule application : sorraa cherche ce qui manque, l'envoie au client de téléchargement, puis range et renomme les fichiers. Un seul conteneur, là où il faut d'habitude Sonarr et Radarr.
 
-> Status: early development. Nothing here is usable yet.
+![La bibliothèque](docs/images/bibliotheque.png)
 
-sorraa manages content you already have the right to use. It ships no content
-and no indexer.
+## Comment ça marche
 
-## Development
+1. **Tu ajoutes un titre.** Les infos et l'affiche viennent de TMDb.
+2. **sorraa interroge tes indexeurs** (Prowlarr) et classe les releases selon ton profil : qualité, langue, taille, sources.
+3. **La meilleure part dans qBittorrent**, et sa progression se suit en direct.
+4. **Le fichier est importé** par lien dur : renommé, rangé, sans copie, et le torrent continue de partager.
 
-Requirements: Go 1.27+, Node 24+.
+Les nouveaux épisodes et les meilleures versions sont ensuite pris tout seuls.
 
-```bash
-go run ./tools/dev check    # format, lint, tests, API contract, web build
-go run ./tools/dev hooks    # install the git hooks
-go run ./cmd/sorraa         # start the server on :8787
+| Recherche : chaque release est classée et expliquée | Activité : les téléchargements en cours |
+| --- | --- |
+| ![Recherche de releases](docs/images/recherche.png) | ![Activité](docs/images/activite.png) |
+| **Série : l'état de chaque épisode** | **Indexeurs branchés sur Prowlarr** |
+| ![Fiche d'une série](docs/images/serie.png) | ![Indexeurs](docs/images/indexeurs.png) |
+
+## Compatible avec
+
+| Rôle | Services |
+| --- | --- |
+| Indexeurs | Prowlarr, Jackett, ou tout service Torznab / Newznab |
+| Téléchargement | qBittorrent 4 et 5 |
+| Métadonnées | TMDb |
+| Notifications | Discord, Telegram, Slack, Signal, ntfy, Gotify, Pushover, e-mail, webhook |
+| Fichiers distants (seedbox, NAS) | SFTP, FTP, FTPS, SMB |
+| Formats personnalisés | import des exports JSON de Sonarr et Radarr |
+| Autres outils | API REST avec clés, calendrier iCal |
+
+## Installation
+
+Il faut Docker, qBittorrent, Prowlarr et une clé TMDb gratuite ([à créer ici](https://www.themoviedb.org/settings/api)).
+
+1. Mets [`docker-compose.yml`](docker-compose.yml) et [`.env.example`](.env.example) dans un dossier, et renomme le second en `.env`.
+2. Dans `.env`, colle ta clé TMDb.
+3. Dans `docker-compose.yml`, adapte `PUID` / `PGID` et le dossier des médias.
+4. Lance :
+
+   ```bash
+   docker compose up -d
+   ```
+
+5. Ouvre `http://<ip-du-serveur>:8787` et crée ton compte tout de suite : le premier venu peut le faire.
+
+**Le point important : un seul dossier monté**, avec les téléchargements et la bibliothèque dedans, et le même chemin dans qBittorrent. Avec deux montages séparés, chaque import devient une copie et prend deux fois la place.
+
+```
+/srv/media            monté sur /media dans sorraa ET dans qBittorrent
+├── downloads         dossier de téléchargement de qBittorrent
+├── films
+└── series
 ```
 
-`make check` and friends wrap the same commands where `make` is available.
-`go run ./tools/dev build` embeds the web interface and writes `bin/sorraa`.
+### Premiers réglages
 
-## Configuration
+Dans **Réglages** :
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `SORRAA_LISTEN` | `127.0.0.1:8787` | Listen address. Only loopback addresses are accepted until authentication exists. |
-| `SORRAA_DATA_DIR` | `data` | Where the database lives. |
-| `SORRAA_TMDB_TOKEN` | — | Your TMDb credential: the "API Read Access Token" or the "API Key". Required to search and add titles. |
-| `SORRAA_SECRET_KEY` | — | The key that encrypts the secrets kept in the database (API keys of indexers): 32 random bytes in base64 or hexadecimal, for instance from `openssl rand -base64 32`. When unset, sorraa creates one in `secret.key` in the data directory. |
+1. **Dossiers racine** : `/media/films` et `/media/series`. « Importer l'existant » reprend une bibliothèque déjà là.
+2. **Indexeurs** : protocole Torznab, l'adresse de l'indexeur dans Prowlarr (`http://prowlarr:9696/1`) et la clé d'API de Prowlarr.
+3. **Clients de téléchargement** : l'adresse de qBittorrent et ses identifiants.
+4. **Profils de qualité** : HD 1080p par défaut, à ajuster si besoin.
 
-Secrets are encrypted at rest ([ADR 0014](docs/adr/0014-secrets-sealed-with-aes-gcm.md)). The database alone does not
-give them away, but a copy of the whole data directory does when the key lives in it: set `SORRAA_SECRET_KEY` to keep
-the key elsewhere. Without the key the stored API keys cannot be read and have to be entered again.
+Chaque connexion a un bouton **Tester**.
 
-Metadata comes from TMDb with your own token. This product uses the TMDB API
-but is not endorsed or certified by TMDB.
+### Bon à savoir
 
-- Requirements: `Cahier des charges – Gestionnaire unifié séries & films (fusion Sonarr Radarr).md`
-- Architecture decisions: [`docs/adr/`](docs/adr/)
-- API contract: [`api/openapi.yaml`](api/openapi.yaml)
+- **Mise à jour** : `docker compose pull && docker compose up -d`.
+- **Sauvegarde** : le dossier `data`, qui contient la base et `secret.key`, la clé qui déchiffre les mots de passe enregistrés.
+- **Accès extérieur** : passe par un VPN ou un reverse proxy en HTTPS, n'ouvre pas le port directement sur Internet.
 
-## License
+## Développement
 
-[PolyForm Noncommercial 1.0.0](LICENSE.md): the source is open, commercial
-use is not permitted.
+Go 1.27+ et Node 24+.
+
+```bash
+npm ci --prefix web         # dépendances de l'interface, une fois
+go run ./tools/dev build    # construit l'interface et bin/sorraa
+go run ./tools/dev check    # format, lint, tests, contrat d'API, interface
+```
+
+Contrat d'API : [`api/openapi.yaml`](api/openapi.yaml). Décisions d'architecture : [`docs/adr/`](docs/adr/).
+
+## Licence
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md) : code ouvert, usage commercial interdit.
+
+sorraa ne fournit ni contenu ni indexeur : il gère ce que tu as le droit d'utiliser. Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB. Les titres des captures sont inventés.

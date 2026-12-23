@@ -25,7 +25,7 @@ func TestActivityCriteriaRefuseWhatNarrowsNothing(t *testing.T) {
 			name: "every criterion at once",
 			criteria: ActivityCriteria{
 				Search: "S03E236", EventKinds: []EventKind{EventDownloadFailed, EventImportFailed}, MediaKind: MediaKindSeries,
-				Indexers: []string{"C411", "TR4KER"}, DownloadClients: []string{"Qbittorrent"}, Since: noon.Add(-time.Hour), Until: noon,
+				Indexers: []string{"ALPHA", "BRAVO"}, DownloadClients: []string{"Qbittorrent"}, Since: noon.Add(-time.Hour), Until: noon,
 				WithinDays: 7,
 			},
 			valid: true,
@@ -115,10 +115,10 @@ func TestActivityCriteriaReadTheLastDaysAtATime(t *testing.T) {
 
 func TestActivityFilterIsNamedAndFitsItsTab(t *testing.T) {
 	t.Parallel()
-	failures := ActivityCriteria{EventKinds: []EventKind{EventDownloadFailed}, Indexers: []string{"C411"}}
+	failures := ActivityCriteria{EventKinds: []EventKind{EventDownloadFailed}, Indexers: []string{"ALPHA"}}
 
-	filter, err := NewActivityFilter(ActivityHistory, "  Échecs sur C411 ", failures)
-	if err != nil || filter.Name != "Échecs sur C411" || filter.Tab != ActivityHistory {
+	filter, err := NewActivityFilter(ActivityHistory, "  Échecs sur ALPHA ", failures)
+	if err != nil || filter.Name != "Échecs sur ALPHA" || filter.Tab != ActivityHistory {
 		t.Errorf("NewActivityFilter() = %+v, %v; want the name trimmed", filter, err)
 	}
 	for _, tc := range []struct {

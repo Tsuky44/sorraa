@@ -37,7 +37,7 @@ func TestAMessageNumbersAnEpisodeInTheOrderItsSeriesFollows(t *testing.T) {
 		}
 	}
 	grab, err := f.db.CreateGrab(ctx, core.Grab{
-		MediaID: media.ID, UnitID: thirtieth.ID, VersionID: media.Versions[0].ID, IndexerID: 1, Indexer: "C411", DownloadClientID: 1,
+		MediaID: media.ID, UnitID: thirtieth.ID, VersionID: media.Versions[0].ID, IndexerID: 1, Indexer: "ALPHA", DownloadClientID: 1,
 		DownloadClient: "qBittorrent", ReleaseName: "Blue.Box.S02E05.MULTI.1080p.WEB.x264", Protocol: core.DownloadTorrent, DownloadID: "bbbb",
 		Status: core.GrabSent, Size: 1 << 30, GrabbedAt: now,
 	})

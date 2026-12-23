@@ -24,45 +24,45 @@ const event = (id: number, kind: Event['kind'], at: string, mediaTitle = 'Twiste
 describe('criteria of the activity in the address', () => {
   it('reads what the tab knows and leaves the rest', () => {
     const params = new URLSearchParams(
-      'tab=history&q=+S03E236+&kind=download_failed&kind=import_failed&kind=lost&status=stalled&mediaKind=series&indexer=C411&downloadClient=Qbittorrent&withinDays=7&since=nonsense',
+      'tab=history&q=+S03E236+&kind=download_failed&kind=import_failed&kind=lost&status=stalled&mediaKind=series&indexer=ALPHA&downloadClient=Qbittorrent&withinDays=7&since=nonsense',
     )
     expect(activityFromParams(params, 'history')).toEqual({
       q: 'S03E236',
       kind: ['download_failed', 'import_failed'],
       mediaKind: 'series',
-      indexer: ['C411'],
+      indexer: ['ALPHA'],
       downloadClient: ['Qbittorrent'],
       withinDays: 7,
     })
     // The queue has statuses, not kinds of event; the blocklist no client.
-    expect(activityFromParams(params, 'queue')).toEqual({ q: 'S03E236', status: ['stalled'], mediaKind: 'series', indexer: ['C411'], downloadClient: ['Qbittorrent'], withinDays: 7 })
-    expect(activityFromParams(params, 'blocklist')).toEqual({ q: 'S03E236', mediaKind: 'series', indexer: ['C411'], withinDays: 7 })
+    expect(activityFromParams(params, 'queue')).toEqual({ q: 'S03E236', status: ['stalled'], mediaKind: 'series', indexer: ['ALPHA'], downloadClient: ['Qbittorrent'], withinDays: 7 })
+    expect(activityFromParams(params, 'blocklist')).toEqual({ q: 'S03E236', mediaKind: 'series', indexer: ['ALPHA'], withinDays: 7 })
     // The history of one media has no kind of media.
     expect(activityFromParams(params, 'media').mediaKind).toBeUndefined()
   })
 
   it('writes the criteria in place of the old ones and keeps the tab', () => {
     const params = new URLSearchParams('tab=history&kind=grabbed&q=old')
-    const written = writeActivity(params, { kind: ['download_failed', 'import_failed'], indexer: ['C411'], since: '2026-11-26T00:00:00.000Z' })
-    expect(written.toString()).toBe('tab=history&kind=download_failed&kind=import_failed&indexer=C411&since=2026-11-26T00%3A00%3A00.000Z')
-    expect(activityFromParams(written, 'history')).toEqual({ kind: ['download_failed', 'import_failed'], indexer: ['C411'], since: '2026-11-26T00:00:00.000Z' })
+    const written = writeActivity(params, { kind: ['download_failed', 'import_failed'], indexer: ['ALPHA'], since: '2026-11-26T00:00:00.000Z' })
+    expect(written.toString()).toBe('tab=history&kind=download_failed&kind=import_failed&indexer=ALPHA&since=2026-11-26T00%3A00%3A00.000Z')
+    expect(activityFromParams(written, 'history')).toEqual({ kind: ['download_failed', 'import_failed'], indexer: ['ALPHA'], since: '2026-11-26T00:00:00.000Z' })
   })
 
   it('compares criteria whatever the order of a list', () => {
     expect(sameActivity({ kind: ['import_failed', 'download_failed'], q: '' }, { kind: ['download_failed', 'import_failed'] })).toBe(true)
-    expect(sameActivity({ indexer: ['C411'] }, { indexer: ['TR4KER'] })).toBe(false)
+    expect(sameActivity({ indexer: ['ALPHA'] }, { indexer: ['BRAVO'] })).toBe(false)
   })
 
   it('counts what the panel holds, the segment and the search aside', () => {
-    expect(countActivity({ q: 'x', kind: ['download_failed', 'import_failed'], indexer: ['C411'] }, HISTORY_SEGMENTS, 'kind')).toBe(1)
+    expect(countActivity({ q: 'x', kind: ['download_failed', 'import_failed'], indexer: ['ALPHA'] }, HISTORY_SEGMENTS, 'kind')).toBe(1)
     // A set of kinds no segment names counts as a criterion of the panel.
-    expect(countActivity({ kind: ['searched'], indexer: ['C411'] }, HISTORY_SEGMENTS, 'kind')).toBe(2)
+    expect(countActivity({ kind: ['searched'], indexer: ['ALPHA'] }, HISTORY_SEGMENTS, 'kind')).toBe(2)
     expect(countActivity({ since: '2026-11-01T00:00:00Z', until: '2026-11-26T00:00:00Z' }, HISTORY_SEGMENTS, 'kind')).toBe(1)
   })
 
   it('toggles one value of a list', () => {
-    expect(toggleActivityValue({ indexer: ['C411'] }, 'indexer', 'TR4KER')).toEqual({ indexer: ['C411', 'TR4KER'] })
-    expect(toggleActivityValue({ indexer: ['C411'] }, 'indexer', 'C411')).toEqual({ indexer: undefined })
+    expect(toggleActivityValue({ indexer: ['ALPHA'] }, 'indexer', 'BRAVO')).toEqual({ indexer: ['ALPHA', 'BRAVO'] })
+    expect(toggleActivityValue({ indexer: ['ALPHA'] }, 'indexer', 'ALPHA')).toEqual({ indexer: undefined })
   })
 })
 
@@ -89,7 +89,7 @@ describe('the period', () => {
     expect(periodOf({ withinDays: 1 })).toBe('day')
     expect(periodOf({ withinDays: 30 })).toBe('month')
     expect(periodOf({ until: '2026-11-26T00:00:00Z' })).toBe('range')
-    expect(withPeriod({ withinDays: 7, indexer: ['C411'] }, 'any')).toEqual({ indexer: ['C411'] })
+    expect(withPeriod({ withinDays: 7, indexer: ['ALPHA'] }, 'any')).toEqual({ indexer: ['ALPHA'] })
     expect(withPeriod({ since: '2026-11-01T00:00:00Z' }, 'week')).toEqual({ withinDays: 7 })
   })
 })

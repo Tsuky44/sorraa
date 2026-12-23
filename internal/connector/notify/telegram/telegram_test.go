@@ -19,7 +19,7 @@ func message() core.NotificationMessage {
 		Event: core.EventGrabbed, Tone: core.ToneGrab, Language: core.LanguageFrench,
 		Headline: "Release prise", Subject: "Tom & Jerry <1940>", Link: "http://sorraa.lan/media/3",
 		Release: "Tom.and.Jerry.1940.1080p",
-		Fields:  []core.MessageField{{Name: "Indexeur", Value: "C411"}},
+		Fields:  []core.MessageField{{Name: "Indexeur", Value: "ALPHA"}},
 	}
 }
 
@@ -63,7 +63,7 @@ func TestSendWritesHTMLThroughTheBot(t *testing.T) {
 		t.Errorf("path = %q", b.paths[0])
 	}
 	want := "🟡 <b>Release prise</b>\n<b><a href=\"http://sorraa.lan/media/3\">Tom &amp; Jerry &lt;1940&gt;</a></b>\n" +
-		"<code>Tom.and.Jerry.1940.1080p</code>\n<b>Indexeur</b> : C411"
+		"<code>Tom.and.Jerry.1940.1080p</code>\n<b>Indexeur</b> : ALPHA"
 	if got["text"] != want || got["parse_mode"] != "HTML" || got["chat_id"] != "-1001234567890" {
 		t.Errorf("request = %v\nwant text %q", got, want)
 	}

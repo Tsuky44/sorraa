@@ -1,6 +1,6 @@
 # Cahier des charges – Gestionnaire unifié séries & films (fusion Sonarr/Radarr)
 
-Oct 9, 2026 · @mathis
+Oct 9, 2026
 
 ## 1. Contexte et objectifs
 

@@ -128,24 +128,24 @@ func TestTheActivityIsFilteredOnTheServer(t *testing.T) {
 func TestActivityFiltersAreKeptPerTab(t *testing.T) {
 	t.Parallel()
 	srv := newAPI(t)
-	body := `{"tab":"history","name":"Échecs sur C411","criteria":{"kind":["download_failed","import_failed"],"indexer":["C411"],"withinDays":7}}`
+	body := `{"tab":"history","name":"Échecs sur ALPHA","criteria":{"kind":["download_failed","import_failed"],"indexer":["ALPHA"],"withinDays":7}}`
 
 	resp, saved := call(t, srv, http.MethodPost, "/api/v1/activity-filters", body)
 	if resp.StatusCode != http.StatusCreated || resp.Header.Get("Location") != "/api/v1/activity-filters/1" {
 		t.Fatalf("POST /activity-filters = %d %v (Location %q)", resp.StatusCode, saved, resp.Header.Get("Location"))
 	}
 	want := map[string]any{
-		"id": 1.0, "tab": "history", "name": "Échecs sur C411",
-		"criteria": map[string]any{"kind": []any{"download_failed", "import_failed"}, "indexer": []any{"C411"}, "withinDays": 7.0},
+		"id": 1.0, "tab": "history", "name": "Échecs sur ALPHA",
+		"criteria": map[string]any{"kind": []any{"download_failed", "import_failed"}, "indexer": []any{"ALPHA"}, "withinDays": 7.0},
 	}
 	if !reflect.DeepEqual(saved, want) {
 		t.Errorf("saved filter =\n%v\nwant\n%v", saved, want)
 	}
 
-	if resp, problem := call(t, srv, http.MethodPost, "/api/v1/activity-filters", `{"tab":"history","name":"ÉCHECS SUR c411","criteria":{}}`); resp.StatusCode != http.StatusConflict || problem["code"] != "activity_filter_exists" {
+	if resp, problem := call(t, srv, http.MethodPost, "/api/v1/activity-filters", `{"tab":"history","name":"ÉCHECS SUR alpha","criteria":{}}`); resp.StatusCode != http.StatusConflict || problem["code"] != "activity_filter_exists" {
 		t.Errorf("a second filter of that name in the tab = %d %v, want 409 activity_filter_exists", resp.StatusCode, problem)
 	}
-	if resp, queue := call(t, srv, http.MethodPost, "/api/v1/activity-filters", `{"tab":"queue","name":"Échecs sur C411","criteria":{"status":["stalled"]}}`); resp.StatusCode != http.StatusCreated {
+	if resp, queue := call(t, srv, http.MethodPost, "/api/v1/activity-filters", `{"tab":"queue","name":"Échecs sur ALPHA","criteria":{"status":["stalled"]}}`); resp.StatusCode != http.StatusCreated {
 		t.Errorf("the same name in another tab = %d %v, want 201", resp.StatusCode, queue)
 	}
 	for _, bad := range []string{

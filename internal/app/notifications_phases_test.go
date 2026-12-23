@@ -106,7 +106,7 @@ func newPhases(t *testing.T, events ...core.EventKind) *phases {
 	p.board.messages = nil
 	p.after(5 * time.Minute)
 	p.grab, err = p.db.CreateGrab(ctx, core.Grab{
-		MediaID: p.media.ID, UnitID: p.media.Units[0].ID, VersionID: p.media.Versions[0].ID, IndexerID: 1, Indexer: "C411", DownloadClientID: 1,
+		MediaID: p.media.ID, UnitID: p.media.Units[0].ID, VersionID: p.media.Versions[0].ID, IndexerID: 1, Indexer: "ALPHA", DownloadClientID: 1,
 		DownloadClient: "qBittorrent", ReleaseName: "The.Matrix.1999.1080p", Protocol: core.DownloadTorrent, DownloadID: "aaaa",
 		Status: core.GrabSent, Size: 4 << 30, GrabbedAt: *p.clock,
 	})

@@ -16,12 +16,12 @@ func TestCredentialsAreCheckedBeforeAnAccountIsMade(t *testing.T) {
 		want               string
 		invalid            bool
 	}{
-		"fine":            {"  mathis ", "correct horse", "mathis", false},
+		"fine":            {"  alice ", "correct horse", "alice", false},
 		"no name":         {"  ", "correct horse", "", true},
 		"name too long":   {strings.Repeat("a", 101), "correct horse", "", true},
-		"password short":  {"mathis", "short", "", true},
-		"password long":   {"mathis", strings.Repeat("p", 257), "", true},
-		"password spaces": {"mathis", "        ", "mathis", false},
+		"password short":  {"alice", "short", "", true},
+		"password long":   {"alice", strings.Repeat("p", 257), "", true},
+		"password spaces": {"alice", "        ", "alice", false},
 	} {
 		got, err := core.ValidateCredentials(c.username, c.password)
 		if c.invalid != errors.Is(err, core.ErrInvalid) || (!c.invalid && (err != nil || got != c.want)) {

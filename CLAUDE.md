@@ -7,8 +7,8 @@
 
 ## Live instance (the user's server)
 
-- The user runs sorraa in Docker on their server: `http://192.168.1.123:8787`, API under `/api/v1`. Use it, read-only, when chasing a bug and more information is needed than the code and the tests give (state of a media, its grabs, its events, the queue's effects).
-- The API key is in `C:\Users\Mathis\Documents\api\sorraa-key.txt` (outside the repository). Read it into a shell variable and send it as `Authorization: Bearer <key>`; never print it, never copy it into a file of the project or a commit.
+- The user runs sorraa in Docker on their server: its address is in the environment variable `URL_SORRAA` (API under `/api/v1`). Use it, read-only, when chasing a bug and more information is needed than the code and the tests give (state of a media, its grabs, its events, the queue's effects).
+- The API key is in `API_SORRAA`. Send it as `Authorization: Bearer $API_SORRAA`; never print it, never copy it into a file of the project or a commit.
 - Reads are free. Anything that acts (grab a release, search, import, fail a grab, change a setting) needs the user's yes first, every time.
 - The server runs the image the user last pushed, not the working tree. When the user says they updated it, do not test inside this checkout: they have rebuilt the image, so test against the instance through the API. Until they say so, the instance still runs the old code: do not expect a fix to show there.
 - The only call that removes a torrent from qBittorrent is a cleanup rule (ADR 0030); there is no direct access to qBittorrent itself. Never run or preview a rule on the live instance without the user's yes, and never switch one from rehearsal to real: say what to remove and let the user do it.

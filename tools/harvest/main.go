@@ -47,7 +47,7 @@ func main() {
 }
 
 func run() error {
-	base := flag.String("url", "http://192.168.1.123:8787/api/v1", "base URL of the API")
+	base := flag.String("url", "http://127.0.0.1:8787/api/v1", "base URL of the API")
 	keyFile := flag.String("key-file", "", "file holding the API key")
 	in := flag.String("in", "", "read names from this file (one per line) instead of the instance")
 	flag.Parse()

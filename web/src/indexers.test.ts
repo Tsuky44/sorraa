@@ -84,14 +84,14 @@ describe('callsText', () => {
 
 describe('indexerTestText', () => {
   it('says what the indexer offers when it answers', () => {
-    expect(indexerTestText({ ok: true, server: 'Prowlarr', movieSearch: true, tvSearch: true }, 'C411')).toBe(
+    expect(indexerTestText({ ok: true, server: 'Prowlarr', movieSearch: true, tvSearch: true }, 'ALPHA')).toBe(
       fill(t('settings.indexers.test.ok'), { server: 'Prowlarr', searches: `${t('library.filter.movie')}, ${t('library.filter.series')}` }),
     )
-    expect(indexerTestText({ ok: true }, 'C411')).toBe(fill(t('settings.indexers.test.ok'), { server: 'C411', searches: '—' }))
+    expect(indexerTestText({ ok: true }, 'ALPHA')).toBe(fill(t('settings.indexers.test.ok'), { server: 'ALPHA', searches: '—' }))
   })
 
   it('names why it failed, with the detail the server gives', () => {
-    expect(indexerTestText({ ok: false, failure: 'unauthorized', detail: 'HTTP 401' }, 'C411')).toBe(`${t('indexer.failure.unauthorized')} (HTTP 401)`)
-    expect(indexerTestText({ ok: false }, 'C411')).toBe(t('indexer.failure.unreachable'))
+    expect(indexerTestText({ ok: false, failure: 'unauthorized', detail: 'HTTP 401' }, 'ALPHA')).toBe(`${t('indexer.failure.unauthorized')} (HTTP 401)`)
+    expect(indexerTestText({ ok: false }, 'ALPHA')).toBe(t('indexer.failure.unreachable'))
   })
 })

@@ -38,18 +38,18 @@ func TestTheHistoryIsNarrowedByTheCriteriaOfTheActivity(t *testing.T) {
 		return events[0].ID
 	}
 	taken := record(core.Event{
-		MediaID: show.ID, Kind: core.EventGrabbed, ReleaseName: "Breaking.Bad.S03E236.VOF.1080p-BYOR", Indexer: "C411", DownloadClient: "Qbittorrent", At: at,
+		MediaID: show.ID, Kind: core.EventGrabbed, ReleaseName: "Breaking.Bad.S03E236.VOF.1080p-BYOR", Indexer: "ALPHA", DownloadClient: "Qbittorrent", At: at,
 	})
 	given := record(core.Event{
-		MediaID: show.ID, Kind: core.EventDownloadFailed, ReleaseName: "Breaking.Bad.S03E236.VOF.1080p-BYOR", Indexer: "C411",
+		MediaID: show.ID, Kind: core.EventDownloadFailed, ReleaseName: "Breaking.Bad.S03E236.VOF.1080p-BYOR", Indexer: "ALPHA",
 		DownloadClient: "Qbittorrent", Message: "marked as failed by the user", At: at.Add(3 * time.Hour),
 	})
 	again := record(core.Event{
-		MediaID: show.ID, Kind: core.EventGrabbed, ReleaseName: "Breaking.Bad.S03E236.FRENCH.1080p-BYOR", Indexer: "TR4KER", DownloadClient: "Qbittorrent",
+		MediaID: show.ID, Kind: core.EventGrabbed, ReleaseName: "Breaking.Bad.S03E236.FRENCH.1080p-BYOR", Indexer: "BRAVO", DownloadClient: "Qbittorrent",
 		At: at.Add(4 * time.Hour),
 	})
 	missed := record(core.Event{
-		MediaID: film.ID, Kind: core.EventImportFailed, ReleaseName: "The.Matrix.1999.1080p-GRP", Indexer: "C411",
+		MediaID: film.ID, Kind: core.EventImportFailed, ReleaseName: "The.Matrix.1999.1080p-GRP", Indexer: "ALPHA",
 		Message: `nothing at "/data/Matrix.mkv": add a path mapping`, At: at.Add(5 * time.Hour),
 	})
 	ids := func(events []core.Event) []int64 {
@@ -78,7 +78,7 @@ func TestTheHistoryIsNarrowedByTheCriteriaOfTheActivity(t *testing.T) {
 			kinds: map[core.EventKind]int{core.EventGrabbed: 2, core.EventDownloadFailed: 1, core.EventImportFailed: 1},
 		},
 		{
-			name: "one indexer, its counts", criteria: core.ActivityCriteria{Indexers: []string{"C411"}}, want: []int64{missed, given, taken},
+			name: "one indexer, its counts", criteria: core.ActivityCriteria{Indexers: []string{"ALPHA"}}, want: []int64{missed, given, taken},
 			kinds: map[core.EventKind]int{core.EventGrabbed: 1, core.EventDownloadFailed: 1, core.EventImportFailed: 1},
 		},
 		{
@@ -109,7 +109,7 @@ func TestTheHistoryIsNarrowedByTheCriteriaOfTheActivity(t *testing.T) {
 			name: "one media", mediaID: film.ID, want: []int64{missed}, kinds: map[core.EventKind]int{core.EventImportFailed: 1},
 		},
 		{
-			name: "nothing meets them all", criteria: core.ActivityCriteria{Indexers: []string{"TR4KER"}, EventKinds: []core.EventKind{core.EventDownloadFailed}},
+			name: "nothing meets them all", criteria: core.ActivityCriteria{Indexers: []string{"BRAVO"}, EventKinds: []core.EventKind{core.EventDownloadFailed}},
 			want: []int64{}, kinds: map[core.EventKind]int{core.EventGrabbed: 1},
 		},
 	} {
@@ -128,7 +128,7 @@ func TestTheHistoryIsNarrowedByTheCriteriaOfTheActivity(t *testing.T) {
 	}
 
 	// The criteria hold through the pages.
-	failures := core.ActivitySelection{Criteria: core.ActivityCriteria{Indexers: []string{"C411"}}}
+	failures := core.ActivitySelection{Criteria: core.ActivityCriteria{Indexers: []string{"ALPHA"}}}
 	if page, err := s.FindEvents(ctx, failures, missed, 1); err != nil || !reflect.DeepEqual(ids(page), []int64{given}) {
 		t.Errorf("FindEvents(after the first, 1) = %v, %v; want the give-up", ids(page), err)
 	}
@@ -161,10 +161,10 @@ func TestGrabsAreNarrowedToTheQueueOrTheEnded(t *testing.T) {
 
 		return made.ID
 	}
-	stalled := grab("Twisters.2024.2160p-Neostark", "C411", core.GrabStalled, "")
-	downloading := grab("Twisters.2024.1080p-QTZ", "TR4KER", core.GrabDownloading, "")
-	unplaced := grab("Twisters.2024.720p-GRP", "C411", core.GrabImportFailed, "add a path mapping")
-	failed := grab("Twisters.2024.480p-GRP", "C411", core.GrabFailed, "marked as failed by the user")
+	stalled := grab("Twisters.2024.2160p-Neostark", "ALPHA", core.GrabStalled, "")
+	downloading := grab("Twisters.2024.1080p-QTZ", "BRAVO", core.GrabDownloading, "")
+	unplaced := grab("Twisters.2024.720p-GRP", "ALPHA", core.GrabImportFailed, "add a path mapping")
+	failed := grab("Twisters.2024.480p-GRP", "ALPHA", core.GrabFailed, "marked as failed by the user")
 	ids := func(grabs []core.Grab) []int64 {
 		out := make([]int64, 0, len(grabs))
 		for _, grab := range grabs {
@@ -197,7 +197,7 @@ func TestGrabsAreNarrowedToTheQueueOrTheEnded(t *testing.T) {
 			want: []int64{unplaced}, statuses: map[core.GrabStatus]int{core.GrabImportFailed: 1},
 		},
 		{
-			name: "one indexer anywhere", selection: core.ActivitySelection{Criteria: core.ActivityCriteria{Indexers: []string{"TR4KER"}}},
+			name: "one indexer anywhere", selection: core.ActivitySelection{Criteria: core.ActivityCriteria{Indexers: []string{"BRAVO"}}},
 			want: []int64{downloading}, statuses: map[core.GrabStatus]int{core.GrabDownloading: 1},
 		},
 		{
@@ -234,8 +234,8 @@ func TestTheBlocklistIsNarrowedAndCounted(t *testing.T) {
 	}
 	at := time.Date(2026, 11, 26, 17, 52, 0, 0, time.UTC)
 	for _, blocked := range []core.BlockedRelease{
-		{MediaID: film.ID, ReleaseName: "Ant.Man.2015.1080p-QTZ", Indexer: "C411", Reason: "marked as failed by the user", BlockedAt: at},
-		{MediaID: show.ID, ReleaseName: "Breaking.Bad.S01-GRP", Indexer: "TR4KER", Reason: "stalled", BlockedAt: at.Add(time.Hour)},
+		{MediaID: film.ID, ReleaseName: "Ant.Man.2015.1080p-QTZ", Indexer: "ALPHA", Reason: "marked as failed by the user", BlockedAt: at},
+		{MediaID: show.ID, ReleaseName: "Breaking.Bad.S01-GRP", Indexer: "BRAVO", Reason: "stalled", BlockedAt: at.Add(time.Hour)},
 	} {
 		if err := s.BlockRelease(ctx, blocked); err != nil {
 			t.Fatal(err)
@@ -249,7 +249,7 @@ func TestTheBlocklistIsNarrowedAndCounted(t *testing.T) {
 	}{
 		{name: "all", want: []string{"Breaking.Bad.S01-GRP", "Ant.Man.2015.1080p-QTZ"}},
 		{name: "by the reason", criteria: core.ActivityCriteria{Search: "Failed"}, want: []string{"Ant.Man.2015.1080p-QTZ"}},
-		{name: "by indexer", criteria: core.ActivityCriteria{Indexers: []string{"TR4KER"}}, want: []string{"Breaking.Bad.S01-GRP"}},
+		{name: "by indexer", criteria: core.ActivityCriteria{Indexers: []string{"BRAVO"}}, want: []string{"Breaking.Bad.S01-GRP"}},
 		{name: "films", criteria: core.ActivityCriteria{MediaKind: core.MediaKindMovie}, want: []string{"Ant.Man.2015.1080p-QTZ"}},
 		{name: "blocked before", criteria: core.ActivityCriteria{Until: at.Add(time.Minute)}, want: []string{"Ant.Man.2015.1080p-QTZ"}},
 	} {
@@ -275,10 +275,10 @@ func TestActivityFiltersAreNamedOncePerTab(t *testing.T) {
 
 	since := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	failures := core.ActivityFilter{
-		Tab: core.ActivityHistory, Name: "Échecs sur C411",
+		Tab: core.ActivityHistory, Name: "Échecs sur ALPHA",
 		Criteria: core.ActivityCriteria{
 			Search: "VOF", EventKinds: []core.EventKind{core.EventDownloadFailed, core.EventImportFailed}, MediaKind: core.MediaKindMovie,
-			Indexers: []string{"C411"}, DownloadClients: []string{"Qbittorrent"}, Since: since, WithinDays: 7,
+			Indexers: []string{"ALPHA"}, DownloadClients: []string{"Qbittorrent"}, Since: since, WithinDays: 7,
 		},
 	}
 	saved, err := s.AddActivityFilter(ctx, failures)
@@ -286,11 +286,11 @@ func TestActivityFiltersAreNamedOncePerTab(t *testing.T) {
 		t.Fatalf("AddActivityFilter() = %+v, %v; want an id", saved, err)
 	}
 	// The same name, whatever the case, is taken within its tab only.
-	if _, err := s.AddActivityFilter(ctx, core.ActivityFilter{Tab: core.ActivityHistory, Name: "ÉCHECS SUR c411"}); !errors.Is(err, core.ErrActivityFilterExists) {
+	if _, err := s.AddActivityFilter(ctx, core.ActivityFilter{Tab: core.ActivityHistory, Name: "ÉCHECS SUR alpha"}); !errors.Is(err, core.ErrActivityFilterExists) {
 		t.Errorf("AddActivityFilter(same name, same tab) error = %v, want %v", err, core.ErrActivityFilterExists)
 	}
 	stalled := core.ActivityFilter{
-		Tab: core.ActivityQueue, Name: "échecs sur c411", Criteria: core.ActivityCriteria{GrabStatuses: []core.GrabStatus{core.GrabStalled}},
+		Tab: core.ActivityQueue, Name: "échecs sur alpha", Criteria: core.ActivityCriteria{GrabStatuses: []core.GrabStatus{core.GrabStalled}},
 	}
 	stalled, err = s.AddActivityFilter(ctx, stalled)
 	if err != nil {

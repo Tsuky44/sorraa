@@ -15,7 +15,7 @@ func daredevilGrab() core.DeliveredEvent {
 	return core.DeliveredEvent{
 		Event: core.Event{
 			ID: 11215, MediaID: 452, Kind: core.EventGrabbed, MediaTitle: "Daredevil : Born Again", Quality: core.QualityWebDL2160p,
-			ReleaseName: "Daredevil.Born.Again.S01E05.MULTi.HDR.2160p.WEB.H265-TFA.mkv", Indexer: "TR4KER", DownloadClient: "Qbittorrent",
+			ReleaseName: "Daredevil.Born.Again.S01E05.MULTi.HDR.2160p.WEB.H265-TFA.mkv", Indexer: "BRAVO", DownloadClient: "Qbittorrent",
 			GrabID: 466, Size: 4324986318, At: time.Date(2026, 11, 27, 8, 59, 18, 0, time.UTC),
 			Choice: &core.Choice{
 				Trigger: core.TriggerScheduled, Weighed: 26, Accepted: 7,
@@ -64,7 +64,7 @@ func TestNotificationOfTellsTheEvent(t *testing.T) {
 					{"Qualité", "WEBDL-2160p"},
 					{"Score", "1000 → 2960 (+1960)"},
 					{"Taille", "4,0 Go"},
-					{"Indexeur", "TR4KER"},
+					{"Indexeur", "BRAVO"},
 					{"Client", "Qbittorrent"},
 					{"Formats", "2160p +1000, MULTi +1000, Episode 2-5 GB +760, x265 / HEVC +200"},
 					{"Pourquoi", "Recherche planifiée, 1re des 7 acceptées sur 26 pesées"},
@@ -126,7 +126,7 @@ func TestNotificationOfTellsTheEvent(t *testing.T) {
 			event: core.DeliveredEvent{
 				Event: core.Event{
 					Kind: core.EventDownloadFailed, MediaTitle: "Divergente 2 : L'Insurrection", ReleaseName: "Divergente.2.2015.MULTI.VFF.1080p",
-					Message: "marked as failed by the user", Indexer: "C411", Size: 11551605916,
+					Message: "marked as failed by the user", Indexer: "ALPHA", Size: 11551605916,
 					Failure: &core.FailureOutcome{Blocklisted: true, SearchedAgain: true},
 				},
 				MediaKind: core.MediaKindMovie, Year: 2015,
@@ -139,7 +139,7 @@ func TestNotificationOfTellsTheEvent(t *testing.T) {
 					{"Raison", "marquée en échec par l’utilisateur"},
 					{"Suite", "mise en liste noire, une autre release est cherchée"},
 					{"Taille", "11 Go"},
-					{"Indexeur", "C411"},
+					{"Indexeur", "ALPHA"},
 				},
 			},
 		},
@@ -147,23 +147,23 @@ func TestNotificationOfTellsTheEvent(t *testing.T) {
 			name: "request made names who asked",
 			event: core.DeliveredEvent{
 				Event:     core.Event{Kind: core.EventRequested, MediaTitle: "Un bon avocat", Message: core.RequestMadeMessage(1)},
-				MediaKind: core.MediaKindMovie, Year: 2026, RequesterName: "FyTrOz",
+				MediaKind: core.MediaKindMovie, Year: 2026, RequesterName: "Alice",
 			},
 			language: "fr",
 			want: core.NotificationMessage{
-				Tone: core.ToneRequest, Headline: "Demandé", Subject: "Un bon avocat (2026)", Body: "Demandé par FyTrOz. Une recherche est lancée.",
+				Tone: core.ToneRequest, Headline: "Demandé", Subject: "Un bon avocat (2026)", Body: "Demandé par Alice. Une recherche est lancée.",
 			},
 		},
 		{
 			name: "request served is available",
 			event: core.DeliveredEvent{
 				Event:     core.Event{Kind: core.EventRequestChanged, MediaTitle: "Un bon avocat", Message: core.RequestChangeMessage(1, core.RequestAvailable)},
-				MediaKind: core.MediaKindMovie, Year: 2026, RequesterName: "FyTrOz",
+				MediaKind: core.MediaKindMovie, Year: 2026, RequesterName: "Alice",
 			},
 			language: "fr",
 			want: core.NotificationMessage{
 				Tone: core.ToneAvailable, Headline: "Disponible", Subject: "Un bon avocat (2026)",
-				Body: "La demande de FyTrOz est satisfaite : tout ce qui a été demandé est dans la bibliothèque.",
+				Body: "La demande de Alice est satisfaite : tout ce qui a été demandé est dans la bibliothèque.",
 			},
 		},
 		{
@@ -189,12 +189,12 @@ func TestNotificationOfTellsTheEvent(t *testing.T) {
 		{
 			name: "health problems in words, about no media",
 			event: core.DeliveredEvent{Event: core.Event{
-				Kind: core.EventHealthDegraded, Message: "root_folder_low_space (/media/Films); indexer_failing (C411); something_new",
+				Kind: core.EventHealthDegraded, Message: "root_folder_low_space (/media/Films); indexer_failing (ALPHA); something_new",
 			}},
 			language: "xx",
 			want: core.NotificationMessage{
 				Tone: core.ToneHealthProblem, Headline: "Problème de santé",
-				Body: "Un dossier racine est presque plein : /media/Films\nUn indexeur est en échec : C411\nsomething_new",
+				Body: "Un dossier racine est presque plein : /media/Films\nUn indexeur est en échec : ALPHA\nsomething_new",
 			},
 		},
 		{

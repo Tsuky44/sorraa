@@ -79,7 +79,7 @@ func TestTheReturnToHealthChangesTheMessageOfTheProblem(t *testing.T) {
 	if len(service.shown) != 1 || service.shown["1"].Headline != "Problème de santé" {
 		t.Fatalf("shown = %+v, want the problem", service.shown)
 	}
-	f.later(ctx, t, 5*time.Minute, core.EventHealthDegraded, "indexer_failing (C411)")
+	f.later(ctx, t, 5*time.Minute, core.EventHealthDegraded, "indexer_failing (ALPHA)")
 	f.deliver(ctx, t)
 	f.later(ctx, t, 10*time.Minute, core.EventHealthRestored, "no problem is left")
 
@@ -98,18 +98,18 @@ func TestTheReturnToHealthChangesTheMessageOfTheProblem(t *testing.T) {
 	restoredWith(t, service.shown["1"],
 		core.MessageField{Name: "Problème", Value: "Un indexeur est en échec : The Old School"}, core.MessageField{Name: "Durée", Value: "15 min 00 s"})
 	restoredWith(t, service.shown["2"],
-		core.MessageField{Name: "Problème", Value: "Un indexeur est en échec : C411"}, core.MessageField{Name: "Durée", Value: "10 min 00 s"})
+		core.MessageField{Name: "Problème", Value: "Un indexeur est en échec : ALPHA"}, core.MessageField{Name: "Durée", Value: "10 min 00 s"})
 
 	// The next outage has its own message: the first two stay as they are.
 	before := service.shown["1"]
-	f.later(ctx, t, time.Hour, core.EventHealthDegraded, "indexer_failing (C411)")
+	f.later(ctx, t, time.Hour, core.EventHealthDegraded, "indexer_failing (ALPHA)")
 	f.later(ctx, t, time.Minute, core.EventHealthRestored, "no problem is left")
 	f.deliver(ctx, t)
 	if len(service.shown) != 3 || !service.shown["1"].At.Equal(before.At) {
 		t.Fatalf("shown = %+v, want one more message, the others as they were", service.shown)
 	}
 	restoredWith(t, service.shown["3"],
-		core.MessageField{Name: "Problème", Value: "Un indexeur est en échec : C411"}, core.MessageField{Name: "Durée", Value: "1 min 00 s"})
+		core.MessageField{Name: "Problème", Value: "Un indexeur est en échec : ALPHA"}, core.MessageField{Name: "Durée", Value: "1 min 00 s"})
 }
 
 func TestManyProblemsAreChangedOverSeveralPasses(t *testing.T) {
@@ -117,7 +117,7 @@ func TestManyProblemsAreChangedOverSeveralPasses(t *testing.T) {
 	f, service := withChannel(t, app.NotificationSettings{})
 	ctx := context.Background()
 	for range 6 {
-		f.later(ctx, t, time.Minute, core.EventHealthDegraded, "indexer_failing (C411)")
+		f.later(ctx, t, time.Minute, core.EventHealthDegraded, "indexer_failing (ALPHA)")
 	}
 	f.later(ctx, t, time.Minute, core.EventHealthRestored, "no problem is left")
 
@@ -157,7 +157,7 @@ func TestTheReturnToHealthIsSentWhenNoMessageCanBeChanged(t *testing.T) {
 			t.Parallel()
 			f, service := withChannel(t, tc.settings)
 			ctx := context.Background()
-			f.later(ctx, t, 0, core.EventHealthDegraded, "indexer_failing (C411)")
+			f.later(ctx, t, 0, core.EventHealthDegraded, "indexer_failing (ALPHA)")
 			f.deliver(ctx, t)
 			if tc.gone {
 				clear(service.shown)
@@ -180,7 +180,7 @@ func TestTheReturnToHealthIsSentWhenNoMessageCanBeChanged(t *testing.T) {
 		t.Parallel()
 		f, service := withChannel(t, app.NotificationSettings{Events: []core.EventKind{core.EventHealthDegraded}})
 		ctx := context.Background()
-		f.later(ctx, t, 0, core.EventHealthDegraded, "indexer_failing (C411)")
+		f.later(ctx, t, 0, core.EventHealthDegraded, "indexer_failing (ALPHA)")
 		f.later(ctx, t, time.Minute, core.EventHealthRestored, "no problem is left")
 		f.deliver(ctx, t)
 		if len(service.shown)+len(service.sent) != 1 {

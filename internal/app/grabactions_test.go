@@ -62,7 +62,7 @@ func (f *grabFixture) grab(t *testing.T, name, hash string, status core.GrabStat
 	t.Helper()
 
 	made, err := f.db.CreateGrab(context.Background(), core.Grab{
-		MediaID: f.media.ID, UnitID: f.media.Units[0].ID, VersionID: f.media.Versions[0].ID, IndexerID: 1, Indexer: "C411",
+		MediaID: f.media.ID, UnitID: f.media.Units[0].ID, VersionID: f.media.Versions[0].ID, IndexerID: 1, Indexer: "ALPHA",
 		DownloadClientID: 1, DownloadClient: "qBit", ReleaseName: name, Protocol: core.DownloadTorrent, DownloadID: hash,
 		Status: status, GrabbedAt: f.now.at,
 	})
@@ -77,7 +77,7 @@ func (f *grabFixture) grab(t *testing.T, name, hash string, status core.GrabStat
 func (f *grabFixture) found(id, name string, seeders int, decision core.Decision, target core.Target) app.FoundRelease {
 	return app.FoundRelease{
 		ID: id, MediaID: f.media.ID, MediaKind: core.MediaKindMovie, UnitID: f.media.Units[0].ID, VersionID: f.media.Versions[0].ID,
-		Indexer: "TR4KER", Decision: decision, Weighed: target,
+		Indexer: "BRAVO", Decision: decision, Weighed: target,
 		Release: core.Release{
 			IndexerID: 1, Protocol: core.DownloadTorrent, Name: name, Seeders: seeders,
 			DownloadURL: "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef0123456" + id,
@@ -130,8 +130,8 @@ func TestAGrabKeepsWhyItsReleaseWasTaken(t *testing.T) {
 		Weighed:  3,
 		Accepted: 2,
 		Others: []core.Alternative{
-			{ReleaseName: "The.Matrix.1999.FRENCH.1080p-FiFi", Indexer: "TR4KER", Seeders: 40, Decision: next, Behind: core.RankedByFormatScore},
-			{ReleaseName: failed.ReleaseName, Indexer: "TR4KER", Seeders: 12, Decision: blocked},
+			{ReleaseName: "The.Matrix.1999.FRENCH.1080p-FiFi", Indexer: "BRAVO", Seeders: 40, Decision: next, Behind: core.RankedByFormatScore},
+			{ReleaseName: failed.ReleaseName, Indexer: "BRAVO", Seeders: 12, Decision: blocked},
 		},
 	}
 	if !reflect.DeepEqual(choice, want) {
@@ -399,7 +399,7 @@ func TestAGrabIsNotFollowedAgainOverAnotherThatHoldsTheSame(t *testing.T) {
 			take := func(unitID int64, name, hash string, status core.GrabStatus) core.Grab {
 				t.Helper()
 				made, err := f.db.CreateGrab(ctx, core.Grab{
-					MediaID: show.ID, UnitID: unitID, VersionID: show.Versions[0].ID, IndexerID: 1, Indexer: "C411", DownloadClientID: 1,
+					MediaID: show.ID, UnitID: unitID, VersionID: show.Versions[0].ID, IndexerID: 1, Indexer: "ALPHA", DownloadClientID: 1,
 					DownloadClient: "qBit", ReleaseName: name, Protocol: core.DownloadTorrent, DownloadID: hash, Status: status, GrabbedAt: f.now.at,
 				})
 				if err != nil {

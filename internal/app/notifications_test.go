@@ -178,7 +178,7 @@ func TestDiscordIsToldFromTheTestToTheHistory(t *testing.T) {
 		f.note(ctx, t, core.Event{MediaID: media.ID, UnitID: unit, Kind: core.EventGrabbed, ReleaseName: "The.Matrix.1999.1080p"})
 		f.note(ctx, t, core.Event{
 			MediaID: media.ID, UnitID: unit, Kind: core.EventImported, ReleaseName: "The.Matrix.1999.1080p",
-			Quality: core.QualityBluray1080p, Indexer: "C411", DownloadClient: "qBittorrent", Message: "The Matrix (1999).mkv",
+			Quality: core.QualityBluray1080p, Indexer: "ALPHA", DownloadClient: "qBittorrent", Message: "The Matrix (1999).mkv",
 		})
 		f.deliver(ctx, t)
 

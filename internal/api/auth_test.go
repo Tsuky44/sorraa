@@ -37,7 +37,7 @@ func TestAnAccountSignsTheInterfaceInWithoutAKey(t *testing.T) {
 		t.Fatalf("GET /auth/status = %d %s, want 200 and no account", status.Code, status.Body)
 	}
 
-	setup := send(remote, http.MethodPost, "/api/v1/auth/setup", `{"username":"mathis","password":"correct horse"}`)
+	setup := send(remote, http.MethodPost, "/api/v1/auth/setup", `{"username":"alice","password":"correct horse"}`)
 	cookies := setup.Result().Cookies()
 	if setup.Code != http.StatusNoContent || len(cookies) != 1 || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode {
 		t.Fatalf("POST /auth/setup = %d, cookies %v, want 204 and one HttpOnly SameSite=Strict cookie", setup.Code, cookies)
@@ -55,10 +55,10 @@ func TestAnAccountSignsTheInterfaceInWithoutAKey(t *testing.T) {
 	if body := send(remote, http.MethodGet, "/api/v1/auth/status", "", cookies[0]).Body.String(); !strings.Contains(body, `"signedIn":true`) || !strings.Contains(body, `"required":true`) {
 		t.Errorf("GET /auth/status signed in = %s, want signedIn and required", body)
 	}
-	if got := send(remote, http.MethodPost, "/api/v1/auth/login", `{"username":"mathis","password":"wrong password"}`).Code; got != http.StatusUnauthorized {
+	if got := send(remote, http.MethodPost, "/api/v1/auth/login", `{"username":"alice","password":"wrong password"}`).Code; got != http.StatusUnauthorized {
 		t.Errorf("a wrong password = %d, want 401", got)
 	}
-	login := send(remote, http.MethodPost, "/api/v1/auth/login", `{"username":"mathis","password":"correct horse"}`)
+	login := send(remote, http.MethodPost, "/api/v1/auth/login", `{"username":"alice","password":"correct horse"}`)
 	if login.Code != http.StatusNoContent || len(login.Result().Cookies()) != 1 {
 		t.Fatalf("POST /auth/login = %d, want 204 and a cookie", login.Code)
 	}

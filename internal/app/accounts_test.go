@@ -37,14 +37,14 @@ func TestTheFirstAccountIsMadeOnceSignedInAndRequiresSignIn(t *testing.T) {
 	accounts, keys, db := newAccounts(t, func() time.Time { return now })
 	ctx := context.Background()
 
-	session, err := accounts.Setup(ctx, " mathis ", "correct horse")
+	session, err := accounts.Setup(ctx, " alice ", "correct horse")
 	if err != nil {
 		t.Fatalf("Setup() error = %v", err)
 	}
 	if ok, err := accounts.Authenticate(ctx, session.Token); err != nil || !ok {
 		t.Errorf("Authenticate(session) = %v, %v, want true", ok, err)
 	}
-	if _, hash, found, _ := db.AccountByUsername(ctx, "MATHIS"); !found || hash == "" || hash == "correct horse" {
+	if _, hash, found, _ := db.AccountByUsername(ctx, "ALICE"); !found || hash == "" || hash == "correct horse" {
 		t.Errorf("stored hash = %q, found %v, want a hash of the password under a name matched without case", hash, found)
 	}
 	if enforced, _ := keys.Enforced(ctx); !enforced {
@@ -68,19 +68,19 @@ func TestSigningInNeedsTheRightPasswordAndSigningOutEndsTheSession(t *testing.T)
 	t.Parallel()
 	accounts, _, _ := newAccounts(t, func() time.Time { return now })
 	ctx := context.Background()
-	if _, err := accounts.Setup(ctx, "mathis", "correct horse"); err != nil {
+	if _, err := accounts.Setup(ctx, "alice", "correct horse"); err != nil {
 		t.Fatal(err)
 	}
 
 	for name, c := range map[string]struct{ username, password string }{
-		"wrong password": {"mathis", "battery staple"},
+		"wrong password": {"alice", "battery staple"},
 		"unknown name":   {"nobody", "correct horse"},
 	} {
 		if _, err := accounts.Login(ctx, c.username, c.password); !errors.Is(err, core.ErrInvalidCredentials) {
 			t.Errorf("%s: Login() error = %v, want ErrInvalidCredentials", name, err)
 		}
 	}
-	session, err := accounts.Login(ctx, "Mathis", "correct horse")
+	session, err := accounts.Login(ctx, "Alice", "correct horse")
 	if err != nil {
 		t.Fatalf("Login() error = %v", err)
 	}
@@ -100,7 +100,7 @@ func TestASessionRunsOut(t *testing.T) {
 	at := now
 	accounts, _, _ := newAccounts(t, func() time.Time { return at })
 	ctx := context.Background()
-	session, err := accounts.Setup(ctx, "mathis", "correct horse")
+	session, err := accounts.Setup(ctx, "alice", "correct horse")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestAnAccountKeepsTheRequirementWhenTheLastKeyGoes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := accounts.Setup(ctx, "mathis", "correct horse"); err != nil {
+	if _, err := accounts.Setup(ctx, "alice", "correct horse"); err != nil {
 		t.Fatal(err)
 	}
 
