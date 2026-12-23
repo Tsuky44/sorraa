@@ -96,7 +96,7 @@ func SummariseDownloads(media Media, seasons []int, grabs []Grab) (DownloadSumma
 	var total, left float64
 	var eta time.Duration
 	for _, grab := range grabs {
-		if !grab.Status.Active() && !grab.Status.Importable() {
+		if !grab.Status.Pending() {
 			continue
 		}
 		if number, ok := season[grab.UnitID]; ok && seasons != nil && !slices.Contains(seasons, number) {

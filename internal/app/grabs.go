@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -95,6 +96,7 @@ type GrabStore interface {
 	// DownloadLoads those of each enabled client with a limit (ADR 0055).
 	DownloadsUnderWay(ctx context.Context, clientID int64) (int, error)
 	DownloadLoads(ctx context.Context) ([]core.DownloadLoad, error)
+	WaitingRequests
 }
 
 // ImportWatch is the port to the imports under way.
@@ -362,6 +364,7 @@ func (g *Grabs) take(ctx context.Context, found FoundRelease, choice core.Choice
 
 	// The client has the release from here on: a grab that cannot be
 	// recorded is reported, the download goes on.
+	taken := g.now()
 	grab, err := g.store.CreateGrab(ctx, core.Grab{
 		MediaID:          found.MediaID,
 		UnitID:           found.UnitID,
@@ -376,7 +379,8 @@ func (g *Grabs) take(ctx context.Context, found FoundRelease, choice core.Choice
 		Size:             release.Size,
 		DownloadID:       hash,
 		Status:           core.GrabSent,
-		GrabbedAt:        g.now(),
+		GrabbedAt:        taken,
+		RequestedAt:      g.requestedAt(ctx, found, choice, taken),
 		Choice:           &choice,
 	})
 	if err != nil {
@@ -387,6 +391,25 @@ func (g *Grabs) take(ctx context.Context, found FoundRelease, choice core.Choice
 	g.record(ctx, event)
 
 	return grab, nil
+}
+
+// requestedAt returns when what a release brings was asked for, zero when
+// nobody waits for it: nothing asked for it, or it improves a file held. The
+// time is only told: failing to read it does not stop the grab.
+func (g *Grabs) requestedAt(ctx context.Context, found FoundRelease, choice core.Choice, at time.Time) time.Time {
+	if choice.Held != nil {
+		return time.Time{}
+	}
+	media, err := g.media.Media(ctx, found.MediaID)
+	if err == nil {
+		var waiting []core.Request
+		if waiting, err = waitingRequests(ctx, g.store, media, math.MaxInt64, at); err == nil {
+			return core.AskedAt(media, found.UnitID, waiting, 0)
+		}
+	}
+	g.logger.WarnContext(ctx, "time of the request not read", "media_id", found.MediaID, "error", err)
+
+	return time.Time{}
 }
 
 // underWay returns the grabs of the version a release is found for whose
@@ -637,7 +660,7 @@ func (g *Grabs) nextOf(ctx context.Context, grabs []core.Grab, withLoad bool) (m
 		if grab.Status.Active() {
 			next[grab.ID] = GrabNext{CheckAt: g.checkAt(grab, now)}
 		}
-		importable = importable || grab.Status.Importable()
+		importable = importable || grab.Status.Importable() && grab.Status.Pending()
 	}
 	if !importable {
 		return next, ImportLoad{}, nil
@@ -666,7 +689,7 @@ func (g *Grabs) nextOf(ctx context.Context, grabs []core.Grab, withLoad bool) (m
 		}
 	}
 	for _, grab := range grabs {
-		if grab.Status.Importable() {
+		if grab.Status.Importable() && grab.Status.Pending() {
 			next[grab.ID] = GrabNext{Import: importJobOf(jobs[grab.ID], running[grab.ID]), Run: g.importRun(grab.ID, running[grab.ID])}
 		}
 	}

@@ -157,7 +157,7 @@ func (r *Releases) Search(ctx context.Context, request ReleaseSearchRequest) (Re
 	target := core.Target{
 		Profile: profile, Formats: formats, OriginalLanguage: media.OriginalLanguage, Wanted: &wanted, Blocked: blocked,
 		Held: heldFor(media, request.UnitID, version.ID), HeldEpisodes: heldEpisodesFor(media, request.UnitID, version.ID),
-		MissingEpisodes: missingEpisodesFor(media, request.UnitID, version.ID, r.now()),
+		MissingEpisodes: missingEpisodesFor(media, grabs, request.UnitID, version.ID, r.now()),
 		Pause:           core.ActivePause(pauses, profile.Rules, media.ID, request.UnitID, version.ID, r.now()),
 		Tried:           core.TriedReleases(grabs, version.ID),
 	}
@@ -450,6 +450,7 @@ type feedMedia struct {
 	versions []feedVersion
 	blocked  []core.BlockedRelease
 	pauses   []core.UpgradePause
+	grabs    []core.Grab
 	// homonyms tells a film another film goes by the title of; it is read
 	// only for a release that gives no year.
 	homonyms *bool
@@ -525,7 +526,7 @@ func (r *Releases) feedMedia(ctx context.Context, known map[int64]*feedMedia, me
 		versions[i].busy = searchBusyUnitsOf(media, grabs, versions[i].version.ID, r.now())
 		versions[i].tried = core.TriedReleases(grabs, versions[i].version.ID)
 	}
-	entry.media, entry.versions = media, versions
+	entry.media, entry.versions, entry.grabs = media, versions, grabs
 
 	return entry, nil
 }
@@ -557,7 +558,7 @@ func (m *feedMedia) weigh(release core.Release, indexer string, info core.Releas
 		target := core.Target{
 			Profile: version.profile, Formats: formats, OriginalLanguage: m.media.OriginalLanguage, Wanted: &wanted, Blocked: m.blocked,
 			Held: heldFor(m.media, unit.ID, version.version.ID), HeldEpisodes: heldEpisodesFor(m.media, unit.ID, version.version.ID),
-			MissingEpisodes: missingEpisodesFor(m.media, unit.ID, version.version.ID, now),
+			MissingEpisodes: missingEpisodesFor(m.media, m.grabs, unit.ID, version.version.ID, now),
 			Pause:           core.ActivePause(m.pauses, version.profile.Rules, m.media.ID, unit.ID, version.version.ID, now),
 			Minutes:         contentMinutes(m.media, info), PackEpisodes: packEpisodes(m.media, info),
 			Tried: version.tried,

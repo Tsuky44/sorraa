@@ -37,7 +37,7 @@ import {
   useSavedActivityFilters,
 } from './ActivityFilters'
 import { ChoiceDetail, ChoiceLine, type Selection, SelectAllBox, SelectBar, SelectBox, useQualityNames, useSelection } from './ChoiceView'
-import { FollowText, StageActions, StageBar, StagePill, StageTimeline, StageWhy, Steps, stageSince, useNow } from './GrabStage'
+import { FollowText, GrabTimes, StageActions, StageBar, StagePill, StageTimeline, StageWhy, Steps, stageSince, useNow } from './GrabStage'
 import { HistorySection } from './HistorySection'
 import { problemText } from './problem'
 
@@ -426,6 +426,7 @@ function QueueRow({
           <Steps stage={stage} />
           <StagePill grab={grab} onFilter={narrow.status} /> {since !== undefined && <span className="meta">{since}</span>}
           <StageWhy grab={grab} stage={stage} imports={imports} now={now} />
+          <GrabTimes grab={grab} now={now} />
           <StageActions grab={grab} stage={stage} pending={pending} onImport={onImport} onGiveUp={onGiveUp} />
         </td>
         <td>
@@ -539,12 +540,13 @@ function EndedSection({ whole }: { whole: number | undefined }) {
             </thead>
             <tbody>
               {items.map(grab => (
-                <GrabRow key={grab.id} grab={grab} nameOf={nameOf} selection={selection} search={narrow.search} columns={5}>
+                <GrabRow key={grab.id} grab={grab} nameOf={nameOf} selection={selection} search={narrow.search} columns={5} now={now}>
                   <td className="stage-cell">
                     <Steps stage={stageOf(grab)} />
                     <StagePill grab={grab} onFilter={narrow.status} />{' '}
                     {stageSince(grab, stageOf(grab)) !== undefined && <span className="meta">{stageSince(grab, stageOf(grab))}</span>}
                     <StageWhy grab={grab} stage={stageOf(grab)} imports={undefined} now={now} />
+                    <GrabTimes grab={grab} now={now} />
                   </td>
                   <td>
                     <ValueButton title={fill(t('activity.value.indexer'), { name: grab.indexer })} onClick={() => narrow.indexer(grab.indexer)}>
@@ -668,9 +670,9 @@ const BAD: ReadonlySet<Grab['status']> = new Set(['failed', 'missing', 'import_f
 const STUCK: ReadonlySet<Grab['status']> = new Set(['paused', 'stalled'])
 
 /**
- * A grab as a row: its box, the fold that tells why it was taken, its
- * release and its media, then the cells the table gives; unfolded, the
- * explanation in a row of its own under it.
+ * A grab as a row: its box, the fold that tells its moments and why it was
+ * taken, its release and its media, then the cells the table gives; unfolded,
+ * the explanation in a row of its own under it.
  */
 function GrabRow({
   grab,
@@ -678,6 +680,7 @@ function GrabRow({
   selection,
   search,
   columns,
+  now,
   children,
 }: {
   grab: Grab
@@ -687,6 +690,7 @@ function GrabRow({
   search: string | undefined
   /** How many cells follow the release. */
   columns: number
+  now: number
   children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
@@ -700,18 +704,16 @@ function GrabRow({
           <SelectBox selection={selection} id={grab.id} name={grab.releaseName} />
         </td>
         <td className="fold">
-          {grab.choice !== undefined && (
-            <button
-              type="button"
-              className="ghost fold-button"
-              aria-expanded={open}
-              aria-controls={whyId}
-              aria-label={fill(t('choice.why.row'), { name: grab.releaseName })}
-              onClick={() => setOpen(!open)}
-            >
-              {open ? '▾' : '▸'}
-            </button>
-          )}
+          <button
+            type="button"
+            className="ghost fold-button"
+            aria-expanded={open}
+            aria-controls={whyId}
+            aria-label={fill(t(grab.choice === undefined ? 'stage.row.open' : 'choice.why.row'), { name: grab.releaseName })}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? '▾' : '▸'}
+          </button>
         </td>
         <th scope="row" className="path">
           <Highlight text={grab.releaseName} search={search} />
@@ -723,12 +725,13 @@ function GrabRow({
         </th>
         {children}
       </tr>
-      {open && grab.choice !== undefined && (
+      {open && (
         <tr className="why-row" id={whyId} data-selected={selected}>
           <td />
           <td />
           <td colSpan={columns}>
-            <ChoiceDetail choice={grab.choice} nameOf={nameOf} />
+            <StageTimeline grab={grab} now={now} />
+            {grab.choice !== undefined && <ChoiceDetail choice={grab.choice} nameOf={nameOf} />}
           </td>
         </tr>
       )}

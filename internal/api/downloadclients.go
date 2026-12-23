@@ -418,6 +418,9 @@ func toGrabWith(grab core.Grab, next app.GrabNext) apigen.Grab {
 // client says of the swarm, and what it waits for next (ADR 0054).
 func addWhereItStands(out *apigen.Grab, grab core.Grab, next app.GrabNext) {
 	out.StatusSince = optionalTime(grab.StatusSince)
+	out.RequestedAt = optionalTime(grab.RequestedAt)
+	out.DownloadedAt = optionalTime(grab.DownloadedAt)
+	out.ImportStartedAt = optionalTime(grab.ImportStartedAt)
 	out.LastActivityAt = optionalTime(grab.LastActivity)
 	out.NextCheckAt = optionalTime(next.CheckAt)
 	if grab.ClientDetail != "" {

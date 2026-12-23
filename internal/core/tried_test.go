@@ -85,7 +85,7 @@ func TestTheReleasesTriedForAVersion(t *testing.T) {
 	}
 	got := core.TriedReleases([]core.Grab{
 		grab("imported", 1, core.GrabImported, ""),
-		grab("left out", 1, core.GrabImportFailed, core.ImportNotAnUpgrade),
+		grab("left out", 1, core.GrabUnneeded, core.ImportNotAnUpgrade),
 		grab("no room", 1, core.GrabImportFailed, core.ImportNoRoom),
 		grab("failed", 1, core.GrabFailed, ""),
 		grab("under way", 1, core.GrabDownloading, ""),

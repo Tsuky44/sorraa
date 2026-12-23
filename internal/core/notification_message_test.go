@@ -345,6 +345,12 @@ func TestALiveMessageFollowsItsDownload(t *testing.T) {
 			state: core.GrabProgress{Status: core.GrabImportFailed, Progress: 1}, stage: core.StageImportFailed, tone: core.ToneFailure, headline: "Import échoué",
 			field: core.MessageField{Name: "Raison", Value: "no room"},
 		},
+		{
+			// Nothing went wrong: the library holds as good (ADR 0084).
+			name: "unneeded", live: core.LiveMessage{GrabID: 466, Reason: "as good is held"},
+			state: core.GrabProgress{Status: core.GrabUnneeded, Progress: 1}, stage: core.StageUnneeded, tone: core.ToneImport,
+			headline: "Rien de mieux dans ce téléchargement", field: core.MessageField{Name: "Raison", Value: "as good is held"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

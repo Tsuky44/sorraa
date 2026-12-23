@@ -80,6 +80,9 @@ type ImportStore interface {
 	// SaveImportProgress records how far the import of a grab has come, for
 	// whoever looks at the media meanwhile.
 	SaveImportProgress(ctx context.Context, grabID int64, progress core.ImportProgress) error
+	// StartGrabImport records when the import of a grab begins to place
+	// files, unless it goes on with one it began.
+	StartGrabImport(ctx context.Context, grabID int64, at time.Time) error
 	RootFolder(ctx context.Context, id int64) (core.RootFolder, error)
 	PathMappings(ctx context.Context) ([]core.PathMapping, error)
 	SaveMediaFile(ctx context.Context, file core.MediaFile) (core.MediaFile, error)
@@ -609,7 +612,8 @@ func (i *Importer) ImportJob(ctx context.Context, key string) error {
 // version held, which goes to the trash.
 //
 // A download that cannot be imported leaves the grab import_failed with
-// the reason: that is an outcome, returned without error. It returns
+// the reason, one that holds nothing better than the library unneeded (ADR
+// 0084): that is an outcome, returned without error. It returns
 // core.ErrGrabNotImportable for a grab whose download is not complete or
 // was imported already.
 func (i *Importer) Import(ctx context.Context, grabID int64) (ImportResult, error) {
@@ -637,6 +641,10 @@ func (i *Importer) Import(ctx context.Context, grabID int64) (ImportResult, erro
 	grab.UpdatedAt = i.now()
 	if reason := failure.reason; reason != "" {
 		grab.Status, grab.Message, grab.ImportFailure = core.GrabImportFailed, reason, failure.code
+		if failure.code == core.ImportNotAnUpgrade {
+			// Nothing went wrong, and trying again changes nothing.
+			grab.Status = core.GrabUnneeded
+		}
 		i.logger.WarnContext(ctx, "import failed", "grab_id", grab.ID, "release", grab.ReleaseName, "reason", reason, "failure", string(failure.code))
 		i.record(ctx, grab.Event(core.EventImportFailed, reason, grab.UpdatedAt))
 		i.pauseFailedUpgrade(ctx, grab)
@@ -687,6 +695,9 @@ func (i *Importer) recordStarted(ctx context.Context, grab core.Grab, quality co
 	event := grab.Event(core.EventImportStarted, "", i.now())
 	event.Quality, event.Choice = quality, grab.Choice
 	i.record(ctx, event)
+	if err := i.store.StartGrabImport(context.WithoutCancel(ctx), grab.ID, event.At); err != nil {
+		i.logger.WarnContext(ctx, "start of the import not recorded", "grab_id", grab.ID, "error", err)
+	}
 }
 
 // importFailure is why an import could not be done, for what its user can

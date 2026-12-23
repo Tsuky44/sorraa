@@ -453,6 +453,27 @@ func TestAnImportThatFailsThenIsRelaunched(t *testing.T) {
 	p.want(t, "Import échoué", "Disponible", "Import en cours · 60 %")
 }
 
+// A download that holds nothing better than the library is not a failure: its
+// message says so and is over, and the request kept for it is told (ADR 0084).
+func TestAnImportThatBringsNothingBetter(t *testing.T) {
+	t.Parallel()
+	p := newPhases(t)
+	p.status(t, core.GrabCompleted)
+	p.copying(50)
+	p.tell(t, core.EventImportStarted, "")
+	p.served(t)
+	delete(p.running, p.grab.ID)
+	p.status(t, core.GrabUnneeded)
+	p.tell(t, core.EventImportFailed, "as good is held")
+	p.want(t, "Rien de mieux dans ce téléchargement", "Disponible")
+
+	// Asked for again, its import has a message of its own.
+	p.copying(0)
+	p.status(t, core.GrabCompleted)
+	p.tell(t, core.EventImportStarted, "")
+	p.want(t, "Rien de mieux dans ce téléchargement", "Disponible", "Import en cours")
+}
+
 func TestAnImportIsToldToWhoWantsImports(t *testing.T) {
 	t.Parallel()
 	p := newPhases(t, core.EventGrabbed)

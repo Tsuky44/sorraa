@@ -187,9 +187,9 @@ func (q *Queries) InsertDownloadClient(ctx context.Context, arg InsertDownloadCl
 const insertGrab = `-- name: InsertGrab :one
 INSERT INTO grabs (
     media_id, unit_id, version_id, indexer_id, indexer_name, download_client_id, download_client_name,
-    release_name, guid, protocol, size, download_id, status, grabbed_at, choice, status_since
+    release_name, guid, protocol, size, download_id, status, grabbed_at, choice, status_since, requested_at
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id
 `
 
@@ -210,6 +210,7 @@ type InsertGrabParams struct {
 	GrabbedAt          int64
 	Choice             string
 	StatusSince        int64
+	RequestedAt        int64
 }
 
 func (q *Queries) InsertGrab(ctx context.Context, arg InsertGrabParams) (int64, error) {
@@ -230,6 +231,7 @@ func (q *Queries) InsertGrab(ctx context.Context, arg InsertGrabParams) (int64, 
 		arg.GrabbedAt,
 		arg.Choice,
 		arg.StatusSince,
+		arg.RequestedAt,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -329,7 +331,7 @@ func (q *Queries) ListDownloadLoads(ctx context.Context, pageSize int64) ([]List
 }
 
 const listGrabs = `-- name: ListGrabs :many
-SELECT grabs.id, grabs.media_id, grabs.unit_id, grabs.version_id, grabs.indexer_id, grabs.indexer_name, grabs.download_client_id, grabs.download_client_name, grabs.release_name, grabs.guid, grabs.protocol, grabs.size, grabs.download_id, grabs.status, grabs.grabbed_at, grabs.progress, grabs.left_bytes, grabs.speed, grabs.eta_seconds, grabs.download_path, grabs.message, grabs.updated_at, grabs.import_files, grabs.import_files_done, grabs.import_bytes, grabs.import_bytes_done, grabs.import_current, grabs.choice, grabs.status_since, grabs.client_detail, grabs.seeds, grabs.swarm_seeds, grabs.peers, grabs.availability, grabs.last_activity_at, grabs.import_failure, grabs.downloaded_at, grabs.relaunched_at, media.title AS media_title
+SELECT grabs.id, grabs.media_id, grabs.unit_id, grabs.version_id, grabs.indexer_id, grabs.indexer_name, grabs.download_client_id, grabs.download_client_name, grabs.release_name, grabs.guid, grabs.protocol, grabs.size, grabs.download_id, grabs.status, grabs.grabbed_at, grabs.progress, grabs.left_bytes, grabs.speed, grabs.eta_seconds, grabs.download_path, grabs.message, grabs.updated_at, grabs.import_files, grabs.import_files_done, grabs.import_bytes, grabs.import_bytes_done, grabs.import_current, grabs.choice, grabs.status_since, grabs.client_detail, grabs.seeds, grabs.swarm_seeds, grabs.peers, grabs.availability, grabs.last_activity_at, grabs.import_failure, grabs.downloaded_at, grabs.relaunched_at, grabs.requested_at, grabs.import_started_at, media.title AS media_title
 FROM grabs
 JOIN media ON media.id = grabs.media_id
 WHERE grabs.id < ?1
@@ -436,6 +438,8 @@ func (q *Queries) ListGrabs(ctx context.Context, arg ListGrabsParams) ([]ListGra
 			&i.Grab.ImportFailure,
 			&i.Grab.DownloadedAt,
 			&i.Grab.RelaunchedAt,
+			&i.Grab.RequestedAt,
+			&i.Grab.ImportStartedAt,
 			&i.MediaTitle,
 		); err != nil {
 			return nil, err
@@ -522,6 +526,28 @@ func (q *Queries) UpdateGrabImport(ctx context.Context, arg UpdateGrabImportPara
 	return result.RowsAffected()
 }
 
+const updateGrabImportStarted = `-- name: UpdateGrabImportStarted :execrows
+UPDATE grabs
+SET import_started_at = ?1
+WHERE id = ?2
+  AND (import_started_at = 0 OR import_started_at < status_since)
+`
+
+type UpdateGrabImportStartedParams struct {
+	At int64
+	ID int64
+}
+
+// An import that goes on after a restart keeps its start; one asked for again
+// has another: its grab came to its status since (ADR 0086).
+func (q *Queries) UpdateGrabImportStarted(ctx context.Context, arg UpdateGrabImportStartedParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateGrabImportStarted, arg.At, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const updateGrabRelaunched = `-- name: UpdateGrabRelaunched :execrows
 UPDATE grabs
 SET relaunched_at = ?
@@ -547,7 +573,7 @@ SET status = ?1,
     status_since = CASE WHEN status = ?1 THEN status_since ELSE ?2 END,
     downloaded_at = CASE
         WHEN downloaded_at = 0 AND ?1 = 'completed'
-            AND status NOT IN ('completed', 'failed', 'missing', 'imported', 'import_failed') THEN ?2
+            AND status NOT IN ('completed', 'failed', 'missing', 'imported', 'import_failed', 'unneeded') THEN ?2
         ELSE downloaded_at
     END,
     progress = ?3,

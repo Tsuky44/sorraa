@@ -3,7 +3,19 @@ import { Link } from 'react-router'
 
 import type { Grab, ImportLoad } from '../api/client'
 import { fill } from '../decision'
-import { type Stage, type StepState, fileShareOf, importStepOf, progressOf, secondsSince, secondsUntil, spanText, stageOf, stepsOf } from '../grabStage'
+import {
+  type Stage,
+  type StepState,
+  fileShareOf,
+  importStepOf,
+  progressOf,
+  secondsSince,
+  secondsUntil,
+  spanText,
+  stageOf,
+  stepsOf,
+  timesOf,
+} from '../grabStage'
 import { formatDateTime, language, plural, t } from '../i18n'
 
 const timeFormat = new Intl.DateTimeFormat(language, { timeStyle: 'short' })
@@ -256,11 +268,51 @@ export function StageWhy({ grab, stage, imports, now }: { grab: Grab; stage: Sta
         <Why>{fill(plural(progress.files, 'stage.why.imported'), { count: String(progress.files), size: formatSize(progress.bytes) })}</Why>
       )
     }
+    case 'unneeded':
+      return (
+        <Why>
+          {t('stage.why.unneeded')}
+          {grab.message !== undefined && (
+            <details className="faint-detail">
+              <summary>{t('stage.why.detail')}</summary>
+              {grab.message}
+            </details>
+          )}
+        </Why>
+      )
     case 'failed':
       return grab.message === undefined ? null : <Why>{grab.message}</Why>
     case 'missing':
       return <Why>{grab.message ?? t('stage.why.missing')}</Why>
   }
+}
+
+/** How long something took, to the second under an hour: 8 s, 4 min 12 s, 1 h 05 min, then in days and hours. */
+export function tookText(seconds: number): string {
+  const whole = Math.floor(seconds)
+  const two = (value: number) => String(value).padStart(2, '0')
+  if (whole < 60) return `${whole} s`
+  if (whole < 3600) return `${Math.floor(whole / 60)} min ${two(whole % 60)} s`
+  if (whole < 48 * 3600) return `${Math.floor(whole / 3600)} h ${two(Math.floor((whole % 3600) / 60))} min`
+
+  return fill(t('stage.time.days'), { days: String(Math.floor(whole / 86400)), hours: String(Math.floor((whole % 86400) / 3600)) })
+}
+
+/** The times of a grab on a line: its wait, its download, its import, the whole (ADR 0086). */
+export function GrabTimes({ grab, now }: { grab: Grab; now: number }) {
+  const times = timesOf(grab, now)
+  if (times.length === 0) return null
+
+  return (
+    <dl className="grab-times" aria-label={t('stage.time.label')}>
+      {times.map(({ kind, seconds, running }) => (
+        <div key={kind} data-kind={kind} data-running={running || undefined}>
+          <dt>{t(`stage.time.${kind}`)}</dt>
+          <dd>{running ? fill(t('stage.time.running'), { time: tookText(seconds) }) : tookText(seconds)}</dd>
+        </div>
+      ))}
+    </dl>
+  )
 }
 
 /** How far an import is: how fast it copies and what is left, then, for several files, the one under way. */
@@ -408,7 +460,7 @@ export function StageTimeline({ grab, now }: { grab: Grab; now: number }) {
   const followed = ['sent', 'client_queue', 'downloading', 'stalled', 'paused'].includes(stage)
   const swarm = swarmText(grab)
   const nextStep =
-    stage === 'imported' || stage === 'failed' || stage === 'missing'
+    ['imported', 'unneeded', 'failed', 'missing'].includes(stage)
       ? undefined
       : followed
         ? 'stage.timeline.next.download'
@@ -419,11 +471,29 @@ export function StageTimeline({ grab, now }: { grab: Grab; now: number }) {
 
   return (
     <dl className="stage-timeline">
+      {grab.requestedAt !== undefined && (
+        <>
+          <dt data-state="done">{t('stage.timeline.requested')}</dt>
+          <dd>{momentText(grab.requestedAt)}</dd>
+        </>
+      )}
       <dt data-state="done">{t('stage.timeline.taken')}</dt>
       <dd>
         {momentText(grab.grabbedAt)}{' '}
         <span className="meta">{fill(t('stage.timeline.taken.by'), { indexer: grab.indexer, client: grab.downloadClient })}</span>
       </dd>
+      {grab.downloadedAt !== undefined && (
+        <>
+          <dt data-state="done">{t('stage.timeline.downloaded')}</dt>
+          <dd>{momentText(grab.downloadedAt)}</dd>
+        </>
+      )}
+      {grab.importStartedAt !== undefined && (
+        <>
+          <dt data-state="done">{t('stage.timeline.import')}</dt>
+          <dd>{momentText(grab.importStartedAt)}</dd>
+        </>
+      )}
       <dt data-state={stepsOf(stage).find(state => state !== 'done' && state !== 'todo') ?? 'done'}>{t('stage.timeline.now')}</dt>
       <dd>
         {stageText(grab, stage)} {stageSince(grab, stage) !== undefined && <span className="meta">{stageSince(grab, stage)}</span>}

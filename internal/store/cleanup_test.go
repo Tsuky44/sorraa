@@ -129,7 +129,7 @@ func TestUnimportedDownloadIDsAreTheGrabsStillNeeded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, status := range []core.GrabStatus{core.GrabDownloading, core.GrabCompleted, core.GrabImportFailed, core.GrabImported, core.GrabFailed, core.GrabMissing} {
+	for i, status := range []core.GrabStatus{core.GrabDownloading, core.GrabCompleted, core.GrabImportFailed, core.GrabImported, core.GrabFailed, core.GrabMissing, core.GrabUnneeded} {
 		_, err := s.CreateGrab(ctx, core.Grab{
 			MediaID: show.ID, VersionID: show.Versions[0].ID, Indexer: "i", DownloadClientID: 1, DownloadClient: "c",
 			ReleaseName: "r", GUID: string(rune('a' + i)), Protocol: core.DownloadTorrent, DownloadID: "HASH-" + string(status),

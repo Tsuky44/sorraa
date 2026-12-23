@@ -59,7 +59,8 @@ LIMIT sqlc.arg(page_size);
 
 -- name: ListUnimportedDownloadIDs :many
 -- The torrents of a download client that are grabs of sorraa not yet in the
--- library: downloading, waiting for their import, or whose import failed.
+-- library: downloading, waiting for their import, or whose import failed;
+-- one that brings nothing better is not needed (ADR 0084).
 SELECT download_id
 FROM grabs
 WHERE download_client_id = ?

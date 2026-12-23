@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Grab } from './api/client'
-import { fileShareOf, groupGrabs, importStepOf, progressOf, refreshOf, secondsSince, secondsUntil, spanText, stageOf, stepsOf } from './grabStage'
+import { fileShareOf, groupGrabs, importStepOf, progressOf, refreshOf, secondsSince, secondsUntil, spanText, stageOf, stepsOf, timesOf } from './grabStage'
 
 function grab(id: number, status: Grab['status'], more: Partial<Grab> = {}): Grab {
   return {
@@ -102,6 +102,48 @@ describe('times', () => {
     expect(spanText(1)).toBeUndefined()
     expect(spanText(8)).toBe('8 s')
     expect(spanText(78)).toBe('1 min')
+  })
+})
+
+describe('timesOf', () => {
+  const now = Date.parse('2026-11-27T03:00:00Z')
+  // Asked for at 0:04, taken at 1:04, downloaded at 1:34, imported from 1:40 to 1:42.
+  const moments = {
+    requestedAt: '2026-11-27T00:04:00Z',
+    downloadedAt: '2026-11-27T01:34:00Z',
+    importStartedAt: '2026-11-27T01:40:00Z',
+    statusSince: '2026-11-27T01:42:00Z',
+  }
+  const read = (it: Grab) => timesOf(it, now).map(({ kind, seconds, running }) => `${kind} ${seconds / 60}${running ? '…' : ''}`)
+
+  it('says each part of an imported grab, and the whole', () => {
+    expect(read(grab(1, 'imported', moments))).toEqual(['wait 60', 'download 30', 'import_wait 6', 'import 2', 'total 98'])
+    expect(read(grab(1, 'imported', { ...moments, requestedAt: undefined, importStartedAt: undefined }))).toEqual(['download 30', 'import 8', 'total 38'])
+  })
+
+  it('does not tell apart what was not kept', () => {
+    expect(read(grab(1, 'imported', { statusSince: moments.statusSince }))).toEqual(['download_import 38'])
+    expect(read(grab(1, 'imported'))).toEqual([])
+  })
+
+  it('counts on while a grab is under way', () => {
+    expect(read(grab(1, 'downloading', { requestedAt: moments.requestedAt }))).toEqual(['wait 60', 'download 116…'])
+    const completed = { downloadedAt: moments.downloadedAt, statusSince: moments.downloadedAt }
+    expect(read(grab(1, 'completed', { ...completed, importJob: { state: 'waiting', attempts: 0 } }))).toEqual(['download 30', 'import_wait 86…'])
+    expect(
+      read(grab(1, 'completed', { ...completed, importStartedAt: moments.importStartedAt, importJob: { state: 'running', attempts: 0 } })),
+    ).toEqual(['download 30', 'import_wait 6', 'import 80…'])
+  })
+
+  it('leaves out the import before the one asked for again', () => {
+    const again = { ...moments, statusSince: '2026-11-27T02:00:00Z', importJob: { state: 'running', attempts: 0 } } as const
+
+    expect(read(grab(1, 'completed', again))).toEqual(['wait 60', 'download 30'])
+  })
+
+  it('says when a failed grab stopped, and what one with nothing better took', () => {
+    expect(read(grab(1, 'failed', { statusSince: '2026-11-27T02:04:00Z' }))).toEqual(['stopped 60'])
+    expect(read(grab(1, 'unneeded', { downloadedAt: moments.downloadedAt, statusSince: moments.downloadedAt }))).toEqual(['download 30'])
   })
 })
 

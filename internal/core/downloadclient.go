@@ -272,12 +272,23 @@ const (
 	// GrabImportFailed: the download is complete but could not be brought
 	// into the library; the message says why, and it can be tried again.
 	GrabImportFailed GrabStatus = "import_failed"
+	// GrabUnneeded: the download is complete and brings nothing better than
+	// what the version holds. Nothing is wrong and nothing waits for it: it
+	// is over, unless its import is asked for again (ADR 0084).
+	GrabUnneeded GrabStatus = "unneeded"
 )
 
 // Importable tells whether what the grab downloaded can be brought into
-// the library: the download is complete, or an earlier import failed.
+// the library: the download is complete, or an earlier import failed or
+// brought nothing.
 func (s GrabStatus) Importable() bool {
-	return s == GrabCompleted || s == GrabImportFailed
+	return s == GrabCompleted || s == GrabImportFailed || s == GrabUnneeded
+}
+
+// Pending tells whether what the grab downloads is still expected in the
+// library: it is under way, waits for its import, or its import failed.
+func (s GrabStatus) Pending() bool {
+	return s.Active() || s == GrabCompleted || s == GrabImportFailed
 }
 
 // Active tells whether the grab is still followed in its download client.
@@ -472,6 +483,12 @@ type Grab struct {
 	// DownloadedAt is when its download was complete, as the store keeps
 	// it; zero when that is not known (ADR 0064).
 	DownloadedAt time.Time
+	// RequestedAt is when what it brings was asked for, by a request nothing
+	// had served when it was taken, and ImportStartedAt when its import began
+	// to place files, as the store keeps it; zero when that is not known
+	// (ADR 0086).
+	RequestedAt     time.Time
+	ImportStartedAt time.Time
 	// ClientDetail, Swarm and LastActivity are what the client last said
 	// of what it does, of the sources and of when data last moved.
 	ClientDetail ClientDetail
@@ -590,8 +607,7 @@ func TriedReleases(grabs []Grab, versionID int64) []ReleaseIdentity {
 	var tried []ReleaseIdentity
 	seen := map[ReleaseIdentity]bool{}
 	for _, grab := range grabs {
-		leftOut := grab.Status == GrabImportFailed && grab.ImportFailure == ImportNotAnUpgrade
-		if grab.VersionID != versionID || grab.Status != GrabImported && !leftOut {
+		if grab.VersionID != versionID || grab.Status != GrabImported && grab.Status != GrabUnneeded {
 			continue
 		}
 		identity := ReleaseIdentity{Name: grab.ReleaseName, Indexer: grab.Indexer, InfoHash: infoHashOf(grab), GUID: grab.GUID}

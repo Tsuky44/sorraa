@@ -49,9 +49,9 @@ WHERE id = ?;
 -- name: InsertGrab :one
 INSERT INTO grabs (
     media_id, unit_id, version_id, indexer_id, indexer_name, download_client_id, download_client_name,
-    release_name, guid, protocol, size, download_id, status, grabbed_at, choice, status_since
+    release_name, guid, protocol, size, download_id, status, grabbed_at, choice, status_since, requested_at
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id;
 
 -- name: ListGrabs :many
@@ -115,7 +115,7 @@ SET status = sqlc.arg(status),
     status_since = CASE WHEN status = sqlc.arg(status) THEN status_since ELSE sqlc.arg(changed_at) END,
     downloaded_at = CASE
         WHEN downloaded_at = 0 AND sqlc.arg(status) = 'completed'
-            AND status NOT IN ('completed', 'failed', 'missing', 'imported', 'import_failed') THEN sqlc.arg(changed_at)
+            AND status NOT IN ('completed', 'failed', 'missing', 'imported', 'import_failed', 'unneeded') THEN sqlc.arg(changed_at)
         ELSE downloaded_at
     END,
     progress = sqlc.arg(progress),
@@ -138,6 +138,14 @@ WHERE id = sqlc.arg(id);
 UPDATE grabs
 SET import_files = ?, import_files_done = ?, import_bytes = ?, import_bytes_done = ?, import_current = ?
 WHERE id = ?;
+
+-- name: UpdateGrabImportStarted :execrows
+-- An import that goes on after a restart keeps its start; one asked for again
+-- has another: its grab came to its status since (ADR 0086).
+UPDATE grabs
+SET import_started_at = sqlc.arg(at)
+WHERE id = sqlc.arg(id)
+  AND (import_started_at = 0 OR import_started_at < status_since);
 
 -- name: UpdateGrabRelaunched :execrows
 UPDATE grabs

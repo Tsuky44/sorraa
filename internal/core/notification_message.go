@@ -147,6 +147,7 @@ const (
 	wordDownloading   = "downloading"
 	wordWaitingImport = "waiting.import"
 	wordDownloaded    = "downloaded"
+	wordUnneeded      = "unneeded"
 	wordRequestedBy   = "requested.by"
 	wordRequestedAnon = "requested.anon"
 	wordAvailableBy   = "available.by"
@@ -188,6 +189,7 @@ var messageWords = map[string]map[string]string{
 		wordWaitingImport:                       "En attente d'import",
 		wordDownloaded:                          "téléchargé",
 		"downloaded.title":                      "Téléchargé",
+		wordUnneeded:                            "Rien de mieux dans ce téléchargement",
 		wordRequestedBy:                         "Demandé par %s. Une recherche est lancée.",
 		wordRequestedAnon:                       "Une recherche est lancée.",
 		wordAvailableBy:                         "La demande de %s est satisfaite : tout ce qui a été demandé est dans la bibliothèque.",
@@ -325,6 +327,7 @@ var messageWords = map[string]map[string]string{
 		wordWaitingImport:                       "Waiting for import",
 		wordDownloaded:                          "downloaded",
 		"downloaded.title":                      "Downloaded",
+		wordUnneeded:                            "Nothing better in this download",
 		wordRequestedBy:                         "Requested by %s. A search is under way.",
 		wordRequestedAnon:                       "A search is under way.",
 		wordAvailableBy:                         "The request of %s is served: everything asked for is in the library.",
@@ -527,6 +530,9 @@ func NotificationOf(event DeliveredEvent, language string) NotificationMessage {
 	case EventDownloadFailed, EventImportFailed:
 		message.Release = event.ReleaseName
 		message.Fields = words.failureFields(event.Message)
+		if ReasonNotAnUpgrade.Said(event.Message) {
+			message.Tone, message.Headline = ToneImport, w[wordUnneeded]
+		}
 	case EventDownloadStuck:
 		message.Release = event.ReleaseName
 		message.Body = fmt.Sprintf(w["stuck.body"], event.Message)

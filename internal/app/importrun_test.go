@@ -126,6 +126,9 @@ func TestAnImportSaysHowFarItIsAsItCopies(t *testing.T) {
 	if _, running := f.importer.ImportRun(grab.ID); running {
 		t.Error("the import still runs once it ended")
 	}
+	if stored, err := f.db.Grab(ctx, grab.ID); err != nil || !stored.ImportStartedAt.Equal(f.now) {
+		t.Errorf("import started at %s, %v; want %s kept on the grab", stored.ImportStartedAt, err, f.now)
+	}
 }
 
 func TestAnImportStoppedHalfWayResumesWhereItWas(t *testing.T) {

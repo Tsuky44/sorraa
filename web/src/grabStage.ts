@@ -17,6 +17,7 @@ export type Stage =
   | 'import_unplanned'
   | 'import_failed'
   | 'imported'
+  | 'unneeded'
   | 'failed'
   | 'missing'
 
@@ -43,6 +44,8 @@ export function stageOf(grab: Grab): Stage {
       return grab.status === 'completed' ? 'import_unplanned' : 'import_failed'
     case 'imported':
       return 'imported'
+    case 'unneeded':
+      return 'unneeded'
     case 'failed':
       return 'failed'
     case 'missing':
@@ -115,6 +118,8 @@ export function stepsOf(stage: Stage): readonly [StepState, StepState, StepState
       return ['done', 'done', 'bad', 'todo']
     case 'imported':
       return ['done', 'done', 'done', 'done']
+    case 'unneeded':
+      return ['done', 'done', 'done', 'todo']
     case 'failed':
       return ['done', 'bad', 'todo', 'todo']
     case 'missing':
@@ -174,6 +179,63 @@ export function secondsSince(value: string, now: number): number {
 /** How long until a moment of the server, seen at now, in seconds; 0 once it is past. */
 export function secondsUntil(value: string, now: number): number {
   return Math.max((Date.parse(value) - now) / 1000, 0)
+}
+
+/** What a time of a grab counts (ADR 0086). */
+export type GrabTimeKind = 'wait' | 'download' | 'import_wait' | 'import' | 'download_import' | 'stopped' | 'total'
+
+/** How long a part of a grab took, in seconds, or how long it has lasted so far. */
+export interface GrabTime {
+  kind: GrabTimeKind
+  seconds: number
+  running: boolean
+}
+
+/** From how long the wait for an import is worth saying, in seconds. */
+const IMPORT_WAIT = 60
+
+/**
+ * The times of a grab, in their order, seen at now: the wait since it was asked for, its download, its import, and the
+ * whole once it is over. A part whose ends are not known is left out; a download and an import that cannot be told
+ * apart are one.
+ */
+export function timesOf(grab: Grab, now: number): GrabTime[] {
+  const times: GrabTime[] = []
+  const at = (value: string | undefined) => (value === undefined ? undefined : Date.parse(value))
+  const add = (kind: GrabTimeKind, from: number | undefined, to: number | undefined, running = false) => {
+    if (from === undefined || to === undefined || (to < from && !running)) return
+    times.push({ kind, seconds: Math.max((to - from) / 1000, 0), running })
+  }
+  const stage = stageOf(grab)
+  const [asked, taken, downloaded, importing, since] = [grab.requestedAt, grab.grabbedAt, grab.downloadedAt, grab.importStartedAt, grab.statusSince].map(at)
+  const over = stage === 'imported' || stage === 'unneeded'
+
+  add('wait', asked, taken)
+  if (stage === 'failed' || stage === 'missing') {
+    add('stopped', taken, since)
+
+    return times
+  }
+  if (groupOf(stage) === 'downloading' || groupOf(stage) === 'waiting' || groupOf(stage) === 'stalled') {
+    add('download', taken, now, true)
+  } else if (downloaded !== undefined) {
+    add('download', taken, downloaded)
+  } else if (stage === 'imported') {
+    add('download_import', taken, since)
+  }
+
+  // An import begun before the grab came back to its status was the one before.
+  const begun = importing !== undefined && (over || stage === 'import_failed' || since === undefined || importing >= since) ? importing : undefined
+  if (downloaded !== undefined && begun !== undefined && begun - downloaded >= IMPORT_WAIT * 1000) add('import_wait', downloaded, begun)
+  if (stage === 'import_waiting') add('import_wait', since, now, true)
+  if (stage === 'importing') add('import', begun, now, true)
+  if (stage === 'import_failed') add('import', begun, since)
+  if (stage === 'imported' && (begun !== undefined || downloaded !== undefined) && !times.some(time => time.kind === 'download_import')) {
+    add('import', begun ?? downloaded, since)
+  }
+  if (over && times.length > 1) add('total', asked ?? taken, since)
+
+  return times
 }
 
 /** A span as people read it, or nothing when it is too short to say. */

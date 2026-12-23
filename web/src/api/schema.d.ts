@@ -1444,7 +1444,8 @@ export interface paths {
          *     its name in the root folder of the version; the file it replaces
          *     goes to the trash of that root folder, emptied each night at
          *     midnight (ADR 0031). An import that cannot be
-         *     done is an outcome, answered with 200: the grab is `import_failed`
+         *     done is an outcome, answered with 200: the grab is `import_failed`,
+         *     or `unneeded` when it holds nothing better than the library does,
          *     and its `message` says why.
          */
         post: operations["importGrab"];
@@ -4287,10 +4288,12 @@ export interface components {
          *     (the client reports an error), `missing` (the client no longer
          *     lists it, or was removed). After completion: `imported` (in the
          *     library), `import_failed` (`message` says why; it can be asked for
-         *     again).
+         *     again), `unneeded` (it holds nothing better than the library does:
+         *     nothing went wrong, and nothing waits for it; its import can be
+         *     asked for again, ADR 0084).
          * @enum {string}
          */
-        GrabStatus: "sent" | "queued" | "downloading" | "paused" | "stalled" | "completed" | "failed" | "missing" | "imported" | "import_failed";
+        GrabStatus: "sent" | "queued" | "downloading" | "paused" | "stalled" | "completed" | "failed" | "missing" | "imported" | "import_failed" | "unneeded";
         Grab: {
             /** Format: int64 */
             id: number;
@@ -4328,6 +4331,26 @@ export interface components {
              *     followed that has not changed status since this was kept.
              */
             statusSince?: string;
+            /**
+             * Format: date-time
+             * @description When what the grab brings was asked for, by a request nothing
+             *     had served when it was taken (ADR 0086); absent when nobody
+             *     asked, and when it improves a file held.
+             */
+            requestedAt?: string;
+            /**
+             * Format: date-time
+             * @description When its download was complete (ADR 0064); absent until then,
+             *     and when that was not seen.
+             */
+            downloadedAt?: string;
+            /**
+             * Format: date-time
+             * @description When its last import began to place files (ADR 0086); absent
+             *     until then, and when that was not kept. An `imported` grab
+             *     ended at `statusSince`.
+             */
+            importStartedAt?: string;
             /**
              * Format: date-time
              * @description While the grab is followed in its client, when the tracking asks
@@ -4388,7 +4411,7 @@ export interface components {
          *     not in the library yet and not given up (`sent`, `queued`,
          *     `downloading`, `paused`, `stalled`, `completed`,
          *     `import_failed`); `ended`, the rest (`imported`, `failed`,
-         *     `missing`).
+         *     `missing`, `unneeded`).
          * @enum {string}
          */
         GrabTab: "queue" | "ended";

@@ -697,6 +697,7 @@ export const en = {
   'activity.import': 'Import',
   'media.file': 'File',
   'grab.status.imported': 'Imported',
+  'grab.status.unneeded': 'Nothing better in it',
   'grab.status.import_failed': 'Import failed',
   'problem.grab_not_importable': 'This download is not complete, or is imported already.',
   'problem.insufficient_space': 'There is not enough free disk space for this release: free some room, or lower the room kept free in the import settings.',

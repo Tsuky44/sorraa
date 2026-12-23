@@ -20,7 +20,7 @@ func busyUnitsOf(media core.Media, grabs []core.Grab, versionID int64) []int64 {
 		}
 	}
 	for _, grab := range grabs {
-		if versionID != 0 && grab.VersionID != versionID || !grab.Status.Active() && !grab.Status.Importable() {
+		if versionID != 0 && grab.VersionID != versionID || !grab.Status.Pending() {
 			continue
 		}
 		add(grab.UnitID)

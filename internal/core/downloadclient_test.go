@@ -261,12 +261,12 @@ func TestEachTabOfTheActivityKeepsItsGrabs(t *testing.T) {
 			kept: []core.GrabStatus{
 				core.GrabSent, core.GrabQueued, core.GrabDownloading, core.GrabPaused, core.GrabStalled, core.GrabCompleted, core.GrabImportFailed,
 			},
-			left: []core.GrabStatus{core.GrabImported, core.GrabFailed, core.GrabMissing},
+			left: []core.GrabStatus{core.GrabImported, core.GrabFailed, core.GrabMissing, core.GrabUnneeded},
 		},
 		{
 			name:      "the ended grabs: the rest",
 			selection: core.ActivitySelection{Tab: core.ActivityEnded},
-			kept:      []core.GrabStatus{core.GrabImported, core.GrabFailed, core.GrabMissing},
+			kept:      []core.GrabStatus{core.GrabImported, core.GrabFailed, core.GrabMissing, core.GrabUnneeded},
 			left:      []core.GrabStatus{core.GrabSent, core.GrabDownloading, core.GrabCompleted, core.GrabImportFailed},
 		},
 		{
@@ -278,7 +278,7 @@ func TestEachTabOfTheActivityKeepsItsGrabs(t *testing.T) {
 		{
 			name:      "no longer followed",
 			selection: core.ActivitySelection{Ended: true},
-			kept:      []core.GrabStatus{core.GrabCompleted, core.GrabImportFailed, core.GrabImported, core.GrabFailed, core.GrabMissing},
+			kept:      []core.GrabStatus{core.GrabCompleted, core.GrabImportFailed, core.GrabImported, core.GrabFailed, core.GrabMissing, core.GrabUnneeded},
 			left:      []core.GrabStatus{core.GrabSent, core.GrabStalled},
 		},
 	} {

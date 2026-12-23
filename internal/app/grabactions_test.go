@@ -213,6 +213,15 @@ func TestABatchActsOnEachGrabOnItsOwn(t *testing.T) {
 		t.Errorf("relaunched grab = %+v, %v; want it completed, its failure gone", relaunched, err)
 	}
 
+	// One that brought nothing better can be asked for again as well (ADR 0084).
+	unneeded := f.grab(t, "The.Matrix.1999.WEB", "eeee", core.GrabUnneeded)
+	if err := f.grabs.QueueImport(ctx, unneeded.ID); err != nil {
+		t.Errorf("QueueImport(unneeded) error = %v", err)
+	}
+	if relaunched, err := f.db.Grab(ctx, unneeded.ID); err != nil || relaunched.Status != core.GrabCompleted {
+		t.Errorf("relaunched grab = %+v, %v; want it completed", relaunched, err)
+	}
+
 	// Forgetting removes the grabs, the events stay.
 	outcomes, err = f.grabs.Act(ctx, app.GrabAction{Kind: app.GrabActionForget, IDs: []int64{downloading.ID, imported.ID}})
 	if err != nil || outcomes[0].Err != nil || outcomes[1].Err != nil {

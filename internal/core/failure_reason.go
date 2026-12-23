@@ -90,6 +90,11 @@ func (r FailureReason) reader() *regexp.Regexp {
 	return regexp.MustCompile(pattern.String())
 }
 
+// Said tells whether a sentence is the reason, whatever its verbs name.
+func (r FailureReason) Said(sentence string) bool {
+	return r.reader().MatchString(sentence)
+}
+
 // failureReasonForm is a reason as it is read back and said in French:
 // what its verbs named, in the same order.
 type failureReasonForm struct {

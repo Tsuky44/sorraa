@@ -8,6 +8,21 @@ import (
 	"github.com/Tsuky44/sorraa/internal/core"
 )
 
+func TestADownloadWithNothingBetterIsNotToldAsAFailure(t *testing.T) {
+	t.Parallel()
+
+	held := core.ReasonNotAnUpgrade.Say(core.QualityBluray1080p, 0, "S01E05.mkv", core.QualityWebDL1080p, 0)
+	for reason, want := range map[string]string{
+		held:                            "Nothing better in this download",
+		core.ReasonNoMatchingFile.Say(): "Import failed",
+	} {
+		message := core.NotificationOf(core.DeliveredEvent{Event: core.Event{Kind: core.EventImportFailed, Message: reason}}, "en")
+		if message.Headline != want || (message.Tone == core.ToneFailure) != (reason != held) {
+			t.Errorf("message = %q, %s; want %q", message.Headline, message.Tone, want)
+		}
+	}
+}
+
 func TestAFailureSaysItsReasonInTheLanguageOfTheMessage(t *testing.T) {
 	full := errors.New("no space left on device")
 

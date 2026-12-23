@@ -33,7 +33,8 @@ const (
 	// ImportNotVerified: the file placed is not the one downloaded.
 	ImportNotVerified ImportFailure = "not_verified"
 	// ImportNotAnUpgrade: the version holds a file the profile does not
-	// replace by any of the download (ADR 0057).
+	// replace by any of the download (ADR 0057): the grab is unneeded, not
+	// failed (ADR 0084).
 	ImportNotAnUpgrade ImportFailure = "not_an_upgrade"
 	// ImportError: anything else, unexpected.
 	ImportError ImportFailure = "error"
@@ -56,8 +57,8 @@ type QueuedJob struct {
 var (
 	activeStatuses  = []GrabStatus{GrabSent, GrabQueued, GrabDownloading, GrabPaused, GrabStalled}
 	inQueueStatuses = []GrabStatus{GrabSent, GrabQueued, GrabDownloading, GrabPaused, GrabStalled, GrabCompleted, GrabImportFailed}
-	endedStatuses   = []GrabStatus{GrabCompleted, GrabFailed, GrabMissing, GrabImported, GrabImportFailed}
-	settledStatuses = []GrabStatus{GrabFailed, GrabMissing, GrabImported}
+	endedStatuses   = []GrabStatus{GrabCompleted, GrabFailed, GrabMissing, GrabImported, GrabImportFailed, GrabUnneeded}
+	settledStatuses = []GrabStatus{GrabFailed, GrabMissing, GrabImported, GrabUnneeded}
 )
 
 // GrabScope returns the statuses of the grabs the selection keeps, whatever

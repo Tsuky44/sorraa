@@ -35,7 +35,7 @@ func TestAnImportKeepsTheBetterFile(t *testing.T) {
 	f.download(t, lesser+"/matrix.mkv", 3000)
 	old := f.taken(t, film, unit, lesser, "/remote/"+lesser, nil)
 	result, err := f.importer.Import(ctx, old.ID)
-	if err != nil || result.Grab.Status != core.GrabImportFailed || result.Grab.ImportFailure != core.ImportNotAnUpgrade ||
+	if err != nil || result.Grab.Status != core.GrabUnneeded || result.Grab.ImportFailure != core.ImportNotAnUpgrade ||
 		len(result.Imported) != 0 || len(result.Skipped) != 1 || result.Skipped[0].Reason != core.SkipNotAnUpgrade {
 		t.Fatalf("import of a lesser file = %+v, %v; want it left out as not an upgrade", result, err)
 	}

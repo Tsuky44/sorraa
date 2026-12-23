@@ -19,7 +19,7 @@ const (
 	// followed in their download client, downloaded and waiting for their
 	// import or under it, or whose import failed (ADR 0054).
 	ActivityQueue ActivityTab = "queue"
-	// ActivityEnded: the others, imported, failed or missing.
+	// ActivityEnded: the others, imported, failed, missing or unneeded.
 	ActivityEnded ActivityTab = "ended"
 	// ActivityBlocklist: the releases not to be taken again.
 	ActivityBlocklist ActivityTab = "blocklist"
@@ -51,7 +51,7 @@ func (k EventKind) Listed() bool {
 func (s GrabStatus) Valid() bool {
 	switch s {
 	case GrabSent, GrabQueued, GrabDownloading, GrabPaused, GrabStalled,
-		GrabCompleted, GrabFailed, GrabMissing, GrabImported, GrabImportFailed:
+		GrabCompleted, GrabFailed, GrabMissing, GrabImported, GrabImportFailed, GrabUnneeded:
 		return true
 	default:
 		return false

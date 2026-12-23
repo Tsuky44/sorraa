@@ -240,7 +240,8 @@ type ListUnimportedDownloadIDsParams struct {
 }
 
 // The torrents of a download client that are grabs of sorraa not yet in the
-// library: downloading, waiting for their import, or whose import failed.
+// library: downloading, waiting for their import, or whose import failed;
+// one that brings nothing better is not needed (ADR 0084).
 func (q *Queries) ListUnimportedDownloadIDs(ctx context.Context, arg ListUnimportedDownloadIDsParams) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listUnimportedDownloadIDs, arg.DownloadClientID, arg.PageSize)
 	if err != nil {

@@ -2153,7 +2153,8 @@ paths:
         its name in the root folder of the version; the file it replaces
         goes to the trash of that root folder, emptied each night at
         midnight (ADR 0031). An import that cannot be
-        done is an outcome, answered with 200: the grab is `import_failed`
+        done is an outcome, answered with 200: the grab is `import_failed`,
+        or `unneeded` when it holds nothing better than the library does,
         and its `message` says why.
       tags: [releases]
       responses:
@@ -7026,8 +7027,10 @@ components:
         (the client reports an error), `missing` (the client no longer
         lists it, or was removed). After completion: `imported` (in the
         library), `import_failed` (`message` says why; it can be asked for
-        again).
-      enum: [sent, queued, downloading, paused, stalled, completed, failed, missing, imported, import_failed]
+        again), `unneeded` (it holds nothing better than the library does:
+        nothing went wrong, and nothing waits for it; its import can be
+        asked for again, ADR 0084).
+      enum: [sent, queued, downloading, paused, stalled, completed, failed, missing, imported, import_failed, unneeded]
     Grab:
       type: object
       required:
@@ -7087,6 +7090,26 @@ components:
           description: |
             Since when the grab is in its status; absent for a grab still
             followed that has not changed status since this was kept.
+        requestedAt:
+          type: string
+          format: date-time
+          description: |
+            When what the grab brings was asked for, by a request nothing
+            had served when it was taken (ADR 0086); absent when nobody
+            asked, and when it improves a file held.
+        downloadedAt:
+          type: string
+          format: date-time
+          description: |
+            When its download was complete (ADR 0064); absent until then,
+            and when that was not seen.
+        importStartedAt:
+          type: string
+          format: date-time
+          description: |
+            When its last import began to place files (ADR 0086); absent
+            until then, and when that was not kept. An `imported` grab
+            ended at `statusSince`.
         nextCheckAt:
           type: string
           format: date-time
@@ -7166,7 +7189,7 @@ components:
         not in the library yet and not given up (`sent`, `queued`,
         `downloading`, `paused`, `stalled`, `completed`,
         `import_failed`); `ended`, the rest (`imported`, `failed`,
-        `missing`).
+        `missing`, `unneeded`).
       enum: [queue, ended]
     GrabClientDetail:
       type: string

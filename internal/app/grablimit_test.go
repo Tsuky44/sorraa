@@ -101,6 +101,47 @@ func (f *limitFixture) release(media core.Media, unitID int64, name string) app.
 	}
 }
 
+// A grab keeps when what it brings was asked for (ADR 0086), and nothing when
+// nobody asked for that season or when it improves a file held.
+func TestAGrabKeepsWhenItWasAskedFor(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newLimitFixture(t, 10)
+	show, units := f.series(t, 3)
+	asked := f.now.at
+	if _, err := f.db.CreateRequest(ctx, core.Request{MediaID: show.ID, RequesterName: "Vico", Seasons: []int{2}, CreatedAt: asked}); err != nil {
+		t.Fatal(err)
+	}
+	f.now.at = asked.Add(time.Hour)
+	take := func(unit int64, held *core.HeldFile) core.Grab {
+		t.Helper()
+
+		found := f.finder.byUnit[unit].Releases[0]
+		found.Weighed.Held = held
+		f.finder.byID[found.ID] = found
+		grab, err := f.grabs.Grab(ctx, found.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return grab
+	}
+	if grab := take(units[0], nil); !grab.RequestedAt.Equal(asked) {
+		t.Errorf("asked for at %s, want %s", grab.RequestedAt, asked)
+	}
+	if grab := take(units[1], &core.HeldFile{Quality: core.QualityHDTV720p}); !grab.RequestedAt.IsZero() {
+		t.Errorf("an upgrade is asked for at %s, want nothing", grab.RequestedAt)
+	}
+	if err := f.db.RecordEvent(ctx, core.Event{
+		MediaID: show.ID, Kind: core.EventRequestChanged, Message: core.RequestChangeMessage(1, core.RequestAvailable), RequestID: 1, At: f.now.at,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if grab := take(units[2], nil); !grab.RequestedAt.IsZero() {
+		t.Errorf("once the request is served, asked for at %s, want nothing", grab.RequestedAt)
+	}
+}
+
 // sweep runs a pass of the scheduled search, one interval after the last.
 func (f *limitFixture) sweep(t *testing.T) {
 	t.Helper()

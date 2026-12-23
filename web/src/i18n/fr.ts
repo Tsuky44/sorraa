@@ -704,6 +704,7 @@ export const fr: Messages = {
   'activity.import': 'Importer',
   'media.file': 'Fichier',
   'grab.status.imported': 'Importée',
+  'grab.status.unneeded': 'Rien de mieux dedans',
   'grab.status.import_failed': 'Import échoué',
   'problem.grab_not_importable': 'Ce téléchargement n’est pas terminé, ou il est déjà importé.',
   'problem.insufficient_space': 'Il n’y a pas assez de place libre sur le disque pour cette release : libérez de la place, ou baissez la réserve dans les réglages d’import.',

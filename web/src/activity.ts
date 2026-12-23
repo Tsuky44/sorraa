@@ -21,7 +21,7 @@ export const EVENT_KINDS = [
  * import waits or failed included (ADR 0054); and of the ended grabs, the rest.
  */
 export const QUEUE_STATUSES = ['sent', 'queued', 'downloading', 'paused', 'stalled', 'completed', 'import_failed'] as const satisfies readonly GrabStatus[]
-export const ENDED_STATUSES = ['imported', 'failed', 'missing'] as const satisfies readonly GrabStatus[]
+export const ENDED_STATUSES = ['imported', 'unneeded', 'failed', 'missing'] as const satisfies readonly GrabStatus[]
 
 /** The grabs that can be followed again: those that failed or went missing, whose download may still be in its client. */
 export function followable<G extends { id: number; status: GrabStatus }>(grabs: readonly G[]): number[] {
@@ -165,6 +165,7 @@ export const QUEUE_SEGMENTS: readonly Segment[] = [
 export const ENDED_SEGMENTS: readonly Segment[] = [
   { id: 'all', values: [] },
   { id: 'imported', values: ['imported'] },
+  { id: 'unneeded', values: ['unneeded'] },
   { id: 'failed', values: ['failed'] },
   { id: 'missing', values: ['missing'] },
 ]

@@ -220,7 +220,7 @@ export function atScoreCutoff(file: MediaFileDetail, terms: ProfileTerms | undef
   return terms?.formatScoreCutoff !== undefined && file.formatScore >= terms.formatScoreCutoff
 }
 
-const ENDED: ReadonlySet<Grab['status']> = new Set(['imported', 'failed', 'missing'])
+const ENDED: ReadonlySet<Grab['status']> = new Set(['imported', 'unneeded', 'failed', 'missing'])
 
 /** The latest grab of a unit still on its way, if any. */
 export function pendingGrab(grabs: readonly Grab[] | undefined, unitId: number): Grab | undefined {

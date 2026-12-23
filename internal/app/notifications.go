@@ -55,11 +55,7 @@ type NotificationStore interface {
 	Media(ctx context.Context, id int64) (core.Media, error)
 	// Grab returns a grab, or core.ErrGrabNotFound.
 	Grab(ctx context.Context, id int64) (core.Grab, error)
-	// ListRequests returns up to limit requests whose id is above afterID,
-	// by id; RequestServedBefore whether an event before another said one
-	// was served.
-	ListRequests(ctx context.Context, filter core.RequestFilter, afterID int64, limit int) ([]core.Request, error)
-	RequestServedBefore(ctx context.Context, request core.Request, eventID int64) (bool, error)
+	WaitingRequests
 	// The messages that follow their downloads (ADR 0053), by connection
 	// and grab. A message of a connection that is gone is not saved.
 	SaveLiveMessage(ctx context.Context, live core.LiveMessage) error
@@ -751,22 +747,9 @@ func (n *Notifications) askedAt(ctx context.Context, grab core.Grab, started cor
 	if err != nil {
 		return time.Time{}, err
 	}
-	requests, err := n.store.ListRequests(ctx, core.RequestFilter{Kind: media.Kind, TMDBID: media.TMDBID}, 0, MaxPageSize)
+	waiting, err := waitingRequests(ctx, n.store, media, started.ID, at)
 	if err != nil {
 		return time.Time{}, err
-	}
-	waiting := make([]core.Request, 0, len(requests))
-	for _, request := range requests {
-		if request.MediaID != media.ID || request.CreatedAt.After(at) {
-			continue
-		}
-		served, err := n.store.RequestServedBefore(ctx, request, started.ID)
-		if err != nil {
-			return time.Time{}, err
-		}
-		if !served {
-			waiting = append(waiting, request)
-		}
 	}
 
 	return core.AskedAt(media, grab.UnitID, waiting, named), nil
@@ -893,6 +876,12 @@ func (n *Notifications) followOne(
 	case err != nil && !gone:
 		return true, err
 	case (gone || stage.Over()) && !imported:
+		if stage == core.StageUnneeded && live.RequestEventID != 0 {
+			if err := n.sayRequest(ctx, notifier, fields, live); err != nil {
+				return true, err
+			}
+		}
+
 		return true, stop()
 	}
 	live.Stage, live.Progress, live.UpdatedAt = stage, progress, now

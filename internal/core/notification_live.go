@@ -59,11 +59,14 @@ const (
 	// StageImportFailed is a download whose import failed: the import can
 	// be relaunched, so the message is not over (ADR 0057).
 	StageImportFailed DownloadStage = "import_failed"
+	// StageUnneeded is a download that brings nothing better than what the
+	// library holds (ADR 0084).
+	StageUnneeded DownloadStage = "unneeded"
 )
 
 // Over reports a stage after which the message no longer changes.
 func (s DownloadStage) Over() bool {
-	return s == StageImported || s == StageFailed
+	return s == StageImported || s == StageFailed || s == StageUnneeded
 }
 
 // LiveMessage is a message a connection was sent for a grab, which changes
@@ -188,6 +191,8 @@ func (s GrabProgress) Stage() DownloadStage {
 		return StageImported
 	case GrabImportFailed:
 		return StageImportFailed
+	case GrabUnneeded:
+		return StageUnneeded
 	case GrabFailed, GrabMissing:
 		return StageFailed
 	case GrabCompleted:
@@ -257,10 +262,13 @@ func LiveNotification(started DeliveredEvent, live LiveMessage, state GrabProgre
 		if took := state.Since.Sub(started.At); live.Phase == LiveImport && !state.Since.IsZero() && took >= 0 {
 			message.Fields = append(message.Fields, MessageField{Name: w["took"], Value: formatTook(took)})
 		}
-	case StageFailed, StageImportFailed:
+	case StageFailed, StageImportFailed, StageUnneeded:
 		message.Tone, message.Headline = ToneFailure, w[string(EventDownloadFailed)]
-		if state.Status == GrabImportFailed {
+		switch state.Status {
+		case GrabImportFailed:
 			message.Headline = w[string(EventImportFailed)]
+		case GrabUnneeded:
+			message.Tone, message.Headline = ToneImport, w[wordUnneeded]
 		}
 		reason := live.Reason
 		if reason == "" {

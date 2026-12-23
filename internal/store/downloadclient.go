@@ -192,6 +192,7 @@ func (s *Store) CreateGrab(ctx context.Context, grab core.Grab) (core.Grab, erro
 			GrabbedAt:          grab.GrabbedAt.Unix(),
 			Choice:             choice,
 			StatusSince:        grab.GrabbedAt.Unix(),
+			RequestedAt:        unixOrZero(grab.RequestedAt),
 		})
 		if isForeignKeyViolation(err) {
 			return core.ErrMediaNotFound
@@ -310,6 +311,8 @@ func toGrab(grab sqlcgen.Grab, mediaTitle string) core.Grab {
 		UpdatedAt:        timeOrZero(grab.UpdatedAt),
 		StatusSince:      timeOrZero(grab.StatusSince),
 		DownloadedAt:     timeOrZero(grab.DownloadedAt),
+		ImportStartedAt:  timeOrZero(grab.ImportStartedAt),
+		RequestedAt:      timeOrZero(grab.RequestedAt),
 		RelaunchedAt:     timeOrZero(grab.RelaunchedAt),
 		ClientDetail:     core.ClientDetail(grab.ClientDetail),
 		Swarm:            toSwarm(grab),
@@ -373,6 +376,18 @@ func (s *Store) RelaunchGrab(ctx context.Context, id int64, at time.Time) error 
 		}
 		if updated == 0 {
 			return core.ErrGrabNotFound
+		}
+
+		return nil
+	})
+}
+
+// StartGrabImport records when the import of a grab begins to place files: an
+// import that goes on after a restart keeps the start it had.
+func (s *Store) StartGrabImport(ctx context.Context, grabID int64, at time.Time) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if _, err := sqlcgen.New(tx).UpdateGrabImportStarted(ctx, sqlcgen.UpdateGrabImportStartedParams{At: at.Unix(), ID: grabID}); err != nil {
+			return fmt.Errorf("start the import of grab %d: %w", grabID, err)
 		}
 
 		return nil

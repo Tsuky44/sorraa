@@ -203,6 +203,8 @@ type Grab struct {
 	ImportFailure      string
 	DownloadedAt       int64
 	RelaunchedAt       int64
+	RequestedAt        int64
+	ImportStartedAt    int64
 }
 
 type HealthIssue struct {

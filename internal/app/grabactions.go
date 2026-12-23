@@ -54,8 +54,8 @@ func (g *Grabs) Unblock(ctx context.Context, id int64) error {
 }
 
 // QueueImport asks for a completed download, or one whose import failed, to
-// be brought into the library in the background; one whose import failed is
-// a completed download again. It returns
+// be brought into the library in the background; one whose import failed, or
+// brought nothing, is a completed download again. It returns
 // core.ErrGrabNotImportable for another grab.
 func (g *Grabs) QueueImport(ctx context.Context, id int64) error {
 	grab, err := g.store.Grab(ctx, id)
@@ -65,7 +65,7 @@ func (g *Grabs) QueueImport(ctx context.Context, id int64) error {
 	if !grab.Status.Importable() {
 		return fmt.Errorf("queue the import of grab %d: %w: it is %s", id, core.ErrGrabNotImportable, grab.Status)
 	}
-	if grab.Status == core.GrabImportFailed {
+	if grab.Status != core.GrabCompleted {
 		// Relaunched, it waits for its import like any downloaded grab, and
 		// is followed as one (ADR 0057).
 		grab.Status, grab.Message, grab.ImportFailure, grab.UpdatedAt = core.GrabCompleted, "", "", g.now()

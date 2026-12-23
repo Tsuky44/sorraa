@@ -2,6 +2,7 @@ package app
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Tsuky44/sorraa/internal/core"
@@ -89,10 +90,19 @@ func heldEpisodesFor(media core.Media, unitID, versionID int64) []core.HeldEpiso
 	return held
 }
 
+// When an episode missing no longer makes a season pack worth taking (ADR
+// 0085): packsWithout packs of the season were tried without bringing it,
+// each taken packSettled after it came out or later.
+const (
+	packsWithout = 2
+	packSettled  = 14 * 24 * time.Hour
+)
+
 // missingEpisodesFor returns the episodes of a season a version wants and
 // holds no file for, when the unit is a season: monitored and out at now. A
-// season pack brings them (ADR 0072).
-func missingEpisodesFor(media core.Media, unitID, versionID int64, now time.Time) []int {
+// season pack brings them (ADR 0072), but for those the packs tried show no
+// pack holds (ADR 0085).
+func missingEpisodesFor(media core.Media, grabs []core.Grab, unitID, versionID int64, now time.Time) []int {
 	var season *core.Unit
 	for i := range media.Units {
 		if media.Units[i].ID == unitID && media.Units[i].Kind == core.UnitKindSeason {
@@ -103,16 +113,48 @@ func missingEpisodesFor(media core.Media, unitID, versionID int64, now time.Time
 		return nil
 	}
 
+	tried := packsTried(media, grabs, *season, versionID)
 	var missing []int
 	for _, unit := range media.Units {
 		if unit.Kind != core.UnitKindEpisode || unit.SeasonNumber != season.SeasonNumber || !unit.Monitored ||
 			unit.ReleaseDate.IsZero() || unit.ReleaseDate.After(now) {
 			continue
 		}
-		if _, found := media.FileOf(unit.ID, versionID); !found {
+		if _, found := media.FileOf(unit.ID, versionID); found {
+			continue
+		}
+		without := 0
+		for _, taken := range tried {
+			if !taken.Before(unit.ReleaseDate.Add(packSettled)) {
+				without++
+			}
+		}
+		if without < packsWithout {
 			missing = append(missing, unit.EpisodeNumber)
 		}
 	}
 
 	return missing
+}
+
+// packsTried returns when each pack of a season whose import ended was last
+// taken for a version, by its name: imported, or with nothing better than
+// what the version holds.
+func packsTried(media core.Media, grabs []core.Grab, season core.Unit, versionID int64) map[string]time.Time {
+	tried := map[string]time.Time{}
+	for _, grab := range grabs {
+		if grab.VersionID != versionID || grab.Status != core.GrabImported && grab.Status != core.GrabUnneeded {
+			continue
+		}
+		units := media.UnitsFor(ReadReleaseName(grab.ReleaseName))
+		if !slices.ContainsFunc(units, func(unit core.Unit) bool { return unit.ID == season.ID }) {
+			continue
+		}
+		name := strings.ToLower(strings.TrimSpace(grab.ReleaseName))
+		if grab.GrabbedAt.After(tried[name]) {
+			tried[name] = grab.GrabbedAt
+		}
+	}
+
+	return tried
 }
