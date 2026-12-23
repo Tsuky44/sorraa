@@ -165,6 +165,7 @@ func ReadReleaseName(name string) core.ReleaseInfo {
 		Episodes:          parsed.Episodes,
 		Absolute:          parsed.Absolute,
 		Leading:           parsed.Leading,
+		Counted:           parsed.Counted,
 		Source:            core.Source(parsed.Source),
 		Remux:             parsed.Remux,
 		Light:             parsed.Light,

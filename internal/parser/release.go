@@ -91,6 +91,11 @@ type Release struct {
 	// episode ("01 - Pilot", "12"), or 0. Only a season known from
 	// elsewhere makes it an episode: alone, it may be a title ("300").
 	Leading int
+	// Counted is a number of three or four digits opening a name that gives
+	// its season and episode as well, or 0: the episode counted from the
+	// first of the series ("0892 One Piece S21E001"), or a word of the title
+	// ("911 Lone Star S01E01"), in which it stays.
+	Counted int
 
 	Source Source
 	// Remux tells an untouched copy of the disc's video.

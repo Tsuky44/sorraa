@@ -47,6 +47,9 @@ var (
 	bareNumber = regexp.MustCompile(`[. ](\d{3,4})(?:v\d)?(?:[. ]|$)`)
 	// leadingNumber is a number opening a name: "01 - Pilot", "12".
 	leadingNumber = regexp.MustCompile(`^(\d{1,3})(?:$|\s*[-–]\s*[^\d\s])`)
+	// countedNumber is a number opening a name that goes on with a title:
+	// "0892 One Piece", but not "1923" alone.
+	countedNumber = regexp.MustCompile(`^(\d{3,4})[ .]+(?:- )?[^\d\s.]`)
 	// leadingEpisode is an episode marker opening a name inside a season
 	// folder: "E01", "Episode 02 - Pilot", "Épisode 3".
 	leadingEpisode = regexp.MustCompile(`(?i)^` + episodeWord + `[. ]?(\d{1,3})(?:$|[. -–])`)
@@ -235,6 +238,9 @@ func Parse(name string) Release {
 	}
 	if marked {
 		endTitle(start, end)
+		if found := countedNumber.FindStringSubmatch(name[:start]); found != nil && len(release.Episodes) == 1 {
+			release.Counted = atoi(found[1])
+		}
 	} else if found := absoluteMarker.FindStringSubmatchIndex(name); found != nil && readAbsolute(name, found, &release) {
 		titleEnd, details = found[5], found[1]
 		release.Title = cleanTitle(name[found[4]:found[5]])
@@ -376,13 +382,15 @@ func findBareNumber(name string) []int {
 // isTaggedNumber reports whether a language tag follows the bare number
 // found: "One Piece 062 MULTI Title … 2001". The tag closes the title,
 // so the number is the episode whatever comes after it, a year included.
+// Multi is the tag in any case there: no title goes on with that word after
+// a number.
 func isTaggedNumber(name string, found []int) bool {
 	rest := strings.TrimLeft(name[found[3]:], " .")
 	if end := strings.IndexAny(rest, " ."); end >= 0 {
 		rest = rest[:end]
 	}
 
-	return rest != "" && isLanguageTag(rest)
+	return rest != "" && (strings.EqualFold(rest, "multi") || isLanguageTag(rest))
 }
 
 // taggedNumberBefore reports whether name numbers its episode with a bare

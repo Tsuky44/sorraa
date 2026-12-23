@@ -255,6 +255,10 @@ type SkippedFile struct {
 // download that is a single such video is what the release says it is or,
 // failing that, the episode it was grabbed for.
 //
+// A season the media does not number as its files do is read by the numbers
+// they count from the first episode of the series, when they give them (ADR
+// 0083).
+//
 // A season pack that shows its releases join episodes (ADR 0080) is read by
 // that join: JoinsRead says which, for the import to record it.
 func MatchFiles(media Media, unitID int64, release ReleaseInfo, files []CandidateFile) ([]FileMatch, []SkippedFile) {
@@ -268,6 +272,7 @@ func MatchFiles(media Media, unitID int64, release ReleaseInfo, files []Candidat
 		readings[i] = readEpisode(video, release, len(videos) == 1)
 	}
 	media = media.joinedBy(media.joinsIn(readings))
+	media.readCounted(readings)
 	countings := media.countings(readings)
 
 	var matches []FileMatch
@@ -385,6 +390,9 @@ type episodeReading struct {
 	// hint is the season of the folders of the file or of the release.
 	hinted bool
 	hint   int
+	// counted is the number a name with a season and an episode opens with,
+	// 0 for none: it may count from the first of the series (readCounted).
+	counted int
 }
 
 // readEpisode reads a file of a series: its own name first, then its
@@ -396,7 +404,7 @@ func readEpisode(video CandidateFile, release ReleaseInfo, single bool) episodeR
 
 	switch info := video.Info; {
 	case len(info.Seasons) == 1 && len(info.Episodes) > 0:
-		return episodeReading{seasoned: true, season: info.Seasons[0], episodes: info.Episodes}
+		return episodeReading{seasoned: true, season: info.Seasons[0], episodes: info.Episodes, counted: info.Counted}
 	case len(info.Seasons) > 0:
 		// A file named as a whole season says nothing of its episode.
 		return episodeReading{}
@@ -475,12 +483,73 @@ const (
 	countFromFirst
 	// countEach: neither way fits them all; each number is read alone.
 	countEach
+	// countFromSeries: from the first episode of the series, whatever the
+	// season said: that of the release is not one of the media (ADR 0083).
+	countFromSeries
 )
+
+// readCounted reads the files of a season by the number their names open
+// with, counted from the first episode of the series ("0892 One Piece
+// S21E001"), when the media has none of the episodes they give the season: a
+// series TMDb numbers without starting again at each season, or whose seasons
+// the release cuts elsewhere (ADR 0083). The number and the episode have to
+// go up together in at least two files and in half of them: a number that
+// stays the same is a word of the title. A file out of step is left as it is.
+func (m Media) readCounted(readings []episodeReading) {
+	seasons := map[int][]int{}
+	for i, reading := range readings {
+		if reading.seasoned {
+			seasons[reading.season] = append(seasons[reading.season], i)
+		}
+	}
+	for _, files := range seasons {
+		apart, best := map[int]int{}, 0
+		known := false
+		for _, i := range files {
+			reading := readings[i]
+			for _, number := range reading.episodes {
+				_, found := m.episodesNumbered(reading.season, number)
+				known = known || found
+			}
+			if reading.counted > 0 && len(reading.episodes) == 1 {
+				apart[reading.counted-reading.episodes[0]]++
+			}
+		}
+		for offset, count := range apart {
+			if count > apart[best] || count == apart[best] && offset < best {
+				best = offset
+			}
+		}
+		if known || apart[best] < 2 || 2*apart[best] < len(files) {
+			continue
+		}
+		for _, i := range files {
+			if reading := readings[i]; reading.counted > 0 && len(reading.episodes) == 1 && reading.counted-reading.episodes[0] == best {
+				readings[i] = episodeReading{episodes: []int{reading.counted}}
+			}
+		}
+	}
+}
+
+// longestSeason is how many episodes the longest season has, in the order
+// the media is numbered by, the specials aside.
+func (m Media) longestSeason() int {
+	longest, lengths := 0, map[int]int{}
+	for _, unit := range m.absoluteTable() {
+		season, _ := m.ReleaseNumbers(unit)
+		lengths[season]++
+		longest = max(longest, lengths[season])
+	}
+
+	return longest
+}
 
 // countings decides, season by season, how the numbers alone of the files
 // count. When both ways fit, numbers that do not start at 1 count from the
 // first episode of the series: a pack of a later season of an anime is
-// numbered that way far more often than it holds only the end of it.
+// numbered that way far more often than it holds only the end of it. When
+// neither fits, numbers above the length of any season count from the first
+// episode of the series too: the season is not one of the media.
 func (m Media) countings(readings []episodeReading) map[int]counting {
 	numbers := map[int][]int{}
 	for _, reading := range readings {
@@ -490,17 +559,20 @@ func (m Media) countings(readings []episodeReading) map[int]counting {
 	}
 	countings := make(map[int]counting, len(numbers))
 	for season, listed := range numbers {
-		within, fromFirst := true, true
+		within, fromFirst, inSeries := true, true, true
 		for _, number := range listed {
 			_, inSeason := m.episodesNumbered(season, number)
 			_, counted := m.episodeCounted(season, number)
-			within, fromFirst = within && inSeason, fromFirst && counted
+			_, known := m.unitAbsolute(number)
+			within, fromFirst, inSeries = within && inSeason, fromFirst && counted, inSeries && known
 		}
 		switch {
 		case fromFirst && (!within || slices.Min(listed) > 1):
 			countings[season] = countFromFirst
 		case within:
 			countings[season] = countWithin
+		case inSeries && len(listed) > 0 && slices.Min(listed) > m.longestSeason():
+			countings[season] = countFromSeries
 		default:
 			countings[season] = countEach
 		}
@@ -525,7 +597,7 @@ func (m Media) episodesRead(reading episodeReading, countings map[int]counting) 
 		switch {
 		case reading.seasoned:
 			read, found = m.episodesNumbered(reading.season, number)
-		case !reading.hinted:
+		case !reading.hinted, countings[reading.hint] == countFromSeries:
 			read, found = one(m.unitAbsolute(number))
 		case countings[reading.hint] == countWithin:
 			read, found = m.episodesNumbered(reading.hint, number)

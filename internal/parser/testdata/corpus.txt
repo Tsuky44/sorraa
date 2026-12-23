@@ -4,7 +4,7 @@
 # must read in it. Fields left out are empty. A bug in the parser starts
 # with a record added here; none leaves without a reason in the commit.
 #
-# title="…" year= seasons= episodes= abs= lead= source= remux light res= video= audio=
+# title="…" year= seasons= episodes= abs= lead= counted= source= remux light res= video= audio=
 # channels= atmos hdr= lang= subs= service= bits= variant= edition="…" proper
 # repack revision= group=
 #
@@ -959,3 +959,24 @@ Show - S01 E01 [FR+EN] WEBDL-1080p-NTb.mkv
 
 Show - S01 E01 WEBDL-1080p [FR+EN].mkv
     title="Show" seasons=1 episodes=1 source=webdl res=1080 lang=en,fr
+
+# A long series numbered from its first episode, its season in brackets or
+# before it (ADR 0083). Multi, in any case, closes the title after a number.
+One Piece 0878 Multi ''Le Monde Entier Abasourdit ! Le Cinquième Empereur'' ... Webdl1080p ! {HazzAnim} (Saison 20) 'Arc Rêverie' 2019.mkv
+    title="One Piece" abs=878 lang=multi
+
+One Piece 0879 Multi ''Cap Sur Rêverie ! Les Alliés De Luffy Réunient'' ... Webdl1080p ! 2019.mkv
+    title="One Piece" abs=879 lang=multi
+
+0892 One Piece S21E001 Multi ''Le Pays De Wa ! La Terre Des Samouraïs'' ... Webdl1080p ! 2019.mkv
+    title="0892 One Piece" seasons=21 episodes=1 counted=892 lang=multi
+
+One.Piece.E575.MULTi.1080p.WEB.x264-AMB3R.mkv
+    title="One Piece" abs=575 source=webdl res=1080 video=h264 lang=multi group=AMB3R
+
+# A number opening a title is told apart from it by the files around it.
+911.Lone.Star.S01E01.MULTi.1080p.WEB.H264-GRP
+    title="911 Lone Star" seasons=1 episodes=1 counted=911 source=webdl res=1080 video=h264 lang=multi group=GRP
+
+1923.S01E01.MULTi.1080p.WEB.H264-GRP
+    title="1923" seasons=1 episodes=1 source=webdl res=1080 video=h264 lang=multi group=GRP

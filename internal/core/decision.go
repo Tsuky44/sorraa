@@ -27,6 +27,10 @@ type ReleaseInfo struct {
 	// Leading is a number opening a name that says nothing else ("01 -
 	// Pilot"): an episode only where a season folder says which season.
 	Leading int
+	// Counted is a number opening a name that gives its season and episode
+	// as well ("0892 One Piece S21E001"): the episode counted from the first
+	// of the series, or a word of the title (ADR 0083).
+	Counted int
 
 	Source Source
 	// Remux tells an untouched copy of a disc.
